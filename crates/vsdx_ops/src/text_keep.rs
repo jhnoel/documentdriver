@@ -1,6 +1,7 @@
 use crate::*;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
+use vsdx_text::Match as ReplaceMatch;
 
 /// Piece is a child of the stored Text; the text and CDATA ones carry
 /// their decoded text (have) and where it starts in the whole.

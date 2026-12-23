@@ -2,5 +2,5 @@ arg vsdx
 arg media
 arg --help
 exit 0
-stdout eb5f995aa2daf5de8735667abb7e4e0b75e52ba00cfbeca9ba69e1ffe660b2c7
+stdout c679e6ae695d1af369d21c4e4ec449cef7838aea5a3696d6573cee0958ef74c4
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

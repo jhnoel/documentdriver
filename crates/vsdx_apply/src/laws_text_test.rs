@@ -8,7 +8,7 @@ use laws::Target;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use vsdx_model::Object;
-use vsdx_ops::{HyperlinkSpec, PropSetSpec, TextBgSpec, TextBlockSpec, TextSetSpec};
+use vsdx_ops::{ClearColorSpec, HyperlinkSpec, PropSetSpec, TextBlockSpec, TextSetSpec};
 
 /// text_suite: text.set with the html read shows.
 pub(crate) fn text_suite() -> LawSuite<String> {
@@ -49,14 +49,20 @@ fn block_of(o: &Object) -> Option<BlockValue> {
         block.v_align = tb.v_align.clone();
     }
     if tb.has_margins {
-        block.margins = tb.margins.to_vec();
+        let [left, top, right, bottom] = tb.margins.map(Some);
+        block.insets = Some(cli::Sides {
+            left,
+            top,
+            right,
+            bottom,
+        });
     }
     if tb.has_box.get() {
         let b = tb.box_.get();
         (block.box_, block.angle) = (vec![b.x, b.y, b.w, b.h], Some(b.rot));
     }
     if tb.has_bg {
-        block.background = Some(Rc::new(TextBgSpec {
+        block.background = Some(Rc::new(ClearColorSpec {
             none: tb.bg_none,
             hex: tb.bg_hex.clone(),
             transparency: Some(tb.bg_trans),
@@ -73,7 +79,7 @@ fn block_of(o: &Object) -> Option<BlockValue> {
 pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
     let show = |v: &BlockValue| {
         let b = &v.block;
-        let mut s = format!("{} {:?}", b.v_align, b.margins);
+        let mut s = format!("{} {:?}", b.v_align, b.insets);
         if let Some(angle) = b.angle {
             s += &format!(
                 " box {} at {}",
@@ -101,7 +107,12 @@ pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
         let m = rng.int_n(20) as f64;
         let mut block = TextBlockSpec {
             v_align: next.into(),
-            margins: vec![m, m + 1.0, m + 2.0, m + 3.0],
+            insets: Some(cli::Sides {
+                left: Some(m),
+                top: Some(m + 1.0),
+                right: Some(m + 2.0),
+                bottom: Some(m + 3.0),
+            }),
             ..Default::default()
         };
         if let Some(angle) = now.angle {
@@ -116,12 +127,12 @@ pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
         }
         let filled = now.background.as_ref().is_some_and(|bg| !bg.none);
         block.background = Some(Rc::new(match filled {
-            true => TextBgSpec {
+            true => ClearColorSpec {
                 none: true,
                 transparency: Some(0.0),
                 ..Default::default()
             },
-            false => TextBgSpec {
+            false => ClearColorSpec {
                 hex: "#FFFF00".into(),
                 transparency: Some(25.0),
                 none: false,

@@ -139,13 +139,20 @@ export class Document extends Base {
    * query, spelled as text shows it, as select. After "30 days" is found at
    * 0A1B2C3D:
    *   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-   * A match with not_replaceable is one text.replace refuses, and why: it touches
-   * a ruby, a field, a drawing, a note, a content_control or alternate_content
-   * (stored in several forms), crosses the edge of a comment or of a text
-   * direction, or is unreadable, in content no operation edits. With
-   * "change_mode": "direct" text in a tracked change or a comment is refused too.
-   * Matches in the body come first and have index, the paragraph's place in it;
-   * then those of its text boxes, then headers and footers, then footnotes and
+   * A match with not_replaceable is one text.replace refuses, and why:
+   *   field              it touches a field
+   *   ruby               it touches a ruby (text with a reading above it)
+   *   drawing            it touches a drawing
+   *   note               it touches a footnote's or endnote's mark
+   *   comment            it crosses the edge of a comment's range
+   *   content_control    it touches a content control
+   *   direction          it crosses the edge of a text direction
+   *   alternate_content  it touches content stored in several forms
+   *                      (mc:AlternateContent)
+   *   unreadable         it touches content no operation edits
+   * With "change_mode": "direct" text in a tracked change or a comment is refused
+   * too. Matches in the body come first and have index, the paragraph's place in
+   * it; then those of its text boxes, then headers and footers, then footnotes and
    * endnotes, which have story (text_box, header, footer, footnote, endnote).
    * Headers and footers are those the sections use, each once, in section order;
    * notes those the text refers to, in that order. Comments are not searched. In
@@ -174,11 +181,13 @@ export class Document extends Base {
    *
    * Applies a plan to the document and returns the edit result: base and new_base
    * (the file's hash before and after), the addresses given to aliases, every
-   * changed unit as `read()` shows it (a paragraph as its id and html, a table, a
-   * section, a comment thread), deleted addresses, hazards, the parts changed and
-   * unchanged (how many paragraphs, tables, sections, comments and parts are as
-   * they were). `applyDryRun()` checks a plan and makes no document. A plan that
-   * fails changes nothing.
+   * thing that is new or changed, once, as `read()` shows it (a paragraph as its
+   * id and html, a table, section, comment or bookmark, and id document with the
+   * properties that changed; was is the old address of a renamed bookmark), the
+   * addresses that are gone (a row, column or table stands for what it held),
+   * hazards, the parts changed and unchanged (how many paragraphs, tables,
+   * sections, comments and parts are as they were). `applyDryRun()` checks a plan
+   * and makes no document. A plan that fails changes nothing.
    *
    * plan: {"author": "Ada", "change_mode": "track",
    *        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -187,7 +196,7 @@ export class Document extends Base {
    * has changed since. The other members:
    *   change_mode        track|direct, required. track records revisions; direct changes the document without them.
    *   author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
-   *   redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
+   *   redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
    *   styles             list of object, optional. New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
    *     styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
    *     styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
@@ -236,10 +245,14 @@ export class Document extends Base {
    *
    * result:
    *   base, other               the two files' hashes
-   *   changed[]                 every unit of other that is new or not as in the
-   *                             first, as read shows it: a paragraph id and html,
-   *                             tables, sections and comments as in read
-   *   deleted[]                 the paragraphs and comment threads other lacks
+   *   changed[]                 every thing with an address that is new or not as
+   *                             in the first, once, as read shows it: a paragraph's
+   *                             id and html; tables, sections, comments and
+   *                             bookmarks as in read; id document, with what
+   *                             changed of the properties; was, the old address of
+   *                             a renamed bookmark
+   *   deleted[]                 the addresses only the first has; a row, column or
+   *                             table stands for what it held
    *   parts[]                   the parts that differ, and those only one file has
    *   unchanged                 how many paragraphs, tables, sections, comments and
    *                             parts are the same
@@ -477,7 +490,7 @@ export interface Plan {
   /** The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation. */
   author?: string;
   /**
-   * How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
+   * How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
    * Default: diff.
    */
   redline?: "diff" | "exact";
@@ -554,7 +567,7 @@ export interface PlanStyles {
 /**
  * text.replace
  *
- * Replace the selected text with `with`. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
+ * Replace the selected text with `with`, which takes its place in the comments and bookmarks around it. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
  *
  * example:
  *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
@@ -565,7 +578,7 @@ export interface PlanStyles {
  *   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   all                boolean, default false. Replace every match of `select` in the paragraph. Not with `occurrence`.
- *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
+ *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
  *
  * rules:
  *   select must be non-empty
@@ -590,7 +603,7 @@ export interface TextReplace {
    * Default: false.
    */
   all?: boolean;
-  /** How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
+  /** How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
   redline?: "diff" | "exact";
 }
 
@@ -612,7 +625,7 @@ export interface TextReplace {
  *     edits[].with     string, required. The new text; "" deletes. Plain text: a tab is \t, a line break \n.
  *     edits[].occurrence integer, optional. 1-based match within the scope; omit when `select` is unique there.
  *     edits[].all      boolean, default false. Replace every match within the scope.
- *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
+ *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
  *
  * rules:
  *   give at (a paragraph) or all: true (the whole body)
@@ -641,7 +654,7 @@ export interface TextRevise {
   within?: string;
   /** Which match of within, counting from 1. */
   occurrence?: number;
-  /** How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
+  /** How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
   redline?: "diff" | "exact";
 }
 
@@ -663,7 +676,7 @@ export interface TextReviseEdits {
 /**
  * text.insert
  *
- * Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
+ * Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Beside `select` the new text joins no comment or bookmark that starts or ends there: before the text it stands before what starts with it, after the text after what ends with it. Tracked: w:ins. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "text.insert", "at": "0A1B2C3D", "select": "the Supplier", "position": "after", "with": " and its agents"}
@@ -730,7 +743,7 @@ export interface TextInsert {
  *   font_size must be a multiple of 0.5 between 1 and 1638 points
  *   select must be non-empty
  *   occurrence must be positive
- *   superscript and subscript cannot both be enabled
+ *   superscript and subscript cannot both be true
  *   text.format requires a property
  *   text.format clear contains an unknown property
  *   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
@@ -775,7 +788,7 @@ export interface TextFormat {
 /**
  * paragraph.insert
  *
- * Insert one paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
+ * Insert one paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. A new equation is LaTeX in an element of its own: `html` `Let <equation display="inline">x^2</equation> be the area.` With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
@@ -822,7 +835,7 @@ export interface ParagraphInsert {
  *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   html               string, required. The paragraph as read shows it, or its content alone.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
- *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
+ *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
  *
  * rules:
  *   delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
@@ -847,7 +860,7 @@ export interface ParagraphReplace {
    * Default: [].
    */
   delete?: readonly string[];
-  /** How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
+  /** How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
   redline?: "diff" | "exact";
 }
 
@@ -857,19 +870,18 @@ export interface ParagraphReplace {
  * Delete the paragraphs `at`. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
  *
  * example:
- *   {"op": "paragraph.delete", "at": ["0A1B2C3D"]}
+ *   {"op": "paragraph.delete", "at": "0A1B2C3D"}
  *
  * fields:
- *   at                 list of address, required. The paragraphs, always a list: ["0A1B2C3D"]. $name of a list html stands for all its paragraphs.
+ *   at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
  *
  * rules:
- *   at must not be empty
  *   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
  */
 export interface ParagraphDelete {
   op: "paragraph.delete";
-  /** The paragraphs, always a list: ["0A1B2C3D"]. $name of a list html stands for all its paragraphs. */
-  at: readonly string[];
+  /** One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs. */
+  at: string | readonly string[];
 }
 
 /**
@@ -900,8 +912,7 @@ export interface ParagraphDelete {
  *   an exact or at_least line_spacing must be between 0 and 1584 points
  *   a multiple line_spacing must be greater than 0 (at least 1/240, what a document stores) and at most 132 lines
  *   style must be non-empty
- *   alignment must be justify, not both
- *   invalid alignment
+ *   alignment is left, center, right or justify
  *   paragraph.format requires a property
  *   a style the document does not have is not_found
  *   a length is a multiple of 0.05
@@ -949,7 +960,7 @@ export interface LineSpacing {
  * Assign selected paragraphs to a new or existing list. `remove` explicitly suppresses inherited numbering. Tracked: w:pPrChange; rejecting it also removes the list definitions it added once nothing refers to them (definitions the input already left unreferenced stay). Direct: applied, no revision.
  *
  * example:
- *   {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "levels": [{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}]}
+ *   {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "format": "decimal"}
  *
  * fields:
  *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 1; in place of format.
@@ -964,7 +975,7 @@ export interface LineSpacing {
  *     levels[].marker_italic boolean, optional. The marker is italic.
  *     levels[].marker_font string, optional. The marker's font.
  *     levels[].marker_color string, optional. #RRGGBB, RRGGBB or #RGB.
- *   at                 list of address, required. The body paragraphs that become list items, in order.
+ *   at                 address or list of addresses, required. The body paragraphs that become list items, in order: one address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
  *   num_id             integer, optional. An existing list to join: the number in read's data-list.
  *   format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, optional. A new list: bullets, or numbers of this kind.
  *   level              integer, default 1. The level of the items, 1 to 9.
@@ -972,18 +983,18 @@ export interface LineSpacing {
  *   remove             boolean, default false. Take the paragraphs out of their list; with at alone.
  *
  * rules:
- *   levels requires a new list with 1..9 definitions covering the selected level
+ *   levels makes a new list: it has 1 to 9 items, as many as level at least, and stands without num_id, format and remove
  *   each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty
- *   list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647
- *   list.set remove cannot be combined with list settings
- *   format cannot restyle an existing list; create a new list
+ *   level is from 1 to 9, start from 0 to 2147483647 and num_id from 1 to 2147483647
+ *   remove stands with at alone: without num_id, format, levels, start and level
+ *   format makes a new list and num_id joins an existing one: give one of them
  *   a length is a multiple of 0.05
  *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  */
 export interface ListSet {
   op: "list.set";
-  /** The body paragraphs that become list items, in order. */
-  at: readonly string[];
+  /** The body paragraphs that become list items, in order: one address or a nonempty list. In a list, $name of a list html stands for all its paragraphs. */
+  at: string | readonly string[];
   /** A new list with a format of its own for each level, the first item for level 1; in place of format. */
   levels?: readonly ListSetLevels[];
   /** An existing list to join: the number in read's data-list. */
@@ -1082,7 +1093,7 @@ export interface EquationDelete {
 /**
  * table.insert
  *
- * Insert a table: a `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
+ * Insert a table: a `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. The table has no borders: table.format `borders` gives it some.
  *
  * example:
  *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
@@ -1307,7 +1318,7 @@ export interface Padding {
 /**
  * row.insert
  *
- * Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
+ * Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision. A new row takes the row properties of the row `at` (its height, repeating as a header) and its cells' widths, shading, borders and vertical alignment.
  *
  * example:
  *   {"op": "row.insert", "at": "table:1/row:2", "position": "after", "count": 1}
@@ -1420,7 +1431,7 @@ export interface RowFormat {
 /**
  * column.insert
  *
- * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Direct only.
+ * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Each new column is as wide as the column `at`, and the others keep their widths, so the table can become wider than the text: table.format `column_widths` sets them. Direct only.
  *
  * example:
  *   {"op": "column.insert", "at": "table:1/column:2", "position": "after", "count": 1}
@@ -1491,7 +1502,7 @@ export interface ColumnDelete {
 /**
  * cell.merge
  *
- * Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Direct only.
+ * Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). The merged cell holds the paragraphs of all the cells, empty ones too. Direct only.
  *
  * example:
  *   {"op": "cell.merge", "at": "table:1/row:1/cell:1", "row_span": 1, "column_span": 2}
@@ -1807,7 +1818,7 @@ export interface SectionSetLayout {
  * fields:
  *   at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
  *   remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
- *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section that ends here starts.
+ *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section that ends with this paragraph starts, on a new page or not; not where the one after it does. That is section.set_layout's break_type, with at the section after (section:final for the last).
  *
  * rules:
  *   removing a boundary cannot set break_type
@@ -1823,7 +1834,7 @@ export interface SectionSetBoundary {
    * Default: false.
    */
   remove?: boolean;
-  /** Where the section that ends here starts. */
+  /** Where the section that ends with this paragraph starts, on a new page or not; not where the one after it does. That is section.set_layout's break_type, with at the section after (section:final for the last). */
   break_type?: "next_page" | "continuous" | "odd_page" | "even_page" | "next_column";
 }
 
@@ -1924,7 +1935,7 @@ export interface DocumentSetProperties {
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
  *   html               string, required. The whole header, as read shows it: one or more paragraphs.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.
- *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
+ *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
@@ -1947,7 +1958,7 @@ export interface HeaderSet {
    * Default: [].
    */
   delete?: readonly string[];
-  /** How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
+  /** How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
   redline?: "diff" | "exact";
 }
 
@@ -1989,7 +2000,7 @@ export interface HeaderDelete {
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
  *   html               string, required. The whole footer, as read shows it: one or more paragraphs.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.
- *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
+ *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
@@ -2012,7 +2023,7 @@ export interface FooterSet {
    * Default: [].
    */
   delete?: readonly string[];
-  /** How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
+  /** How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode. */
   redline?: "diff" | "exact";
 }
 
@@ -2185,7 +2196,7 @@ export interface BookmarkAdd {
  *   {"op": "bookmark.rename", "at": "bookmark:Payment", "name": "Terms"}
  *
  * fields:
- *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
+ *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it; upper and lower case are not told apart, as in Word.
  *   name               string, required. The new name.
  *
  * rules:
@@ -2194,7 +2205,7 @@ export interface BookmarkAdd {
  */
 export interface BookmarkRename {
   op: "bookmark.rename";
-  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it. */
+  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it; upper and lower case are not told apart, as in Word. */
   at: string;
   /** The new name. */
   name: string;
@@ -2209,7 +2220,7 @@ export interface BookmarkRename {
  *   {"op": "bookmark.move", "at": "bookmark:Payment", "to": "0A1B2C3E"}
  *
  * fields:
- *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
+ *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it; upper and lower case are not told apart, as in Word.
  *   to                 address, required. The paragraph the bookmark moves to.
  *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
@@ -2224,7 +2235,7 @@ export interface BookmarkRename {
  */
 export interface BookmarkMove {
   op: "bookmark.move";
-  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it. */
+  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it; upper and lower case are not told apart, as in Word. */
   at: string;
   /** The paragraph the bookmark moves to. */
   to: string;
@@ -2243,14 +2254,14 @@ export interface BookmarkMove {
  *   {"op": "bookmark.delete", "at": "bookmark:Payment"}
  *
  * fields:
- *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
+ *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it; upper and lower case are not told apart, as in Word.
  *
  * rules:
  *   at must name an existing bookmark as bookmark:Name; `read({ kind: "bookmarks" })` lists them
  */
 export interface BookmarkDelete {
   op: "bookmark.delete";
-  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it. */
+  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it; upper and lower case are not told apart, as in Word. */
   at: string;
 }
 

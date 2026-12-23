@@ -40,35 +40,27 @@ pub(crate) static IMAGE_FORMATS: [ImageFormat; 2] = [
     (b"\xff\xd8\xff", CT_IMAGE_JPEG, "jpeg", "JPEG"),
 ];
 
-/// CheckImages reads and checks every image file a plan names, and
-/// every crop, before the document opens (docs/contract.md §3,
+/// CheckImages reads and checks every image file a plan names before the document opens (docs/contract.md §3,
 /// Pictures), returning every fault together: a file that is missing,
 /// unreadable or not regular is io; a file over 16 MiB, a format other
 /// than PNG or JPEG, a header that does not decode, a side over 16,384
-/// pixels, files over 64 MiB together, and a crop out of range are
+/// pixels, and files over 64 MiB together are
 /// invalid_operation. A value under /visio/media/ that names no file is
 /// a media part, checked when the op runs.
 pub fn check_images(p: Option<&Plan>) -> cli::Errors {
     let mut errs = cli::Errors::default();
     let mut total = 0;
     for (i, s) in p.iter().flat_map(|p| &p.ops).enumerate() {
-        let (img, crop, dst) = if let Some(v) = spec_as::<ObjectAddSpec>(&**s) {
-            (Some(&v.image).filter(|v| !v.is_empty()), &v.crop, &v.img)
+        let (img, dst) = if let Some(v) = spec_as::<ObjectAddSpec>(&**s) {
+            (Some(&v.image).filter(|v| !v.is_empty()), &v.img)
         } else if let Some(v) = spec_as::<ObjectSetSpec>(&**s) {
-            (v.image.as_ref(), &v.crop, &v.img)
+            (v.image.as_ref(), &v.img)
         } else {
             continue;
         };
         let at = cli::index("ops", i as i64);
         if dst.borrow().is_some() {
             continue; // checked already (ParsePlan, then apply.Run)
-        }
-        if let Some(msg) = crop.as_deref().and_then(crop_fault) {
-            errs.push(cli::Error::new(
-                cli::CODE_INVALID_OPERATION,
-                &cli::join(&at, "crop"),
-                msg,
-            ));
         }
         let Some(img) = img else {
             continue;
@@ -93,19 +85,24 @@ pub fn check_images(p: Option<&Plan>) -> cli::Errors {
     errs
 }
 
-/// cropFault checks a crop [l, t, r, b]: each from 0 to under 100, l+r
-/// and t+b under 100.
-pub(crate) fn crop_fault(c: &[f64]) -> Option<&'static str> {
-    let &[l, t, r, b] = c else {
-        return Some("crop must be [l, t, r, b]");
-    };
-    if c.iter().any(|v| !(*v >= 0.0 && *v < 100.0)) {
-        return Some("each crop side must be from 0 to under 100 percent");
+/// The crop, in the order of [`cli::SIDES`], once the sides given are set
+/// over those now held: each from 0 to under 100, left + right and top +
+/// bottom under 100.
+pub(crate) fn crop_over(given: &cli::Sides, now: [f64; 4]) -> Result<[f64; 4]> {
+    let crop = given.over(now);
+    let [l, t, r, b] = crop;
+    let sides = crop.iter().all(|v| (0.0..100.0).contains(v));
+    if !sides || l + r >= 100.0 || t + b >= 100.0 {
+        let shown = crop.map(geom::format_num);
+        return Err(cli::err!(
+            cli::CODE_INVALID_OPERATION,
+            "crop",
+            "a crop of left {}, top {}, right {}, bottom {} percent: each side is 0 to under 100, and so are left + right and top + bottom",
+            shown[0], shown[1], shown[2], shown[3]
+        )
+        .into());
     }
-    if l + r >= 100.0 || t + b >= 100.0 {
-        return Some("crop l + r and t + b must be under 100 percent");
-    }
-    None
+    Ok(crop)
 }
 
 /// under_media reports whether value is under /visio/media/, in any case.
@@ -419,10 +416,17 @@ mod tests {
 
     #[test]
     fn checks_crops() {
-        assert_eq!(crop_fault(&[0.0, 0.0, 0.0, 0.0]), None);
-        assert!(crop_fault(&[]).is_some());
-        assert!(crop_fault(&[f64::NAN, 0.0, 0.0, 0.0]).is_some());
-        assert!(crop_fault(&[50.0, 0.0, 50.0, 0.0]).is_some());
+        let over = |given, now| crop_over(&given, now).ok();
+        let left = |v| cli::Sides {
+            left: Some(v),
+            ..Default::default()
+        };
+        assert_eq!(
+            over(left(5.0), [1.0, 2.0, 3.0, 4.0]),
+            Some([5.0, 2.0, 3.0, 4.0])
+        );
+        assert_eq!(over(left(f64::NAN), [0.0; 4]), None);
+        assert_eq!(over(left(50.0), [0.0, 0.0, 50.0, 0.0]), None);
         let cells = crop_cells(&[25.0, 0.0, 25.0, 50.0], 2.0, 1.0);
         let got: Vec<_> = cells
             .iter()

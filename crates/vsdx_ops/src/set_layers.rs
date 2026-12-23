@@ -279,7 +279,7 @@ pub(crate) fn page_layers_equal(
 /// shown transparency (0 when read shows none) differs. Nothing to
 /// write is an empty list.
 pub(crate) fn layer_color_cells(
-    want: &LayerColorSpec,
+    want: &ClearColorSpec,
     cur: &vsdx_inherit::LayerPaint,
 ) -> Vec<vsdx_edit::EditCell> {
     if want.none {
@@ -288,6 +288,7 @@ pub(crate) fn layer_color_cells(
         }
         return vec![cell(vsd::CELL_LAYER_COLOR, vsdx_inherit::NO_LAYER_COLOR)];
     }
+    let trans = want.transparency.unwrap_or_default();
     let mut cells = Vec::new();
     if cur.hex != want.hex {
         cells.push(cell(vsd::CELL_LAYER_COLOR, want.hex.as_str()));
@@ -297,11 +298,8 @@ pub(crate) fn layer_color_cells(
     } else {
         0.0
     };
-    if geom::format_num(shown) != geom::format_num(want.transparency) {
-        cells.push(cell(
-            vsd::CELL_LAYER_COLOR_TRANS,
-            trans_fraction(want.transparency),
-        ));
+    if geom::format_num(shown) != geom::format_num(trans) {
+        cells.push(cell(vsd::CELL_LAYER_COLOR_TRANS, trans_fraction(trans)));
     }
     cells
 }
@@ -515,7 +513,7 @@ pub(crate) fn layer_edits(
                 (vsdx_inherit::NO_LAYER_COLOR.to_string(), "0".to_string());
             if let Some(given) = l.color.as_ref().filter(|c| !c.none) {
                 color = given.hex.clone();
-                trans = trans_fraction(given.transparency);
+                trans = trans_fraction(given.transparency.unwrap_or_default());
             }
             let cells = vsd::LAYER_CELLS
                 .iter()

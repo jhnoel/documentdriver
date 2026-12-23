@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::Result;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// PageInfo locates one page: its stored order, which is also its PDF
@@ -61,6 +62,32 @@ pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
         w: p.w.get() * ppi,
         h: p.h.get() * ppi,
     })
+}
+
+/// glued_ends are the glued connector ends of the page at address, by the
+/// connector's address and whether it is the begin, each with whether it is
+/// where its glue puts it (None: that cannot be derived). A page that is not
+/// there or cannot be read has none.
+pub fn glued_ends<'a>(
+    input: impl Into<Input<'a>>,
+    address: &str,
+) -> Result<BTreeMap<(String, bool), Option<bool>>> {
+    let (_, d, r) = open_doc(input)?;
+    let Ok(a) = vsdx_vsd::parse(address) else {
+        return Ok(BTreeMap::new());
+    };
+    let e = page_entry(&d, a.container, a.page_dup);
+    let o = vsdx_model::Options::default();
+    let Ok(p) = vsdx_model::build_page(Some(&d), &r, e.as_deref(), &o) else {
+        return Ok(BTreeMap::new());
+    };
+    let ends = p.connections.take().into_iter().flat_map(|c| {
+        let glue = [c.from_glue, c.to_glue].into_iter().zip(c.at_glue);
+        glue.zip([true, false])
+            .filter(|((glue, _), _)| !glue.is_empty())
+            .map(move |((_, at), begin)| ((c.connector.clone(), begin), at))
+    });
+    Ok(ends.collect())
 }
 
 /// PageModel returns the read model of one page (or master) of input,

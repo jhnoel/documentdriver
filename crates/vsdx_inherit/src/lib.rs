@@ -10,6 +10,7 @@ mod hyperlinks;
 mod layers;
 mod resolver;
 mod rows;
+mod shape_of;
 mod styles;
 mod text;
 mod theme;
@@ -19,6 +20,7 @@ pub use hyperlinks::*;
 pub use layers::*;
 pub use resolver::*;
 pub use rows::*;
+pub use shape_of::*;
 pub(crate) use styles::*;
 pub use theme::*;
 

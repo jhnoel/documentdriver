@@ -50,7 +50,7 @@ fn lines_far_longer_than_the_page() {
     let out = temp_file("out.vsdx", b"");
     let add = temp_file(
         "plan.json",
-        br#"{"ops":[{"op":"object.add","at":"page0","geom":"rect","box":[0,200,1e18,20],"line":{"w":1,"dash":2}}]}"#,
+        br#"{"ops":[{"op":"object.add","at":"page0","geom":"rect","box":[0,200,1e18,20],"line":{"width":1,"dash":2}}]}"#,
     );
     ok("add", &["vsdx", "apply", &drawing(), &add, "-o", &out]);
     let svg = ok(

@@ -29,15 +29,16 @@ pub struct Summary {
     pub pages: Vec<PageEntry>,
     #[tag(json = "masters")]
     pub masters: Vec<MasterEntry>,
-    /// ValuesStale is set when the document asks Visio to recalculate
-    /// on open (RecalcDocument): cached values may be out of date.
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     /// Properties are the core properties docProps/core.xml holds, by key
     /// (coreprops.Fields; only those present, {} when none); a part that
     /// cannot be read is a note.
     #[tag(json = "properties")]
     pub properties: std::collections::BTreeMap<String, String>,
+    /// Hazards are those of the document: stale_values when it asks Visio
+    /// to recalculate on open (RecalcDocument), as cached values may then
+    /// be out of date.
+    #[tag(json = "hazards")]
+    pub hazards: Vec<HazardJSON>,
     #[tag(json = "notes")]
     pub notes: Vec<Note>,
 }
@@ -109,9 +110,16 @@ pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> 
     let (pkg, d, r) = open_doc(input)?;
     let mut sum = Summary {
         base: base.into(),
-        values_stale: d.recalc.get(),
         ..Summary::default()
     };
+    if d.recalc.get() {
+        sum.hazards.push(HazardJSON {
+            kind: "stale_values".into(),
+            at: "document".into(),
+            detail: "the drawing asks Visio to recalculate it on opening".into(),
+            ..HazardJSON::default()
+        });
+    }
     sum.notes
         .extend(d.notes.borrow().iter().cloned().map(Note::from));
     for e in d.pages.borrow().iter() {

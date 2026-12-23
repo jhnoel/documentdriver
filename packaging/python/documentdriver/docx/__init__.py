@@ -171,13 +171,20 @@ class Document(_Document):
         query, spelled as text shows it, as select. After "30 days" is found at
         0A1B2C3D:
           {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-        A match with not_replaceable is one text.replace refuses, and why: it touches
-        a ruby, a field, a drawing, a note, a content_control or alternate_content
-        (stored in several forms), crosses the edge of a comment or of a text
-        direction, or is unreadable, in content no operation edits. With
-        "change_mode": "direct" text in a tracked change or a comment is refused too.
-        Matches in the body come first and have index, the paragraph's place in it;
-        then those of its text boxes, then headers and footers, then footnotes and
+        A match with not_replaceable is one text.replace refuses, and why:
+          field              it touches a field
+          ruby               it touches a ruby (text with a reading above it)
+          drawing            it touches a drawing
+          note               it touches a footnote's or endnote's mark
+          comment            it crosses the edge of a comment's range
+          content_control    it touches a content control
+          direction          it crosses the edge of a text direction
+          alternate_content  it touches content stored in several forms
+                             (mc:AlternateContent)
+          unreadable         it touches content no operation edits
+        With "change_mode": "direct" text in a tracked change or a comment is refused
+        too. Matches in the body come first and have index, the paragraph's place in
+        it; then those of its text boxes, then headers and footers, then footnotes and
         endnotes, which have story (text_box, header, footer, footnote, endnote).
         Headers and footers are those the sections use, each once, in section order;
         notes those the text refers to, in that order. Comments are not searched. In
@@ -216,11 +223,13 @@ class Document(_Document):
 
         Applies a plan to the document and returns the edit result: base and new_base
         (the file's hash before and after), the addresses given to aliases, every
-        changed unit as `read()` shows it (a paragraph as its id and html, a table, a
-        section, a comment thread), deleted addresses, hazards, the parts changed and
-        unchanged (how many paragraphs, tables, sections, comments and parts are as
-        they were). `apply_dry_run()` checks a plan and makes no document. A plan that
-        fails changes nothing.
+        thing that is new or changed, once, as `read()` shows it (a paragraph as its
+        id and html, a table, section, comment or bookmark, and id document with the
+        properties that changed; was is the old address of a renamed bookmark), the
+        addresses that are gone (a row, column or table stands for what it held),
+        hazards, the parts changed and unchanged (how many paragraphs, tables,
+        sections, comments and parts are as they were). `apply_dry_run()` checks a
+        plan and makes no document. A plan that fails changes nothing.
 
         plan: {"author": "Ada", "change_mode": "track",
                "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -229,7 +238,7 @@ class Document(_Document):
         has changed since. The other members:
           change_mode        track|direct, required. track records revisions; direct changes the document without them.
           author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
-          redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
+          redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
           styles             list of object, optional. New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
             styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
             styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
@@ -295,10 +304,14 @@ class Document(_Document):
 
         result:
           base, other               the two files' hashes
-          changed[]                 every unit of other that is new or not as in the
-                                    first, as read shows it: a paragraph id and html,
-                                    tables, sections and comments as in read
-          deleted[]                 the paragraphs and comment threads other lacks
+          changed[]                 every thing with an address that is new or not as
+                                    in the first, once, as read shows it: a paragraph's
+                                    id and html; tables, sections, comments and
+                                    bookmarks as in read; id document, with what
+                                    changed of the properties; was, the old address of
+                                    a renamed bookmark
+          deleted[]                 the addresses only the first has; a row, column or
+                                    table stands for what it held
           parts[]                   the parts that differ, and those only one file has
           unchanged                 how many paragraphs, tables, sections, comments and
                                     parts are the same

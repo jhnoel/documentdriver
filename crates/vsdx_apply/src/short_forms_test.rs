@@ -54,6 +54,30 @@ const FORMS: &[[&str; 2]] = &[
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family: Segoe UI 2'>x</span></p>"}"#,
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Segoe UI 2'\">x</span></p>"}"#,
     ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","fill":"FFCC00","line":{"color":"#0f0"}}"##,
+        r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#ffcc00"},"line":{"color":"#00FF00"}}"##,
+    ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","fill":{"pattern":"grid","hex":"ff0000","bg":"#0f0"}}"##,
+        r##"{"op":"object.set","at":"page0/s1","fill":{"pattern":"grid","hex":"#FF0000","bg":{"hex":"#00FF00"}}}"##,
+    ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","shadow":{"color":{"hex":"123456"},"transparency":0,"offset":[2,2]},"text_block":{"background":{"hex":"#abc","transparency":40}}}"##,
+        r##"{"op":"object.set","at":"page0/s1","shadow":{"color":"#123456","transparency":0,"offset":[2,2]},"text_block":{"background":{"hex":"#AABBCC","transparency":40}}}"##,
+    ],
+    [
+        r##"{"op":"page.set","at":"page0","layers":[{"name":"A","color":"#abc"}]}"##,
+        r##"{"op":"page.set","at":"page0","layers":[{"name":"A","color":{"hex":"AABBCC"}}]}"##,
+    ],
+    [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='color:#abc'>x</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='color:AABBCC'>x</span></p>"}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s5","line":{"width":2,"begin":"dot","end":{"arrow":"triangle","size":3}}}"#,
+        r#"{"op":"object.set","at":"page0/s5","line":{"width":2,"begin":{"arrow":"dot"},"end":{"arrow":"4","size":3}}}"#,
+    ],
 ];
 
 /// Operations on a fixture that give a value in a form that is not taken,
@@ -131,13 +155,13 @@ const REFUSALS: &[[&str; 3]] = &[
     ],
     [
         "v5-glue",
-        r#"{"op":"object.set","at":"page0/s1","fill":"FFCC00"}"#,
-        "fill \"FFCC00\": want \"none\", a colour as \"#RRGGBB\" or an object",
+        r#"{"op":"object.set","at":"page0/s1","fill":"red"}"#,
+        "\"red\" is not a colour: want #RRGGBB, RRGGBB or #RGB",
     ],
     [
         "v5-glue",
         r#"{"op":"object.set","at":"page0/s1","fill":3}"#,
-        "expected \"none\", a colour as \"#RRGGBB\" or an object, found a number",
+        "expected \"none\", a colour as \"#RRGGBB\", or an object, found a number",
     ],
     [
         "v5-glue",
@@ -153,6 +177,11 @@ const REFUSALS: &[[&str; 3]] = &[
         "v5-glue",
         r#"{"op":"text.set","at":"page0/s1","html":"<p style='font-family:Calibri'>x</p>"}"#,
         "paragraph style property font-family is not in the text grammar: put it on a <span> in the paragraph",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","line":{"w":2}}"#,
+        "unknown field \"w\"",
     ],
 ];
 
@@ -463,5 +492,95 @@ fn stored_links_are_kept() {
     ] {
         let got = set(&d, &format!("[{link}]")).unwrap_err();
         assert!(got.contains(want), "{link}: {got}");
+    }
+}
+
+/// Read shows a plain colour as its string, and an object only where
+/// there is more to say.
+#[test]
+fn shown_colors() {
+    let plan = r##"
+        {"op":"page.set","at":"page0","layers":[{"name":"A","color":"#abc"},{"name":"B","color":{"hex":"#010203","transparency":40}}]},
+        {"op":"object.set","at":"page0/s1","fill":"ff0000","line":{"color":"0000ff"},"shadow":{"color":"#0f0","transparency":25,"offset":[2,2]},"text_block":{"background":{"hex":"#010203","transparency":40}}},
+        {"op":"object.set","at":"page0/s2","fill":{"pattern":"grid","hex":"#f00","bg":"#fff"},"text_block":{"background":"#010203"}}"##;
+    let page = crate::numbers_test::read_page(&form_run("v5-glue", plan).unwrap());
+    for want in [
+        r##""color":"#AABBCC""##,
+        r##""color":{"hex":"#010203","transparency":40}"##,
+        r##""fill":"#FF0000""##,
+        r##""color":"#0000FF""##,
+        r##""shadow":{"color":"#00FF00","transparency":25,"##,
+        r##""background":{"hex":"#010203","transparency":40}"##,
+        r##""fill":{"hex":"#FF0000","pattern":"grid","bg":"#FFFFFF"}"##,
+        r##""background":"#010203""##,
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+}
+
+/// A four-sided value is one number or any of its sides; a side left out
+/// keeps its value, and read shows all four.
+#[test]
+fn four_sides() {
+    let png = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/vsdx/v15-foreign/visio/media/image1.png"
+    );
+    let set = |op: &str| {
+        let ops = format!(
+            r#"{{"op":"object.add","at":"page0","kind":"picture","image":"{png}","pin":[300,300],"as":"p"}},
+            {{"op":"object.set","at":"$p","crop":{{"left":10,"right":5.5}}}},{op}"#
+        );
+        form_run("v5-glue", &ops).map(|b| crate::numbers_test::read_page(&b))
+    };
+    let shows = |op: &str, want: &str| {
+        let page = set(op).unwrap();
+        assert!(page.contains(want), "{op}: {page}, want {want}");
+    };
+    shows(
+        r#"{"op":"object.set","at":"$p","crop":{"top":20}}"#,
+        r#""crop":{"left":10,"top":20,"right":5.5,"bottom":0}"#,
+    );
+    shows(
+        r#"{"op":"object.set","at":"$p","crop":25}"#,
+        r#""crop":{"left":25,"top":25,"right":25,"bottom":25}"#,
+    );
+    shows(
+        r#"{"op":"object.set","at":"page0/s1","text_block":{"insets":3}},{"op":"object.set","at":"page0/s1","text_block":{"insets":{"bottom":7}}}"#,
+        r#""insets":{"left":3,"top":3,"right":3,"bottom":7}"#,
+    );
+    assert!(
+        !set(r#"{"op":"object.set","at":"$p","crop":0}"#)
+            .unwrap()
+            .contains("crop")
+    );
+    for (op, want) in [
+        (
+            r#"{"op":"object.set","at":"$p","crop":{"left":95}}"#,
+            "a crop of left 95, top 0, right 5.5, bottom 0 percent",
+        ),
+        (
+            r#"{"op":"object.set","at":"$p","crop":{"left":100}}"#,
+            "ops[2].crop.left: 100: a crop side is from 0 to under 100 percent",
+        ),
+        (
+            r#"{"op":"object.set","at":"$p","crop":[1,2,3,4]}"#,
+            "expected a number for all four sides or an object of left, top, right, bottom, found a list",
+        ),
+        (
+            r#"{"op":"object.set","at":"$p","crop":{}}"#,
+            "give at least one of left, top, right, bottom",
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s1","text_block":{"insets":-1}}"#,
+            "ops[2].text_block.insets: -1: an inset is 0 or more",
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s1","text_block":{"margins":1}}"#,
+            "unknown field \"margins\"",
+        ),
+    ] {
+        let err = set(op).unwrap_err();
+        assert!(err.contains(want), "{op}: {err}");
     }
 }

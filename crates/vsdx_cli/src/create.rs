@@ -8,7 +8,9 @@ pub(crate) fn create_command() -> cli::Command {
 no masters, and applies the plan to it when one is given. Prints
 the edit result without base: dry_run, saved, new_base, aliases, changed,
 deleted, hazards and parts, and units when the plan sets it. The plan
-must not have base."
+must not have base. The page is page0; object.add with a master is
+not_found until there is one, which only a drawing that has masters can
+give."
         .to_string();
     cli::Command {
         name: "create".into(),

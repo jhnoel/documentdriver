@@ -13,8 +13,7 @@ use std::rc::Rc;
 /// set, one Character row per distinct CharFormat and one Paragraph row
 /// per distinct ParaFormat, numbered from 0 in first use; Terminated is
 /// true (Visio ends text with a line feed). A field placeholder is kept
-/// by its data-ref. A span's data-color accepts only #RRGGBB (any case,
-/// stored upper-case) and, with color present, must name the same colour
+/// by its data-ref. A span's data-color is a colour ([`cli::hex_color`]) and, with color present, must name the same colour
 /// as it; alone it sets the colour. Anything else outside the grammar is
 /// an error naming the element or attribute. Render(ParseHTML(h)) == h
 /// for every h Render writes. Chunk K5, amended by TXF.
@@ -262,7 +261,7 @@ pub(crate) fn inline_format(
                 }
             }
             if let Some(v) = n.attr("data-color") {
-                let Some(hex) = vsdx_vsd::color(v) else {
+                let Some(hex) = cli::hex_color(v) else {
                     bail!(
                         "text: data-color:{v}: want #RRGGBB; Visio text has no theme colour references"
                     );
@@ -388,7 +387,7 @@ pub(crate) fn char_decl(
             f.size = size.to_string();
         }
         "color" => {
-            let Some(hex) = vsdx_vsd::color(v) else {
+            let Some(hex) = cli::hex_color(v) else {
                 bail!("text: color:{v}: want #RRGGBB");
             };
             if !f.color.is_empty() && f.color != hex {

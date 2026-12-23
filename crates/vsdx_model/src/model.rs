@@ -269,6 +269,9 @@ pub struct Connection {
     pub to: String,
     pub from_glue: String,
     pub to_glue: String,
+    /// AtGlue says of the begin and of the end whether it is where its glue
+    /// puts it, None when that cannot be derived.
+    pub at_glue: [Option<bool>; 2],
 }
 
 /// Hazard is a place where the page contradicts itself (contract

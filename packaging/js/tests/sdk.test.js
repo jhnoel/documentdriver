@@ -358,7 +358,7 @@ describe("a malformed call", () => {
     for (const place of [{ address: shape }, { at: shape }]) assert.equal(await deck.xml(place), await deck.xml(shape));
     assert.deepEqual(await deck.find({ query: "a", ignoreCase: true }), await deck.find("a", { ignoreCase: true }));
     const doc = /** @type {any} */ ((await docx.create("<p>a</p>")).document);
-    await assert.rejects(doc.read({ at: "x" }), /no option "at": it has kind, view, signal/);
+    await assert.rejects(doc.read({ at: "x" }), /no option "at": it has kind, view, limit, signal/);
     assert.equal(await doc.xml({ signal: undefined }), await doc.xml());
   });
 

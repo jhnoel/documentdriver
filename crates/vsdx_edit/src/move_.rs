@@ -24,6 +24,17 @@ impl MovedEnd {
 }
 
 impl Workspace {
+    /// leave_end records that end was left where it was though what it is
+    /// glued to moved, and why, as the reason of a stale_connector hazard.
+    pub fn leave_end(&self, end: MovedEnd, reason: &'static str) {
+        self.left.borrow_mut().insert(end, reason);
+    }
+
+    /// left_ends are the ends leave_end recorded, each with its last reason.
+    pub fn left_ends(&self) -> std::collections::BTreeMap<MovedEnd, &'static str> {
+        self.left.borrow().clone()
+    }
+
     /// MoveShape writes cells to the shape at shape (as SetCells does) and
     /// returns the connector ends that the move leaves stale, in Connect
     /// document order: a BeginX or EndX Connect whose connector and whose
