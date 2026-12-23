@@ -354,8 +354,7 @@ A scope is given after the file or by its flag, never both (as today).
   holds no live unsafe link, and is kept the same way.
 - **Changes.** xlsx, vsdx: an unchanged stored link is accepted; `tel`
   in xlsx. pptx: the `data-href` form in `html`. vsdx: file paths are
-  no longer written (my pick; the other: keep them as vsdx's own, since
-  Visio links to files).
+  no longer written (owner decision).
 
 ### D18 Names that match twice (R33)
 
@@ -383,7 +382,6 @@ A scope is given after the file or by its flag, never both (as today).
   (usage: a rule type `cellIs` was refused).
 - **Changes.** pptx: `geom`, dash, arrow and the body enumerations.
   xlsx: `align`, `valign`, `border`. docx, vsdx: little.
-- The other pick is to keep OOXML tokens as shown; see question 1.
 
 ### D21 The same mistake, the same answer (R6, R7, F8)
 
@@ -453,9 +451,12 @@ revision: the document with every change accepted, and with every
 change rejected, is the same under either value.
 
 - **Text.** In a tracked plan, `redline` says how the marks of a
-  change are made: `"diff"` (the default): the tool compares the
-  content replaced with its replacement and marks what differs;
-  `"exact"`: the marks are the ones the plan itself states. An
+  change are made: `"diff"` (the default): the old and the new text
+  are compared by word and only what differs is marked; `"exact"`: the
+  whole old text is marked deleted and the whole new text inserted, as
+  the plan wrote them; what a deletion would lose (an equation, field,
+  drawing, note or bookmark) stays in place unmarked and splits the
+  text. An
   operation that replaces content may carry the same field, which wins
   for that operation.
 - **Name.** `diff`, not `auto`: the value names the mechanism, and the
@@ -599,23 +600,34 @@ not after each.
 
 ## 6. Questions for the owner
 
-Decided by the owner on 2026-12-23 and folded in above: the Go
-reference is retired; a pptx object given no name takes the name
-PowerPoint would give; `change_mode` defaults to `direct` in docx
-`create` only; the field is `redline: diff | exact`, about the
-marks of a change and not the revision (D25).
+None is open: the answers are section 7.
 
-Still open:
-
-1. **Enumerated values (D20).** Shown as snake_case with the OOXML
-   token accepted, or shown as OOXML tokens as today? I picked
-   snake_case for one vocabulary; the cost is that `read` no longer
-   shows the spelling `xml` shows, and item 9 grows.
-2. **vsdx links to files (D17).** Drop writing them (my pick), or keep
-   them as vsdx's own exception?
 Not decidable without Office, and unchanged by this document: every
 "Visio unconfirmed" item; the table of PowerPoint's default object
 names (D10) should be taken from PowerPoint-authored files; and that
 PowerPoint and Word open the output of the reshaped operations as they
 open today's (the written bytes do not change with a field's name, so
 the risk is in items 10, 14 and 17 only).
+
+## 7. Signed by the owner (2026-12-23)
+
+The owner approved this target. Their answers, which hold wherever the
+text above could be read otherwise:
+
+1. **Direction.** Greenfield: no weight on today's forms; what is best
+   going forward.
+2. **Enumerated values (D20).** Shown in snake_case; the OOXML token
+   is accepted as input.
+3. **The Go program** is retired; the work is done once, in Rust.
+4. **vsdx links to files (D17)** are no longer written.
+5. **A pptx object added without a name (D10)** gets the name
+   PowerPoint would give ("Rectangle 5"), a stated exception to P2,
+   not `""`.
+6. **`redline` (D25).** The field is `redline`; its values are `diff`
+   (the default) and `exact`. It is about how a change is marked; the
+   revision is the same under either. The plan sets it and an
+   operation may override it; with `change_mode: direct` it is
+   `invalid_plan`. `auto`, `revision_grain`, `revisions`, `word`,
+   `minimal` and `as_authored` are not used.
+7. **docx `create` (D13)** may leave `change_mode` out; it is then
+   `direct`. Nowhere else has it a default.
