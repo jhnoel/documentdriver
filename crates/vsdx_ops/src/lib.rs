@@ -138,3 +138,4 @@ pub use specs::*;
 pub use table::*;
 pub(crate) use text_base::*;
 pub(crate) use text_keep::*;
+pub(crate) use vsdx_inherit::{structure_type, text_shape_of};

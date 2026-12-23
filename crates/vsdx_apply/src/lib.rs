@@ -15,6 +15,8 @@ pub(crate) use copies::*;
 pub(crate) use deleted::*;
 
 #[cfg(test)]
+mod find_test;
+#[cfg(test)]
 mod index_test;
 #[cfg(test)]
 mod input_forms_test;

@@ -1224,8 +1224,15 @@ List the shapes and shape data whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per shape whose text, or shape
 data row whose value, contains the query, as {"at", "text"}. A shape that
-shows its master's text matches on it. A cut search has truncated.after, the
-last match returned.
+shows its master's text matches on it. text.replace at that address takes the
+query, spelled as text shows it, as select. After "Q3 plan" is found at
+page0/s5:
+  {"ops": [{"op": "text.replace", "at": "page0/s5", "select": "Q3 plan", "with": "Q4 plan"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a field, a line_break or a paragraph_break, or is the text of a container (a
+list or a callout too), a picture or an object of kind other, or is shape_data
+(prop.set writes that). A cut search has truncated.after, the last match
+returned.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case

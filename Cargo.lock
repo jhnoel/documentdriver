@@ -988,6 +988,7 @@ dependencies = [
  "vsdx_doc",
  "vsdx_inherit",
  "vsdx_model",
+ "vsdx_text",
  "vsdx_view",
  "vsdx_vsd",
 ]
