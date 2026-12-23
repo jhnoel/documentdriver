@@ -52,18 +52,9 @@ func (o *InsertRows) Run(env *Env) error {
 	if len(g.rows)+o.Count.Int() > structuralLimit {
 		return reject("operation_failed", "count", "the table would have more than %d rows", structuralLimit)
 	}
-	var contents []paragraphHTML
-	if o.Cells != nil {
-		if n := len(*o.Cells); n > width {
-			return reject("operation_failed", "cells", "cells has %d entries but the row has %d cells: remove cells[%d..]", n, width, width)
-		}
-		for i, s := range *o.Cells {
-			c, err := cellHTML(s, rowCellField(i))
-			if err != nil {
-				return err
-			}
-			contents = append(contents, c)
-		}
+	contents, err := lineHTML(o.Cells, "row", width)
+	if err != nil {
+		return err
 	}
 	if o.Alias != nil {
 		if err := env.cellAliasesFree("row", *o.Alias, o.Count.Int(), width); err != nil {
@@ -108,15 +99,11 @@ func (o *InsertRows) Run(env *Env) error {
 			return err
 		}
 	}
-	opt := env.cellOptions()
-	for i, c := range contents {
-		groups, err := fillCell(h, paras[i], c, opt, rowCellField(i))
-		if err != nil {
-			return err
-		}
-		if env.Mode != ModeTrack {
-			continue
-		}
+	groups, err := env.fillLine(h, paras, contents)
+	if err != nil {
+		return err
+	}
+	if env.Mode == ModeTrack {
 		for _, g := range groups {
 			if _, err := env.Rev.Insert(h, g); err != nil {
 				return err
@@ -131,6 +118,3 @@ func (o *InsertRows) Run(env *Env) error {
 	}
 	return env.nameCells(*o.Alias, ids, width)
 }
-
-// rowCellField is the plan path of the html of the new row's cell i.
-func rowCellField(i int) string { return "cells[" + strconv.Itoa(i) + "]" }

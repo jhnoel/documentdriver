@@ -306,6 +306,9 @@ var deleteTableRules = []Rule{
 		`{"op":"table.delete","at":"1"}`),
 }
 
+// oneLineMsg is the rule of cells: the html of one new row or column.
+const oneLineMsg = "cells needs count 1"
+
 var insertRowsRules = []Rule{
 	addressRule(2, func(r *InsertRows) string { return r.At },
 		`{"op":"row.insert","at":"table:1/row:0","position":"after","count":1}`),
@@ -315,7 +318,7 @@ var insertRowsRules = []Rule{
 	rule(countMsg, "count",
 		func(r *InsertRows) bool { return badCount(r.Count) },
 		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":0}`),
-	rule("cells needs count 1", "count",
+	rule(oneLineMsg, "count",
 		func(r *InsertRows) bool { return r.Cells != nil && r.Count != 1 },
 		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}`),
 }
@@ -337,6 +340,9 @@ var insertColumnsRules = []Rule{
 	rule(countMsg, "count",
 		func(c *InsertColumns) bool { return badCount(c.Count) },
 		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":101}`),
+	rule(oneLineMsg, "count",
+		func(c *InsertColumns) bool { return c.Cells != nil && c.Count != 1 },
+		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":2,"cells":["a"]}`),
 }
 
 var deleteColumnsRules = []Rule{

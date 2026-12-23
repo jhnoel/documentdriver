@@ -3,6 +3,7 @@ package ops
 import (
 	"strconv"
 
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -12,6 +13,7 @@ type InsertColumns struct {
 	At       string         `json:"at"`
 	Position InsertPosition `json:"position"`
 	Count    Whole          `json:"count"`
+	Cells    *[]string      `json:"cells" default:"null" chars:"xml"`
 	Alias    *string        `json:"as" default:"null"`
 }
 
@@ -63,8 +65,9 @@ func gridFits(at string, g *tableGrid, width int) error {
 // Run inserts count columns before or after a grid column of a plain
 // grid (table_structure.rs edit, insert_columns): each row gets empty
 // cells like its cell in that column, and the grid copies of its
-// w:gridCol. Direct only. With `as`, "$as/row:N/cell:M" names the new
-// cells (M counting the new cells of row N).
+// w:gridCol. cells fills the one new column. Direct only. With `as`,
+// "$as/row:N/cell:M" names the new cells (M counting the new cells of row
+// N) and "$as_rNcM" the cell's paragraph.
 func (o *InsertColumns) Run(env *Env) error {
 	if err := env.refuseTracked("column.insert"); err != nil {
 		return err
@@ -87,7 +90,16 @@ func (o *InsertColumns) Run(env *Env) error {
 	if width+o.Count.Int() > structuralLimit {
 		return reject("operation_failed", "count", "the table would have more than %d columns", structuralLimit)
 	}
-	_, main, err := env.tableRegion(t.table, o.At)
+	contents, err := lineHTML(o.Cells, "column", len(g.rows))
+	if err != nil {
+		return err
+	}
+	if o.Alias != nil {
+		if err := env.cellAliasesFree("column", *o.Alias, len(g.rows), o.Count.Int()); err != nil {
+			return err
+		}
+	}
+	h, main, err := env.tableRegion(t.table, o.At)
 	if err != nil {
 		return err
 	}
@@ -112,6 +124,7 @@ func (o *InsertColumns) Run(env *Env) error {
 		}
 		return made, nil
 	}
+	var paras []*tree.Node
 	for ri, r := range g.rows {
 		anchor := r.cells[col].tc
 		made, err := place(anchor, func() (*tree.Node, error) { return blankCell(env, anchor) })
@@ -120,7 +133,17 @@ func (o *InsertColumns) Run(env *Env) error {
 		}
 		for ci, c := range made {
 			bound["row:"+strconv.Itoa(ri+1)+"/cell:"+strconv.Itoa(ci+1)] = c
+			paras = append(paras, model.ChildW(c, "p"))
 		}
+	}
+	var ids []string
+	if o.Alias != nil {
+		if ids, err = env.cellIDs(h, main, paras); err != nil {
+			return err
+		}
+	}
+	if _, err := env.fillLine(h, paras, contents); err != nil {
+		return err
 	}
 	gc := g.cols[col]
 	if _, err := place(gc, func() (*tree.Node, error) { return env.WS.Core().Copy(gc) }); err != nil {
@@ -129,5 +152,8 @@ func (o *InsertColumns) Run(env *Env) error {
 	if err := env.refreshTables(); err != nil {
 		return err
 	}
-	return env.bindInserted(o.Alias, bound)
+	if err := env.bindInserted(o.Alias, bound); err != nil || o.Alias == nil {
+		return err
+	}
+	return env.nameCells(*o.Alias, ids, o.Count.Int())
 }

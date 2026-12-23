@@ -11,8 +11,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// The content and the aliases of new table cells, for table.insert and
-// row.insert.
+// The content and the aliases of new table cells, for table.insert,
+// row.insert and column.insert.
 
 // cellHTML parses the html s of a new cell, given at field; "" is an
 // empty cell. An equation is a new one, whatever address it was read at.
@@ -35,6 +35,45 @@ func cellHTML(s, field string) (paragraphHTML, error) {
 		}
 	}
 	return h, nil
+}
+
+// lineHTML parses cells, the html of each of the n cells of one new row
+// or column (line), in order; more than n are refused.
+func lineHTML(cells *[]string, line string, n int) ([]paragraphHTML, error) {
+	if cells == nil {
+		return nil, nil
+	}
+	if k := len(*cells); k > n {
+		return nil, reject("operation_failed", "cells", "cells has %d entries but the %s has %d cells: remove cells[%d..]", k, line, n, n)
+	}
+	contents := make([]paragraphHTML, len(*cells))
+	for i, s := range *cells {
+		var err error
+		if contents[i], err = cellHTML(s, lineField(i)); err != nil {
+			return nil, err
+		}
+	}
+	return contents, nil
+}
+
+// lineField is the plan path of the html of cell i of one new row or
+// column.
+func lineField(i int) string { return "cells[" + strconv.Itoa(i) + "]" }
+
+// fillLine writes contents (lineHTML) into the first of paras, the empty
+// paragraphs of new cells. The groups are what a tracked insertion
+// records.
+func (env *Env) fillLine(h *core.Handle, paras []*tree.Node, contents []paragraphHTML) ([][]*tree.Node, error) {
+	opt := env.cellOptions()
+	var groups [][]*tree.Node
+	for i, c := range contents {
+		g, err := fillCell(h, paras[i], c, opt, lineField(i))
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, g...)
+	}
+	return groups, nil
 }
 
 // cellOptions is how the content of new cells is built.
@@ -67,7 +106,7 @@ func cellAlias(alias string, r, c int) string {
 }
 
 // cellAliasesFree refuses alias, which names a new kind ("table",
-// "row"), when one of the names of its rows x cols cells is taken.
+// "row", "column"), when one of the names of its rows x cols cells is taken.
 func (env *Env) cellAliasesFree(kind, alias string, rows, cols int) error {
 	for r := range rows {
 		for c := range cols {

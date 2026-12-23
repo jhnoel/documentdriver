@@ -282,8 +282,8 @@ Rules for both tools:
   `ops[0].rules[0].formulas[0]`), with the character and its byte
   offset in the message (`name holds the character U+0001 at byte 1,
   …`). These fields are: docx `html` (`paragraph.replace`,
-  `paragraph.insert`, `header.set`, `footer.set`), `table.insert` and
-  `row.insert` `cells`, `comment.add` and `comment.reply` `text`, and the plan's
+  `paragraph.insert`, `header.set`, `footer.set`), `table.insert`,
+  `row.insert` and `column.insert` `cells`, `comment.add` and `comment.reply` `text`, and the plan's
   `author`; pptx `name`, `descr` and `title` (`object.add`,
   `object.set`), `group.create` `name` and `text.replace` `with`; xlsx
   `number_format`, formulas (a value starting with `=`, `formula1`,
@@ -712,8 +712,8 @@ and the defaults a new `w:pgMar` starts from) and columns, `list.set`
 levels' indents and the template levels of a list in html, a new
 table's grid (`table.insert`) and the widths, spacing, margins and
 heights of a table from html, the spacing and indents of a paragraph
-from html (`paragraph.insert`, `paragraph.replace`, `table.insert`
-and `row.insert` cells, `header.set`, `footer.set`), and the separators of a new notes
+from html (`paragraph.insert`, `paragraph.replace`, `table.insert`,
+`row.insert` and `column.insert` cells, `header.set`, `footer.set`), and the separators of a new notes
 part (`0pt` and `12pt` in a Strict one, as Word writes them).
 
 | Noun | Operations |
@@ -737,6 +737,9 @@ empty. It needs `count` 1 (`invalid_operation` at `count`), and more
 entries than the row has cells are `operation_failed` at `cells`. With
 `as` `r`, `$r_r1c2` is the paragraph in cell 2 of new row 1, with or
 without `cells`. A tracked row is inserted with its text.
+`column.insert` (direct only) takes `cells` the same way, one html for
+each cell of the new column from the top; `$c_r2c1` is the paragraph in
+the new cell of row 2.
 
 **xlsx**:
 
@@ -2165,7 +2168,7 @@ part name. An empty list means the output is complete.
 | `new_base` | hash of the file written; use it as `base` of the next plan. Absent on a dry run; equal to `base` for a no-op |
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
-| `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and cell paragraph (`r_r1c1`), and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them |
+| `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and cell paragraph (`r_r1c1`), and `column.insert` each inserted cell (`c/row:1/cell:1`) and cell paragraph (`c_r1c1`), the alias forms a plan uses for them |
 | `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_speaker_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
 | `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name |
 | `hazards` | places where the document now contradicts itself, or lost what `read` does not show (docx `lost-direction`); `new` marks those this plan introduced. The tool reports them and never fixes them |
@@ -2914,7 +2917,7 @@ are the author's insertion.
   with `invalid_operation` at `<field><footnote>` (`ops[0].html<footnote>`;
   `<field><endnote>` for an endnote):
   in a paragraph of a header, footer, note, comment or text box; in
-  `header.set`, `footer.set`, `table.insert` and `row.insert` cells; inside a
+  `header.set`, `footer.set`, `table.insert`, `row.insert` and `column.insert` cells; inside a
   `<footnote>` or an `<endnote>` (at the inner note's element). An image in a note's content is refused at `html<img>`
   (create) or the field (operations), a placeholder at the field.
 - `read` shows a note as it shows existing ones: the reference as the

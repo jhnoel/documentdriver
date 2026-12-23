@@ -1155,18 +1155,20 @@ export interface RowFormatFormat {
 /**
  * column.insert
  *
- * Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.
+ * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.
  *
  * fields:
  *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
  *   position           before|after, required. Before or after at.
  *   count              integer, required. 1 to 100.
- *   as                 string, optional. A name for what is new; later operations write $name for it.
+ *   cells              list of string, optional. The new column's content, inline HTML for each cell from the top; with count 1.
+ *   as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs.
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
  *   as must match [A-Za-z_][A-Za-z0-9_]*
  *   count must be 1..100
+ *   cells needs count 1
  */
 export interface ColumnInsert {
   op: "column.insert";
@@ -1176,7 +1178,9 @@ export interface ColumnInsert {
   position: "before" | "after";
   /** 1 to 100. */
   count: number;
-  /** A name for what is new; later operations write $name for it. */
+  /** The new column's content, inline HTML for each cell from the top; with count 1. */
+  cells?: readonly string[];
+  /** A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs. */
   as?: string;
 }
 

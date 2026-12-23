@@ -1,0 +1,1 @@
+{"ops":[{"op":"column.insert","at":"table:1/column:1","position":"after","count":2,"cells":["a"]}]}

@@ -185,3 +185,31 @@ fn insert_row_cells() {
         assert_eq!(refused(cells), want);
     }
 }
+
+/// column.insert fills its new column from cells, from the top, the cells
+/// left out empty, and a later operation writes to a cell's paragraph by
+/// its alias.
+#[test]
+fn insert_column_cells() {
+    let (dir, path) = write_docx(GRID_BODY);
+    let out = dir.file("out.docx");
+    let ops = r#"[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["<b>new</b>"],"as":"c"},{"op":"text.insert","at":"$c_r2c1","position":"after","with":"filled"}]"#;
+    run_plan(&path, &out, DIRECT, ops).unwrap();
+    let xml = main_xml(&out);
+    for want in [
+        r#"<w:t>new</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000012">"#,
+        r#"<w:t>filled</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000022">"#,
+    ] {
+        assert!(xml.contains(want), "no {want} in {xml}");
+    }
+    let shown = project(&out).unwrap();
+    assert!(
+        shown.contains("<b>new</b>") && shown.contains("filled"),
+        "{shown}"
+    );
+    let more = r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["a","b","c"]}"#;
+    assert_eq!(
+        after(GRID_BODY, DIRECT, more),
+        Err("operation_failed ops[0].cells".to_string())
+    );
+}

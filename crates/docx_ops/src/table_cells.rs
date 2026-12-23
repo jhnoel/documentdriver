@@ -2,8 +2,8 @@ use crate::*;
 use ooxml_tree::Node;
 use std::rc::Rc;
 
-// The content and the aliases of new table cells, for table.insert and
-// row.insert.
+// The content and the aliases of new table cells, for table.insert,
+// row.insert and column.insert.
 
 /// cellHTML parses the html s of a new cell, given at field; "" is an
 /// empty cell. An equation is a new one, whatever address it was read at.
@@ -51,6 +51,35 @@ pub(crate) fn fill_cell(
     Ok(content.groups)
 }
 
+/// lineHTML parses cells, the html of each of the n cells of one new row
+/// or column (line), in order; more than n are refused.
+pub(crate) fn line_html(
+    cells: Option<&[String]>,
+    line: &str,
+    n: i64,
+) -> gostd::Result<Vec<ParagraphHTML>> {
+    let cells = cells.unwrap_or_default();
+    if cells.len() as i64 > n {
+        return Err(reject(
+            "operation_failed",
+            "cells",
+            format!(
+                "cells has {} entries but the {line} has {n} cells: remove cells[{n}..]",
+                cells.len()
+            ),
+        ));
+    }
+    (cells.iter().enumerate())
+        .map(|(i, s)| cell_html(s, &line_field(i)))
+        .collect()
+}
+
+/// lineField is the plan path of the html of cell i of one new row or
+/// column.
+fn line_field(i: usize) -> String {
+    format!("cells[{i}]")
+}
+
 /// cellAlias names the paragraph of new row r, column c (from 0) of what
 /// alias names.
 fn cell_alias(alias: &str, r: i64, c: i64) -> String {
@@ -58,6 +87,23 @@ fn cell_alias(alias: &str, r: i64, c: i64) -> String {
 }
 
 impl Env {
+    /// fillLine writes contents (lineHTML) into the first of paras, the empty
+    /// paragraphs of new cells. The groups are what a tracked insertion
+    /// records.
+    pub(crate) fn fill_line(
+        self: &Rc<Self>,
+        h: &Rc<ooxml_edit::Handle>,
+        paras: &[Node],
+        contents: &[ParagraphHTML],
+    ) -> gostd::Result<Vec<Vec<Node>>> {
+        let opt = self.cell_options();
+        let mut groups = Vec::new();
+        for (i, (c, &p)) in contents.iter().zip(paras).enumerate() {
+            groups.extend(fill_cell(h, p, c, &opt, &line_field(i))?);
+        }
+        Ok(groups)
+    }
+
     /// cellOptions is how the content of new cells is built.
     pub(crate) fn cell_options(self: &Rc<Self>) -> docx_build::Options {
         let ws = self.work();
@@ -71,7 +117,7 @@ impl Env {
     }
 
     /// cellAliasesFree refuses alias, which names a new kind ("table",
-    /// "row"), when one of the names of its rows x cols cells is taken.
+    /// "row", "column"), when one of the names of its rows x cols cells is taken.
     pub(crate) fn cell_aliases_free(
         &self,
         kind: &str,

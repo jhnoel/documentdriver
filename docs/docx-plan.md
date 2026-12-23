@@ -37,7 +37,7 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | [`row.insert`](#rowinsert) | Exact | 4 |
 | [`row.delete`](#rowdelete) | Exact | 2 |
 | [`row.format`](#rowformat) | Exact | 5 |
-| [`column.insert`](#columninsert) | DirectOnly | 3 |
+| [`column.insert`](#columninsert) | DirectOnly | 4 |
 | [`column.delete`](#columndelete) | DirectOnly | 2 |
 | [`cell.merge`](#cellmerge) | DirectOnly | 2 |
 | [`cell.split`](#cellsplit) | DirectOnly | 1 |
@@ -445,7 +445,7 @@ Change mode: Exact.
 
 ### column.insert
 
-Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.
+Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.
 
 Change mode: DirectOnly.
 
@@ -454,6 +454,7 @@ Change mode: DirectOnly.
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
 | `count` | Whole | yes |  |  |
+| `cells` | list of string | no |  |  |
 | `as` | string | no |  |  |
 
 | # | Rule message | Path |
@@ -461,6 +462,7 @@ Change mode: DirectOnly.
 | 1 | at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
 | 3 | count must be 1..100 | `count` |
+| 4 | cells needs count 1 | `count` |
 
 ### column.delete
 

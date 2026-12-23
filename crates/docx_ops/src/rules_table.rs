@@ -483,6 +483,9 @@ pub(crate) fn delete_table_rules() -> Vec<Rule> {
     )]
 }
 
+/// oneLineMsg is the rule of cells: the html of one new row or column.
+const ONE_LINE_MSG: &str = "cells needs count 1";
+
 pub(crate) fn insert_rows_rules() -> Vec<Rule> {
     vec![
         address_rule(
@@ -503,7 +506,7 @@ pub(crate) fn insert_rows_rules() -> Vec<Rule> {
             r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":0}"#,
         ),
         rule(
-            "cells needs count 1",
+            ONE_LINE_MSG,
             "count",
             |r: &InsertRows| r.cells.is_some() && r.count.0 != 1,
             r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}"#,
@@ -545,6 +548,12 @@ pub(crate) fn insert_columns_rules() -> Vec<Rule> {
             "count",
             |c: &InsertColumns| bad_count(c.count),
             r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":101}"#,
+        ),
+        rule(
+            ONE_LINE_MSG,
+            "count",
+            |c: &InsertColumns| c.cells.is_some() && c.count.0 != 1,
+            r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":2,"cells":["a"]}"#,
         ),
     ]
 }

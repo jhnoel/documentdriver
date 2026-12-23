@@ -39,7 +39,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "column.insert",
-                "Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.",
+                "Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.",
             ),
             (
                 "comment.add",

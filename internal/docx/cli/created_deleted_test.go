@@ -66,7 +66,7 @@ func TestAliasesAfterDelete(t *testing.T) {
 			want: map[string]string{"t": "table:1", "t_r1c1": "*", "r/row:2": "table:1/row:1", "r_r2c1": "*"}},
 		{name: "column insert",
 			ops:  `{"op":"table.insert","at":"00000001","position":"after","rows":2,"columns":1,"as":"t"},{"op":"column.insert","at":"$t/column:1","position":"after","count":1,"as":"c"}`,
-			want: map[string]string{"t": "table:1", "t_r1c1": "*", "t_r2c1": "*", "c/row:1/cell:1": "table:1/row:1/cell:2", "c/row:2/cell:1": "table:1/row:2/cell:2"}},
+			want: map[string]string{"t": "table:1", "t_r1c1": "*", "t_r2c1": "*", "c/row:1/cell:1": "table:1/row:1/cell:2", "c/row:2/cell:1": "table:1/row:2/cell:2", "c_r1c1": "*", "c_r2c1": "*"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := helloDocx(t)

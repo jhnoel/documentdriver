@@ -77,21 +77,7 @@ impl InsertRows {
                 format!("the table would have more than {STRUCTURAL_LIMIT} rows"),
             ));
         }
-        let cells = self.cells.as_deref().unwrap_or_default();
-        if cells.len() as i64 > width {
-            return Err(reject(
-                "operation_failed",
-                "cells",
-                format!(
-                    "cells has {} entries but the row has {width} cells: remove cells[{width}..]",
-                    cells.len()
-                ),
-            ));
-        }
-        let mut contents = Vec::with_capacity(cells.len());
-        for (i, s) in cells.iter().enumerate() {
-            contents.push(cell_html(s, &format!("cells[{i}]"))?);
-        }
+        let contents = line_html(self.cells.as_deref(), "row", width)?;
         if let Some(alias) = &self.alias {
             env.cell_aliases_free("row", alias, count, width)?;
         }
@@ -122,13 +108,10 @@ impl InsertRows {
             Some(_) => env.cell_ids(&h, &main, &paras)?,
             None => Vec::new(),
         };
-        let opt = env.cell_options();
-        for (i, (c, &p)) in contents.iter().zip(&paras).enumerate() {
-            let groups = fill_cell(&h, p, c, &opt, &format!("cells[{i}]"))?;
-            if env.mode.0 == MODE_TRACK {
-                for g in &groups {
-                    env.reviser().insert(&h, g)?;
-                }
+        let groups = env.fill_line(&h, &paras, &contents)?;
+        if env.mode.0 == MODE_TRACK {
+            for g in &groups {
+                env.reviser().insert(&h, g)?;
             }
         }
         env.refresh_tables()?;
