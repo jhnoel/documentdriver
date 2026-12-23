@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/math"
@@ -143,8 +142,8 @@ var formatTextRules = []Rule{
 		func(f *FormatText) bool { return isTrue(f.Superscript) && isTrue(f.Subscript) },
 		`{"op":"text.format","at":"0000000A","select":"x","superscript":true,"subscript":true}`),
 	rule("color must be #RRGGBB", "color",
-		func(f *FormatText) bool { return f.Color != nil && !textColor(*f.Color) },
-		`{"op":"text.format","at":"0000000A","select":"x","color":"#abcdef"}`),
+		func(f *FormatText) bool { return f.Color != nil && !isColor(*f.Color) },
+		`{"op":"text.format","at":"0000000A","select":"x","color":"red"}`),
 	rule("text.format requires a property", "",
 		func(f *FormatText) bool {
 			return f.Style == nil && f.Bold == nil && f.Italic == nil && f.Underline == nil && f.Strike == nil &&
@@ -164,21 +163,6 @@ var formatTextRules = []Rule{
 
 // isTrue reports whether an optional boolean is present and true.
 func isTrue(b *bool) bool { return b != nil && *b }
-
-// textColor is format_text's color check: "#" and six uppercase hex
-// digits.
-func textColor(c string) bool {
-	x, ok := strings.CutPrefix(c, "#")
-	if !ok || len(x) != 6 {
-		return false
-	}
-	for i := 0; i < len(x); i++ {
-		if !isHexDigit(x[i]) {
-			return false
-		}
-	}
-	return c == strings.ToUpper(c)
-}
 
 // overIndent reports whether an indentation is present and longer, in
 // either direction, than Word's largest length.
@@ -289,7 +273,7 @@ func levelProblem(i int, l ListLevel) (string, string, bool) {
 	if l.MarkerFont != nil && *l.MarkerFont == "" {
 		return "invalid list marker font or six-digit RGB color", at + ".marker_font", true
 	}
-	if l.MarkerColor != nil && !hexDigits(*l.MarkerColor, 6) {
+	if l.MarkerColor != nil && !isColor(*l.MarkerColor) {
 		return "invalid list marker font or six-digit RGB color", at + ".marker_color", true
 	}
 	return "", "", false

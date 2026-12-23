@@ -108,7 +108,7 @@ pub fn parse_highlight_color(value: &str) -> gostd::Result<HighlightColor> {
 pub fn highlight_from_css(value: &str) -> gostd::Result<HighlightColor> {
     match (0u8..)
         .zip(HIGHLIGHT_CSS)
-        .find(|(_, c)| ascii::equal_fold(c, value))
+        .find(|(_, c)| ascii::equal_fold(c, value) || ascii::equal_fold(c, &format!("#{value}")))
     {
         Some((i, _)) => Ok(HighlightColor(i)),
         None => Err(gostd::errorf!(

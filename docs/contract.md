@@ -682,7 +682,9 @@ them per operation.
   `a5`; a header's or footer's `kind` `default` (the one meant when left
   out), `first`, `even`; a comment's `status` `open`, `resolved`.
 - **Colours** are `#RRGGBB` in upper case; `marker_color` of a `list.set`
-  level is six hex digits without the `#`.
+  level is six hex digits without the `#`. Six hex digits in either case,
+  with or without the `#`, are taken as that, also in `html`; results
+  show the standard form.
 - **`html`** of `paragraph.insert` is a string, or a list of strings: a
   list gives one paragraph per string.
 

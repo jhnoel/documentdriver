@@ -448,9 +448,9 @@ pub(crate) fn points(name: &str, v: &str) -> std::result::Result<i64, gostd::Err
     }
 }
 
-/// hexColor reads #RRGGBB, or #RGB, as RRGGBB.
+/// hexColor reads #RRGGBB, #RGB or RRGGBB as RRGGBB.
 pub(crate) fn hex_color(v: &str) -> Option<String> {
-    let hex = v.strip_prefix('#')?;
+    let hex = v.strip_prefix('#').or((v.len() == 6).then_some(v))?;
     if !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
@@ -577,7 +577,8 @@ mod tests {
     fn hex_colors() {
         assert_eq!(hex_color("#00ffaB").as_deref(), Some("00FFAB"));
         assert_eq!(hex_color("#0fb").as_deref(), Some("00FFBB"));
-        for v in ["", "#", "00ffab", "#00ffa", "#00ffabc", "#00ffag", "#é0000"] {
+        assert_eq!(hex_color("00ffaB").as_deref(), Some("00FFAB"));
+        for v in ["", "#", "fff", "#00ffa", "#00ffabc", "#00ffag", "#é0000"] {
             assert_eq!(hex_color(v), None, "{v}");
         }
     }

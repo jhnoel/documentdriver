@@ -430,10 +430,10 @@ func points(name, v string) (int64, error) {
 	return int64(math.Round(f * 20)), nil
 }
 
-// hexColor reads #RRGGBB, or #RGB, as RRGGBB.
+// hexColor reads #RRGGBB, #RGB or RRGGBB as RRGGBB.
 func hexColor(v string) (string, bool) {
 	hex, ok := strings.CutPrefix(v, "#")
-	if !ok || strings.Trim(hex, "0123456789abcdefABCDEF") != "" {
+	if !ok && len(hex) != 6 || strings.Trim(hex, "0123456789abcdefABCDEF") != "" {
 		return "", false
 	}
 	if len(hex) == 3 {
