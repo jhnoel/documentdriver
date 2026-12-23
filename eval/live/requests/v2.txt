@@ -1,0 +1,3 @@
+input: a/flow.vsdx
+
+In flow.vsdx: rename the page 'Notes' to 'Legend'; add another page called 'Returns' with one box labelled 'Return received'; make Legend the first page; on the flow page remove the 'Ship goods' step together with the connector that leads to it; and change the text 'Check stock' to 'Check stock level'. Then delete the Returns page again. Save as out.vsdx.

@@ -16,14 +16,16 @@ export class Document extends Base {
    * (id, name, state, stored dimension, freeze, tables), names (name, scope,
    * refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
    * and notes. freeze is the first cell that scrolls, left out when nothing is
-   * frozen. With `sheet: "Budget"` (its used range) or `range`: the cells, keyed
-   * by address ("B2": 1200), with the range read, the sheet's used range, merges,
-   * and hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero
-   * is not hidden; only rows and columns marked hidden are listed. hyperlinks,
+   * frozen; comments is how many a sheet has, left out when none. With
+   * `sheet: "Budget"` (its used range) or `range`: the cells, keyed by address
+   * ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+   * rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+   * hidden; only rows and columns marked hidden are listed. hyperlinks,
    * validations and conditional_formats are those that meet the range, whole, each
    * with at and the fields of the operation that sets it; auto_filter is the
-   * sheet's filter when it meets the range. A chartsheet, dialog or macro sheet
-   * has no cells, and a note.
+   * sheet's filter when it meets the range; comments are those on its cells, as
+   * `kind: "comments"` shows them. A chartsheet, dialog or macro sheet has no
+   * cells, and a note.
    *
    * `view: "cells"` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
    * v is the value the file stored, left out when it stored none. `view: "values"`
@@ -53,9 +55,13 @@ export class Document extends Base {
    * range.format's fields, so sending one back as range.format changes nothing.
    * Default fields are left out; a format these fields cannot show (a theme
    * colour, a pattern fill, edges that differ, a row's or column's own format) is
-   * left out with a note. `xlsx.help("values")` lists the value forms. Every
-   * result starts with base, the file's hash, and has notes ({"at","reason"}, at
-   * most 1,000): what could not be read or shown. Read never writes.
+   * left out with a note. columns ({"at":"Budget!C:E","width":20}, in characters)
+   * and rows ({"at":"Budget!5:7","height":30}, in points) are the widths and
+   * heights set by hand, in column.format's and row.format's fields; one Excel
+   * sizes by itself is not listed. `xlsx.help("values")` lists the value forms.
+   * Every result starts with base, the file's hash, and has notes
+   * ({"at","reason"}, at most 1,000): what could not be read or shown. Read never
+   * writes.
    */
   read(...given: [options?: ReadOptions] | [sheetOrRange: string, options?: ReadOptions]): Promise<Result>;
 
@@ -93,9 +99,9 @@ export class Document extends Base {
    * parts that are as they were).
    *
    * plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-   * The plan envelope has ops, and optionally base (the hash read shows), author
-   * (the name comments are by; required when the plan adds one) and contract. A
-   * plan that fails changes nothing.
+   * The plan envelope has ops, and optionally base (the hash read shows) and
+   * author (the name comments are by; required when the plan adds one). A plan
+   * that fails changes nothing.
    *
    * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
    * still runs). `changed: "ids"` returns each changed unit's id only; full (the
@@ -106,11 +112,24 @@ export class Document extends Base {
    *
    * changed has one unit for each thing the plan changed, at its address in the
    * saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
-   * truncated), a sheet {"id","formulas_adjusted"}, a name and a table as read
-   * lists them, with an id. What a later operation deleted is left out, and a plan
-   * that changes nothing has "changed": []. aliases gives the address of each
-   * sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its
-   * sheet through renames. A VBA project is copied as it is.
+   * truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+   * validations, conditional_formats, auto_filter, comments, styles; an empty
+   * list, or an empty auto_filter, says there is none now); rows and columns that
+   * got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+   * sheet, a name and a table as read lists them, with an id, a sheet also with
+   * formulas_adjusted; the workbook's properties that changed,
+   * {"id":"document","properties"}. A sheet that was renamed, and a name that
+   * belongs to it, has also was, its old address; deleted does not list it.
+   * Comments, hyperlinks, validations, merges, conditional formats and filters
+   * have no address of their own: one that was removed is missing from the entry
+   * of its cells, and deleted lists only sheets, names, tables, rows and columns
+   * (a deleted sheet stands for what was on it). Both lists are in the workbook's
+   * order, a sheet before what is on it. A range inside another one listed is part
+   * of that entry, and everything is shown as the plan leaves it. What a later
+   * operation deleted is left out, and a plan that changes nothing has "changed":
+   * []. aliases gives the address of each sheet a plan named with as (sheet.add,
+   * sheet.duplicate); $name follows its sheet through renames. A VBA project is
+   * copied as it is.
    *
    * An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
    * in the name doubled), has no $, and is not name: or a table's range.
@@ -155,6 +174,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
 /** Several topics in one call. One there is no help on is then a line that names the nearest. */
 export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
 export function help(...topics: string[]): Promise<string>;
+/** This module, as the package's index has it. */
+export * as xlsx from "./xlsx.js";
 
 /**
  * Make a new workbook, optionally with a plan applied.
@@ -183,9 +204,9 @@ export interface ReadOptions extends CallOptions {
   group?: boolean;
   /** at most n cells, cut at a whole row (default 10000; 0 is no limit) */
   limit?: number;
-  /** what to list (default workbook; comments: every cell comment, with `sheet` one sheet's; names, tables and styles are not yet supported) */
-  kind?: "workbook" | "names" | "tables" | "styles" | "comments";
-  /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields */
+  /** what to list (default workbook, with its names and tables; comments: every cell comment, with `sheet` one sheet's) */
+  kind?: "workbook" | "comments";
+  /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand */
   detail?: "styles";
 }
 
@@ -224,8 +245,6 @@ export interface Plan {
   author?: string;
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 
@@ -464,7 +483,7 @@ export interface ColumnDelete {
 /**
  * row.format
  *
- * Sets the height of rows (points) or hides or shows them. The rows are not listed in changed.
+ * Sets the height of rows (points, as `read({ detail: "styles" })` shows them) or hides or shows them.
  *
  * example:
  *   {"op": "row.format", "at": "Budget!1:1", "height": 24}
@@ -491,7 +510,7 @@ export interface RowFormat {
 /**
  * column.format
  *
- * Sets the width of columns (Excel character widths, as read shows them) or hides or shows them. The columns are not listed in changed.
+ * Sets the width of columns (Excel character widths, as `read({ detail: "styles" })` shows them) or hides or shows them.
  *
  * example:
  *   {"op": "column.format", "at": "Budget!B:C", "width": 14}
@@ -1107,7 +1126,7 @@ export interface SheetReorder {
 /**
  * sheet.delete
  *
- * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet and its names; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
+ * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet, which stands for its names and tables; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
  *
  * example:
  *   {"op": "sheet.delete", "at": "sheet:Notes"}
@@ -1191,7 +1210,7 @@ export interface NameDelete {
 /**
  * comment.add
  *
- * Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+ * Adds a comment (a note, Excel's legacy comment) to a cell that has none. Its author is the plan's, which the plan must name beside ops: {"author": "Ann", "ops": [...]}. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
  *
  * example:
  *   {"op": "comment.add", "at": "Budget!C5", "text": "Check the total"}
@@ -1303,7 +1322,7 @@ export interface TableDelete {
 /**
  * document.set_properties
  *
- * Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+ * Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A workbook with no core properties part gets one.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Budget 2025", "creator": "Finance"}

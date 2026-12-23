@@ -6,14 +6,11 @@ import (
 	"debug/elf"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
 func TestPEP440(t *testing.T) {
@@ -89,7 +86,7 @@ func rewriteWheel(t *testing.T, whl []byte, tamper string, streamed bool) []byte
 
 func testPackage(t *testing.T) pyPackage {
 	t.Helper()
-	root, err := repo.Root()
+	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,13 +183,20 @@ COMMANDS = ["apply", "create", "diff", "find", "help", "media", "read", "render"
 	}
 }
 
-// TestBuiltWheelRunsVersion builds a program for this machine with a
-// stamped version (the Go one, which takes seconds and answers alike), packs it into the wheel for this platform, unpacks
-// it, checks RECORD, and runs the binary's --version and help.
+// stubProgram answers --version and "<format> help" as the program does,
+// for the test of the wheel around it; make release runs the programs it
+// packs.
+const stubProgram = `#!/bin/sh
+case "$1" in
+--version) echo '{"tool":"documentdriver","version":"0.0.1-dev7","contract":1,"formats":["docx","pptx","vsdx","xlsx"]}' ;;
+*) echo "usage: documentdriver $1 <command> [arguments]" ;;
+esac
+`
+
+// TestBuiltWheelRunsVersion packs a program into the wheel for this
+// platform, unpacks it, checks RECORD, and runs the binary's --version and
+// help.
 func TestBuiltWheelRunsVersion(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds the program")
-	}
 	var host *target
 	for i := range targets {
 		if host == nil && targets[i].GOOS == runtime.GOOS && targets[i].GOARCH == runtime.GOARCH {
@@ -202,26 +206,9 @@ func TestBuiltWheelRunsVersion(t *testing.T) {
 	if host == nil {
 		t.Skipf("%s/%s is not a release platform", runtime.GOOS, runtime.GOARCH)
 	}
-	root, err := repo.Root()
-	if err != nil {
-		t.Fatal(err)
-	}
 	const version = "0.0.1-dev7"
 	dir := t.TempDir()
-	p := filepath.Join(dir, "documentdriver")
-	c := exec.Command("go", "build", "-ldflags", "-X main.version="+version, "-o", p, "./cmd/documentdriver") //nolint:gosec // G204: go with fixed arguments and a test's path
-	c.Dir = root
-	if b, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, b)
-	}
-	if err := runProgram(p, version); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bins := map[string][]byte{"documentdriver": b}
+	bins := map[string][]byte{"documentdriver": []byte(stubProgram)}
 	whl, err := makeWheel("0.0.1.dev7", host.WheelTags, testPackage(t), bins)
 	if err != nil {
 		t.Fatal(err)
@@ -288,10 +275,7 @@ func TestWheelPackageFiles(t *testing.T) {
 		_, err = verifyWheel(w, "1.2.3", tags)
 		return err
 	}
-	required, err := requiredPackageFiles()
-	if err != nil {
-		t.Fatal(err)
-	}
+	required := requiredPackageFiles()
 	if !slices.Contains(required, "documentdriver/py.typed") {
 		t.Errorf("required files %v lack documentdriver/py.typed", required)
 	}

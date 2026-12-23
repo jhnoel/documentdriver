@@ -84,9 +84,21 @@ fn replace(text: &[u8], dir: &Path, name: &str) -> Vec<u8> {
     out
 }
 
+/// What a run left behind.
+pub struct Played {
+    /// Its exit code, or None when a signal ended it.
+    pub exit: Option<i32>,
+    /// The streams, with the directories of the run written as `{WORK}` and
+    /// `{TMP}`.
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    /// Every file in its directory afterwards.
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
 /// Runs the case below `scratch` (a directory of the caller's, emptied
-/// first) and returns the differences from what was recorded; none is a pass.
-pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Result<Vec<String>> {
+/// first); None when it takes too long.
+pub fn play(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Result<Option<Played>> {
     if scratch.exists() {
         fs::remove_dir_all(scratch)?;
     }
@@ -106,7 +118,7 @@ pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Resu
         .stdout(File::create(&out)?)
         .stderr(File::create(&err)?)
         .spawn()?;
-    let limit = if c.soffice { SOFFICE_TIMEOUT } else { TIMEOUT };
+    let limit = limit(c);
     let start = Instant::now();
     let mut nap = Duration::from_micros(200);
     let status = loop {
@@ -116,26 +128,52 @@ pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Resu
         if start.elapsed() > limit {
             child.kill()?;
             child.wait()?;
-            return Ok(vec![format!("timeout after {} s", limit.as_secs())]);
+            return Ok(None);
         }
         std::thread::sleep(nap);
         nap = (nap * 2).min(Duration::from_millis(5));
     };
+    let clean = |b: Vec<u8>| replace(&replace(&b, &work, "{WORK}"), &tmp, "{TMP}");
+    Ok(Some(Played {
+        exit: status.code(),
+        stdout: clean(fs::read(&out)?),
+        stderr: clean(fs::read(&err)?),
+        files: files(&work)?,
+    }))
+}
+
+/// How long a case may run.
+fn limit(c: &Case) -> Duration {
+    if c.soffice { SOFFICE_TIMEOUT } else { TIMEOUT }
+}
+
+/// Runs a case (see play) and returns the differences from what was
+/// recorded; none is a pass.
+pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Result<Vec<String>> {
+    match play(bin, store, c, scratch)? {
+        Some(p) => compare(store, c, &p),
+        None => Ok(vec![format!("timeout after {} s", limit(c).as_secs())]),
+    }
+}
+
+/// The differences of a run from what was recorded.
+pub fn compare(store: &Store, c: &Case, p: &Played) -> io::Result<Vec<String>> {
     let mut diffs = Vec::new();
-    match status.code() {
+    match p.exit {
         Some(code) if code == c.exit => {}
         Some(code) => diffs.push(format!("exit code: got {code}, want {}", c.exit)),
-        None => diffs.push(format!("killed: {status}, want exit code {}", c.exit)),
+        None => diffs.push(format!("killed, want exit code {}", c.exit)),
     }
-    let clean = |b: Vec<u8>| replace(&replace(&b, &work, "{WORK}"), &tmp, "{TMP}");
-    let (out, err) = (clean(fs::read(&out)?), clean(fs::read(&err)?));
-    for (name, got, want) in [("stdout", &out, &c.stdout), ("stderr", &err, &c.stderr)] {
+    for (name, got, want) in [
+        ("stdout", &p.stdout, &c.stdout),
+        ("stderr", &p.stderr, &c.stderr),
+    ] {
         let want = store.blob(want)?;
         if *got != want {
             diffs.push(format!("{name}: {}", diff_text(got, &want)));
         }
     }
-    let got = files(&work)?;
+    let got = &p.files;
     for (name, hash) in &c.outputs {
         match (got.get(name), store.blob(hash)) {
             (None, _) => diffs.push(format!("{name}: not written")),
@@ -146,7 +184,7 @@ pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Resu
             _ => {}
         }
     }
-    for (name, g) in &got {
+    for (name, g) in got {
         if c.outputs.iter().any(|(n, _)| n == name) {
             continue;
         }

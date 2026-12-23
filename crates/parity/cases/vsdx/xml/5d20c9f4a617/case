@@ -1,0 +1,9 @@
+arg vsdx
+arg xml
+arg in.vsdx
+arg --page
+arg page0
+in 6ed7715cf158637a5611de7a6b8ce75614e701a954c39f00596e88bdac951f13 in.vsdx
+exit 0
+stdout ebed4604cc46053b40b75e8e2909c6763b7c7a69aa39315bb20caf510c1f2c55
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

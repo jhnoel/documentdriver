@@ -47,7 +47,7 @@ impl Spec for RangeDeleteValidation {
         }
         let out = splice_validations(&xml, &list, &inside, "", "")?;
         s.set_element("dataValidations", &out)?;
-        changed_areas(env, a);
+        changed_areas(env, a, xlsx_model::Shows::VALIDATIONS);
         Ok(())
     }
 }

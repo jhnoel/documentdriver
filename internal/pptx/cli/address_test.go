@@ -21,7 +21,7 @@ func TestApplyMalformedAddresses(t *testing.T) {
 	  {"op": "object.move", "at": "slide1/s2~0", "dx": 1},
 	  {"op": "object.move", "at": "slide1/s2~x", "dx": 1},
 	  {"op": "object.move", "at": "slide1/$a", "dx": 1},
-	  {"op": "object.add", "at": "slide1", "kind": "connector", "name": "C", "geom": "straightConnector1", "from": [0, 0], "to": [5, 5], "from_glue": "slide1/s4:3"},
+	  {"op": "object.add", "at": "slide1", "kind": "connector", "name": "C", "geom": "straightConnector1", "from": [0, 0], "to": [5, 5], "from_glue": "slide2/s4:3"},
 	  {"op": "object.set", "at": "slide1/s12", "to_glue": "s:1"},
 	  {"op": "object.reorder", "at": "slide1/s10", "to": "slide1/x", "position": "before"},
 	  {"op": "group.create", "at": ["slide1/s10", "slide1/q"], "name": "G"},

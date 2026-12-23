@@ -16,7 +16,7 @@ commands:
   create   write a new deck, optionally with a plan applied
   xml      print the source XML of one object
   render   rasterise a slide to a PNG, with optional overlays
-  help     help [<command>|html|ops|<op>]...
+  help     help [<command>|aliases|html|ops|<op>]...
 
 How to work:
   1. documentdriver pptx read in.pptx
@@ -111,6 +111,6 @@ Where to go next:
   documentdriver pptx help <op>       one operation: its fields and what it refuses
   documentdriver pptx help <command>  one command and its flags
 
-documentdriver pptx --version prints the tool, release and contract version.
-The contract is docs/contract.md: one JSON result on stdout; on failure
-one errors object on stderr and exit 1 (2 for a wrong command line).
+documentdriver pptx --version prints the tool, its release and the formats.
+A command prints one JSON result on stdout; on failure one errors object
+on stderr and exit 1 (2 for a wrong command line).

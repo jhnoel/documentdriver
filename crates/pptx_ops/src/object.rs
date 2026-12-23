@@ -401,6 +401,10 @@ impl Compiler {
             let mut s = s.clone();
             s.geom.v = stored(pptx_show::SHAPE, &s.geom.v);
             let at = self.addr("at", &s.at, false);
+            if let Some((slide, _)) = &at {
+                own_glue(slide, &mut s.start);
+                own_glue(slide, &mut s.end);
+            }
             self.check(check_add(&s));
             self.check(check_fields(
                 &s.fields(),
@@ -426,6 +430,10 @@ impl Compiler {
             let mut s = s.clone();
             s.geom.v = stored(pptx_show::SHAPE, &s.geom.v);
             let at = self.addr("at", &s.target, true);
+            if let Some((slide, _)) = &at {
+                own_glue(slide, &mut s.start);
+                own_glue(slide, &mut s.end);
+            }
             let mut kept = BTreeMap::new();
             self.check(check_fields(
                 &s.fields(),

@@ -4,9 +4,8 @@ use gostd::errors::path_error;
 use std::io::{Read, Write};
 use std::rc::Rc;
 
-/// kinds are the --kind values of the draft contract; A1 implements only
-/// workbook and refuses the others as not yet supported (A2).
-pub(crate) const KINDS: &[&str] = &["workbook", "names", "tables", "styles", "comments"];
+/// kinds are the --kind values.
+pub(crate) const KINDS: &[&str] = &["workbook", "comments"];
 
 /// readCommand is the grammar and help of xlsx read.
 pub(crate) fn read_command() -> cli::Command {
@@ -45,23 +44,21 @@ pub(crate) fn read_command() -> cli::Command {
                 &[],
                 "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)",
             ),
-            flag(
-                "limit",
-                "n",
-                &[],
-                "at most n cells, cut at a whole row (default 10000; 0 is no limit)",
-            ),
-            flag(
-                "kind",
-                "kind",
-                KINDS,
-                "what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)",
-            ),
+            cli::limit_flag("cells, cut at a whole row"),
+            cli::Flag {
+                hint: "without --kind, read lists the workbook's sheets, names and tables; --detail styles shows the formats of cells".into(),
+                ..flag(
+                    "kind",
+                    "kind",
+                    KINDS,
+                    "what to list (default workbook, with its names and tables; comments: every cell comment, with --sheet one sheet's)",
+                )
+            },
             flag(
                 "detail",
                 "detail",
                 &["styles"],
-                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields",
+                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand",
             ),
         ],
         help: [
@@ -69,14 +66,16 @@ pub(crate) fn read_command() -> cli::Command {
 sheets (id, name, state, stored dimension, freeze, tables), names (name,
 scope, refers_to, hidden), tables (name, sheet, ref, columns), properties,
 hazards and notes. freeze is the first cell that scrolls, left out when
-nothing is frozen. With --sheet Budget (its used range) or --range: the
+nothing is frozen; comments is how many a sheet has, left out when none.
+With --sheet Budget (its used range) or --range: the
 cells, keyed by address ("B2": 1200), with the range read, the sheet's
 used range, merges, and hidden rows and columns ("Budget!5:7",
 "Budget!C:C"). A row of height zero is not hidden; only rows and columns
 marked hidden are listed. hyperlinks, validations and
 conditional_formats are those that meet the range, whole, each with at and
 the fields of the operation that sets it; auto_filter is the sheet's
-filter when it meets the range. A chartsheet, dialog or macro sheet has no
+filter when it meets the range; comments are those on its cells, as
+--kind comments shows them. A chartsheet, dialog or macro sheet has no
 cells, and a note.
 
 --view cells (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
@@ -109,7 +108,10 @@ styles: rectangles of stored cells that share a format, each
 fields, so sending one back as range.format changes nothing. Default
 fields are left out; a format these fields cannot show (a theme colour,
 a pattern fill, edges that differ, a row's or column's own format) is
-left out with a note. "##,
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in
+characters) and rows ({"at":"Budget!5:7","height":30}, in points) are the
+widths and heights set by hand, in column.format's and row.format's
+fields; one Excel sizes by itself is not listed. "##,
             "`",
             &cli::spell("xlsx", "help values"),
             "`",
@@ -156,10 +158,7 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 ///     passed to internal/xlsx/read.
 ///   - --limit: absent is read.DefaultLimit; a decimal integer >= 0
 ///     (0 is no limit); anything else is usage, path --limit.
-///   - --kind is checked first. Other than workbook: invalid_operation
-///     "not yet supported" (path --kind), listing the kinds A1 has
-///     (workbook), whatever else is given. --kind workbook with --sheet or
-///     --range: usage, path --kind.
+///   - --kind workbook with --sheet or --range: usage, path --kind.
 ///   - --detail styles without --sheet or --range: usage, path --detail.
 ///   - --group without --view formulas: usage, path --group. --view or
 ///     --limit without --sheet or --range: usage, path --view or --limit
@@ -171,19 +170,8 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 ///   - The result is encoded with cli.Marshal and printed with
 ///     cli.WriteJSON (honouring --pretty); a write error is cli.CodeIO.
 pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    // --kind is checked first: a kind other than workbook is
-    // invalid_operation whatever else is given.
     if p.has("kind") && p.get("kind") == "comments" {
         return run_read_comments(p, stdout);
-    }
-    if p.has("kind") && p.get("kind") != "workbook" {
-        let msg = format!(
-            "not yet supported: --kind {} (workbook and comments are)",
-            p.get("kind")
-        );
-        return Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--kind", msg)
-            .with_hint("without --kind, read lists the workbook's sheets, names and tables")
-            .into());
     }
     let cells = p.has("sheet") || p.has("range");
     if p.has("kind") && cells {
@@ -198,11 +186,13 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     if !cells {
         for f in ["view", "limit", "detail"] {
             if p.has(f) {
-                return Err(usage(f, format!("--{f} goes with --sheet or --range")));
+                let message = format!("--{f} goes with --sheet or --range");
+                let err = cli::Error::new(cli::CODE_USAGE, &format!("--{f}"), message);
+                return Err(sheets_hint(p, err));
             }
         }
     }
-    let limit = parse_limit(p)?;
+    let limit = p.limit()?;
     let sheet = sheet_flag(p)?;
     range_flag(p)?;
     let input = Rc::new(read_input(p)?);
@@ -225,7 +215,8 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     print(
         p,
         stdout,
-        &xlsx_read::cells(&input, &req, &Default::default())?,
+        &xlsx_read::cells(&input, &req, &Default::default())
+            .map_err(|err| with_there_at_flag(p, err))?,
     )
 }
 
@@ -244,25 +235,7 @@ pub(crate) fn run_read_comments(p: &cli::Parsed, stdout: &mut dyn Write) -> Resu
     print(
         p,
         stdout,
-        &xlsx_read::comments(&input, &name, &Default::default())?,
+        &xlsx_read::comments(&input, &name, &Default::default())
+            .map_err(|err| with_there_at_flag(p, err))?,
     )
-}
-
-/// parseLimit reads --limit: read.DefaultLimit when absent; a usage error
-/// (path --limit) unless it is a decimal integer from 0 to 1<<31-1 without
-/// sign or spaces.
-pub(crate) fn parse_limit(p: &cli::Parsed) -> Result<i64> {
-    if !p.has("limit") {
-        return Ok(xlsx_read::DEFAULT_LIMIT);
-    }
-    let s = p.get("limit");
-    let max = i64::from(i32::MAX);
-    let digits = s.bytes().all(|c| c.is_ascii_digit());
-    match s.parse::<i64>() {
-        Ok(n) if digits && n <= max => Ok(n),
-        _ => Err(usage(
-            "limit",
-            format!("--limit must be a decimal integer from 0 to {max}"),
-        )),
-    }
 }

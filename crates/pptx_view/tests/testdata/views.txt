@@ -1,32 +1,5 @@
 == 0 <nil> <nil>
-{
- "slide": "slide1",
- "units": "pt",
- "size": [960,540],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y"},
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
-  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill"}}},
-  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
-  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},
-  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
-  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},
-  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},
-  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},
-  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"pt","size":[960,540],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y"},{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},{"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill"}}},{"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},{"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},{"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},{"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},{"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},{"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},{"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
@@ -79,34 +52,7 @@
   </g>
 </svg>
 == 1 <nil> <nil>
-{
- "slide": "slide1",
- "units": "pt",
- "size": [960,540],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y","sites":[{"n":0,"at":[10,0],"side":"left"},{"n":1,"at":[0.5,20],"side":"left"}]},
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
-  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill"}}},
-  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
-  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},
-  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
-  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},
-  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},
-  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},
-  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"pt","size":[960,540],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y","sites":[{"n":0,"at":[10,0],"side":"left"},{"n":1,"at":[0.5,20],"side":"left"}]},{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},{"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill"}}},{"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},{"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},{"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},{"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},{"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},{"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},{"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
@@ -161,34 +107,7 @@
   </g>
 </svg>
 == 2 <nil> <nil>
-{
- "slide": "slide1",
- "units": "pt",
- "size": [960,540],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y","sites":[{"n":0,"at":[10,0],"side":"left"},{"n":1,"at":[0.5,20],"side":"left"}],"z":0,"text_block":{"valign":"middle","wrap":"square","insets":{"left":7.2,"top":3.6,"right":7.2,"bottom":3.6},"autofit":"shrink","font_scale":62.5,"ln_spc_reduction":10,"vert":"horz","rot":90,"num_col":2,"spc_col":10,"rtl_col":true,"force_aa":false},"origins":{"box":"slide","text.insets.l_ins":"master"},"props":{"text.lvl1.size":{"value":"18","origin":"presentation"}},"omitted":[{"prop":"geom","reason":"why <not>"}]},
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill","xml":"<a:gradFill/>"},"z":1},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true},"z":2},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","box":[0,0,2,2],"rot":10,"flip_v":true,"from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}},"z":3},
-  {"id":"slide1/s6","kind":"connector","box":[0,0,2,2],"rot":10,"flip_h":true,"flip_v":true,"from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill","xml":"<a:gradFill rot=\"1\"/>"}},"z":4},
-  {"id":"slide1/s7","kind":"connector","box":[0,0,2,2],"rot":10,"flip_h":true,"flip_v":true,"to_glue":"#9:-2","z":5},
-  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"},"z":6},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true,"z":7},
-  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"custom":{"av":[],"gd":[["x1","*/ w 1 2"]],"ah":[{"ahXY":{"gdRefX":"adj"},"pos":["x1","0"]}],"cxn":[[90,"hc",1]],"rect":{"left":"l","top":0,"right":1,"bottom":"b"}},"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"z":8},
-  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3],"z":9},
-  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>","z":10,"text_block":{}},
-  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]],"z":11},
-  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"pt","size":[960,540],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y","sites":[{"n":0,"at":[10,0],"side":"left"},{"n":1,"at":[0.5,20],"side":"left"}],"z":0,"text_block":{"valign":"middle","wrap":"square","insets":{"left":7.2,"top":3.6,"right":7.2,"bottom":3.6},"autofit":"shrink","font_scale":62.5,"ln_spc_reduction":10,"vert":"horz","rot":90,"num_col":2,"spc_col":10,"rtl_col":true,"force_aa":false},"origins":{"box":"slide","text.insets.l_ins":"master"},"props":{"text.lvl1.size":{"value":"18","origin":"presentation"}},"omitted":[{"prop":"geom","reason":"why <not>"}]},{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill","xml":"<a:gradFill/>"},"z":1},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true},"z":2},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","box":[0,0,2,2],"rot":10,"flip_v":true,"from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}},"z":3},{"id":"slide1/s6","kind":"connector","box":[0,0,2,2],"rot":10,"flip_h":true,"flip_v":true,"from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill","xml":"<a:gradFill rot=\"1\"/>"}},"z":4},{"id":"slide1/s7","kind":"connector","box":[0,0,2,2],"rot":10,"flip_h":true,"flip_v":true,"to_glue":"#9:-2","z":5},{"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"},"z":6},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true,"z":7},{"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"custom":{"av":[],"gd":[["x1","*/ w 1 2"]],"ah":[{"ahXY":{"gdRefX":"adj"},"pos":["x1","0"]}],"cxn":[[90,"hc",1]],"rect":{"left":"l","top":0,"right":1,"bottom":"b"}},"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"z":8},{"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3],"z":9},{"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>","z":10,"text_block":{}},{"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]],"z":11},{"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
@@ -243,34 +162,7 @@
   </g>
 </svg>
 == 3 <nil> <nil>
-{
- "slide": "slide1",
- "units": "emu",
- "size": [12192000,6858000],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[127000,254000,1270001,635000],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":12700,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y"},
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,2540000,2540000],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,1270000,1270000],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[25400,25400],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
-  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[25400,25400],"first":"v","elbows":[[12700,0],[12700,25400]],"fill":"none","line":{"color":{"type":"grad_fill"}}},
-  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
-  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,12700,0],"rot":10,"flip_h":true,"from":[0,0],"to":[12700,0],"fill":{"type":"solid"}},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true},
-  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 12700 6350 Z","fill":"none"},{"d":"M 1 1","stroke":false}],"box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
-  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 12700 6350 Z","box":[12700,12700,25400,38100]},
-  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},
-  {"id":"slide1/s13","kind":"other","type":"table","box":[12700,25400,38100,25400],"cols":[12700,25400],"rows":[12700,12700],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},
-  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"emu","size":[12192000,6858000],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[127000,254000,1270001,635000],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":12700,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y"},{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,2540000,2540000],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,1270000,1270000],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[25400,25400],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},{"id":"slide1/s6","kind":"connector","from":[0,0],"to":[25400,25400],"first":"v","elbows":[[12700,0],[12700,25400]],"fill":"none","line":{"color":{"type":"grad_fill"}}},{"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},{"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,12700,0],"rot":10,"flip_h":true,"from":[0,0],"to":[12700,0],"fill":{"type":"solid"}},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true},{"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 12700 6350 Z","fill":"none"},{"d":"M 1 1","stroke":false}],"box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},{"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 12700 6350 Z","box":[12700,12700,25400,38100]},{"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},{"id":"slide1/s13","kind":"other","type":"table","box":[12700,25400,38100,25400],"cols":[12700,25400],"rows":[12700,12700],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},{"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
@@ -323,34 +215,7 @@
   </g>
 </svg>
 == 4 <nil> <nil>
-{
- "slide": "slide1",
- "units": "emu",
- "size": [12192000,6858000],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[127000,254000,1270001,635000],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":12700,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y","sites":[{"n":0,"at":[127000,1],"side":"left"},{"n":1,"at":[6350,254000],"side":"left"}],"z":0,"text_block":{"valign":"middle","wrap":"square","insets":{"left":91440,"top":45720,"right":91440,"bottom":45720},"autofit":"shrink","font_scale":62.5,"ln_spc_reduction":10,"vert":"horz","rot":90,"num_col":2,"spc_col":127000,"rtl_col":true,"force_aa":false},"origins":{"box":"slide","text.insets.l_ins":"master"},"props":{"text.lvl1.size":{"value":"18","origin":"presentation"}},"omitted":[{"prop":"geom","reason":"why <not>"}]},
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,2540000,2540000],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill","xml":"<a:gradFill/>"},"z":1},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,1270000,1270000],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true},"z":2},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","box":[0,0,25400,25400],"rot":10,"flip_v":true,"from":[0,0],"to":[25400,25400],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}},"z":3},
-  {"id":"slide1/s6","kind":"connector","box":[0,0,25400,25400],"rot":10,"flip_h":true,"flip_v":true,"from":[0,0],"to":[25400,25400],"first":"v","elbows":[[12700,0],[12700,25400]],"fill":"none","line":{"color":{"type":"grad_fill","xml":"<a:gradFill rot=\"1\"/>"}},"z":4},
-  {"id":"slide1/s7","kind":"connector","box":[0,0,25400,25400],"rot":10,"flip_h":true,"flip_v":true,"to_glue":"#9:-2","z":5},
-  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,12700,0],"rot":10,"flip_h":true,"from":[0,0],"to":[12700,0],"fill":{"type":"solid"},"z":6},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"z":7},
-  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 12700 6350 Z","fill":"none"},{"d":"M 1 1","stroke":false}],"custom":{"av":[],"gd":[["x1","*/ w 1 2"]],"ah":[{"ahXY":{"gdRefX":"adj"},"pos":["x1","0"]}],"cxn":[[90,"hc",12700]],"rect":{"left":"l","top":1,"right":12700,"bottom":"b"}},"box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"z":8},
-  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 12700 6350 Z","box":[12700,12700,25400,38100],"z":9},
-  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>","z":10,"text_block":{}},
-  {"id":"slide1/s13","kind":"other","type":"table","box":[12700,25400,38100,25400],"cols":[12700,25400],"rows":[12700,12700],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]],"z":11},
-  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"emu","size":[12192000,6858000],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[127000,254000,1270001,635000],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":12700,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y","sites":[{"n":0,"at":[127000,1],"side":"left"},{"n":1,"at":[6350,254000],"side":"left"}],"z":0,"text_block":{"valign":"middle","wrap":"square","insets":{"left":91440,"top":45720,"right":91440,"bottom":45720},"autofit":"shrink","font_scale":62.5,"ln_spc_reduction":10,"vert":"horz","rot":90,"num_col":2,"spc_col":127000,"rtl_col":true,"force_aa":false},"origins":{"box":"slide","text.insets.l_ins":"master"},"props":{"text.lvl1.size":{"value":"18","origin":"presentation"}},"omitted":[{"prop":"geom","reason":"why <not>"}]},{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,2540000,2540000],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill","xml":"<a:gradFill/>"},"z":1},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,1270000,1270000],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true},"z":2},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","box":[0,0,25400,25400],"rot":10,"flip_v":true,"from":[0,0],"to":[25400,25400],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}},"z":3},{"id":"slide1/s6","kind":"connector","box":[0,0,25400,25400],"rot":10,"flip_h":true,"flip_v":true,"from":[0,0],"to":[25400,25400],"first":"v","elbows":[[12700,0],[12700,25400]],"fill":"none","line":{"color":{"type":"grad_fill","xml":"<a:gradFill rot=\"1\"/>"}},"z":4},{"id":"slide1/s7","kind":"connector","box":[0,0,25400,25400],"rot":10,"flip_h":true,"flip_v":true,"to_glue":"#9:-2","z":5},{"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,12700,0],"rot":10,"flip_h":true,"from":[0,0],"to":[12700,0],"fill":{"type":"solid"},"z":6},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"z":7},{"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 12700 6350 Z","fill":"none"},{"d":"M 1 1","stroke":false}],"custom":{"av":[],"gd":[["x1","*/ w 1 2"]],"ah":[{"ahXY":{"gdRefX":"adj"},"pos":["x1","0"]}],"cxn":[[90,"hc",12700]],"rect":{"left":"l","top":1,"right":12700,"bottom":"b"}},"box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"z":8},{"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 12700 6350 Z","box":[12700,12700,25400,38100],"z":9},{"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>","z":10,"text_block":{}},{"id":"slide1/s13","kind":"other","type":"table","box":[12700,25400,38100,25400],"cols":[12700,25400],"rows":[12700,12700],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]],"z":11},{"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
@@ -405,26 +270,7 @@
   </g>
 </svg>
 == 5 <nil> <nil>
-{
- "base": "sha256:ab",
- "slide": "slide1",
- "units": "pt",
- "size": [960,540],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"base":"sha256:ab","slide":"slide1","units":"pt","size":[960,540],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-base="sha256:ab" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="grad_fill">
@@ -439,22 +285,7 @@
   </g>
 </svg>
 == 6 <nil> <nil>
-{
- "slide": "slide1",
- "units": "pt",
- "size": [960,540],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"pt","size":[960,540],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <g id="slide1/s4" data-kind="picture" data-parent="slide1/s3" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="{&quot;left&quot;:33.333,&quot;top&quot;:-0.001,&quot;right&quot;:8.125,&quot;bottom&quot;:0}" data-fit="stretch" data-fill-rect="{&quot;left&quot;:1,&quot;top&quot;:2,&quot;right&quot;:3,&quot;bottom&quot;:4}" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
@@ -463,32 +294,7 @@
   </g>
 </svg>
 == 7 <nil> <nil>
-{
- "slide": "slide1",
- "units": "pt",
- "size": [960,540],
- "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
- "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
- "objects": [
-  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y"},
-  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},
-  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},
-  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
-  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill"}}},
-  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
-  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},
-  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},
-  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
-  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},
-  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]}
- ],
- "hazards": [
-  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
- ],
- "notes": [
-  {"at":"slide1","reason":"theme: none\u2028x"}
- ]
-}
+{"slide":"slide1","units":"pt","size":[960,540],"colors":{"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},"fonts":{"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},"objects":[{"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"round_rect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":"#FF0000","line":{"width":1,"color":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","begin":{"arrow":"triangle","size":{"width":"small"}},"end":"none"},"html":"<p>x &amp; y</p>","text":"x & y"},{"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"grad_fill"}},{"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":{"left":33.333,"top":-0.001,"right":8.125,"bottom":0},"fit":"stretch","fill_rect":{"left":1,"top":2,"right":3,"bottom":4},"locks":{"no_change_aspect":true,"no_crop":true}},{"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curved_connector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},{"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"grad_fill"}}},{"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},{"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},{"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},{"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lum_mod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},{"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},{"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]}],"hazards":[{"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}],"notes":[{"at":"slide1","reason":"theme: none\u2028x"}]}
 <svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
@@ -533,30 +339,5 @@
     </g>
   </g>
 </svg>
-{
- "base": "sha256:00",
- "units": "pt",
- "slides": [
-  {"id":"slide1","index":1,"part":"/ppt/slides/slide1.xml","title":"T","objects":3,"speaker_notes":"<p>n</p>"},
-  {"id":"slide2","index":2,"part":""},
-  {"id":"slide3","index":3,"part":"","title":"","objects":0}
- ],
- "layouts": [
-  {"id":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"","type":"title","master":"m","placeholders":[{"type":"title"},{"idx":"1"},{}]},
-  {"id":"x","part":"x","master":"","placeholders":[]}
- ],
- "properties": {"creator":"z","title":"x<y"},
- "hazards": [],
- "notes": [
-  {"at":"slide3","reason":"notes: r"},
-  {"at":"/docProps/core.xml","reason":"bad"}
- ]
-}
-{
- "units": "pt",
- "slides": [],
- "layouts": [],
- "properties": {},
- "hazards": [],
- "notes": []
-}
+{"base":"sha256:00","units":"pt","slides":[{"id":"slide1","index":1,"part":"/ppt/slides/slide1.xml","title":"T","objects":3,"speaker_notes":"<p>n</p>"},{"id":"slide2","index":2,"part":""},{"id":"slide3","index":3,"part":"","title":"","objects":0}],"layouts":[{"id":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"","type":"title","master":"m","placeholders":[{"type":"title"},{"idx":"1"},{}]},{"id":"x","part":"x","master":"","placeholders":[]}],"properties":{"creator":"z","title":"x<y"},"hazards":[],"notes":[{"at":"slide3","reason":"notes: r"},{"at":"/docProps/core.xml","reason":"bad"}]}
+{"units":"pt","slides":[],"layouts":[],"properties":{},"hazards":[],"notes":[]}

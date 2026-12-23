@@ -177,9 +177,8 @@ class Document(_Document):
 
         plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
         optional plan fields: base (the hash `read()` shows: the plan is refused if
-        the deck has changed), units (pt, the default, or emu), contract (the contract
-        version the plan is written to). ops holds at least one operation; an unknown
-        or repeated key and null are errors.
+        the deck has changed), units (pt, the default, or emu). ops holds at least one
+        operation; an unknown or repeated key and null are errors.
 
         A plan that changes nothing leaves the document as it is: parts is empty and
         new_base is base.
@@ -202,12 +201,12 @@ class Document(_Document):
                                              have
           dangling_glue    (read) a connector is glued to an object that is not there
           group_frame      (read) an object extends outside the frame of its group
-          off_page         (read) an object lies outside its slide or page
-                           outside       no part of it is on the slide or page
+          off_page         (read) an object lies outside its slide
+                           outside       no part of it is on the slide
                            crosses_edge  part of it is; only for an object the plan
                                          changed, so not in read
           text_overflow    an object the plan changed cannot hold its text
-                           insets  the text insets leave no room for it
+                           insets  the insets of its text box leave no room for text
                            box     the box is lower than one line of it or narrower
                                    than one character
           stale_picture    the picture that programs without equation support show

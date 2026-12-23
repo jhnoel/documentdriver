@@ -76,7 +76,7 @@ fn parses_plans() {
     let plan = format!(
         r#"{{"base":"{base}","contract":1,"units":"pt","ops":[{{"op":"a.b"}},{{"op":"c.d","x":1}}]}}"#
     );
-    let (env, d) = parse_plan(plan.as_bytes(), &["units"]);
+    let (env, d) = parse_plan(plan.as_bytes(), &GRAMMAR);
     d.err().unwrap();
     let env = env.unwrap();
     assert_eq!(
@@ -93,17 +93,21 @@ fn parses_plans() {
         ("{}", "ops"),
         (r#"{"ops":[{"op":"a"}],"slide":"s"}"#, "slide"),
         (r#"{"ops":[{"op":"a"}],"base":"abc"}"#, "base"),
-        (r#"{"ops":[{"op":"a"}],"contract":2}"#, "contract"),
         (r#"{"ops":[{}]}"#, "ops[0].op"),
         (r#"{"ops":[1]}"#, "ops[0]"),
         ("[]", ""),
     ] {
-        let (_, d) = parse_plan(plan.as_bytes(), &["units"]);
+        let (_, d) = parse_plan(plan.as_bytes(), &GRAMMAR);
         let es = d.errs();
         assert!(
             es.len() == 1 && es[0].code == CODE_INVALID_PLAN && es[0].path == path,
             "{plan}: {es}"
         );
+    }
+    for contract in ["1", "2", "null", r#""x""#] {
+        let plan = format!(r#"{{"ops":[{{"op":"a"}}],"contract":{contract}}}"#);
+        let (env, d) = parse_plan(plan.as_bytes(), &GRAMMAR);
+        assert!(env.is_some() && d.errs().is_empty(), "{plan}: {}", d.errs());
     }
     assert_eq!(check_base(&base, b"x").unwrap().code, CODE_STALE_BASE);
     assert!(check_base(&hash(b"x"), b"x").is_none());
@@ -155,6 +159,13 @@ fn test_app() -> App {
         ..App::default()
     }
 }
+
+/// The grammar of plans with units and no operation known.
+const GRAMMAR: Grammar<'static> = Grammar {
+    settings: &[("units", &["pt", "in"])],
+    aliases: &[],
+    fields: &|_| None,
+};
 
 /// Runs an app: the exit code, stdout and stderr.
 fn run(f: impl FnOnce(&mut dyn Write, &mut dyn Write) -> i64) -> (i64, String, String) {
@@ -352,12 +363,12 @@ fn dispatches() {
         ),
         (
             "--version",
-            r#"{"tool":"documentdriver","version":"1.2.3","contract":1,"formats":["aa","bb"]}"#,
+            r#"{"tool":"documentdriver","version":"1.2.3","formats":["aa","bb"]}"#,
             "",
         ),
         (
             "bb --version",
-            r#"{"tool":"documentdriver","version":"1.2.3","contract":1,"formats":["aa","bb"]}"#,
+            r#"{"tool":"documentdriver","version":"1.2.3","formats":["aa","bb"]}"#,
             "",
         ),
         ("help", "documentdriver reads, edits and creates", ""),
@@ -528,18 +539,19 @@ fn dispatches() {
     }
 }
 
-/// Help on several topics prints the pages there are, each as it is alone,
-/// and reports every other topic with exit code 2.
+/// Help on several topics prints their pages, each as it is alone, or, when
+/// one is unknown, only an error for each that is, with exit code 2.
 #[test]
 fn help_on_several_topics() {
     let help = |args: &str| run(|o, e| test_program(&Rc::default()).run(&strs(args), o, e));
     let pages = format!("{}\n{}", help("aa help ops").1, help("aa help read").1);
+    assert_eq!(help("aa help ops read"), (0, pages, String::new()));
     for args in [
         "aa help nope ops neither read",
         "help aa nope ops neither read",
     ] {
         let (code, stdout, stderr) = help(args);
-        assert_eq!((code, &stdout), (2, &pages), "{args}");
+        assert_eq!((code, stdout.as_str()), (2, ""), "{args}");
         assert_eq!(stderr.matches(r#""code":"usage""#).count(), 2, "{stderr}");
         assert!(stderr.contains("nope") && stderr.contains("neither"));
     }

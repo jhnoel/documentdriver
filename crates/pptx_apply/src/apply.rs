@@ -585,7 +585,8 @@ fn document_change(in_: &DeckFile, out: &DeckFile, opt: &Options) -> Result<Opti
     let (_out, after) = out.open_read()?;
     let before = before.properties().0;
     let mut now = after.properties().0;
-    now.retain(|k, v| before.get(k) != Some(v));
+    // The time of the save is every changing plan's, not a change of this one.
+    now.retain(|k, v| k != "modified" && before.get(k) != Some(v));
     if now.is_empty() {
         return Ok(None);
     }

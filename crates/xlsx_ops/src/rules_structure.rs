@@ -50,6 +50,7 @@ pub(crate) static STRUCTURAL_ADJUSTS: &[&str] = &[
     "the sheet's filter (its range, the filtered columns, its sort state) and the sheet's sort state",
     "selections of the sheet's views (a view's topLeftCell, the sheet view's and a pane's, frozen or split, is a scroll position and stays)",
     "table ranges (row shifts), with their autoFilter and sortState",
+    "comments, with their boxes (moved as far as the comment's cell, their size kept) and their threads; those of a deleted cell go",
 ];
 
 /// structuralRefuses is the closed list of constructs a shift refuses
@@ -65,7 +66,8 @@ pub(crate) static STRUCTURAL_REFUSES: &[Refusal] = &[
     no("protected ranges, and worksheet elements the tool does not know, at or after the shift").detail("what was found"),
     no("a reference to the sheet from another workbook (external link)").detail("what was found"),
     no("drawing anchors and chart ranges at or after the shift (charts, images, shapes)").detail("what was found"),
-    no("comments and threaded comments at or after the shift").detail("what was found"),
+    no("a form control in the sheet's VML drawing at or after the shift, and a comment moved past the edge of the sheet").detail("such as a VML drawing on Budget"),
+    no("comments to move that cannot be read or that two sheets share").unreadable(),
     no("a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)").detail("such as a cell past column XFD"),
     no("a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens").unreadable().detail("the cell and the formula"),
 ];

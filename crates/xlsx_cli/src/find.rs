@@ -8,6 +8,10 @@ pub(crate) fn find_command() -> cli::Command {
     cli::Command {
         name: "find".into(),
         args: strings(&["file.xlsx", "query"]),
+        arg_hint: format!(
+            "the query is the text to look for: `{}`",
+            cli::spell("xlsx", "find <file> <text>")
+        ),
         json: true,
         summary: "list the cells whose value or formula contains the query".into(),
         flags: vec![
@@ -29,12 +33,8 @@ pub(crate) fn find_command() -> cli::Command {
                 &["values", "formulas"],
                 "search the values (default) or the formulas",
             ),
-            flag(
-                "limit",
-                "n",
-                &[],
-                "at most n matches (default 10000; 0 is no limit)",
-            ),
+            cli::limit_flag("matches"),
+            cli::find_format_flag(),
         ],
         help: r##"Prints {"base", "matches", "notes"}: one entry per cell whose value
 (--view values, the default) or formula (--view formulas) contains the
@@ -54,11 +54,10 @@ Hidden sheets are searched."##
 }
 
 /// runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage
-/// unless sheet:Name or Name); the input read once; --limit as
-/// parseLimit; read.Find with --view values (default) or formulas; the
+/// unless sheet:Name or Name); the input read once; --limit; read.Find with --view values (default) or formulas; the
 /// result printed as runRead prints.
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let limit = parse_limit(p)?;
+    let limit = p.limit()?;
     let sheet = sheet_flag(p)?;
     let input = Rc::new(read_input(p)?);
     let req = xlsx_read::FindRequest {
@@ -68,9 +67,11 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         view: view_flag(p, xlsx_model::VIEW_VALUES),
         limit,
     };
-    print(
-        p,
-        stdout,
-        &xlsx_read::find(&input, &req, &Default::default())?,
-    )
+    let res = xlsx_read::find(&input, &req, &Default::default())
+        .map_err(|err| with_there_at_flag(p, err))?;
+    if p.is_text() {
+        let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
+        return p.write_matches(stdout, lines, res.truncated.as_ref());
+    }
+    print(p, stdout, &res)
 }

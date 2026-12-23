@@ -166,7 +166,7 @@ pub(crate) fn refusal_at(
         field: "at".into(),
         msg: msg.into(),
         detail: detail.into(),
-        matches: 0,
+        ..Rejection::default()
     }
     .into()
 }

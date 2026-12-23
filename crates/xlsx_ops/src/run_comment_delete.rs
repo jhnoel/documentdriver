@@ -68,7 +68,11 @@ impl Spec for CommentDelete {
         if !st.vml_part.is_empty() {
             drop_note_shapes(env, &st, a.row, a.col)?;
         }
-        env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
+        env.changed_facts(
+            &a.sheet,
+            [a.row, a.col, a.row, a.col],
+            xlsx_model::Shows::COMMENTS,
+        );
         Ok(())
     }
 }

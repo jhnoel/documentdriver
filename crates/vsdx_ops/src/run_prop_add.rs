@@ -60,16 +60,13 @@ impl PropAddSpec {
 }
 
 /// propEditErr returns err of an edit-layer call of a prop operation in
-/// the contract's terms: a missing shape is not_found at at, an
-/// unreadable part stays unreadable_target, anything else is internal.
+/// the contract's terms: a missing shape is not_found at at, anything else
+/// stays as it is.
 pub(crate) fn prop_edit_err(err: gostd::Error) -> gostd::Error {
     if err.is(&vsdx_edit::err_not_found()) {
         return cli::err!(cli::CODE_NOT_FOUND, "at", "{err}").into();
     }
-    if err.find::<vsdx_edit::Unreadable>().is_some() {
-        return err;
-    }
-    cli::err!(cli::CODE_INTERNAL, "", "{err}").into()
+    err
 }
 
 /// resolveShape resolves At to a canonical page shape address, through

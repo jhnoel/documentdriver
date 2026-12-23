@@ -85,9 +85,8 @@ export class Document extends Base {
    *
    * plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
-   * the deck has changed), units (pt, the default, or emu), contract (the contract
-   * version the plan is written to). ops holds at least one operation; an unknown
-   * or repeated key and null are errors.
+   * the deck has changed), units (pt, the default, or emu). ops holds at least one
+   * operation; an unknown or repeated key and null are errors.
    *
    * A plan that changes nothing leaves the document as it is: parts is empty and
    * new_base is base.
@@ -110,12 +109,12 @@ export class Document extends Base {
    *                                      have
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   group_frame      (read) an object extends outside the frame of its group
-   *   off_page         (read) an object lies outside its slide or page
-   *                    outside       no part of it is on the slide or page
+   *   off_page         (read) an object lies outside its slide
+   *                    outside       no part of it is on the slide
    *                    crosses_edge  part of it is; only for an object the plan
    *                                  changed, so not in read
    *   text_overflow    an object the plan changed cannot hold its text
-   *                    insets  the text insets leave no room for it
+   *                    insets  the insets of its text box leave no room for text
    *                    box     the box is lower than one line of it or narrower
    *                            than one character
    *   stale_picture    the picture that programs without equation support show
@@ -164,6 +163,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
 /** Several topics in one call. One there is no help on is then a line that names the nearest. */
 export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
 export function help(...topics: string[]): Promise<string>;
+/** This module, as the package's index has it. */
+export * as pptx from "./pptx.js";
 
 /**
  * Make a new deck, optionally with a plan applied.
@@ -314,8 +315,6 @@ export interface Plan {
   units?: "pt" | "emu";
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 
@@ -1446,7 +1445,7 @@ export interface SlideSetSpeakerNotes {
 /**
  * document.set_properties
  *
- * Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed has the entry {"id": "document"} with the properties that changed. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
+ * Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed has the entry {"id": "document"} with the properties that changed. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"}

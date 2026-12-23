@@ -75,7 +75,7 @@ impl Lists {
                 let msg = format!(
                     "{}: level {} of this list is {} in an earlier list and {} here; a level of one list has one format",
                     q(&a.key.v),
-                    a.level,
+                    a.level + 1,
                     lv.format,
                     a.format
                 );
@@ -95,7 +95,7 @@ impl Lists {
                 let msg = format!(
                     "{}: level {} of data-list {} has the level text {} in an earlier list; a level of one list has one level text (list.set changes a list's levels)",
                     q(&a.level_text.v),
-                    a.level,
+                    a.level + 1,
                     q(&a.key.v),
                     q(&lv.text.v)
                 );
@@ -152,7 +152,7 @@ pub(crate) fn count(
                 "{}: this list continues data-list {}, whose next number at level {} is {next}: write start=\"{next}\" or leave start out",
                 a.start,
                 q(&a.key.v),
-                a.level
+                a.level + 1
             );
             return Err(AttributeError {
                 attr: "start".into(),

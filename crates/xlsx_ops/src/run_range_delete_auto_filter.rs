@@ -67,7 +67,11 @@ impl Spec for RangeDeleteAutoFilter {
         s.set_element("autoFilter", "")?;
         if cur.ref_ok {
             let b = cur.box_;
-            env.changed_range(&a.sheet, b.r1, b.c1, b.r2, b.c2);
+            env.changed_facts(
+                &a.sheet,
+                [b.r1, b.c1, b.r2, b.c2],
+                xlsx_model::Shows::AUTO_FILTER,
+            );
         } else {
             env.changed_sheet(&s.name(), 0);
         }

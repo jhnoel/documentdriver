@@ -157,7 +157,8 @@ pub(crate) fn is_part(a: &str, b: &str) -> bool {
 
 /// same_parts fails unless the packages at a and b have the same part
 /// names and every part but except ("" for none; compared without case)
-/// byte for byte.
+/// byte for byte, the core property modified aside: every save that
+/// changes a document sets it.
 pub fn same_parts(a: &str, b: &str, except: &str) -> std::result::Result<(), String> {
     let (pa, pb) = (
         parts(a).map_err(|e| e.to_string())?,
@@ -168,7 +169,7 @@ pub fn same_parts(a: &str, b: &str, except: &str) -> std::result::Result<(), Str
         match pb.get(n) {
             None => errs.push(format!("part {n} is gone")),
             Some(_) if !except.is_empty() && is_part(n, except) => {}
-            Some(y) if x != y => errs.push(format!("part {n} changed")),
+            Some(y) if x != y && !same_but_modified(x, y) => errs.push(format!("part {n} changed")),
             Some(_) => {}
         }
     }
@@ -176,6 +177,23 @@ pub fn same_parts(a: &str, b: &str, except: &str) -> std::result::Result<(), Str
         errs.push(format!("part count {} -> {}", pa.len(), pb.len()));
     }
     join(errs)
+}
+
+/// same_but_modified reports whether a and b are core properties parts that
+/// differ in their modified element only, or in having one.
+fn same_but_modified(a: &[u8], b: &[u8]) -> bool {
+    let rest = |b: &[u8]| -> Option<Vec<u8>> {
+        let doc = ooxml_tree::parse(b).ok()?;
+        let root = doc.root()?;
+        if !root.is(ooxml_coreprops::NS_CORE, "coreProperties") {
+            return None;
+        }
+        if let Some(m) = root.child(ooxml_coreprops::NSDC_TERMS, "modified") {
+            m.remove().ok()?;
+        }
+        Some(doc.bytes())
+    };
+    rest(a).is_some_and(|a| rest(b) == Some(a))
 }
 
 /// join is the failures as one, none when there are none.

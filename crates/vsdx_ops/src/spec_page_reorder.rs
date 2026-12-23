@@ -76,5 +76,7 @@ pub(crate) static PAGE_REORDER_RULES: &[&str] = &[
 
 /// pageReorderRefuses are page.reorder's document-dependent refusals,
 /// one per line. Chunk CC7.
-pub(crate) static PAGE_REORDER_REFUSES: &[&str] =
-    &["masters and stencils: at or to names a master, not a page"];
+pub(crate) static PAGE_REORDER_REFUSES: &[&str] = &[
+    "a master in at or to",
+    "a place that would put a foreground page after a background page, or a background page before a foreground page",
+];

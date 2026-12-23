@@ -7,13 +7,13 @@ pub(crate) static VALIGN_CELLS: LazyLock<std::collections::BTreeMap<&'static str
         std::collections::BTreeMap::from([("bottom", "2"), ("middle", "1"), ("top", "0")])
     });
 
-/// marginCells are the margin cells in text_block.margins order.
+/// marginCells are the margin cells in cli::Sides order.
 pub(crate) static MARGIN_CELLS: [&str; 4] =
     ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
 
 /// setTextBlock applies s.TextBlock to the shape at s.At (resolved
 /// through aliases) and returns the changed address when it wrote
-/// anything: box and angle through textBoxCells; valign as VerticalAlign 0, 1 or 2; margins (in the plan's
+/// anything: box and angle through textBoxCells; valign as VerticalAlign 0, 1 or 2; insets (in the plan's
 /// units) as LeftMargin, TopMargin, RightMargin and BottomMargin in
 /// inches with U="PT", the form Visio stores; background "none" as
 /// TextBkgnd 0 (and TextBkgndTrans 0 when one is stored that is not),
@@ -62,7 +62,9 @@ pub(crate) fn set_text_block(
         }
     }
     let mut member = Vec::new();
-    for (&m, name) in tb.margins.iter().zip(MARGIN_CELLS) {
+    let insets = tb.insets.unwrap_or_default().given();
+    for (m, name) in insets.into_iter().zip(MARGIN_CELLS) {
+        let Some(m) = m else { continue };
         if style_number_cell(&st, name).is_some_and(|got| shown_length(m, scale, got * ppi)) {
             continue;
         }

@@ -40,7 +40,7 @@ fn refusal(name: &str, plan: &str) -> cli::Error {
 }
 
 /// read_page is the JSON of page0 of a drawing.
-fn read_page(data: &[u8]) -> String {
+pub(crate) fn read_page(data: &[u8]) -> String {
     let json = vsdx_read::page(data, "sha256:x", "page0", &Default::default());
     String::from_utf8(json.unwrap_or_else(|e| panic!("page0: {e}"))).unwrap()
 }
@@ -49,12 +49,12 @@ fn read_page(data: &[u8]) -> String {
 #[test]
 fn connector_line_in_the_units_of_the_plan() {
     for plan in [
-        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[3,3],"line":{"w":0.1}}]}"#,
-        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","geom":"rect","box":[1,1,2,2],"line":{"w":0.1}}]}"#,
-        r#"{"ops":[{"op":"object.add","at":"page0","kind":"connector","from":[72,72],"to":[216,216],"line":{"w":7.2}}]}"#,
+        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[3,3],"line":{"width":0.1}}]}"#,
+        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","geom":"rect","box":[1,1,2,2],"line":{"width":0.1}}]}"#,
+        r#"{"ops":[{"op":"object.add","at":"page0","kind":"connector","from":[72,72],"to":[216,216],"line":{"width":7.2}}]}"#,
     ] {
         let page = applied("v1-minimal", plan);
-        assert!(page.contains(r#""line":{"w":7.2,"#), "{plan}: {page}");
+        assert!(page.contains(r#""line":{"width":7.2,"#), "{plan}: {page}");
     }
 }
 
@@ -137,7 +137,7 @@ fn values_that_are_not_finite_when_shown() {
     for (cells, lacks) in [
         ("<Cell N='ShdwForegndTrans' V='1E+307'/>", "transparency"),
         ("<Cell N='TextBkgndTrans' V='1E+307'/>", "background\":"),
-        ("<Cell N='LeftMargin' V='1E+307'/>", "margins\":"),
+        ("<Cell N='LeftMargin' V='1E+307'/>", "insets\":"),
         ("<Cell N='TxtPinX' V='1E+308'/>", "never"),
         (
             "<Section N='Character'><Row IX='0'><Cell N='Size' V='1E+307'/></Row></Section>",

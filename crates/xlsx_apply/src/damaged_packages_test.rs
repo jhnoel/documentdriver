@@ -145,6 +145,129 @@ fn unreadable_part_relationships() {
     assert_eq!(code(&rels(1), add()), is("", ""));
 }
 
+/// A plan that adds or removes a formula drops the calculation chain, a part
+/// the content types name: unreadable_target at the operation that does when
+/// they cannot be read. One that changes a number only saves.
+#[test]
+fn calculation_chain_without_content_types() {
+    let sheet = Sheet {
+        name: "S".into(),
+        rows: r#"<row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>A1</f><v>1</v></c></row>"#.into(),
+        ..Default::default()
+    };
+    let book = Book {
+        sheets: vec![sheet],
+        ..Default::default()
+    };
+    let mut members = parts(&book.bytes().unwrap()).unwrap();
+    let chain = r#"<calcChain xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><c r="B1" i="1"/></calcChain>"#;
+    members.insert("xl/calcChain.xml".into(), chain.into());
+    let rels = members.get_mut("xl/_rels/workbook.xml.rels").unwrap();
+    let rel = format!(
+        r#"<Relationship Id="rId99" Type="{}" Target="calcChain.xml"/></Relationships>"#,
+        ooxml_ctypes::REL_CALC_CHAIN
+    );
+    let text = String::from_utf8(rels.clone()).unwrap();
+    *rels = text.replace("</Relationships>", &rel).into_bytes();
+    members.insert("[Content_Types].xml".into(), b"<Types><Def".into());
+    let data = opc::build_zip_of(members.iter().map(|(n, b)| (n.as_str(), b.as_slice()))).unwrap();
+    let unreadable = is(cli::CODE_UNREADABLE_TARGET, "ops[0]");
+    let column = law_op(ColumnInsert {
+        at: at_cols("S!A:A"),
+        position: Position(BEFORE.into()),
+        ..Default::default()
+    });
+    let clear = law_op(RangeClear {
+        at: at_range("S!A1:B1"),
+    });
+    for op in [column, clear] {
+        assert_eq!(code(&data, op), unreadable);
+    }
+    assert_eq!(code(&data, set()), is("", ""));
+}
+
+/// A refused apply writes nothing: no output file appears, and an existing
+/// output and the input keep their bytes.
+#[test]
+fn a_refused_apply_writes_nothing() {
+    let types = |old: &str, new: &str| {
+        let members = parts(&book()).unwrap();
+        let text = std::str::from_utf8(&members["[Content_Types].xml"]).unwrap();
+        assert!(text.contains(old));
+        with(
+            "[Content_Types].xml",
+            Some(text.replace(old, new).as_bytes()),
+        )
+    };
+    let missing = || {
+        law_op(CellSet {
+            at: at_cell("Gone!A1"),
+            value: num(2.0),
+        })
+    };
+    let title = || {
+        law_op(DocumentSetProperties {
+            title: Some("t".into()),
+            ..Default::default()
+        })
+    };
+    let binary = types(
+        ooxml_ctypes::CT_SPREADSHEETML_SHEET_MAIN,
+        "application/vnd.ms-excel.sheet.binary.macroEnabled.main",
+    );
+    let sheets = |body: &str| with("xl/worksheets/sheet1.xml", Some(body.as_bytes()));
+    for (data, op) in [
+        (binary.clone(), title()),
+        (binary, set()),
+        (with("_rels/.rels", Some(BROKEN)), title()),
+        (with("xl/_rels/workbook.xml.rels", Some(BROKEN)), title()),
+        (with("xl/workbook.xml", Some(b"<workbook><sh")), title()),
+        (with("xl/workbook.xml", Some(b"<a/>")), title()),
+        (sheets("<worksheet><she"), set()),
+        (book(), missing()),
+    ] {
+        let dir = TempDir::new();
+        let (src, dst) = (dir.file("in.xlsx"), dir.file("out.xlsx"));
+        std::fs::write(&src, &data).unwrap();
+        let ops = [op];
+        for old in [None, Some(b"kept")] {
+            if let Some(old) = old {
+                std::fs::write(&dst, old).unwrap();
+            }
+            law_run(&src, &dst, &ops).unwrap_err();
+            assert_eq!(std::fs::read(&dst).ok().as_deref(), old.map(|b| &b[..]));
+        }
+        law_run(&src, &src, &ops).unwrap_err();
+        assert_eq!(std::fs::read(&src).unwrap(), data);
+    }
+}
+
+/// The result is made before the output is written, so that a result that
+/// cannot be made leaves no file.
+#[test]
+fn the_result_is_made_before_the_write() {
+    let dir = TempDir::new();
+    let (src, dst) = (dir.file("in.xlsx"), dir.file("out.xlsx"));
+    std::fs::write(&src, book()).unwrap();
+    let marks = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (seen, out) = (marks.clone(), dst.clone());
+    let opt = crate::Options {
+        out: dst.clone(),
+        checkpoint: Some(Rc::new(move |name: &str| {
+            assert!(!std::path::Path::new(&out).exists(), "{name}");
+            seen.borrow_mut().push(name.to_string());
+        })),
+        ..Default::default()
+    };
+    let spec = CellSet {
+        at: at_cell("S!A1"),
+        value: num(2.0),
+    };
+    crate::run(&src, &mut new_plan(vec![Box::new(spec)]), &opt).unwrap();
+    assert_eq!(marks.borrow().last().unwrap(), "reported");
+    assert!(std::path::Path::new(&dst).exists());
+}
+
 /// A part whose zip member is damaged stops an operation that reads it:
 /// unreadable_target there.
 #[test]

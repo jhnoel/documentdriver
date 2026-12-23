@@ -1,0 +1,3 @@
+input: a/contract.docx
+
+In contract.docx, as tracked changes so my colleague can review: change the unit price from 4.50 to 4.75. Then add a comment on the words 'thirty days' saying 'Check with legal'. Also add a page header that says 'Confidential', set all margins to 2 cm and make the page landscape. Save as out.docx.

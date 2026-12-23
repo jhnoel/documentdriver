@@ -15,7 +15,8 @@ use std::collections::HashSet;
 /// formula refusal form at hyperlinks). An address no hyperlink of the
 /// shape stores (as read shows it) is new and must pass newAddressOK
 /// (invalid_operation at hyperlinks[i].address, rulings F3 and R5); a
-/// stored one is kept whatever it is (R4). Else the shape's own Hyperlink
+/// stored one is kept whatever it is (R4). A shape that stores a hyperlink
+/// read does not show is refused: the new list would drop it. Else the shape's own Hyperlink
 /// section is replaced by want, or removed when want is empty. A
 /// missing shape is not_found at at, an unreadable page part
 /// unreadable_target.
@@ -68,7 +69,24 @@ pub(crate) fn set_hyperlinks(
         .with_hint("send the hyperlinks read shows unchanged, or leave hyperlinks out")
         .into());
     }
-    let cells = hyperlink_formulas(shape);
+    let hidden = shape
+        .and_then(|s| s.sheet.borrow().clone())
+        .map_or(0, |sheet| vsdx_inherit::hidden_hyperlinks(&sheet));
+    if hidden > 0 {
+        let links = if hidden == 1 {
+            "hyperlink"
+        } else {
+            "hyperlinks"
+        };
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "hyperlinks",
+            "{addr} stores {hidden} {links} that read does not show, with the name of another: a new list would drop what they hold"
+        )
+        .with_hint("leave hyperlinks out, or give each link its own name in Visio first")
+        .into());
+    }
+    let cells = hyperlink_formulas(shape, &cur);
     if !cells.is_empty() {
         formula_refusal(&addr, "hyperlinks", &cells)?;
     }
@@ -116,14 +134,20 @@ pub(crate) fn hyperlinks_equal(want: &[HyperlinkSpec], cur: &[vsdx_inherit::Hype
 
 /// hyperlinkFormulas returns the shape's own Hyperlink cells that are
 /// bound to a formula (a stored F other than Inh and No Formula), named
-/// as read --detail full names them (Hyperlink.Row_1.Address), in row
-/// and vsd.HyperlinkCells order.
-pub(crate) fn hyperlink_formulas(s: Option<&vsdx_inherit::Shape>) -> Vec<FormulaCell> {
+/// by the link's name in cur, the shape's list (Hyperlink.Row_1.Address), in
+/// row and vsd.HyperlinkCells order. The caller refuses a shape whose master
+/// has hyperlinks, so cur is the shape's own rows in their order.
+pub(crate) fn hyperlink_formulas(
+    s: Option<&vsdx_inherit::Shape>,
+    cur: &[vsdx_inherit::Hyperlink],
+) -> Vec<FormulaCell> {
     let Some(sheet) = s.and_then(|s| s.sheet.borrow().clone()) else {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for row in sheet.rows(vsdx_vsd::SECTION_HYPERLINK) {
+    let mut rows = sheet.rows(vsdx_vsd::SECTION_HYPERLINK);
+    rows.retain(|row| !sheet.deleted(row));
+    for (row, link) in rows.iter().zip(cur) {
         for cell in vsdx_vsd::HYPERLINK_CELLS {
             let Some(c) = sheet.cell(&row.with_cell(cell)) else {
                 continue;
@@ -132,7 +156,7 @@ pub(crate) fn hyperlink_formulas(s: Option<&vsdx_inherit::Shape>) -> Vec<Formula
                 continue;
             }
             out.push(FormulaCell {
-                name: format!("{}.{}.{cell}", vsdx_vsd::SECTION_HYPERLINK, row.row),
+                name: format!("{}.{}.{cell}", vsdx_vsd::SECTION_HYPERLINK, link.name),
                 formula: c.f.into_owned(),
             });
         }

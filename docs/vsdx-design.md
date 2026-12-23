@@ -32,8 +32,8 @@ committed); 5 reversed
   `flip_h`, `flip_v`, `from`, `to`, `from_glue`, `to_glue`, `fill`,
   `line`, `html`), the same plan grammar (`object.move`, `object.set`,
   `object.add`, `object.delete`, `object.reorder`, `text.set`,
-  `text.replace`), the same hazards (`stale-connector`,
-  `dangling-glue`), `--detail sites|full`, `--units`, `--ids`,
+  `text.replace`), the same hazards (`stale_connector`,
+  `dangling_glue`), `--detail sites|full`, `--units`, `--ids`,
   `--region`, `xml <file> <address>`. An agent that knows `pptx` guesses
   `vsdx`. Every difference is forced by the format and listed in the
   contract draft (section 13).
@@ -260,8 +260,8 @@ LibreOffice and POI never recalculate.
 Policy (the xlsx precedent made explicit for Visio):
 
 1. **Read** shows cached values only (effective, as (a)); formulas only
-   in `--detail full` `cells`. `values_stale: true` in the summary and
-   on a page when the document has `RecalcDocument` true.
+   in `--detail full` `cells`. The summary's `hazards` has
+   `stale_values` when the document has `RecalcDocument` true.
 2. **What an op writes on its target cell:** `V` in internal units
    (`vsd.FormatInches` digits), keeps `U`, and removes a local `F`. It
    writes the cell only when the cell's effective formula is absent,
@@ -284,7 +284,7 @@ Policy (the xlsx precedent made explicit for Visio):
      Every other dependent (another shape's formula, a function, a page
      reference) is left as it is, the written cell gets
      `<?NewValue V?>`, the document gets `RecalcDocument` true, and the
-     result reports `stale-values` (`new` true) naming the first few
+     result reports `stale_values` (`new` true) naming the first few
      cells. A resize then renders right in LibreOffice and Visio
      recalculates the rest.
      **R closure (recorded now, binding at P2):**
@@ -316,7 +316,7 @@ Policy (the xlsx precedent made explicit for Visio):
        rows, used by the glue and 1-D move ops.
    - **(S, xlsx-strict)** the tool never evaluates: every changed cell
      with dependents gets `<?NewValue V?>`, `RecalcDocument` is set,
-     and `stale-values` is reported. A resize then renders with the old
+     and `stale_values` is reported. A resize then renders with the old
      geometry everywhere but Visio (tested: libvisio draws cached
      geometry, notes §10.1).
 4. **Moves** change PinX/PinY only (2-D) or BeginX/Y and EndX/Y (1-D).
@@ -338,7 +338,7 @@ Policy (the xlsx precedent made explicit for Visio):
    glue, glue to another cell, route geometry, a transform or end
    cell outside the evaluator, a site left stale by the same op, a
    target that is itself a moved connector) are left as they are and
-   reported as `stale-connector` with the reason, with
+   reported as `stale_connector` with the reason, with
    `RecalcDocument` set so Visio moves them (whether it reroutes
    every connector is VE4).
 5. A plan that changes nothing writes nothing (no RecalcDocument).
@@ -363,12 +363,12 @@ Read: a 1-D shape is `kind: "connector"` (pptx: `cxnSp`); `from` and
 | whole shape (dynamic) | `PinX` | `"s12"` |
 | connection point n | `Connections.Xn` | `"s12:n"` (n as stored, 1-based) |
 | anything else | e.g. `Geometry1.X2`, `AlignLeft` | `"s12@Geometry1.X2"` (read only) |
-| missing shape | (ToSheet names none) | `"#12"`, and a `dangling-glue` hazard |
+| missing shape | (ToSheet names none) | `"#12"`, and a `dangling_glue` hazard |
 
 The page result also has `connections`, the graph: one entry per 1-D
 shape with at least one glued end, `{"connector","from","to","from_glue","to_glue"}`
 with `from` and `to` full shape addresses (`page0/s3`) or absent for a
-free end. `stale-connector` (as pptx): a point-glued end farther than
+free end. `stale_connector` (as pptx): a point-glued end farther than
 0.5 pt from its site; a whole-shape-glued end farther than 0.5 pt
 outside its target's box.
 
@@ -596,9 +596,9 @@ Write (P2): `page.set` with `orientation` and/or `size`:
 5. Dependents of the page size (`ThePage!PageHeight*0.5` on a shape,
    page-sheet cells): per decision c (R rewrites those in the closed
    grammar on the page sheet; shape dependents on `ThePage!` are other
-   sheets, so they stay stale with RecalcDocument and `stale-values`).
+   sheets, so they stay stale with RecalcDocument and `stale_values`).
 6. Objects whose box ends up wholly outside the new page are reported
-   as a new hazard `off-page` (`id` the object), not moved.
+   as a new hazard `off_page` (`id` the object), not moved.
 7. Refused: a page whose PageWidth or PageHeight formula is outside the
    allow list (rule g9).
 
@@ -746,7 +746,7 @@ in force, and its own laws.
   1. `text.set`, `text.replace`;
   2. `prop.set` (value), `prop.add`, `prop.delete`;
   3. `object.move`, `object.set` (box, rot, flips: resize per decision c);
-  4. `object.set` fill (`"none"`, `{"hex"}`), line (`w`, `color`, `dash`
+  4. `object.set` fill (`"none"`, `"#RRGGBB"`), line (`width`, `color`, `dash`
      as the stored LinePattern number), `name`;
   5. `object.add` from an existing master (`master: "master2"` or the
      master's `name`), `at` page or group, `box` or `pin`, `html`, `as`;
@@ -925,7 +925,7 @@ writes them that way (that is the corpus's and VE's job).
 | V14 | (generated, not committed) `vsdxtest.Generated(n)` | scaling and memory |
 | V15 | **committed** (`v15-foreign`): Foreign Bitmap PNG (image via page rels), Foreign Object without embedding, a Guide | kinds picture, other, other; read only |
 | V16 | group nesting 600 deep (generated in the test) | the tokenizer cap: `--page` of it is unreadable_target, the summary still lists the page with a note (as pptx TestDeepGroups); no stack growth |
-| V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
+| V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale_values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
 | V19 | **committed** (`v19-theme`, hand-written, PROVENANCE.md): a theme part cut down from blue-box's Office theme; page sheet theme cells 33; s1 and s2 with every index 65534, quick style 100 (s2 line matrix 1) and Themed fill, line and text cells | read: s1 fill #5B9BD5, line 0.25 pt #C8C8C8 dash 1, origins theme; s2 line colour omitted (`colour modifier tint not derived`), w 0.75; view text #FEFFFF Calibri (section 25) |
 | V20 | **committed** (`v20-refs`, hand-written, PROVENANCE.md): every way a drawing names a shape or a page: formulas, hyperlinks, comments, data links, validation issues, a window, published pages, a RefBy; a picture and an embedded object on page1 | `apply/refs_test.go` |
 
@@ -1046,7 +1046,7 @@ ci`; the maintainer approves every run.
 1. **Cached-value consistency** is the main correctness risk: an op that
    misses a dependent leaves a drawing that looks wrong everywhere but
    Visio. Mitigation: the closed evaluator's dependency walk, the
-   allow-list refusal, `stale-values`, LibreOffice render checks.
+   allow-list refusal, `stale_values`, LibreOffice render checks.
 2. **Visio acceptance is unverified** (no Visio). Mitigation: write only
    structures read from Visio-authored corpus files; structural lint;
    VE list; visio-smoke later.
@@ -1099,7 +1099,7 @@ ci`; the maintainer approves every run.
    into a tracked path.
 3. **Dependent cached values**: R approved, with the closure rules of
    decision (c).
-4. **`stale-values` and `RecalcDocument`** as the third exception:
+4. **`stale_values` and `RecalcDocument`** as the third exception:
    approved.
 5. **create**: reversed. Designed now ("Create").
 6. **Page orientation**: approved as drafted.
@@ -1269,10 +1269,10 @@ each write stores, and its grounding:
 
   | Reference | `page.rename` | the page or shape deleted |
   |---|---|---|
-  | `Sheet.N!` and a stored shape name before `!` | n/a | kept, `dead-reference`; the glue of connectors is removed |
-  | `Pages[Name]!` in a formula | rewritten | kept, `dead-reference` |
-  | `GOTOPAGE("Name")`, `HYPERLINK("","Name/Shape")` | rewritten | kept, `dead-reference` |
-  | hyperlink `SubAddress` with an empty `Address` | rewritten | kept, `dead-reference` |
+  | `Sheet.N!` and a stored shape name before `!` | n/a | kept, `dead_reference`; the glue of connectors is removed |
+  | `Pages[Name]!` in a formula | rewritten | kept, `dead_reference` |
+  | `GOTOPAGE("Name")`, `HYPERLINK("","Name/Shape")` | rewritten | kept, `dead_reference` |
+  | hyperlink `SubAddress` with an empty `Address` | rewritten | kept, `dead_reference` |
   | `CommentEntry`, `RowMap`, `RefreshConflict`, `IssueTarget`, `RefBy`, `PublishedPage` (by ID) | n/a | removed |
   | `Window` `Page`, `Sheet` | n/a | shows the first page; `Sheet` removed |
   | `BackPage`, `AssociatedPage` | n/a | the delete is refused |
@@ -1933,6 +1933,11 @@ unchanged and get the same names.
   master's rows by name and hiding the rest with `Del` rows, which is
   pinning or hiding an inherited value, deferred in §12; and whether
   Visio merges such rows as vsdx reads them is unconfirmed (VE24).
+- Rows without a name: a row stored with no `N` is shown as `Row_<n>`, n
+  its place in the list or the next number no other row has, so its link
+  can be sent back; a new list writes it under that name. A row with no
+  `IX` either overrides no master row. A row that repeats a name is not
+  shown (`omitted` says so), and any list but the one shown is refused.
 - Formulas: a local Hyperlink cell with a formula (other than `Inh`
   or `No Formula`) refuses a different list in the formula refusal
   form; replacing the section would drop the formula.
@@ -2623,7 +2628,7 @@ values.
 | case | expect |
 |---|---|
 | from [300,125] to [150,300], "No" | `TxtAngle` 2.27942 (`Angle` is -2.27942), `TxtPinX` 1.60062 in; both renderers draw it level |
-| the same, begin glued, its shape moved 150 pt to the left | `Angle` -1.5708, `TxtAngle` 1.5708, `TxtWidth` 2.43056 in, no `stale-values` |
+| the same, begin glued, its shape moved 150 pt to the left | `Angle` -1.5708, `TxtAngle` 1.5708, `TxtWidth` 2.43056 in, no `stale_values` |
 | a level line from left to right | `TxtAngle` 0 |
 | `text_block` with a `box` and `angle` 0 | bytes as today |
 | no `html`, or empty `html` | no text transform cell |
@@ -2631,7 +2636,7 @@ values.
 | `read`, then the shown object sent back | no byte changes |
 | `text.set` on the labelled connector | the text changes, the seven cells do not |
 | `text.set` on a connector added without `html` | along the line, as today |
-| the `TxtAngle` formula spelt another way, an end moved | the value kept, `stale-values` reported |
+| the `TxtAngle` formula spelt another way, an end moved | the value kept, `stale_values` reported |
 
 **Separate finding.** `text_block: {"angle": 0}` without a box is refused
 on a connector (`operation_failed` at `text_block.box`, a member the plan

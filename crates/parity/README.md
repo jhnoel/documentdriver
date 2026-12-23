@@ -2,8 +2,9 @@
 
 Replays recorded `documentdriver` command lines against a binary and
 compares everything a caller can observe: stdout, stderr, the exit code and
-the bytes of every file written. The expected values come from the Go
-program. No dependencies.
+the bytes of every file written. The expected values are the program's own,
+recorded after someone read them: a case holds a behaviour, it does not say
+that it is right. No dependencies.
 
 ## The committed cases
 
@@ -18,16 +19,41 @@ none:
 each written file, so a mismatch there says that it differs, not where; the
 full set does.
 
+## Recording
+
+A new case, from a directory that holds the files the command line names:
+
+    cargo build --release -p documentdriver -p parity
+    target/release/parity --bin target/release/documentdriver --cases crates/parity/cases \
+      --record --files <dir> -- docx apply in.docx plan.json -o out.docx --clock 2000-01-01T00:00:00Z
+
+It prints the case's id and what the program answered. It runs the command
+twice and refuses one that does not repeat: an `apply` or `create` that makes
+ids or dates needs `--seed` or `--clock`. `--stdin <file>` feeds a file.
+
+After a change of behaviour, `make parity` lists the cases that differ. When
+every difference is meant, record those again:
+
+    target/release/parity --bin target/release/documentdriver --cases crates/parity/cases \
+      --update --filter <id>
+
+`--filter` is required, takes what it takes below and may be repeated.
+`--update` shows the old and the new answer of each; read them all before
+committing. Contents no case uses any more are removed.
+
 ## The full set
 
     tools/parityrec/record.sh <outdir> [docx|pptx|xlsx|vsdx|engine]...
 
-records it from a checkout (Go, `git`, `patch` and `tar`; about ten
-minutes and ten thousand cases a format on four cores). It copies the tracked
+makes a large set outside the repository, to compare two builds of the
+program: record it with the one, replay it with the other. The command lines
+come from the tests of the frozen Go program, the expected results from the
+Rust program of this checkout. It needs Go, `git`, `patch` and `tar`, and
+takes about ten minutes and ten thousand cases a format on four cores. It copies the tracked
 files, adds recording hooks (`hooks.patch`, `_overlay/`), runs the Go tests of
 the areas named, turns what they ran into command lines, makes up more
 (every flag, help topic, operation rule and bad command line, damaged
-packages), runs each twice with the Go binary, and drops the ones that do not
+packages), runs each twice, and drops the ones that do not
 repeat. `engine` is the shared packages and the program's own command line.
 `PARITY_WORK=<dir>` keeps the raw record for a later run; `JOBS` and `GO_P`
 bound the parallelism. Keep `<outdir>` out of the repository. Cases that
@@ -68,28 +94,11 @@ Start narrow: `--filter docx/read --limit 200`, then
 `<format>/<command>/<id>/case` is text, one `key value` per line: `arg`
 (one per argument), `in <sha256> <name>`, `dir <name>`, `stdin <sha256>`,
 `exit`, `stdout <sha256>`, `stderr <sha256>`, `out <sha256> <name>` (a file
-created or changed), `ops` and `soffice`. Values escape `\\`, `\n`, `\r` and
-`\t`. Content is in `blobs/<first two digits>/<sha256>`. A case runs in an
+created or changed), `ops` and `soffice`. An empty argument is `arg` alone.
+Values escape `\\`, `\n`, `\r`, `\t` and, at their end, a space as `\s`, so
+that no line ends in white space. Content is in `blobs/<first two digits>/<sha256>`. A case runs in an
 empty directory holding its inputs, with a fixed environment in which
 LibreOffice is out of reach unless the case says `soffice`. In the streams the
 working directory reads `{WORK}` and the temporary one `{TMP}`.
 
-To refresh the committed set, record everything, then in the scratch copy
-`PARITY_WORK` names:
-
-    paritycases -out <outdir> -subset crates/parity/cases
-
-`-only <file>` adds just the cases the file names by id. To find those that
-show a change of the Go program, replay the new record against a binary from
-before it: `parity --bin <old> --cases <outdir> --failed <file>`.
-
-## Cases the Go program does not have
-
-`pptx create` exists only here, so the cases below `pptx/create`, that of
-`pptx help create`, the help texts that name the command (`--help`,
-`pptx --help`) and `pptx help html`, which says more here, are recorded
-from this program, after reading what it wrote.
-A refresh from Go must not replace them. To add one, write a `case` file by
-hand in the format above, with `--clock` so that the deck's bytes repeat
-(`--seed` is 0 without the flag), and put its contents in `blobs`; the id
-is any 12 hex digits not in use.
+The id of a case is any 12 hex digits not in use.

@@ -67,8 +67,8 @@ doc = docx.open("report.docx")              # path, bytes or binary file object
 hits = doc.find("draft")                    # Result: format, base, matches, notes
 plan = docx.Plan(change_mode="track", author="Ada", base=doc.base)
 for m in hits["matches"]:
-    plan.text_replace(at=m["id"], select="draft", with_="final", all=True)
-plan.paragraph_insert(at=hits["matches"][-1]["id"], position="after",
+    plan.text_replace(at=m["at"], select="draft", with_="final", all=True)
+plan.paragraph_insert(at=hits["matches"][-1]["at"], position="after",
                       html="<p>Reviewed.</p>", as_="note")
 plan.comment_add(at="$note", text="Check the date")
 
@@ -230,8 +230,16 @@ Added to `_run.py` (hand-written, RUNTIME):
 class EngineFailure(RuntimeError)        # outside the contract: a result over the size limit, no JSON, a program that cannot run
 class EngineTimeout(EngineFailure)       # the call ran past its time limit
 class EngineError(ValueError):           # unchanged, plus first-error properties, None when absent:
-    format   (= tool), message, hint, detail, matches, span
+    format   (= tool), message, hint, suggestions, detail, matches, span
 ```
+
+A method takes its address as `at=` too, and its `TypeError` for any other
+keyword it has not says what to write or do (`_names.py`).
+
+The hint and the suggestions of an `EngineError` name the SDK's calls and
+keywords where the program's name a command line or a flag (`_speech.py`);
+one that `run()` raises keeps the program's. Its text has a line for each
+suggestion: the name, how it is used and what it is.
 
 `run()` raises the same classes it did (`EngineFailure` is a
 `RuntimeError`), and an `EngineError` of the first error's generated
@@ -599,9 +607,9 @@ format's `Document`.
 | all | `help`, `help <format> [<topic>]`, `<format> help [<command>\|<topic>\|<op>]`, `--help` | `documentdriver.help(format, topic)`, `D.help(topic)`, `<module>.help(topic)` |
 | all | format left out | `documentdriver.open`, `documentdriver.recognise` |
 | all | `--pretty` | not exposed: whitespace only |
-| docx | `read`, `find` `--plain` | not exposed: `result["markup"]` and the matches are the same text |
+| all | `read`, `find` `--format text` | not exposed: `result["markup"]` and the matches are the same text |
 | docx | `read [--kind] [--view]` | `D.read(kind=, view=)` |
-| docx | `find <query> [--ignore-case] [--view]` | `D.find(query, ignore_case=, view=)` |
+| docx | `find <query> [--ignore-case] [--limit]` | `D.find(query, ignore_case=, limit=)` |
 | docx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)`; `-o` is the new snapshot |
 | docx | `diff <other> [--changed]` | `D.diff(other, changed=)` |
 | docx | `validate [--against]` | `D.validate(against=)` |
@@ -804,7 +812,7 @@ Owns `tools/pysdkgen/docgen/**` and the generated
     Optional[str] = None, range: Optional[str] = None, view:
     Optional[Literal["cells", "values", "formulas"]] = None, group: bool
     = False, limit: Optional[int] = None, kind: Optional[Literal[
-    "workbook", "names", "tables", "styles", "comments"]] = None, detail:
+    "workbook", "comments"]] = None, detail:
     Optional[Literal["styles"]] = None) -> Result`; xlsx `create(cls,
     plan: Optional[PlanInput] = None, *, recalc: bool = False, files=…,
     engine=…)`; vsdx `render(self, *, page=…, overlay=…, ids=…, scale=…,
@@ -916,7 +924,7 @@ Owns `tools/release/**`, `packaging/python/smoke.py`,
     `media("page0/s1")` raises `NotFoundError`; vsdx
     `read()["pages"][0]` has `id "page0"`, `name "Page-1"`, `size [612,
     792]`, `objects 3`; `docx.help("schema")` parses as JSON;
-    `documentdriver.version()["contract"] == 1`.
+    `documentdriver.version()["version"]` is the release's.
 
 Integration (the dispatcher): merge PLANGEN, DOCGEN and RUNTIME into
 `wt/pysdk-int`, run `go run ./tools/pysdkgen`, `make check`, then merge

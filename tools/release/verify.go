@@ -15,10 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/tools/pysdkgen/docgen"
-	"github.com/jhnoel/documentdriver/tools/pysdkgen/plangen"
 )
 
 // maxEntry bounds what verifyWheel decompresses per entry; a wheel's
@@ -36,35 +32,24 @@ const typedMarker = distName + "/py.typed"
 
 // requiredPackageFiles returns the files of the import package a wheel
 // must carry, sorted, by their path in the wheel: the PEP 561 marker and
-// every file tools/pysdkgen generates.
-func requiredPackageFiles() ([]string, error) {
+// every file crates/sdkgen generates.
+func requiredPackageFiles() []string {
 	names := []string{typedMarker}
-	for _, gen := range []func() (map[string][]byte, error){plangen.Outputs, docgen.Outputs} {
-		files, err := gen()
-		if err != nil {
-			return nil, fmt.Errorf("list the generated Python files: %w", err)
-		}
-		for name := range files {
-			rel, ok := strings.CutPrefix(name, pythonSource+"/")
-			if !ok {
-				return nil, fmt.Errorf("the generated file %s is not under %s", name, pythonSource)
-			}
-			names = append(names, distName+"/"+rel)
-		}
+	for _, name := range []string{"_formats.py", "_help.py", "_spec.py", "errors.py"} {
+		names = append(names, distName+"/"+name)
+	}
+	for _, f := range formatNames {
+		names = append(names, distName+"/"+f+"/__init__.py", distName+"/"+f+"/plan.py")
 	}
 	slices.Sort(names)
-	return names, nil
+	return names
 }
 
 // verifyPackage checks the import package of a wheel's entries: it has
 // every file of requiredPackageFiles, and nothing but Python sources,
 // type stubs and the PEP 561 marker.
 func verifyPackage(entries map[string][]byte) error {
-	required, err := requiredPackageFiles()
-	if err != nil {
-		return err
-	}
-	for _, name := range required {
+	for _, name := range requiredPackageFiles() {
 		if _, ok := entries[name]; !ok {
 			return fmt.Errorf("the wheel has no %s", name)
 		}
@@ -227,15 +212,15 @@ func runProgram(bin, version string) error {
 	if err := json.Unmarshal(out, &v); err != nil {
 		return fmt.Errorf("%s --version printed %q: %w", bin, out, err)
 	}
-	if v.Tool != cli.ProgramName || v.Version != version || !slices.Equal(v.Formats, formatNames()) {
-		return fmt.Errorf("%s --version = %s, want tool %s version %s formats %v", bin, strings.TrimSpace(string(out)), cli.ProgramName, version, formatNames())
+	if v.Tool != toolName || v.Version != version || !slices.Equal(v.Formats, formatNames) {
+		return fmt.Errorf("%s --version = %s, want tool %s version %s formats %v", bin, strings.TrimSpace(string(out)), toolName, version, formatNames)
 	}
 	for _, f := range v.Formats {
 		help, err := exec.Command(bin, f, "help").Output() //nolint:gosec // G204: a binary this release just built
 		if err != nil {
 			return fmt.Errorf("%s %s help: %w", bin, f, err)
 		}
-		if !strings.Contains(string(help), "usage: "+cli.Spell(f, "")) {
+		if !strings.Contains(string(help), "usage: "+spell(f, "")) {
 			return fmt.Errorf("%s %s help printed %q", bin, f, help)
 		}
 	}

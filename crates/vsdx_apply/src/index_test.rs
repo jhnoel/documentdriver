@@ -84,6 +84,7 @@ fn an_op(
             Rc::new(ObjectDuplicateSpec {
                 at,
                 as_,
+                name: None,
                 dx: 4.0,
                 dy: 3.0,
             }),
@@ -172,7 +173,7 @@ fn index_is_the_walk() {
                 // A refused operation is left out; the rest still runs.
                 if let Err(e) = law_apply(&drawing.path, &drawing.dir.file("out.vsdx"), &ops) {
                     assert!(
-                        law_refused(&e) || e.to_string().contains("not found"),
+                        law_refused(&e) || e.to_string().contains("not_found"),
                         "{what}, plan {seed}, {name}: {e}"
                     );
                     ops.pop();

@@ -4,6 +4,7 @@
 import json
 from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence, Tuple, TypeVar, Union
 
+from ._names import check_methods
 from ._types import Json
 
 __all__ = ["Plan", "PlanInput", "plan_bytes"]
@@ -49,7 +50,7 @@ def _dumps(value: Any) -> str:
 
 
 class Plan:
-    """An ordered list of operations and the plan-wide settings (contract, section 3).
+    """An ordered list of operations and the plan-wide settings.
 
     A format's builder (documentdriver.docx.Plan, ...) subclasses this
     with one method per operation; each appends the operation and
@@ -61,11 +62,14 @@ class Plan:
 
     format: ClassVar[str] = ""
 
-    def __init__(self, *, settings: Sequence[Field] = (), base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
+    def __init_subclass__(cls) -> None:
+        """Have each method of a format's class say what to write for a keyword it has not."""
+        super().__init_subclass__()
+        check_methods(cls)
+
+    def __init__(self, *, settings: Sequence[Field] = (), base: Optional[str] = None) -> None:
         """Start an empty plan with the settings whose value is not None."""
         self._base = base
-        self._contract = contract
         self._settings = {name: _copied(value) for name, value in settings if value is not None}
         self._ops: List[Dict[str, Any]] = []
 
@@ -95,12 +99,10 @@ class Plan:
         return self
 
     def to_dict(self) -> Dict[str, Any]:
-        """Return the plan object: base and contract when set, the settings given, then ops."""
+        """Return the plan object: base when set, the settings given, then ops."""
         plan: Dict[str, Any] = {}
         if self._base is not None:
             plan["base"] = self._base
-        if self._contract is not None:
-            plan["contract"] = self._contract
         plan.update(self._settings)
         plan["ops"] = list(self._ops)
         return plan

@@ -1,0 +1,3 @@
+input: a/flow.vsdx
+
+In flow.vsdx on the flow page: make a copy of the 'Check stock' box to the right of it labelled 'Check credit'; replace the word 'order' with 'purchase order' everywhere; group the first two boxes; give the 'Ship goods' box a data field Owner with value Warehouse, then change the value to Logistics; set the drawing's title property to 'Order flow'; and make a picture of the page (flow.png). Save as out.vsdx.

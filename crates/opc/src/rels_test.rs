@@ -282,3 +282,25 @@ fn hyperlink_to() {
     assert_eq!(r.hyperlink_to(A), None);
     assert_eq!(r.hyperlink_to(B), Some(second));
 }
+
+/// A package that declares no content type for relationships parts gets the
+/// standard one for the first part it is given.
+#[test]
+fn add_without_a_type_for_relationships() {
+    let rels =
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#;
+    let p = open_mem(&zip_of(&[
+        (
+            "[Content_Types].xml",
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#,
+        ),
+        ("_rels/.rels", rels),
+        ("x/a.xml", "<a/>"),
+    ]));
+    let r = p.rels("/x/a.xml").unwrap();
+    r.add("urn:t", "b.xml", false).unwrap();
+    assert_eq!(
+        p.content_types().unwrap().lookup(&r.name()).as_deref(),
+        Some(ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS)
+    );
+}

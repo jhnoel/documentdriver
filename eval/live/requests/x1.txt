@@ -1,0 +1,3 @@
+input: none
+
+Make me a new Excel workbook budget.xlsx: a sheet called Budget with headers Item, Planned, Actual, Difference; five made-up expense rows; Difference as a formula; a totals row with sums; the number columns shown as currency with two decimals; header row bold; and the top row frozen so it stays when scrolling.

@@ -19,7 +19,7 @@ from documentdriver import _document, _engine, _formats, _help, _plan, _results,
 from .helpers import DECK, ROOT
 
 # Flags with no parameter: the method's shape supplies them, or they change only how the result is printed.
-IMPLIED_FLAGS = {"out", "dry-run", "pretty", "help", "plain"}
+IMPLIED_FLAGS = {"out", "dry-run", "pretty", "help"}
 
 # Words of the process underneath, which only the low-level API (run, EngineError.exit_code) may use.
 PROCESS_WORDS = ("argv", "stdin", "stdout", "subprocess", "exit")
@@ -51,7 +51,8 @@ def methods_of(command, flags):
     if "dry-run" in flags:
         names.append(ident(command) + "_dry_run")
     if "json" in (flags.get("format", {}).get("enum") or ()):
-        names += ["%s_%s" % (ident(command), ident(v)) for v in flags["format"]["enum"] if v != "json"]
+        names += ["%s_%s" % (ident(command), ident(v)) for v in flags["format"]["enum"]
+                  if v not in ("json", "text")]
     return names
 
 
@@ -67,7 +68,6 @@ class SurfaceTest(unittest.TestCase):
         for name in _spec.FORMATS:
             self.assertIs(_formats.DOCUMENTS[name], module(name).Document)
             self.assertEqual((module(name).Document.format, module(name).Plan.format), (name, name))
-        self.assertEqual(documentdriver.version()["contract"], _spec.CONTRACT)
 
     def test_commands_and_flags(self):
         """Each command is a method, and each visible flag a parameter of it."""

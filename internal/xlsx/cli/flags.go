@@ -2,17 +2,19 @@ package xlsxcli
 
 import (
 	"errors"
+	"os"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
+	"github.com/jhnoel/documentdriver/internal/xlsx/read"
 )
 
 // addressFlag parses the value of flag (--sheet or --range) with
 // model.ParseRef, the grammar of read's addresses, and keeps it when ok
 // accepts its kind. Any other value is a bad flag value: usage at the
 // flag, exit 2 (contract section 2), with message msg and the grammar's
-// reason as detail. A well-formed address the workbook lacks is left to
+// reason as detail and the sheets of the file as hint. A well-formed address the workbook lacks is left to
 // the reader, which reports not_found.
 func addressFlag(p *cli.Parsed, flag, msg string, ok func(model.Ref) bool) (model.Ref, error) {
 	ref, err := model.ParseRef(p.Get(flag))
@@ -23,7 +25,17 @@ func addressFlag(p *cli.Parsed, flag, msg string, ok func(model.Ref) bool) (mode
 	if ae, isAddr := errors.AsType[*model.AddressError](err); isAddr {
 		e.Detail = ae.Reason
 	}
-	return model.Ref{}, e
+	return model.Ref{}, sheetsHint(p, e)
+}
+
+// sheetsHint gives err, the error of a command line that names no sheet or
+// names one wrongly, a hint that lists those of the file, when it can be
+// read.
+func sheetsHint(p *cli.Parsed, err *cli.Error) *cli.Error {
+	if input, ioErr := os.ReadFile(p.Args[0]); ioErr == nil { //nolint:gosec // G304: the workbook is the file the caller named
+		err.Hint = read.Exist(input)
+	}
+	return err
 }
 
 // sheetFlag checks --sheet for read, find and read --kind comments: the

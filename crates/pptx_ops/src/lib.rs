@@ -5,6 +5,7 @@
 //! Hazards are reported, never fixed.
 #![forbid(unsafe_code)]
 
+mod aliases;
 mod checks;
 mod copies;
 mod debug;
@@ -37,6 +38,7 @@ mod text_timing;
 mod tx;
 mod validate;
 
+pub use aliases::*;
 pub(crate) use checks::*;
 pub use copies::*;
 pub use debug::*;

@@ -142,7 +142,7 @@ impl PageAddSpec {
         let pages_tree = ws.core().tree(&part).map_err(|err| {
             gostd::Error::of(vsdx_edit::Unreadable {
                 target: "pages".to_string(),
-                detail: err.to_string(),
+                detail: vsdx_doc::why(&err),
             })
         })?;
         let pages = pages_tree.root().map(current_pages).unwrap_or_default();
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(got("page7", "before"), after("page5~2"));
         assert_eq!(
             got("page9", "before"),
-            Err("vsdx edit: not found: page9".to_string())
+            Err("not in the drawing: page9".to_string())
         );
     }
 }

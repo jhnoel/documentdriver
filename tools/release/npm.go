@@ -14,8 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/jhnoel/documentdriver/internal/cli"
 )
 
 // The directories, relative to the repository root, of the npm packages
@@ -61,7 +59,7 @@ func npmPackages() []string {
 	for _, t := range targets {
 		out = append(out, npmScope+npmPlatform(t))
 	}
-	return append(out, npmScope+"wasm", cli.ProgramName)
+	return append(out, npmScope+"wasm", toolName)
 }
 
 // npmFiles returns the npm packages of a release by file name. bins are
@@ -86,8 +84,8 @@ func npmFiles(root, version string, bins map[string][]byte, wasm []byte, license
 		}
 		if err := add(npmScope+p, []wheelFile{
 			{Name: "package.json", Data: npmBinaryManifest(version, t)},
-			{Name: "README.md", Data: []byte("The " + cli.ProgramName + " program for " + p + ". Install [" + cli.ProgramName + "](https://www.npmjs.com/package/" + cli.ProgramName + "), which depends on it.\n")},
-			{Name: "bin/" + cli.ProgramName, Data: bins[p], Exec: true},
+			{Name: "README.md", Data: []byte("The " + toolName + " program for " + p + ". Install [" + toolName + "](https://www.npmjs.com/package/" + toolName + "), which depends on it.\n")},
+			{Name: "bin/" + toolName, Data: bins[p], Exec: true},
 		}); err != nil {
 			return nil, err
 		}
@@ -101,7 +99,7 @@ func npmFiles(root, version string, bins map[string][]byte, wasm []byte, license
 		more     []wheelFile
 	}{
 		{npmScope + "wasm", npmWasmSource, module},
-		{cli.ProgramName, npmSource, nil},
+		{toolName, npmSource, nil},
 	} {
 		files, err := readNpmSource(filepath.Join(root, filepath.FromSlash(src.dir)), version)
 		if err != nil {
@@ -242,23 +240,23 @@ func verifyNpm(tgz []byte, pkg, version string) error {
 	if strings.Contains(manifest, npmPlaceholder) {
 		return errors.New("package.json still has the version " + npmPlaceholder)
 	}
-	want := []string{"README.md", "bin/" + cli.ProgramName}
+	want := []string{"README.md", "bin/" + toolName}
 	switch pkg {
 	case npmScope + "wasm":
 		want = []string{"index.js", "index.d.ts", "fonts.js", "fonts.d.ts"}
 		if err := verifyWasm(files); err != nil {
 			return err
 		}
-	case cli.ProgramName:
+	case toolName:
 		want = append(want[:1], "index.js", "index.d.ts", "embed.js", "embed.d.ts", "lib/codes.d.ts")
-		for _, f := range formatNames() {
+		for _, f := range formatNames {
 			want = append(want, f+".js", f+".d.ts")
 		}
 		if !strings.Contains(files[npmVersionFile], `"`+version+`"`) {
 			return fmt.Errorf("%s does not have the version", npmVersionFile)
 		}
 	default:
-		if modes["bin/"+cli.ProgramName]&0o111 != 0o111 {
+		if modes["bin/"+toolName]&0o111 != 0o111 {
 			return errors.New("the program is not executable")
 		}
 	}

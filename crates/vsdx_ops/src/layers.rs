@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::fmt::{q, v_f64};
+use gostd::fmt::q;
 use std::collections::HashSet;
 use std::rc::Rc;
 use vsdx_vsd as vsd;
@@ -26,7 +26,7 @@ pub struct LayerSpec {
     #[tag(go = "Lock")]
     pub lock: Option<bool>,
     #[tag(go = "Color")]
-    pub color: Option<Rc<LayerColorSpec>>,
+    pub color: Option<Rc<ClearColorSpec>>,
 }
 
 impl LayerSpec {
@@ -35,27 +35,39 @@ impl LayerSpec {
         cli::ObjectHelp {
             name: "Layer",
             fields: vec![
-                cli::field_doc("id", "string", "As read shows it; not used."),
-                cli::field_doc("name", "string", "The layer's name; needed for a new one."),
+                cli::field_doc(
+                    "id",
+                    "string",
+                    "The address read shows; taken and not used.",
+                ),
+                cli::field_doc(
+                    "name",
+                    "string",
+                    "The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.",
+                ),
                 cli::field_doc(
                     "index",
                     "integer",
-                    "The existing layer; left out: a new one.",
+                    "The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.",
                 ),
-                cli::field_doc("visible", "boolean", "Its shapes are shown."),
-                cli::field_doc("print", "boolean", "Its shapes are printed."),
-                cli::field_doc("lock", "boolean", "Its shapes cannot be changed in Visio."),
                 cli::field_doc(
+                    "visible",
+                    "boolean",
+                    "Its shapes are shown; true for a new layer when left out.",
+                ),
+                cli::field_doc(
+                    "print",
+                    "boolean",
+                    "Its shapes are printed; true for a new layer when left out.",
+                ),
+                cli::field_doc(
+                    "lock",
+                    "boolean",
+                    "Its shapes cannot be changed in Visio; false for a new layer when left out.",
+                ),
+                clear_color_doc(
                     "color",
-                    "string or object",
-                    "\"none\", #RRGGBB, or an object.",
-                )
-                .holding(
-                    "Background",
-                    vec![
-                        cli::field_doc("hex", "!string", "#RRGGBB."),
-                        cli::field_doc("transparency", "number", "0 to 100 percent."),
-                    ],
+                    "The colour Visio draws its shapes in, or \"none\" for their own, as on a new layer when left out",
                 ),
             ],
             forms: &[],
@@ -66,17 +78,6 @@ impl LayerSpec {
     pub fn help_type(&self) -> String {
         "object".into()
     }
-}
-
-/// LayerColorSpec is a layer's colour in page.set's layers: None
-/// ("none") stores Color 255, a layer with no colour, whose shapes keep
-/// their own; otherwise Hex (#RRGGBB, upper case) with Transparency in
-/// percent, 0 to 100 (0 when not given).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct LayerColorSpec {
-    pub none: bool,
-    pub hex: String,
-    pub transparency: f64,
 }
 
 /// layerFields are the members a layer object takes, for the
@@ -165,12 +166,8 @@ pub(crate) fn decode_layers(
                 "visible" => d.value(value, &fp, &mut l.visible),
                 "print" => d.value(value, &fp, &mut l.print),
                 "lock" => d.value(value, &fp, &mut l.lock),
-                "color" => l.color = decode_layer_color(Some(value), &fp, d),
-                _ => d.add(
-                    cli::err!(cli::CODE_INVALID_PLAN, fp, "unknown field {}", q(&m.key))
-                        .with_hint(d.fields_hint(&m.key, LAYER_FIELDS)),
-                    value,
-                ),
+                "color" => l.color = decode_clear_color(value, &fp, d),
+                _ => d.unknown_field(m, &fp, LAYER_FIELDS),
             }
         }
         if l.index.is_some() {
@@ -199,97 +196,6 @@ pub(crate) fn decode_layers(
         }
     }
     Some(out)
-}
-
-/// decodeLayerColor decodes a layer's color at path: "none", a string
-/// "#RRGGBB", or {"hex": "#RRGGBB", "transparency": percent}. Another
-/// JSON kind, an unknown member or a missing hex is an invalid_plan
-/// fault; a hex that is not #RRGGBB, another string, and a
-/// transparency that is not from 0 to 100 are invalid_operation faults
-/// at the member. It returns nil after a fault.
-pub(crate) fn decode_layer_color(
-    v: Option<&cli::Value>,
-    path: &str,
-    d: &mut cli::Decoder,
-) -> Option<Rc<LayerColorSpec>> {
-    let v = v?;
-    match v.kind {
-        cli::Kind::String => {
-            if v.str == "none" {
-                return Some(Rc::new(LayerColorSpec {
-                    none: true,
-                    ..Default::default()
-                }));
-            }
-            let hex = check_fill_hex(&v.str, path, v, d)?;
-            return Some(Rc::new(LayerColorSpec {
-                hex,
-                ..Default::default()
-            }));
-        }
-        cli::Kind::Object => {}
-        _ => {
-            d.fail(
-                cli::CODE_INVALID_PLAN,
-                path,
-                v,
-                format!(
-                    "expected \"none\", a string #RRGGBB or an object, found {}",
-                    v.kind
-                ),
-            );
-            return None;
-        }
-    }
-    let mut out = LayerColorSpec::default();
-    let mut seen_hex = false;
-    let n = d.errs().len();
-    for m in &v.members {
-        let value = &*m.value;
-        let mp = cli::join(path, &m.key);
-        let k = d.errs().len();
-        match m.key.as_str() {
-            "hex" => {
-                seen_hex = true;
-                let mut hex = String::new();
-                d.value(value, &mp, &mut hex);
-                if d.errs().len() == k {
-                    out.hex = check_fill_hex(&hex, &mp, value, d).unwrap_or_default();
-                }
-            }
-            "transparency" => {
-                d.value(value, &mp, &mut out.transparency);
-                if d.errs().len() == k && !(out.transparency >= 0.0 && out.transparency <= 100.0) {
-                    d.add(
-                        cli::err!(
-                            cli::CODE_INVALID_OPERATION,
-                            mp,
-                            "transparency {}: want a percent from 0 to 100",
-                            v_f64(out.transparency)
-                        ),
-                        value,
-                    );
-                }
-            }
-            _ => d.add(
-                cli::err!(cli::CODE_INVALID_PLAN, mp, "unknown field {}", q(&m.key))
-                    .with_hint(d.fields_hint(&m.key, &["hex", "transparency"])),
-                value,
-            ),
-        }
-    }
-    if !seen_hex {
-        d.fail(
-            cli::CODE_INVALID_PLAN,
-            &cli::join(path, "hex"),
-            v,
-            "missing field \"hex\"",
-        );
-    }
-    if d.errs().len() > n {
-        return None;
-    }
-    Some(Rc::new(out))
 }
 
 /// layerNameOK reports whether s may be stored as a layer's Name: not
@@ -427,10 +333,12 @@ mod tests {
 
     #[test]
     fn layer_color_faults() {
-        let (got, errs) = decode(r#"{"transparency":100.5,"alpha":1}"#, decode_layer_color);
+        let (got, errs) = decode(r#"{"transparency":100.5,"alpha":1}"#, |v, path, d| {
+            decode_clear_color(v.unwrap(), path, d)
+        });
         assert!(got.is_none());
         let want = [
-            "invalid_operation layers.transparency: transparency 100.5: want a percent from 0 to 100",
+            "invalid_operation layers.transparency: transparency 100.5: want 0 to 100",
             "invalid_plan layers.alpha: unknown field \"alpha\"",
             "invalid_plan layers.hex: missing field \"hex\"",
         ];

@@ -1,0 +1,3 @@
+input: a/sales.xlsx
+
+In sales.xlsx: turn the sales data (header and the four regions) into an Excel table called SalesTbl; replace the word 'North' with 'Northern' wherever it appears; add a dropdown filter is not needed; empty the note text on the Notes sheet and then delete the Notes sheet; set the workbook's title property to 'Sales 2027'; and highlight Q2 figures above 1000 in green. Save as out.xlsx.

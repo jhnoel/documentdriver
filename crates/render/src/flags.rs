@@ -16,6 +16,10 @@ pub struct RenderResult {
     pub px: [i64; 2],
     #[tag(json = "size")]
     pub size: [gostd::json::Number; 2],
+    /// Region is the part of the page the picture shows, [x, y, w, h] in
+    /// points; without it the picture is of the whole page.
+    #[tag(json = "region,omitempty")]
+    pub region: Vec<gostd::json::Number>,
     #[tag(json = "scale")]
     pub scale: f64,
     #[tag(json = "hidden")]

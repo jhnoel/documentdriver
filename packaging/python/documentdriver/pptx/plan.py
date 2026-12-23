@@ -403,14 +403,13 @@ class Plan(_Plan):
     fields:
       units              pt|emu, default pt. The unit of lengths in the plan and in its result.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "pptx"
 
-    def __init__(self, *, units: Optional[Literal["pt", "emu"]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
-        super().__init__(settings=(("units", units),), base=base, contract=contract)
+    def __init__(self, *, units: Optional[Literal["pt", "emu"]] = None,
+                 base: Optional[str] = None) -> None:
+        super().__init__(settings=(("units", units),), base=base)
 
     def object_add(self, *, at: str, kind: Literal["shape", "connector", "picture"],
                    as_: Optional[str] = None, name: Optional[str] = None,
@@ -1010,7 +1009,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed has the entry {"id": "document"} with the properties that changed. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
+        Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed has the entry {"id": "document"} with the properties that changed. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
 
         example:
           plan.document_set_properties(title="Third quarter review", creator="Operations")

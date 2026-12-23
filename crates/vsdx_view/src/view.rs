@@ -19,7 +19,7 @@ pub static LIMITS: &[&str] = &[
     "text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned",
     "dashes follow LibreOffice's LinePattern table, multiples of the line weight",
     "arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note",
-    "patterns 9 to 18, which the contract does not name, are drawn as dots",
+    "patterns 9 to 18, which have no name in fill.pattern, are drawn as dots",
     "PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points",
     "a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied",
     "a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black",

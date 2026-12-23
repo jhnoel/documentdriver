@@ -28,8 +28,8 @@ pub struct CellsRequest {
     pub styles: bool,
     /// CellsOnly is for apply's changed units, read back from a package
     /// the commit gate has just scanned in full: only Cells, Truncated,
-    /// View and Groups are filled (no Range, UsedRange, lists, Hidden or
-    /// notes). The cells and the cut are the full read's: --limit counts
+    /// View, Groups, Hidden and what Styles asks for are filled (no Range,
+    /// UsedRange, lists or notes). The cells and the cut are the full read's: --limit counts
     /// the units that begin in the rows read too (ruling B53), so the
     /// scan of an area or rows range lexes the rows after the band only
     /// for the used range and tokenizes the units stored after them
@@ -313,7 +313,7 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
         let why = if cut.size_cut {
             format!("at the {} MiB output limit", opt.max_output() >> 20)
         } else {
-            "at --limit".to_string()
+            cli::AT_LIMIT.to_string()
         };
         let mut lists = listed_note(kept, total);
         if !lists.is_empty() {
@@ -327,16 +327,15 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
             &at,
             &format!("{over}read stopped at row {} of {end} after {cells} cells {why}{lists}; read {next} for the rest", cut.row),
         );
-        res.truncated = Some(Truncated { next });
+        res.truncated = Some(cli::Truncated::next(&next));
     }
     if let Some(styler) = &rd.styler {
         res.styles = Some(styler.finish(Some(&ix), c1, c2, cut.row));
     }
-    for [from, to] in ix.hidden_rows(page.r1, page.r2) {
-        res.hidden.push(xlsx_model::rows(&sh.name, from, to));
-    }
-    for [from, to] in ix.hidden_cols(page.c1, page.c2) {
-        res.hidden.push(xlsx_model::cols(&sh.name, from, to));
+    res.hidden = hidden_lines(&sh.name, &ix, page);
+    if req.styles {
+        let (columns, rows) = line_sizes(&sh.name, &ix, page);
+        (res.columns, res.rows) = (Some(columns), Some(rows));
     }
     res.auto_filter = b.auto_filter(sh, text, &ix, page.r1, page.c1, page.r2, page.c2);
     if req.cells_only {
@@ -347,12 +346,55 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
             cells: res.cells,
             groups: res.groups,
             truncated: res.truncated,
+            styles: res.styles,
+            columns: res.columns,
+            rows: res.rows,
+            hidden: res.hidden,
             ..empty_result()
         });
     }
+    let placed = |c: &CommentEntry| {
+        xlsx_model::parse_ref(&c.at).is_ok_and(|r| {
+            let (row, col, ..) = r.range.bounds();
+            (page.r1..=page.r2).contains(&row) && (page.c1..=page.c2).contains(&col)
+        })
+    };
+    res.comments = b.sheet_comments(sh, &mut None, true);
+    res.comments.retain(placed);
+    limits()?;
     res.notes = b.notes.list();
     opt.mark("cells scanned");
     Ok(res)
+}
+
+/// hidden_lines are the hidden row and column runs of ix, the index of sheet
+/// name, clipped to page.
+pub(crate) fn hidden_lines(name: &str, ix: &xlsx_sheet::Index, page: SheetBox) -> Vec<String> {
+    let rows = ix.hidden_rows(page.r1, page.r2).into_iter();
+    let cols = ix.hidden_cols(page.c1, page.c2).into_iter();
+    rows.map(|[from, to]| xlsx_model::rows(name, from, to))
+        .chain(cols.map(|[from, to]| xlsx_model::cols(name, from, to)))
+        .collect()
+}
+
+/// line_sizes are the columns and the rows of ix, the index of sheet name,
+/// whose size is set by hand, clipped to page.
+pub(crate) fn line_sizes(
+    name: &str,
+    ix: &xlsx_sheet::Index,
+    page: SheetBox,
+) -> (Vec<ColumnEntry>, Vec<RowEntry>) {
+    let column = |run: xlsx_sheet::Sized| ColumnEntry {
+        at: xlsx_model::cols(name, run.from, run.to),
+        width: run.size,
+    };
+    let row = |run: xlsx_sheet::Sized| RowEntry {
+        at: xlsx_model::rows(name, run.from, run.to),
+        height: run.size,
+    };
+    let columns = ix.sized_cols(page.c1, page.c2).into_iter().map(column);
+    let rows = ix.sized_rows(page.r1, page.r2).into_iter().map(row);
+    (columns.collect(), rows.collect())
 }
 
 /// take_back removes from out the cells of the rows from cut_row, given the
@@ -410,11 +452,14 @@ fn empty_result() -> CellsResult {
         groups: Vec::new(),
         merges: Vec::new(),
         hyperlinks: Vec::new(),
+        comments: Vec::new(),
         validations: Vec::new(),
         conditional_formats: Vec::new(),
         auto_filter: None,
         hidden: Vec::new(),
         styles: None,
+        columns: None,
+        rows: None,
         truncated: None,
         hazards: Vec::new(),
         notes: Vec::new(),

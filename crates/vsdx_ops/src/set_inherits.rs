@@ -17,7 +17,7 @@ pub(crate) enum CellForm {
 }
 
 /// inheritForms lists the cells of object.set's fill, line, shadow,
-/// text_block (valign, margins, background), rot and flips that
+/// text_block (valign, insets, background), rot and flips that
 /// markInherits compares with the inherited value. Line ends are marked
 /// by lineEndCells (an absent arrow is none).
 pub(crate) static INHERIT_FORMS: LazyLock<std::collections::BTreeMap<&'static str, CellForm>> =

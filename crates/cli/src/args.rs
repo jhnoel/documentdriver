@@ -12,6 +12,9 @@ pub struct Flag {
     pub value: String,
     /// The allowed values, when they are enumerated (else empty).
     pub enum_: Vec<String>,
+    /// The hint for a value that is none of them; "" is where the command's
+    /// help is.
+    pub hint: String,
     /// One line for the help text.
     pub help: String,
     /// A hidden flag is not listed.
@@ -30,6 +33,9 @@ pub struct Command {
     /// Positional arguments after args that may be left out (xlsx create's
     /// plan).
     pub optional: Vec<String>,
+    /// The hint when an argument after the first is missing; "" is where
+    /// the command's help is.
+    pub arg_hint: String,
     /// The argument after those that says which part of the document is
     /// meant, None for a command without one.
     pub place: Option<Place>,
@@ -97,12 +103,28 @@ impl Parsed {
     }
 }
 
+impl Parsed {
+    /// The file that create writes, what it is; it may be left out of a dry
+    /// run only.
+    pub fn created(&self, what: &str) -> Result<&str, Error> {
+        let out = self.get("out");
+        if out.is_empty() && !self.has("dry-run") {
+            return Err(err!(
+                CODE_USAGE,
+                "-o",
+                "create needs -o, the {what} to write"
+            ));
+        }
+        Ok(out)
+    }
+}
+
 /// The shared -o/--out flag, for commands that write a file.
 pub fn out_flag() -> Flag {
     Flag {
         name: "out".into(),
         value: "file".into(),
-        help: "write to this file (-o)".into(),
+        help: "write to this file".into(),
         ..Flag::default()
     }
 }
@@ -145,10 +167,31 @@ impl Command {
         ))
     }
 
+    /// The error for a flag the command has not, with those near to it.
+    fn unknown_flag(&self, tool: &str, flag: &str) -> Error {
+        let shown = self.shown_flags();
+        let names: Vec<&str> = shown.iter().map(|f| f.name.as_str()).collect();
+        let near = near(flag, &names);
+        let found = near.iter().filter_map(|n| self.flag(n));
+        self.usage_err(tool, flag, format!("unknown flag {flag}"))
+            .with_suggestions(found.map(|f| Suggestion::flag(&f)).collect())
+    }
+
     /// Parses the arguments after the command name: --name value or
     /// --name=value anywhere, -o as --out, -h as --help, "--" ending flags,
     /// and "-" as a positional. Anything else is a usage error.
     pub fn parse(&self, tool: &str, args: &[String]) -> Result<Parsed, Error> {
+        self.parse_with(tool, args, &[])
+    }
+
+    /// parse for a format with a table of aliases.
+    pub(crate) fn parse_with(
+        &self,
+        tool: &str,
+        args: &[String],
+        aliases: &[Alias],
+    ) -> Result<Parsed, Error> {
+        let flags = self.all_flags();
         let mut p = Parsed {
             format: tool.to_string(),
             ..Parsed::default()
@@ -168,19 +211,36 @@ impl Command {
                 p.help = true;
                 return Ok(p);
             }
-            let (name, val) = match a.strip_prefix("--") {
+            let (written, mut val) = match a.strip_prefix("--") {
                 Some(rest) => match rest.split_once('=') {
                     Some((name, val)) => (name, Some(val.to_string())),
                     None => (rest, None),
                 },
                 None if a == "-o" => ("out", None),
-                None => return Err(self.usage_err(tool, a, format!("unknown flag {a}"))),
+                None => return Err(self.unknown_flag(tool, a)),
             };
+            let (mut name, mut given) = (written, None);
+            if let Some((flag, value)) =
+                alias(aliases, Of::Flag, &self.name, written).and_then(|s| s.split_once('='))
+            {
+                (name, given) = (flag, Some(value.to_string()));
+            }
+            let names = flags.iter().map(|f| f.name.as_str());
+            let Some(f) = standard(aliases, Of::Flag, &self.name, name, names)
+                .and_then(|name| flags.iter().find(|f| f.name == name))
+                .cloned()
+            else {
+                return Err(self.unknown_flag(tool, &format!("--{written}")));
+            };
+            let name = f.name.as_str();
             let at = format!("--{name}");
             let bad = |msg: String| Err(self.usage_err(tool, &at, msg));
-            let Some(f) = self.flag(name) else {
-                return bad(format!("unknown flag --{name}"));
-            };
+            if given.is_some() {
+                if val.is_some() {
+                    return bad(format!("--{written} takes no value"));
+                }
+                val = given.take();
+            }
             if p.has(&f.name) {
                 return bad(format!("--{name} is given twice"));
             }
@@ -188,20 +248,29 @@ impl Command {
                 if val.is_some() {
                     return bad(format!("--{name} takes no value"));
                 }
-                p.values.insert(f.name, "true".to_string());
+                p.values.insert(f.name.clone(), "true".to_string());
                 continue;
             }
             let Some(val) = val.or_else(|| it.next().cloned()) else {
                 return bad(format!("--{name} needs a value ({})", f.value));
             };
+            let values = f.enum_.iter().map(String::as_str);
+            let val =
+                standard(aliases, Of::Value, &at, &val, values).map_or(val.clone(), Into::into);
             if !f.enum_.is_empty() && !f.enum_.contains(&val) {
-                return bad(format!(
-                    "--{name} is {}, not {}",
-                    f.enum_.join(" or "),
-                    q(&val)
-                ));
+                let known = f.enum_.join(" or ");
+                let message = format!("--{name} is {known}, not {}", q(&val));
+                let err = self.usage_err(tool, &format!("--{name}"), message);
+                return Err(match f.hint.as_str() {
+                    "" => err,
+                    hint => err.with_hint(hint),
+                });
             }
-            p.values.insert(f.name, val);
+            p.values.insert(f.name.clone(), val);
+        }
+        if p.is_text() && p.has("pretty") {
+            let message = "--pretty does not go with --format text: its output is not JSON";
+            return Err(self.usage_err(tool, "--pretty", message.into()));
         }
         let n = self.args.len() + self.optional.len();
         if let Some(place) = self.place.as_ref().filter(|_| p.args.len() > n) {
@@ -220,11 +289,12 @@ impl Command {
             p.values.insert(name.to_string(), arg);
         }
         if p.args.len() < self.args.len() {
-            return Err(self.usage_err(
-                tool,
-                "",
-                format!("missing argument <{}>", self.args[p.args.len()]),
-            ));
+            let message = format!("missing argument <{}>", self.args[p.args.len()]);
+            let mut err = self.usage_err(tool, "", message);
+            if !p.args.is_empty() && !self.arg_hint.is_empty() {
+                err = err.with_hint(self.arg_hint.clone());
+            }
+            return Err(err);
         }
         if let Some(extra) = p.args.get(n) {
             if extra == "-" && n > 0 {
@@ -304,7 +374,7 @@ impl Command {
 }
 
 /// Formats one flag for the usage line.
-fn flag_spec(f: &Flag) -> String {
+pub(crate) fn flag_spec(f: &Flag) -> String {
     let name = if f.name == "out" {
         "-o".to_string()
     } else {

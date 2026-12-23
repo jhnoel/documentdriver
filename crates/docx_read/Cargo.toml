@@ -8,6 +8,7 @@ casefold = { path = "../casefold" }
 cli = { path = "../cli" }
 docx_model = { path = "../docx_model" }
 docx_revise = { path = "../docx_revise" }
+docx_span = { path = "../docx_span" }
 docx_view = { path = "../docx_view" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }

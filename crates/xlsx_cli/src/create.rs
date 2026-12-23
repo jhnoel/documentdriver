@@ -41,21 +41,17 @@ struct CreatedWithPlan<'a> {
 }
 
 /// runCreate is the create handler (chunk G19b): -o is required (usage,
-/// path -o, without it); the optional plan through ops.ParsePlan; a plan
+/// path -o, without it) unless it is a dry run; the optional plan through ops.ParsePlan; a plan
 /// with base is invalid_plan (path base); create.Run; the result
 /// {"dry_run","saved","new_base"} plus the plan's aliases, changed,
 /// deleted and hazards when there is a plan.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let out = p.get("out");
-    if out.is_empty() {
-        return Err(cli::err!(
-            cli::CODE_USAGE,
-            "-o",
-            "create needs -o, the workbook to write"
-        )
-        .into());
-    }
-    let mut plan = p.args.first().map(|name| plan_arg(name)).transpose()?;
+    let out = p.created("workbook")?;
+    let mut plan = p
+        .args
+        .first()
+        .map(|name| plan_arg(&cli::read_plan(name, &mut std::io::stdin().lock())?))
+        .transpose()?;
     let recalc = p.has("recalc").then(|| {
         Rc::new(xlsx_apply::RecalcOptions {
             soffice: soffice_env(),
@@ -66,6 +62,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         out: out.to_string(),
         dry_run: p.has("dry-run"),
         recalc,
+        ids: cli::seed_clock(p)?,
     };
     let res = xlsx_create::run(plan.as_mut(), &opt)?;
     if plan.is_none() {

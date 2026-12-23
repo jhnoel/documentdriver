@@ -34,12 +34,14 @@
 
 mod addresses;
 mod alias;
+mod aliases;
 mod autofilterkernel;
 mod build;
 mod cellplan;
 mod colskernel;
 mod commentdrawing;
 mod commentkernel;
+mod commentmove;
 mod commentshared;
 mod commentstate;
 mod condformatkernel;
@@ -127,11 +129,13 @@ mod write_value;
 
 pub use addresses::*;
 pub use alias::*;
+pub use aliases::*;
 pub use autofilterkernel::*;
 pub use build::*;
 pub use cellplan::*;
 pub use colskernel::*;
 pub use commentkernel::*;
+pub(crate) use commentmove::move_comments;
 pub(crate) use commentstate::*;
 pub use condformatkernel::*;
 pub use deletekernel::*;

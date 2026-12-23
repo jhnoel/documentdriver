@@ -496,31 +496,40 @@ pub fn vml_delete_notes<'a>(
     row: i64,
     col: i64,
 ) -> std::result::Result<(Cow<'a, str>, i64), gostd::Error> {
+    let (mut edits, n) = vml_drop_notes(m, |r, c| (r, c) == (row, col));
+    if n == 0 {
+        return Ok((Cow::Borrowed(xml), 0));
+    }
+    let out = ooxml_xmlscan::apply(xml, &mut edits)?;
+    Ok((Cow::Owned(out), n as i64))
+}
+
+/// vml_drop_notes are the edits that take out of the VML drawing m each note
+/// shape on a cell gone accepts, and how many there are. When they leave no
+/// shape of the note type, its v:shapetype goes too.
+pub(crate) fn vml_drop_notes(
+    m: &xlsx_sheet::VML,
+    gone: impl Fn(i64, i64) -> bool,
+) -> (Vec<Edit>, usize) {
+    let out = |start, end| Edit {
+        start,
+        end,
+        text: String::new(),
+    };
     let mut edits = Vec::new();
     let mut typed = 0;
     for s in &m.shapes {
-        if s.note && s.cell_ok && s.row == row && s.col == col {
-            edits.push(Edit {
-                start: s.start,
-                end: s.end,
-                text: String::new(),
-            });
+        if s.note && s.cell_ok && gone(s.row, s.col) {
+            edits.push(out(s.start, s.end));
         } else if s.type_ == "#_x0000_t202" {
             typed += 1;
         }
     }
-    if edits.is_empty() {
-        return Ok((Cow::Borrowed(xml), 0));
+    let n = edits.len();
+    if n > 0 && m.note_type && typed == 0 {
+        edits.push(out(m.note_type_start, m.note_type_end));
     }
-    let n = edits.len() as i64;
-    if m.note_type && typed == 0 {
-        edits.push(Edit {
-            start: m.note_type_start,
-            end: m.note_type_end,
-            text: String::new(),
-        });
-    }
-    Ok((Cow::Owned(ooxml_xmlscan::apply(xml, &mut edits)?), n))
+    (edits, n)
 }
 
 /// VMLIDBlocks returns the o:idmap data blocks of a VML drawing, read as

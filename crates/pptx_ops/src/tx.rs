@@ -203,11 +203,15 @@ impl Tx {
 
     /// Finish snapshots the working copy, builds the edit result from the
     /// snapshot with build, and commits unless opt.DryRun (plan.Tx.Finish).
+    /// A plan that changed the deck sets its modified time first.
     pub fn finish(
         &self,
         opt: &plan::Options,
         build: &mut dyn FnMut(&str) -> Result<plan::PlanResult>,
     ) -> Result<plan::PlanResult> {
+        if !self.changed_parts()?.is_empty() {
+            ooxml_coreprops::stamp_modified(&self.pkg, &self.ws.core(), self.tx.ids().now())?;
+        }
         self.tx.finish(opt, build)
     }
 

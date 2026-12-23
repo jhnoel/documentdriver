@@ -13,8 +13,38 @@ background, size, orientation, object count) and the masters. With \`page\`,
 returns the page's objects in paint order (first is bottom) with their
 effective values after master and style inheritance, the glue between them
 (connections), its layers and hazards. Lengths are points on a page whose
-origin is the top-left corner, y down, unless \`units: "in"\`. Every result
-starts with base, the file's hash, and has notes.
+origin is the top-left corner, y down, unless \`units: "in"\`; on a page with a
+drawing scale they are shown as stored, with a note. Every result starts with
+base, the file's hash, and has notes. Legacy .vsd, .vdx and .vsx files are
+refused. A page or master that cannot be read is a note in the list, and
+unreadable_target when it is asked for.
+
+The list: pages, each {id, name, background, background_page, size,
+orientation, print_orientation, objects}; masters, each {id, name, name_u,
+hidden, objects}; properties; hazards (stale_values, when Visio is to
+recalculate the drawing). orientation is left out for a square page;
+print_orientation is the printer's and may differ. A stencil has masters and
+no pages. A second page or shape that has the ID of another is page0~2,
+page0/s5~2; a background_page that is not there is #7.
+
+A page: page, name, units, size, orientation, layers, objects, connections,
+hazards. An object has
+  id, kind (shape, connector, group, picture, other), type (of other),
+  name, name_u, master, parent, hidden
+  box, rot, flip_h, flip_v; geom, closed, points, paths
+  from, to, from_glue, to_glue, from_side, to_side: a connector's ends,
+    what each is glued to and on which side; glued: its other glue
+  fill, line, shadow, text_block, html, text
+  image, media {type, bytes, sha256, px}, crop: a picture's
+  props [{id, label, type, value, format, unit, hidden, linked}],
+  hyperlinks, layers
+  omitted: what could not be derived, each {prop, reason}
+Each is there only when it has something to say, in the form a plan takes it
+(help object.set). from_glue also shows glue a plan cannot write:
+s12@Geometry1.X2, and #12 for a shape that is not there. Objects of a
+background page are shown with that page only. \`detail: "sites"\` adds sites;
+\`detail: "full"\` adds origins (each value local, inherited, master, style or
+theme), z, and cells {n, v, u, f}, the stored ones.
 
 With \`readSvg()\` (and \`page\` or \`master\`) it writes the page as a
 self-contained SVG in points instead (the drawing view, the one render
@@ -29,13 +59,17 @@ data-notes lists what was left out or approximated, as read's notes do. Text
 is wrapped with estimated widths (Carlito, Liberation Sans and Liberation
 Serif metrics, matching Calibri, Arial and Times New Roman), so a line may
 break a word early or late in another viewer. \`ids\` and \`region\` keep objects
-as they do for JSON; \`detail\` and \`units\` do not apply.
+as they do for JSON; \`detail\` and \`units\` are refused. The marks of an object
+carry data-role: fill, pattern-bg, pattern, line, arrowhead (with data-arrow),
+text, picture or shadow; the root has data-base, data-page and data-units.
+Objects on a hidden layer are not drawn, and the colours of layers are not
+applied.
 
 The drawing's limits:
   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
   - dashes follow LibreOffice's LinePattern table, multiples of the line weight
   - arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note
-  - patterns 9 to 18, which the contract does not name, are drawn as dots
+  - patterns 9 to 18, which have no name in fill.pattern, are drawn as dots
   - PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points
   - a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied
   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
@@ -65,8 +99,15 @@ List the shapes and shape data whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per shape whose text, or shape
 data row whose value, contains the query, as {"at", "text"}. A shape that
-shows its master's text matches on it. A cut search has truncated.after, the
-last match returned.
+shows its master's text matches on it. text.replace at that address takes the
+query, spelled as text shows it, as select. After "Q3 plan" is found at
+page0/s5:
+  {"ops": [{"op": "text.replace", "at": "page0/s5", "select": "Q3 plan", "with": "Q4 plan"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a field, a line_break or a paragraph_break, or is the text of a container (a
+list or a callout too), a picture or an object of kind other, or is shape_data
+(prop.set writes that). A cut search has truncated.after, the last match
+returned.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -74,17 +115,22 @@ options:
   page: string - search one page (default every page, in stored order)
   limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
-  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [],
-    help: `doc.xml(address)
+  { name: "xml", command: "xml", shape: "text", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"]],
+    help: `doc.xml(pageOrMaster?, { page?, master? })
 
-Get the source XML of one shape.
+Get the source XML of one shape, a page or a master.
 
 Returns the exact source bytes of one shape, addressed as \`read()\` shows it
-(page0/s17, master2/s5), its nested shapes included. The output is XML, not
-JSON.
+(page0/s17, master2/s5), its nested shapes included, or of all that is on a
+page or in a master (page0, master2; \`page\` and \`master\` name one too). The
+output is XML, not JSON.
+
+options:
+  page: string - print all of the page
+  master: string - print all of the master
 ` },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [],
-    help: `doc.xmlBytes(address)
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"]],
+    help: `doc.xmlBytes(pageOrMaster?, { page?, master? })
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
@@ -98,8 +144,9 @@ The result's content is the file made.
 Gives the bytes of one image as the result's content, beside {"base", "image",
 "type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
 part as read shows it in image (/visio/media/image1.png); anything else is
-not_found. It is the only way vsdx gives out image bytes: read never inlines
-them.
+not_found, and a picture whose image is missing or cannot be read
+unreadable_target. It is the only way vsdx gives out image bytes: read never
+inlines them.
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -109,33 +156,61 @@ Apply a plan of operations, all or nothing.
 The result's document is a new one; this one never changes.
 
 Applies a plan to the drawing and returns the edit result: base and new_base
-(the drawing's hash before and after), the addresses given to aliases, every
-changed object as \`read()\` shows it, deleted addresses, the hazards on the
-drawing after the plan (new marks those the plan introduced), the parts
-touched and unchanged ({"parts": n}, the parts that are as they were).
-\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
-nothing.
+(the drawing's hash before and after), the addresses given to aliases,
+everything that is new or reads differently (pages, layers, objects, shape
+data, and the document for its properties), once, as \`read()\` shows it,
+deleted addresses, the hazards on the drawing after the plan (new marks those
+the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
+that are as they were). \`applyDryRun()\` checks a plan and makes no document. A
+plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
+stencils (.vssx, .vssm) are read only.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash \`read()\` shows: the plan is refused if
 the drawing has changed), units (pt, the default, or in).
 
-A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
-causes and a "detail" to read, whose wording may change. at is an address, a
-part name or "document"; new is true when the plan made the hazard, false when
-the input had it. read lists those marked (read) too, without new.
-  stale_values     at "document": stored results of formulas may be out of
-                   date until Office opens the file and recalculates
+For every operation:
+  - $name takes what follows the address it stands for: $r/prop:Cost,
+    $r/field:1, $p/s5, $r:2.
+  - A value equal to what read shows writes nothing, also where a new
+    value would be refused.
+  - A coordinate or distance beyond 1e300 is invalid_operation.
+  - What its help lists under refuses is operation_failed, at the
+    operation or the field, unless the line says otherwise. For a cell
+    bound to a formula, detail lists each one, as Width
+    F=User.DefaultWidth.
+
+In the result a changed page is its entry in read's summary, and a shape data
+row its entry in props. units is there when the plan sets it. A hazard is
+{"kind", "at", "new"}, with a "reason" where the kind has several causes and a
+"detail" to read, whose wording may change. at is an address, a part name or
+"document"; new is true when the plan made the hazard, false when the input
+had it. read lists those marked (read) too, without new.
+  stale_values     (read) at "document": stored results of formulas and
+                   connector routes may be out of date until Visio opens the
+                   file and recalculates
   stale_connector  (read) a connector's end is glued to a shape but is not at
                    the place it is glued to
-                   off_site          the end is away from its connection point
-                   whole_shape_glue  it is glued to the whole shape and lies
-                                     outside it
+                   off_site               the end is away from its connection
+                                          point
+                   whole_shape_glue       it is glued to the whole shape and
+                                          lies outside it
+                   route_geometry         the shape moved, and the connector
+                                          is not a straight line
+                   formula_not_evaluated  the shape moved, and the end is
+                                          computed by a formula that is not
+                                          evaluated
+                   target_moved           it is glued to a connector, which
+                                          moved
+                   site_not_derived       the shape moved, and where on it the
+                                          end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
-  off_page         (read) an object lies outside its slide or page
-                   outside       no part of it is on the slide or page
-                   crosses_edge  part of it is; only for an object the plan
-                                 changed, so not in read
+  off_page         (read) an object lies outside its page
+                   outside  no part of it is on the page
+  text_overflow    an object the plan changed cannot hold its text
+                   insets  the insets of its text box leave no room for text
+                   box     its text box is lower than one line or narrower
+                           than one character, taken as half its font size
   dead_reference   a formula, a link or a form control still names a shape,
                    page or sheet the plan deleted; at is the object or cell
                    that names it, or the sheet of a drawing or form control
@@ -169,10 +244,13 @@ Make a new drawing, optionally with a plan applied.
 
 The result's document is the new one.
 
-Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
-masters, and applies the plan to it when one is given. Returns dry_run and
-new_base, and with a plan its aliases, changed, deleted, hazards and parts,
-and units when the plan sets it. The plan must not have base.
+Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
+masters, and applies the plan to it when one is given. Returns what apply
+returns, without base and unchanged. The plan must not have base. The page is
+page0; object.add with a master is not_found until there is one, which only a
+drawing that has masters can give. A box is [x, y, width, height] in points
+(72 to an inch) from the page's top left corner, y down, unless the plan sets
+units.
 
 options:
   files: { [name]: source } - The files the input names, by plain file
@@ -183,8 +261,8 @@ options:
 
 Checks what create would do and makes no document. See help("create").
 ` },
-  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
-    help: `doc.render(page?, { overlay?, ids?, scale?, renderer? })
+  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["region", "region", "string"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render(page?, { overlay?, ids?, region?, scale?, renderer? })
 
 Rasterise a page to a PNG, with optional overlays.
 
@@ -199,8 +277,8 @@ the result's renderer says which one did:
                LibreOffice 26.2: it draws a shape's whole text in the
                formatting of its last run (Visio-written text too), so a
                label with mixed sizes or bold words shows one style; it
-               honours text_block box, angle, valign and margins, but
-               draws a background only behind the letters (no margins)
+               honours text_block box, angle, valign and insets, but
+               draws a background only behind the letters (no insets)
                and opaque (no transparency).
   svg          the drawing \`readSvg()\` writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
@@ -218,11 +296,20 @@ LibreOffice is operation_failed. Either picture is for checking, not proof of
 what Visio draws. Overlays come from the read model, in the page's
 coordinates.
 
+The result: saved, px [width, height] in pixels, size [width, height] in
+points (the page's), region [x, y, width, height] in points with
+\`region: "content"\`, scale, hidden, key [{n, id}] (the number each marked
+object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+always empty for libreoffice).
+
 options:
   page: string - the page (required)
   overlay: string | readonly string[] - marks to draw
   ids: string | readonly string[] - limit the marks to these objects and
       their descendants
+  region: "content" - content: cut the picture to what is drawn, with a
+      small margin (default: the whole page); the result's region [x, y,
+      width, height] says which part of the page it is, in points
   scale: number - pixels per point (default 1.5)
   renderer: "auto" | "libreoffice" | "svg" - who draws the page: auto
       (default; LibreOffice when installed, else svg), libreoffice, or svg
@@ -248,13 +335,13 @@ Methods, each giving a promise:
   doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
   doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
-  doc.xml(address) - Get the source XML of one shape
+  doc.xml(pageOrMaster?, { page?, master? }) - Get the source XML of one shape, a page or a master
   doc.media(address) - Get the bytes of one image
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
-  doc.render(page?, { overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+  doc.render(page?, { overlay?, ids?, region?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
 Common operations:
   change text: text.set (html), text.replace
@@ -272,7 +359,10 @@ method and its options.
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
   ["documentdriver vsdx read", "`read()`"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
+  ["read --detail sites", "`read({ detail: \"sites\" })`"],
+  ["read --detail full", "`read({ detail: \"full\" })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   validate: "the notes of `read()` say what of the file cannot be read",
 }));
+export * as vsdx from "./vsdx.js";

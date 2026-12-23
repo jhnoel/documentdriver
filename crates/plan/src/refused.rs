@@ -40,7 +40,7 @@ const fn row(why: &'static str, formats: &'static [&'static str], doc: &'static 
 /// them.
 pub const NOT_REPLACEABLE: &[Refused] = &[
     row(FIELD, &["docx", "pptx", "vsdx"], "it touches a field"),
-    row(EQUATION, &["docx", "pptx"], "it touches an equation"),
+    row(EQUATION, &["pptx"], "it touches an equation"),
     row(LINE_BREAK, &["pptx", "vsdx"], "it touches a line break"),
     row(
         PARAGRAPH_BREAK,

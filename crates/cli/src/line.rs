@@ -48,7 +48,11 @@ impl Decoder {
             Kind::String if v.str == "none" => return Some(PlanLine::None),
             Kind::String => {
                 let msg = format!("line {}: want \"none\" or an object", q(&v.str));
-                self.fail(CODE_INVALID_OPERATION, path, v, msg);
+                let mut err = Error::new(CODE_INVALID_OPERATION, path, msg);
+                if hex_color(&v.str).is_some() {
+                    err = err.with_hint(format!(r#"write {{"color":"{}"}}"#, v.str));
+                }
+                self.add(err, v);
                 return None;
             }
             Kind::Object => {}
@@ -75,10 +79,7 @@ impl Decoder {
                 "begin" => out.begin = self.line_end(&m.value, &at),
                 "end" => out.end = self.line_end(&m.value, &at),
                 k if more.contains(&k) => out.more.push(m),
-                _ => {
-                    let hint = self.fields_hint(&m.key, &[&LINE_FIELDS[..], more].concat());
-                    self.unknown_field(m, &at, hint);
-                }
+                _ => self.unknown_field(m, &at, &[&LINE_FIELDS[..], more].concat()),
             }
         }
         Some(PlanLine::Parts(out))
@@ -111,10 +112,7 @@ impl Decoder {
                     arrow = Some(&*m.value);
                 }
                 "size" => size = Some(&*m.value),
-                _ => {
-                    let hint = self.fields_hint(&m.key, &["arrow", "size"]);
-                    self.unknown_field(m, &at, hint);
-                }
+                _ => self.unknown_field(m, &at, &["arrow", "size"]),
             }
         }
         let Some(arrow) = arrow else {

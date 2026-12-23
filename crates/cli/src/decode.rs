@@ -11,6 +11,10 @@ pub struct Decoder {
     text: Rc<[u8]>,
     pub(crate) errs: Errors,
     places: Places,
+    /// The names of the plan's operations.
+    pub(crate) ops: Vec<String>,
+    /// The paths of the lengths that were refused as such.
+    pub(crate) refused: std::collections::HashSet<String>,
 }
 
 impl Decoder {
@@ -20,6 +24,8 @@ impl Decoder {
             text: text.into(),
             errs: Errors::default(),
             places: Places::default(),
+            ops: Vec::new(),
+            refused: Default::default(),
         }
     }
 
@@ -42,7 +48,7 @@ impl Decoder {
     }
 
     /// The span of `v` in the plan's text.
-    fn span(&mut self, v: &Value) -> Span {
+    pub fn span(&mut self, v: &Value) -> Span {
         self.places.span(&self.text, v.off, v.end)
     }
 
@@ -56,7 +62,7 @@ impl Decoder {
     ) {
         let mut e = Error::new(code, path, message);
         e.span = v.into().map(|v| self.span(v));
-        self.errs.push(e);
+        self.push(e);
     }
 
     /// Records e, giving it v's span when it has none.
@@ -64,21 +70,25 @@ impl Decoder {
         if e.span.is_none() {
             e.span = v.into().map(|v| self.span(v));
         }
-        self.errs.push(e);
+        self.push(e);
     }
 
-    /// Records that the member m at path is not a field, hinting at hint.
-    pub(crate) fn unknown_field(&mut self, m: &Member, path: &str, hint: String) {
-        let mut e = Error::new(
-            CODE_INVALID_PLAN,
-            path,
-            format!("unknown field {}", q(&m.key)),
-        )
-        .with_hint(hint);
-        e.span = Some(
-            self.places
-                .span(&self.text, m.key_off, m.key_off + m.key.len() as i64 + 2),
-        );
+    /// Records e, which is about the key of the member m.
+    pub(crate) fn add_key(&mut self, mut e: Error, m: &Member) {
+        let end = m.key_off + m.key.len() as i64 + 2;
+        e.span = Some(self.places.span(&self.text, m.key_off, end));
+        self.push(e);
+    }
+
+    /// Records e. What its suggestions say depends on the operation it is
+    /// about, by its path.
+    fn push(&mut self, mut e: Error) {
+        if !e.suggestions.is_empty()
+            && let Some((i, _)) = e.path.strip_prefix("ops[").and_then(|p| p.split_once(']'))
+            && let Some(op) = i.parse().ok().and_then(|i: usize| self.ops.get(i))
+        {
+            e.op = op.clone();
+        }
         self.errs.push(e);
     }
 
@@ -86,6 +96,9 @@ impl Decoder {
     /// (an op's "op"). Unknown members and missing required fields are
     /// invalid_plan errors.
     pub fn struct_(&mut self, v: &Value, path: &str, dst: &mut dyn PlanStruct, skip: &[&str]) {
+        let fields = dst.plan_fields();
+        let short = short_form(v, &fields);
+        let v = short.as_ref().unwrap_or(v);
         if v.kind != Kind::Object {
             self.fail(
                 CODE_INVALID_PLAN,
@@ -95,7 +108,6 @@ impl Decoder {
             );
             return;
         }
-        let fields = dst.plan_fields();
         let mut seen = vec![false; fields.len()];
         for m in &v.members {
             if skip.contains(&m.key.as_str()) {
@@ -103,8 +115,8 @@ impl Decoder {
             }
             let at = join(path, &m.key);
             let Some(k) = fields.iter().position(|f| f.name == m.key) else {
-                let hint = expected(self, &m.key, &fields);
-                self.unknown_field(m, &at, hint);
+                let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
+                self.unknown_field(m, &at, &names);
                 continue;
             };
             seen[k] = true;
@@ -138,6 +150,9 @@ impl Decoder {
     pub fn want(&mut self, v: &Value, path: &str, k: Kind) -> bool {
         if v.kind == k {
             return true;
+        }
+        if self.refused.contains(path) {
+            return false;
         }
         self.fail(
             CODE_INVALID_PLAN,
@@ -198,11 +213,28 @@ pub fn index(path: &str, i: i64) -> String {
     format!("{path}[{i}]")
 }
 
-/// The field names valid in an object, or that it takes none.
-fn expected(d: &Decoder, name: &str, fields: &[Field]) -> String {
-    if fields.is_empty() {
-        return "this object takes no fields".to_string();
+/// Marks the one field of an object that a string in the object's place
+/// stands for: one that starts as the tag says (short = "#").
+const SHORT_TAG: &str = "short";
+
+/// The object that v, a string, stands for, None when v is none.
+fn short_form(v: &Value, fields: &[Field]) -> Option<Value> {
+    if v.kind != Kind::String {
+        return None;
     }
-    let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
-    d.fields_hint(name, &names)
+    let field = fields.iter().find(|f| {
+        let short = f.tag.get(SHORT_TAG);
+        !short.is_empty() && v.str.starts_with(short)
+    })?;
+    Some(Value {
+        kind: Kind::Object,
+        off: v.off,
+        end: v.end,
+        members: vec![Member {
+            key: field.name.into(),
+            key_off: v.off,
+            value: Rc::new(v.clone()),
+        }],
+        ..Value::default()
+    })
 }

@@ -57,12 +57,17 @@ pub(crate) fn new_styler(b: &Rc<Book>, name: &str) -> Styler {
 impl Styler {
     /// row adds a scanned row's stored cells.
     pub(crate) fn row(&self, sr: &xlsx_sheet::Row) {
+        self.cells(sr, &sr.cells);
+    }
+
+    /// cells is row for cells, some of the row's.
+    pub(crate) fn cells(&self, sr: &xlsx_sheet::Row, cells: &[xlsx_sheet::RawCell]) {
         if sr.styled {
             self.row_styled.set(true);
         }
         let mut runs = self.runs.take();
         runs.clear();
-        for rc in &sr.cells {
+        for rc in cells {
             let note = |why: &str| {
                 self.b
                     .notes

@@ -227,7 +227,7 @@ fn paragraphs_round_trip() {
     let revisions = listing(&path, "revisions", "revisions").unwrap();
     let at: Vec<_> = revisions
         .iter()
-        .map(|r| r.get("paragraph").and_then(|p| p.as_str()))
+        .map(|r| r.get("at").and_then(|p| p.as_str()))
         .collect();
     assert_eq!(at, [Some("0000001A"); 3]);
     let op = r#"{"op":"text.replace","at":"00000011~2","select":"Acme","with":"Zed"}"#;

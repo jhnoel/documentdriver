@@ -12,6 +12,7 @@
 
 extern crate self as cli;
 
+mod alias;
 mod app;
 mod args;
 mod chars;
@@ -21,8 +22,10 @@ mod encoder;
 mod enum_;
 mod errors;
 mod exist;
+mod form;
 mod guide;
 mod help;
+mod length;
 mod line;
 mod near;
 mod ophelp;
@@ -35,10 +38,12 @@ mod seed;
 mod sides;
 mod size;
 mod snake;
+mod suggest;
 mod token;
 mod types;
 mod value;
 
+pub use alias::*;
 pub use app::*;
 pub use args::*;
 pub use chars::*;
@@ -48,9 +53,11 @@ pub use encoder::*;
 pub use enum_::*;
 pub use errors::*;
 pub use exist::*;
+pub use form::*;
 pub use godrive::{Plan, ToJson};
 pub use guide::*;
 pub use help::*;
+pub use length::*;
 pub use line::*;
 pub use near::*;
 pub use ophelp::*;
@@ -63,9 +70,7 @@ pub use seed::*;
 pub use sides::*;
 pub use size::*;
 pub use snake::*;
+pub use suggest::*;
 pub use token::*;
 pub use types::*;
 pub use value::*;
-
-/// The contract version this code implements.
-pub const CONTRACT: i64 = 1;

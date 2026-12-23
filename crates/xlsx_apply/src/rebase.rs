@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::strings::equal_fold;
 use xlsx_formula::{Edit, EditKind};
-use xlsx_ops::{Unit, UnitKind};
+use xlsx_ops::{Lines, Unit, UnitKind};
 
 /// rebase moves the units earlier ops reported, and the aliases, through
 /// one op's structural edits and sheet renames, in order. A range on the
@@ -20,7 +20,7 @@ pub(crate) fn rebase(res: &mut ApplyResult, shifted: &[Edit], renamed: &[[String
             match u.kind {
                 UnitKind::UnitRange if equal_fold(&u.sheet, old) => {
                     u.sheet.clone_from(name);
-                    u.id = xlsx_model::area(name, u.r1, u.c1, u.r2, u.c2);
+                    u.id = u.range_id();
                 }
                 UnitKind::UnitSheet if equal_fold(&u.sheet, old) => {
                     u.sheet.clone_from(name);
@@ -42,6 +42,9 @@ pub(crate) fn rebase(res: &mut ApplyResult, shifted: &[Edit], renamed: &[[String
 /// shiftUnit moves range unit u through e; false when e deletes it whole.
 pub(crate) fn shift_unit(u: &mut Unit, e: &Edit) -> bool {
     let rows = is_row_edit(e);
+    if u.lines == if rows { Lines::Columns } else { Lines::Rows } {
+        return true; // whole lines across the edit stay whole
+    }
     let (mut lo, mut hi) = if rows { (u.r1, u.r2) } else { (u.c1, u.c2) };
     match e.kind {
         EditKind::InsertRows | EditKind::InsertCols => {
@@ -71,7 +74,7 @@ pub(crate) fn shift_unit(u: &mut Unit, e: &Edit) -> bool {
     } else {
         (u.c1, u.c2) = (lo, hi);
     }
-    u.id = xlsx_model::area(&u.sheet, u.r1, u.c1, u.r2, u.c2);
+    u.id = u.range_id();
     true
 }
 
@@ -102,6 +105,7 @@ pub(crate) fn drop_removed(res: &mut ApplyResult, removed: &[String]) {
     for name in removed {
         let scoped = xlsx_model::name_id(name, ""); // "name:Sheet!", the prefix of its scoped names
         res.units.retain(|u| match u.kind {
+            UnitKind::UnitDocument => true,
             UnitKind::UnitRange | UnitKind::UnitSheet | UnitKind::UnitTable => {
                 !equal_fold(&u.sheet, name)
             }

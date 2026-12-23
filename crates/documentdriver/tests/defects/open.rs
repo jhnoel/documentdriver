@@ -64,6 +64,7 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
     let (part, kind, root) = f.main;
     let with = |name: &str, body: &str| changed(&src, &[(name, Some(body))]);
     let (two, rel) = two_main_rels(&src, part);
+    let rels = String::from_utf8(parts(&src).remove(RELS).unwrap()).unwrap();
     vec![
         case(
             "no main relationship",
@@ -74,6 +75,16 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
             "relationships not well formed",
             with(RELS, "<Relationships"),
             "/_rels/.rels is not well-formed XML (line ",
+        ),
+        case(
+            "relationships under another root",
+            with(RELS, &rels.replace("Relationships", "Types")),
+            "/_rels/.rels has the root Types, not Relationships",
+        ),
+        case(
+            "relationships in another namespace",
+            with(RELS, &rels.replace("package/2006/relationships\">", "x\">")),
+            "/_rels/.rels has a root outside the namespace of package relationships",
         ),
         case(
             "two main relationships",
@@ -286,6 +297,77 @@ fn content_types_defects() {
                     "{what}: {e:?}"
                 );
             }
+        }
+    }
+}
+
+/// The main part's relationships with a defect (not well formed, a second
+/// root, another root) end every command alike, with a code of the contract;
+/// docx reads the document and edits what needs none of them.
+#[test]
+fn main_part_relationships_with_defects() {
+    for f in &FORMATS {
+        let src = (f.base)();
+        let (dir, file) = f.main.0.rsplit_once('/').unwrap();
+        let name = format!("{dir}/_rels/{file}.rels");
+        let body = String::from_utf8(parts(&src).remove(&name).unwrap()).unwrap();
+        let edit = f.plan(&(f.edit)(&src));
+        let register = f.plan(f.other);
+        let docs = [
+            "<Relationships".to_string(),
+            format!("{body}<x/>"),
+            body.replace("Relationships", "Types"),
+        ]
+        .map(|b| changed(&src, &[(&name, Some(&b))]));
+        for (args, runs) in [
+            (&["read"][..], f.name == "docx"),
+            (&["apply", &edit, "--dry-run"], f.name == "docx"),
+            (&["apply", &register, "--dry-run"], false),
+        ] {
+            let ends = docs.each_ref().map(|doc| {
+                let mut all = vec![f.name, args[0], doc];
+                all.extend(&args[1..]);
+                let d = run_in("", &all);
+                let what = format!("{}: {args:?}: {}{}", f.name, d.stdout, d.stderr);
+                assert!(!what.contains("zip member is damaged"), "{what}");
+                assert!(d.code == 0 || !runs, "{what}");
+                if d.code == 0 {
+                    return (String::new(), String::new());
+                }
+                let v = gostd::json::parse(d.stderr.as_bytes()).unwrap();
+                let errors = v.get("errors").and_then(|e| e.as_array()).unwrap();
+                let (code, path) = (field(&errors[0], "code"), field(&errors[0], "path"));
+                let known = ["invalid_document", "unreadable_target"].contains(&code.as_str());
+                assert!(known, "{what}");
+                (code, path)
+            });
+            assert!(ends.iter().all(|e| *e == ends[0]), "{args:?}: {ends:?}");
+        }
+    }
+}
+
+/// Every vsdx command that opens a drawing gives a file that does not open
+/// the same error.
+#[test]
+fn vsdx_commands_agree() {
+    let f = FORMATS.iter().find(|f| f.name == "vsdx").unwrap();
+    let png = format!("{}/x.png", temp_dir());
+    for c in package_cases("vsdx").into_iter().chain(main_part_cases(f)) {
+        for args in [
+            &["vsdx", "read", &c.file, "--page", "page0"][..],
+            &["vsdx", "find", &c.file, "a"],
+            &["vsdx", "xml", &c.file, "page0/s1"],
+            &[
+                "vsdx",
+                "media",
+                &c.file,
+                "/visio/media/image1.png",
+                "-o",
+                &png,
+            ],
+            &["vsdx", "render", &c.file, "--page", "page0", "-o", &png],
+        ] {
+            check(args[1], &c, &fails(c.name, args));
         }
     }
 }

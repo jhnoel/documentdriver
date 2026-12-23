@@ -231,7 +231,8 @@ fn set_properties() {
         let got = changed.get(&key).and_then(Value::as_str);
         assert_eq!(got, Some(&*value), "{key}");
     }
-    let all = shown(&out).unwrap();
+    let mut all = shown(&out).unwrap();
+    assert!(all.props.remove("modified").is_some());
     assert_eq!(
         (all.props, all.notes, all.part.unwrap()),
         (props(&ALL), vec![], CORE.to_string())
@@ -287,15 +288,23 @@ fn summary() {
         format!("{}/props.pptx", decks::temp_dir()),
     );
     let values = props(&[("title", "A <b> & c"), ("creator", ""), ("category", "x")]);
-    run_ops(&src, &out, &[set(&values)], &Options::default()).unwrap();
+    let clock = gostd::time::parse(gostd::time::RFC3339, "2031-02-03T04:05:06Z").unwrap();
+    let opt = Options {
+        ids: Some(ids::fixed(0, clock)),
+        ..Default::default()
+    };
+    run_ops(&src, &out, &[set(&values)], &opt).unwrap();
     for (path, want) in [
         (&src, "{}"),
-        (&out, r#"{"category":"x","creator":"","title":"A <b> & c"}"#),
+        (
+            &out,
+            r#"{"category":"x","creator":"","modified":"2031-02-03T04:05:06Z","title":"A <b> & c"}"#,
+        ),
     ] {
         let got = summary(path);
         assert!(
             got.contains(&format!(
-                "\n \"properties\": {want},\n \"hazards\": [],\n \"notes\": []\n}}"
+                r#","properties":{want},"hazards":[],"notes":[]}}"#
             )),
             "{got}"
         );

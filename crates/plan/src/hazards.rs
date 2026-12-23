@@ -27,6 +27,12 @@ pub const DEFECT_REASONS: [(&str, &str); 4] = [
     ),
 ];
 
+/// The reason of a text_overflow whose text box would do but for its insets.
+const INSETS: (&str, &str) = (
+    "insets",
+    "the insets of its text box leave no room for text",
+);
+
 /// HazardKind is one kind of hazard: the formats that report it, whether
 /// their read does too (else only an edit result), what it says, and its
 /// reasons where it has several causes.
@@ -50,8 +56,8 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     HazardKind {
         kind: "stale_values",
         formats: &["vsdx"],
-        on_read: false,
-        doc: "at \"document\": stored results of formulas may be out of date until Office opens the file and recalculates",
+        on_read: true,
+        doc: "at \"document\": stored results of formulas and connector routes may be out of date until Visio opens the file and recalculates",
         reasons: &[],
     },
     HazardKind {
@@ -78,6 +84,19 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
                 "whole_shape_glue",
                 "it is glued to the whole shape and lies outside it",
             ),
+            (
+                "route_geometry",
+                "the shape moved, and the connector is not a straight line",
+            ),
+            (
+                "formula_not_evaluated",
+                "the shape moved, and the end is computed by a formula that is not evaluated",
+            ),
+            ("target_moved", "it is glued to a connector, which moved"),
+            (
+                "site_not_derived",
+                "the shape moved, and where on it the end is glued cannot be derived",
+            ),
         ],
     },
     HazardKind {
@@ -96,11 +115,11 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     },
     HazardKind {
         kind: "off_page",
-        formats: &["pptx", "vsdx"],
+        formats: &["pptx"],
         on_read: true,
-        doc: "an object lies outside its slide or page",
+        doc: "an object lies outside its slide",
         reasons: &[
-            ("outside", "no part of it is on the slide or page"),
+            ("outside", "no part of it is on the slide"),
             (
                 "crosses_edge",
                 "part of it is; only for an object the plan changed, so not in read",
@@ -108,15 +127,35 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         ],
     },
     HazardKind {
+        kind: "off_page",
+        formats: &["vsdx"],
+        on_read: true,
+        doc: "an object lies outside its page",
+        reasons: &[("outside", "no part of it is on the page")],
+    },
+    HazardKind {
         kind: "text_overflow",
         formats: &["pptx"],
         on_read: false,
         doc: "an object the plan changed cannot hold its text",
         reasons: &[
-            ("insets", "the text insets leave no room for it"),
+            INSETS,
             (
                 "box",
                 "the box is lower than one line of it or narrower than one character",
+            ),
+        ],
+    },
+    HazardKind {
+        kind: "text_overflow",
+        formats: &["vsdx"],
+        on_read: false,
+        doc: "an object the plan changed cannot hold its text",
+        reasons: &[
+            INSETS,
+            (
+                "box",
+                "its text box is lower than one line or narrower than one character, taken as half its font size",
             ),
         ],
     },

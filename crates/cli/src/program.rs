@@ -59,6 +59,10 @@ impl Program {
     /// one errors object on stderr, which holds the format once one is
     /// established.
     pub fn run(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+        let (shown, args) = match take_shown(args) {
+            Ok(taken) => taken,
+            Err(e) => return write_errors(stderr, "", &e.into()),
+        };
         let mut usage = |hint: String, message: String| {
             write_errors(
                 stderr,
@@ -71,17 +75,31 @@ impl Program {
             return usage(help, "no command".to_string());
         };
         if let Some(a) = self.app(name) {
-            return self.named(a, &args[1..], stdout, stderr);
+            return self.named(a, &args[1..], shown, stdout, stderr);
         }
         match name.as_str() {
             "-h" | "--help" => return write_text(stdout, stderr, "", &self.overview()),
             "--version" => return self.version(stdout, stderr),
-            "help" => return self.help(&args[1..], stdout, stderr),
+            "help" => return self.help(&args[1..], shown, stdout, stderr),
             _ => {}
         }
         let formats = self.having(|a| a.command(name).is_some());
         let Some(command) = self.apps.iter().rev().find_map(|a| a.command(name)) else {
-            return usage(help, format!("unknown command {}", q(name)));
+            let mut names: Vec<&str> = self.apps.iter().flat_map(|a| a.command_names()).collect();
+            names.sort_unstable();
+            names.dedup();
+            let found = near(name, &names).into_iter().filter_map(|n| {
+                let having = self.having(|a| a.command(n).is_some()).join("|");
+                let c = self.apps.iter().find_map(|a| a.command(n))?;
+                let mut s = Suggestion::command(c, &having);
+                s.usage = spell(&having, n);
+                Some(s)
+            });
+            let e = err!(CODE_USAGE, "", "unknown command {}", q(name))
+                .with_hint(help)
+                .with_suggestions(found.collect());
+            let how = Suggesting { app: None, shown };
+            return write_suggesting(stderr, "", &e.into(), &how);
         };
         if command.no_document {
             return usage(
@@ -105,7 +123,7 @@ impl Program {
             Err(e) => return write_errors(stderr, "", &e),
         };
         match self.app(&format) {
-            Some(a) => self.named(a, args, stdout, stderr),
+            Some(a) => self.named(a, args, shown, stdout, stderr),
             None => {
                 let e = err!(
                     CODE_INTERNAL,
@@ -124,13 +142,14 @@ impl Program {
         &self,
         a: &App,
         args: &[String],
+        shown: usize,
         stdout: &mut dyn Write,
         stderr: &mut dyn Write,
     ) -> i64 {
         if args.first().is_some_and(|a| a == "--version") {
             return self.version(stdout, stderr);
         }
-        a.run(args, stdout, stderr)
+        a.run_suggesting(args, shown, stdout, stderr)
     }
 
     /// Writes the --version object.
@@ -141,8 +160,6 @@ impl Program {
             tool: &'a str,
             #[tag(json = "version")]
             version: &'a str,
-            #[tag(json = "contract")]
-            contract: i64,
             #[tag(json = "formats")]
             formats: Vec<&'a str>,
         }
@@ -152,7 +169,6 @@ impl Program {
         match marshal(&Version {
             tool: PROGRAM_NAME,
             version,
-            contract: CONTRACT,
             formats,
         }) {
             Ok(b) => write_text(
@@ -168,7 +184,13 @@ impl Program {
     /// Answers `help [<format> [<topic>...]]`. Topics with no format are a
     /// usage error that names the formats having them all: there is no
     /// merged help.
-    fn help(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+    fn help(
+        &self,
+        args: &[String],
+        shown: usize,
+        stdout: &mut dyn Write,
+        stderr: &mut dyn Write,
+    ) -> i64 {
         let Some(topic) = args.first() else {
             return write_text(stdout, stderr, "", &self.overview());
         };
@@ -176,9 +198,9 @@ impl Program {
             let args: Vec<String> = std::iter::once("help".to_string())
                 .chain(args[1..].iter().cloned())
                 .collect();
-            return a.run(&args, stdout, stderr);
+            return a.run_suggesting(&args, shown, stdout, stderr);
         }
-        let having = |topics: &[String]| self.having(|a| a.help_on(topics).1.is_empty());
+        let having = |topics: &[String]| self.having(|a| a.help_on(topics).is_ok());
         let formats = having(args);
         let topic = args.join(" ");
         let e = match formats.first() {
@@ -249,7 +271,7 @@ format ({}).{from_existing}
 
 {} prints a format's help, or that of the commands,
 topics and operations named. {} prints the version and the formats.
-The contract is docs/contract.md: one JSON result on stdout; on failure one
+A command prints one JSON result on stdout; on failure one
 errors object on stderr and exit 1 (2 for a wrong command line).
 ",
             spell("docx", "read in.docx"),

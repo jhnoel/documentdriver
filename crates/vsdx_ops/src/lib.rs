@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod alias;
+mod aliases;
 mod connector1d;
 mod decode;
 mod exact_decimal;
@@ -78,6 +79,7 @@ mod text_base;
 mod text_keep;
 
 pub use alias::*;
+pub use aliases::*;
 pub(crate) use connector1d::*;
 pub(crate) use decode::*;
 pub(crate) use exact_decimal::*;
@@ -138,3 +140,4 @@ pub use specs::*;
 pub use table::*;
 pub(crate) use text_base::*;
 pub(crate) use text_keep::*;
+pub(crate) use vsdx_inherit::{structure_type, text_shape_of};

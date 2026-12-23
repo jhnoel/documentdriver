@@ -67,13 +67,13 @@ impl Workspace {
         let rels = self
             .pkg
             .rels(&self.pages_part)
-            .map_err(|e| unreadable("pages", &e.to_string()))?;
+            .map_err(|e| unreadable("pages", &vsdx_doc::why(&e)))?;
         let rel_id = rels.next_id();
         let part_name = next_page_part(&self.pkg, &gostd::path::dir(&self.pages_part));
         let frag =
             entry(&rel_id).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let nodes = self
-            .parse(root, &frag)
+            .parse(root, &self.styled(&frag)?)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let page_node = match nodes[..] {
             [n] if is_elem(n, vsdx_vsd::ELEM_PAGE) => n,
@@ -210,7 +210,7 @@ impl Workspace {
         let d = self
             .core
             .tree(&self.pages_part)
-            .map_err(|e| unreadable(target, &e.to_string()))?;
+            .map_err(|e| unreadable(target, &vsdx_doc::why(&e)))?;
         match d.root() {
             Some(root) if is_elem(root, vsdx_vsd::ELEM_PAGES) => Ok(root),
             _ => Err(unreadable(

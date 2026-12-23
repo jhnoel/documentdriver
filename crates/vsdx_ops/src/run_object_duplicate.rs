@@ -3,7 +3,6 @@ use gostd::fmt::q;
 use gostd::strconv::parse_uint;
 use ooxml_tree::{Kind, Node};
 use std::rc::Rc;
-use vsdx_edit::{ShapeIDsExhausted, Unreadable};
 use vsdx_vsd as vsd;
 
 impl ObjectDuplicateSpec {
@@ -15,9 +14,9 @@ impl ObjectDuplicateSpec {
     /// (edit.DuplicateShape: new IDs, references and glue inside the copy
     /// renumbered, glue to outside shapes dropped from the copy's ends),
     /// then moves the copy by dx, dy through object.move when either is
-    /// not 0. The alias names the copy; changed lists the copy and then
-    /// every shape copied inside it, in document order. A missing shape is
-    /// not_found at at.
+    /// not 0, and gives it name when there is one. The alias names the
+    /// copy; changed lists the copy and then every shape copied inside it,
+    /// in document order. A missing shape is not_found at at.
     pub fn run(
         &self,
         ws: &Rc<vsdx_edit::Workspace>,
@@ -65,6 +64,11 @@ impl ObjectDuplicateSpec {
                     None => return Err(err),
                 },
             }
+        }
+        if let Some(name) = &self.name {
+            let a = vsd::parse(&copy)?;
+            let shape = load_shape_sheet(ws, &a, &copy)?;
+            style_set_name(ws, &shape, name)?;
         }
         Ok((copy, addrs, Vec::new(), stale))
     }
@@ -145,21 +149,20 @@ pub(crate) fn is_picture_foreign(node: Node) -> bool {
 /// unreadable_target, a page with no free shape ID stays as it is (apply
 /// refuses it at the op), the copy's refusals (a shared ID, a formula
 /// naming a shape by name, glue the copy cannot drop) are
-/// operation_failed at at, anything else internal.
+/// operation_failed at at, anything else as it is.
 pub(crate) fn duplicate_edit_error(
     err: &gostd::Error,
     addr: &str,
 ) -> std::result::Result<(), gostd::Error> {
     let failed =
         |message: String| Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{message}").into());
-    let internal = || Err(cli::err!(cli::CODE_INTERNAL, "", "object.duplicate: {err}").into());
     if err.is(&vsdx_edit::err_not_found()) {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "{err}").into());
     }
     if err.is(&vsdx_edit::err_id_space()) {
         return match vsd::parse(addr) {
             Ok(a) => id_space_error(err, &vsd::page_id(a.container, a.page_dup)),
-            Err(_) => internal(),
+            Err(_) => Err(err.clone()),
         };
     }
     if err.is(&vsdx_edit::err_shared_id()) {
@@ -175,8 +178,5 @@ pub(crate) fn duplicate_edit_error(
     if err.is(&vsdx_edit::err_outside_glue()) {
         return failed(format!("{addr} cannot be duplicated: {err}"));
     }
-    if err.find::<Unreadable>().is_some() || err.find::<ShapeIDsExhausted>().is_some() {
-        return Err(err.clone());
-    }
-    internal()
+    Err(err.clone())
 }

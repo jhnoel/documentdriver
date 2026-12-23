@@ -1002,7 +1002,7 @@ fn parse_html_refusals() {
         ),
         (r##"<p style="text-align:middle">x</p>"##, "text-align"),
         (
-            r##"<p><span style="font-weight:bold">x</span></p>"##,
+            r##"<p><span style="font-weight:heavy">x</span></p>"##,
             "font-weight",
         ),
         (r##"<p data-char="x">y</p>"##, "data-char"),

@@ -52,7 +52,7 @@ impl Spec for RangeDeleteConditionalFormat {
         }
         let out = splice_cond_formats(&xml, &blocks, &inside, "")?;
         s.set_element("conditionalFormatting", &out)?;
-        changed_areas(env, a);
+        changed_areas(env, a, xlsx_model::Shows::CONDITIONAL_FORMATS);
         Ok(())
     }
 }

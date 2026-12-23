@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::json::Number;
 use gostd::strings;
+use pptx_apply::Opened;
 use std::io::Write;
 
 /// renderCommand is the grammar and help of pptx render.
@@ -44,7 +45,11 @@ come from the read model, so site labels equal the indices {}
 pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let (deck, slide, out) = (&p.args[0], p.get("slide"), p.get("out"));
     if slide.is_empty() {
-        return Err(cli::err!(cli::CODE_USAGE, "--slide", "render needs --slide").into());
+        let mut err = cli::err!(cli::CODE_USAGE, "--slide", "render needs --slide");
+        if let Ok((_pkg, d)) = pptx_model::open(deck) {
+            err = err.with_hint(slides_hint(&d));
+        }
+        return Err(err.into());
     }
     if out.is_empty() {
         return Err(cli::err!(
@@ -54,19 +59,26 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
         )
         .into());
     }
+    let ids: Vec<String> = (p.get("ids").split(',').map(strings::trim_space))
+        .filter(|id| !id.is_empty())
+        .map(String::from)
+        .collect();
+    let (pkg, d, _) = open_deck(deck)?;
+    let opened = Opened(pkg);
+    let s = read_slide(&d, slide, "--slide")?;
+    check_ids(&d, &s, &ids)?;
+    drop(s);
+    drop((d, opened));
+    let short = |id: String| {
+        id.split_once('/')
+            .map_or(id.clone(), |(_, short)| short.into())
+    };
+    let ids: Vec<String> = ids.into_iter().map(short).collect();
     let mut scale = pptx_render::DEFAULT_SCALE;
     if p.has("scale") {
         scale = render::parse_scale(p.get("scale"))
             .map_err(|err| cli::wrap(cli::CODE_USAGE, "--scale", err))?;
     }
-    let ids: Vec<String> = (p.get("ids").split(',').map(strings::trim_space))
-        .filter(|id| !id.is_empty())
-        .map(|id| {
-            id.split_once('/')
-                .map_or(id, |(_, short)| short)
-                .to_string()
-        })
-        .collect();
     let ov = render::parse_overlay(p.get("overlay"))
         .map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
     // The deck is opened first, so a file that is not one is
@@ -82,6 +94,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     opc::write_file(out, &buf, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
     let b = res.image.bounds();
     let result = render::RenderResult {
+        region: Vec::new(),
         saved: out.into(),
         px: [b.dx(), b.dy()],
         size: [

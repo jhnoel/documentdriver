@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub struct ObjectDeleteSpec {
     #[tag(
         json = "at",
-        doc = "A shape address as read shows it (page0/s1), or $name."
+        doc = "A shape address as read shows it (page0/s1), or $name. Connectors glued to it stay where they are and lose that glue. Its comments, data links and validation issues go with it, and so does media nothing else uses; a formula or hyperlink elsewhere that names it stays and is reported as a hazard."
     )]
     pub at: String,
 }
@@ -50,8 +50,7 @@ pub(crate) static OBJECT_DELETE_RULES: &[&str] = &["at must be a shape address o
 /// objectDeleteRefuses are object.delete's document-dependent
 /// refusals, one per line. Chunk CC7.
 pub(crate) static OBJECT_DELETE_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "a member of a container or list (Relationships DEPENDSON): its geometry and membership are not edited in v1",
-    "masters and stencils: a master shape or a shape in a stencil cannot be edited",
-    "a sub-shape a master instance inherits",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout, or a member of one",
+    "a shape an instance has from its master",
 ];

@@ -3,5 +3,5 @@ arg find
 arg -h
 arg --bogus
 exit 0
-stdout 8bbe6f883701c9fe635bc230729623b7b76ebaaba6a97cd6bbe56eb0a0e88a6a
+stdout 77bb9a75c32167ae638a41b7cb72fd9335a3d53a0ebc6892c4e7b0b3c28f09f8
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

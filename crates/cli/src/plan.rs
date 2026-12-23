@@ -20,6 +20,35 @@ pub struct Envelope {
     pub root: Rc<Value>,
 }
 
+/// The fields every plan has, for the reference.
+pub fn plan_fields() -> Vec<FieldDoc> {
+    vec![
+        field_doc(
+            "ops",
+            "!list of object",
+            "The operations, in order: at least one.",
+        ),
+        field_doc(
+            "base",
+            "string",
+            "The base read printed: the plan is refused when the document has changed since.",
+        ),
+    ]
+}
+
+/// The units setting of a plan: pt, the default, or other.
+pub fn units_setting(other: &str) -> Vec<FieldDoc> {
+    vec![FieldDoc {
+        default: "pt".into(),
+        enum_: vec!["pt".into(), other.into()],
+        ..field_doc(
+            "units",
+            "string",
+            "The unit of lengths in the plan and in its result.",
+        )
+    }]
+}
+
 /// Reads the plan text from a file, or from stdin when name is "-".
 pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
     if name == "-" {
@@ -47,12 +76,14 @@ pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
 }
 
 /// Parses a plan's text and checks its envelope: one object, only the
-/// shared fields (ops, base, contract) and the format's settings at the top
-/// level, a non-empty ops list of objects that each name an op. It returns
+/// shared fields (ops, base) and the format's settings at the top level, a
+/// non-empty ops list of objects that each name an op. A contract, which
+/// plans had once, says nothing and is passed over. Aliases are replaced by
+/// the standard names of the grammar. It returns
 /// the envelope and the decoder the format goes on decoding with; envelope
 /// faults are already in the decoder. The envelope is None when the text is
 /// not a JSON object.
-pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder) {
+pub fn parse_plan(text: &[u8], grammar: &Grammar<'_>) -> (Option<Envelope>, Decoder) {
     let mut d = Decoder::new(text);
     let root = match parse_json(text) {
         Ok(v) => v,
@@ -75,9 +106,18 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
         ..Envelope::default()
     };
     let mut ops: Option<&Rc<Value>> = None;
+    let mut standards = Standards::new(*grammar);
+    let mut given: BTreeMap<&str, &str> = BTreeMap::new();
     for m in &root.members {
         let v = &m.value;
-        match m.key.as_str() {
+        let key = standards.setting(&m.key).unwrap_or(&m.key);
+        if let Some(first) = given.insert(key, &m.key) {
+            let both = [first, &m.key].map(q);
+            let message = format!("{} and {} are the same field: give one", both[0], both[1]);
+            d.fail(CODE_INVALID_PLAN, key, &**v, message);
+            continue;
+        }
+        match key {
             "ops" => ops = Some(v),
             "base" => {
                 if d.want(v, "base", Kind::String) {
@@ -93,23 +133,15 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
                     }
                 }
             }
-            "contract" => {
-                let mut n = 0i64;
-                let before = d.errs.len();
-                d.value(v, "contract", &mut n);
-                if d.errs.len() == before && !(1..=CONTRACT).contains(&n) {
-                    let msg =
-                        format!("this tool implements contract {CONTRACT}, the plan asks for {n}");
-                    d.fail(CODE_INVALID_PLAN, "contract", &**v, msg);
-                }
-            }
-            key if settings.contains(&key) => {
-                env.settings.insert(key.to_string(), v.clone());
+            "contract" => {}
+            key if grammar.settings.iter().any(|s| s.0 == key) => {
+                let v = standards.setting_value(key, v);
+                env.settings.insert(key.to_string(), v);
             }
             key => {
-                let known = [&["ops", "base", "contract"], settings].concat();
-                let hint = format!("{}plan fields: {}", d.near(key, &known), known.join(", "));
-                d.unknown_field(m, key, hint)
+                let settings = grammar.settings.iter().map(|s| s.0);
+                let known: Vec<&str> = ["ops", "base"].into_iter().chain(settings).collect();
+                d.unknown_field(m, key, &known)
             }
         }
     }
@@ -131,6 +163,8 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
         ),
         _ => {}
     }
+    let units = env.settings.get("units");
+    standards.unit = unit_emu(units.map_or("", |v| &v.str));
     for (i, op) in ops.iter().flat_map(|v| &v.items).enumerate() {
         let path = index("ops", i as i64);
         let mut name = String::new();
@@ -157,10 +191,11 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
                         format!("expected a string, found {}", t.kind),
                     );
                 }
-                Some(t) => name = t.str.clone(),
+                Some(t) => name = standard_op(grammar.aliases, &t.str),
             }
         }
-        env.ops.push(op.clone());
+        d.ops.push(name.clone());
+        env.ops.push(standards.op(&mut d, op, &path, &name));
         env.names.push(name);
     }
     (Some(env), d)
@@ -184,7 +219,8 @@ impl Decoder {
             "unknown operation {}",
             q(name)
         )
-        .with_hint(self.near(name, names) + &list_hint(tool));
+        .with_hint(list_hint(tool))
+        .with_suggestions(self.near(name, names));
         self.add(e, v.map(|v| &**v));
     }
 }

@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--format","message":"xlsx find: --format needs a value (json|text)","hint":"run `documentdriver xlsx help find`"}]}

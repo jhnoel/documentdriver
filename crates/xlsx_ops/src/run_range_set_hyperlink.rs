@@ -137,7 +137,11 @@ impl Spec for RangeSetHyperlink {
         let out = splice_links(&xml, &list, &inside, &elem, &wrapped)?;
         s.set_element("hyperlinks", &out)?;
         drop_unused_link_rels(&s, &list, &inside, &want.rid)?;
-        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        env.changed_facts(
+            &a.sheet,
+            [a.r1, a.c1, a.r2, a.c2],
+            xlsx_model::Shows::HYPERLINKS,
+        );
         Ok(())
     }
 }

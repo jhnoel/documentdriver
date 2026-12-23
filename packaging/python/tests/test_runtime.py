@@ -27,6 +27,7 @@ from documentdriver import Engine, EngineError, EngineFailure, EngineTimeout, do
 from documentdriver import _build, _document, _engine, _plan, _results, _run, _transport, _types
 from documentdriver._document import Document, Other, text_bytes
 from documentdriver._plan import Plan, plan_bytes
+from documentdriver._speech import spoken
 from documentdriver._transport import InputFile, Request, Response
 
 from .helpers import DECK, REPORT, ROOT, Doc, FakeTransport, ScratchTest, errors_script, png, replace_op, words
@@ -166,7 +167,7 @@ class SnapshotTest(ScratchTest):
     def test_threads(self) -> None:
         """One document serves commands from several threads at once."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         results: List[Any] = []
 
         def work(n: int) -> None:
@@ -331,8 +332,8 @@ class CommandTest(ScratchTest):
         self.assertEqual(found.raw["matches"], found["matches"])
         self.assertEqual(doc.find("-draft")["matches"], [])
         self.assertEqual(doc.find("--view=final")["matches"], [])
-        self.assertEqual(len(doc.find("DRAFT", ignore_case=True, view="final")["matches"]), 2)
-        self.assertEqual(doc.find("DRAFT", ignore_case=False, view=None)["matches"], [])
+        self.assertEqual(len(doc.find("DRAFT", ignore_case=True, limit=2)["matches"]), 2)
+        self.assertEqual(doc.find("DRAFT", ignore_case=False, limit=None)["matches"], [])
 
     def test_unicode_whatever_the_locale(self) -> None:
         """A query reaches the program as UTF-8 under a locale that has no such letter."""
@@ -357,7 +358,7 @@ class CommandTest(ScratchTest):
         """An edit gives a new document; the old one stays."""
         doc = self.report()
         base = doc.base
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         res = doc.apply(replace_op(at, "final"))
         self.assertTrue(res.written)
         self.assertFalse(res.dry_run)
@@ -373,7 +374,7 @@ class CommandTest(ScratchTest):
     def test_no_op(self) -> None:
         """A plan that changes nothing gives the same bytes, in a document that outlives the first."""
         doc = self.report()
-        res = doc.apply(replace_op(doc.find("draft")["matches"][0]["id"], "draft"))
+        res = doc.apply(replace_op(doc.find("draft")["matches"][0]["at"], "draft"))
         self.assertFalse(res.written)
         self.assertEqual(res.document.base, doc.base)
         self.assertEqual((res.parts, res.new_base), ([], res.base))
@@ -406,7 +407,7 @@ class CommandTest(ScratchTest):
     def test_dry_run(self) -> None:
         """A dry run reports and writes nothing."""
         doc = self.report()
-        res = doc._dry_run(replace_op(doc.find("draft")["matches"][0]["id"], "final"))
+        res = doc._dry_run(replace_op(doc.find("draft")["matches"][0]["at"], "final"))
         self.assertTrue(res.dry_run)
         self.assertFalse(res.written)
         self.assertIsNone(res.new_base)
@@ -434,7 +435,7 @@ class CommandTest(ScratchTest):
     def test_errors(self) -> None:
         """Each refusal raises its code's class with the first error's facts."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         e = self.refused(lambda: doc.apply(replace_op(at, "x", select="t")), errors.AmbiguousError, "ambiguous")
         self.assertEqual((e.matches, e.path, e.exit_code), (3, "ops[0].select", 1))
         self.assertEqual((e.message, e.span), (e.errors[0]["message"], e.errors[0].get("span")))
@@ -445,10 +446,72 @@ class CommandTest(ScratchTest):
         self.assertEqual(e.exit_code, 2)
         self.assertEqual(len(os.listdir(self.scratch)), 1)
 
+    def test_hints_name_calls(self) -> None:
+        """A hint says the call to make; run(), which takes command lines, gives the program's own."""
+        doc = self.report()
+        for call, hint in ((lambda: docx.help("text.set", engine=self.engine), 'run `docx.help("ops")` for the list'),
+                           (lambda: doc._text("xml", (), ("nope",)), "run `doc.xml()` for the parts; `doc.read()` gives"),
+                           (lambda: xlsx.help("freeze", engine=self.engine), "run `xlsx.help(operation)`")):
+            with self.assertRaises(EngineError) as caught:
+                call()
+            self.assertIn(hint, caught.exception.hint or "")
+            self.assertIn(hint, str(caught.exception))
+        with self.assertRaises(EngineError) as caught:
+            documentdriver.run("docx", ["help", "text.set"])
+        self.assertIn("`documentdriver docx help ops`", caught.exception.hint or "")
+
+    def test_keywords(self) -> None:
+        """An address may be given as at; any other keyword a method has not is refused with what to write."""
+        deck: Any = pptx.open(DECK, engine=self.engine)
+        self.assertEqual(deck.read(at="slide1"), deck.read("slide1"))
+        self.assertEqual(deck.xml(at="slide1/s4"), deck.xml("slide1/s4"))
+        book: Any = xlsx.create(engine=self.engine).document
+        self.assertEqual(book.read(at="Sheet1!A1:B2"), book.read("Sheet1!A1:B2"))
+        ops: Any = {"ops": []}
+        plan: Any = pptx.Plan()
+        for call, says in (
+                (lambda: deck.read("slide1", at="slide1"), "read() has no argument at: it has slide, detail"),
+                (lambda: deck.find(at="a"), "find() has no argument at: it has query"),
+                (lambda: deck.find("a", ignoreCase=True), "find() has no argument ignoreCase: write ignore_case"),
+                (lambda: deck.find("a", regex=True), "find() has no argument regex: it looks for the text as it is"),
+                (lambda: deck.read(pretty=True), "json.dumps(dict(result), indent=1) prints it"),
+                (lambda: deck.apply(ops, output="x"), "the result's document has save(path)"),
+                (lambda: deck.apply(ops, dry_run=True), "apply_dry_run() makes no document"),
+                (lambda: plan.object_move(at="slide1/s4", to=[1, 2]), "object_move() has no argument to: it has at, dx, dy")):
+            with self.assertRaises(TypeError) as caught:
+                call()
+            self.assertIn(says, str(caught.exception))
+        self.assertEqual(plan.ops, [])
+        self.assertIn("slide", inspect.signature(pptx.Document.read).parameters)
+
+    def test_result_attributes(self) -> None:
+        """A name a result has not says where its value is."""
+        result: Any = self.report().find("draft")
+        for name, says in (("result", "it is the result itself"), ("matches", "write result['matches']")):
+            with self.assertRaises(AttributeError) as caught:
+                getattr(result, name)
+            self.assertIn(says, str(caught.exception))
+        self.assertFalse(hasattr(result, "nope"))
+        self.assertEqual(copy.copy(result), result)
+        self.assertEqual(pickle.loads(pickle.dumps(result)), result)
+        self.assertEqual(json.loads(json.dumps(dict(result))), result)
+
+    def test_spoken_lines(self) -> None:
+        """What stands for each form of a command line."""
+        for said, call in (
+                ("`documentdriver pptx read <file> <slideN>`", "`doc.read(slideN)`"),
+                ("`documentdriver xlsx read <file> <sheet> --detail styles`", '`doc.read(sheet, detail="styles")`'),
+                ("`documentdriver docx find <file> <text> --ignore-case`", "`doc.find(text, ignore_case=True)`"),
+                ("`documentdriver docx help text.replace cell.merge`", '`docx.help("text.replace", "cell.merge")`'),
+                ("`documentdriver help`", "`documentdriver.help()`"),
+                ("leave --ignore-case out -- or not", "leave ignore_case out -- or not")):
+            self.assertEqual(spoken([{"code": "usage", "hint": said}, {"code": "x"}]),
+                             [{"code": "usage", "hint": call}, {"code": "x"}])
+
     def test_every_fault_together(self) -> None:
         """A plan's faults come in one exception."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         plan = {"change_mode": "track", "ops": [
             {"op": "text.replace", "at": at, "select": "", "with": "x"}, {"op": "nope"},
             {"op": "comment.add", "at": "bad", "text": "x"}]}
@@ -471,7 +534,7 @@ class CommandTest(ScratchTest):
     def test_other(self) -> None:
         """A second document is a Document or a Source, as an argument and as a flag."""
         doc = self.report()
-        edited = doc.apply(replace_op(doc.find("draft")["matches"][0]["id"], "final")).document
+        edited = doc.apply(replace_op(doc.find("draft")["matches"][0]["at"], "final")).document
         for other in (edited, edited.to_bytes(), io.BytesIO(edited.to_bytes())):
             self.assertEqual(len(doc._json("diff", (("--changed", "ids"),), (Other(other),))["changed"]), 1)
         self.assertTrue(edited._json("validate", (("--against", Other(doc)),))["valid"])
@@ -480,7 +543,7 @@ class CommandTest(ScratchTest):
     def test_text_and_bytes(self) -> None:
         """Text commands give str or the bytes printed."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         text = doc._text("xml", (), (at,))
         self.assertTrue(text.startswith("<w:p"))
         self.assertEqual(doc._bytes("xml", (), (at,)).decode("utf-8"), text)
@@ -620,11 +683,11 @@ class PlanTest(unittest.TestCase):
 
     def test_builder(self) -> None:
         """Fields left out are not sent, order is kept, and nested None is null."""
-        plan = DocxPlan(settings=(("author", "A"), ("styles", None)), base="b", contract=1)
+        plan = DocxPlan(settings=(("author", "A"), ("styles", None)), base="b")
         same = plan._op("x.y", ("at", "p"), ("with", None), ("values", [[None, 1]]))
         self.assertIs(same.add({"op": "z", "k": None}), plan)
         self.assertEqual((len(plan), plan.base), (2, "b"))
-        self.assertEqual(plan.to_json(), '{"base":"b","contract":1,"author":"A","ops":'
+        self.assertEqual(plan.to_json(), '{"base":"b","author":"A","ops":'
                                          '[{"op":"x.y","at":"p","values":[[null,1]]},{"op":"z","k":null}]}')
         self.assertEqual(json.loads(plan.to_json()), plan.to_dict())
         plan.ops[0]["at"] = "q"
@@ -766,7 +829,7 @@ class EngineTest(ScratchTest):
             doc.with_engine(self.engine.replace(max_result=10)).find("draft")
 
     def test_failures(self) -> None:
-        """What the contract does not allow is an EngineFailure, never an EngineError."""
+        """What is no result of the program is an EngineFailure, never an EngineError."""
         doc = Doc.open(b"x", engine=self.engine)
         for body in ("echo not json", "echo []", "echo oops >&2; exit 1", "exit 3", "kill -9 $$",
                      errors_script([], 1), errors_script([{"code": "io", "message": "m"}], 3)):

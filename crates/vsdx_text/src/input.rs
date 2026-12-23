@@ -13,8 +13,7 @@ use std::rc::Rc;
 /// set, one Character row per distinct CharFormat and one Paragraph row
 /// per distinct ParaFormat, numbered from 0 in first use; Terminated is
 /// true (Visio ends text with a line feed). A field placeholder is kept
-/// by its data-ref. A span's data-color accepts only #RRGGBB (any case,
-/// stored upper-case) and, with color present, must name the same colour
+/// by its data-ref. A span's data-color is a colour ([`cli::hex_color`]) and, with color present, must name the same colour
 /// as it; alone it sets the colour. Anything else outside the grammar is
 /// an error naming the element or attribute. Render(ParseHTML(h)) == h
 /// for every h Render writes. Chunk K5, amended by TXF.
@@ -262,7 +261,7 @@ pub(crate) fn inline_format(
                 }
             }
             if let Some(v) = n.attr("data-color") {
-                let Some(hex) = vsdx_vsd::color(v) else {
+                let Some(hex) = cli::hex_color(v) else {
                     bail!(
                         "text: data-color:{v}: want #RRGGBB; Visio text has no theme colour references"
                     );
@@ -339,6 +338,26 @@ fn font_name(v: &str) -> std::result::Result<String, gostd::Error> {
     Ok(v.into())
 }
 
+/// switch turns a format on or off, as the style declaration d says; one
+/// already set the other way by the same style or an enclosing element is
+/// refused.
+fn switch(
+    format: &mut String,
+    on: bool,
+    d: &htmlx::StyleDecl,
+) -> std::result::Result<(), gostd::Error> {
+    let (want, other) = if on { ("on", "off") } else { ("off", "on") };
+    if format == other {
+        bail!(
+            "text: {}:{} contradicts an enclosing element",
+            d.name,
+            d.value
+        );
+    }
+    *format = want.into();
+    Ok(())
+}
+
 /// charDecl applies one span style declaration to f.
 pub(crate) fn char_decl(
     f: &mut CharFormat,
@@ -347,32 +366,34 @@ pub(crate) fn char_decl(
     let v = &d.value;
     match d.name.as_str() {
         "font-weight" => {
-            if v != "normal" {
-                bail!("text: font-weight:{v}: only normal (use <b> for the other)");
-            }
-            if f.bold == "on" {
-                bail!("text: font-weight:normal inside <b>");
-            }
-            f.bold = "off".to_string();
+            let on = match v.as_str() {
+                "bold" | "700" => true,
+                "normal" | "400" => false,
+                _ => bail!("text: font-weight:{v}: want bold or normal"),
+            };
+            switch(&mut f.bold, on, d)?;
         }
         "font-style" => {
-            if v != "normal" {
-                bail!("text: font-style:{v}: only normal (use <i> for the other)");
-            }
-            if f.italic == "on" {
-                bail!("text: font-style:normal inside <i>");
-            }
-            f.italic = "off".to_string();
+            let on = match v.as_str() {
+                "italic" => true,
+                "normal" => false,
+                _ => bail!("text: font-style:{v}: want italic or normal"),
+            };
+            switch(&mut f.italic, on, d)?;
         }
         "text-decoration" => {
-            if v != "none" {
-                bail!("text: text-decoration:{v}: only none (use <u> for underlines)");
+            if v == "none" {
+                switch(&mut f.underline, false, d)?;
+                switch(&mut f.strike, false, d)?;
+                return Ok(());
             }
-            if f.underline == "on" || f.strike == "on" {
-                bail!("text: text-decoration:none inside <u> or <s>");
+            for line in v.split_ascii_whitespace() {
+                match line {
+                    "underline" => switch(&mut f.underline, true, d)?,
+                    "line-through" => switch(&mut f.strike, true, d)?,
+                    _ => bail!("text: text-decoration:{v}: want underline, line-through or none"),
+                }
             }
-            f.underline = "off".to_string();
-            f.strike = "off".to_string();
         }
         "font-size" => {
             let Some(pt) = htmlx::measure(v, "pt", false) else {
@@ -388,7 +409,7 @@ pub(crate) fn char_decl(
             f.size = size.to_string();
         }
         "color" => {
-            let Some(hex) = vsdx_vsd::color(v) else {
+            let Some(hex) = cli::hex_color(v) else {
                 bail!("text: color:{v}: want #RRGGBB");
             };
             if !f.color.is_empty() && f.color != hex {

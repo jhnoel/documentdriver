@@ -13,17 +13,12 @@ pub(crate) fn diff_command() -> cli::Command {
         flags: vec![changed_flag()],
         help: [
             "Compares two documents and prints what turns the first into the second,
-in the edit result's fields: base and other (the two files' hashes),
-every unit new or changed in other as ",
-            &cli::spell("docx", "read"),
-            " shows it there, the
-paragraphs and comment threads of the first that other lacks (deleted),
-the parts that differ (parts), and how many paragraphs, tables, sections,
-comment threads and parts are the same (unchanged). Paragraphs are
-matched by address: the copy apply writes keeps them, and so does Word,
+in the edit result's fields. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word,
 so diff of a document and its edited copy lists exactly what changed.
 A paragraph that only gained its address counts as unchanged. diff never
 writes.",
+            &crate::help_rows::result("result:", crate::result_keys::DIFF),
         ]
         .concat(),
         ..Default::default()
@@ -42,6 +37,8 @@ pub(crate) struct Unchanged {
     pub sections: i64,
     #[tag(json = "comments")]
     pub comments: i64,
+    #[tag(json = "bookmarks")]
+    pub bookmarks: i64,
     #[tag(json = "parts")]
     pub parts: i64,
 }
@@ -49,7 +46,8 @@ pub(crate) struct Unchanged {
 impl Unchanged {
     /// keep takes the counts of the units left as they were.
     pub(crate) fn keep(&mut self, kept: docx_apply::Kept) {
-        (self.tables, self.sections, self.comments) = (kept.tables, kept.sections, kept.comments);
+        (self.tables, self.sections) = (kept.tables, kept.sections);
+        (self.comments, self.bookmarks) = (kept.comments, kept.bookmarks);
     }
 }
 
@@ -209,6 +207,7 @@ pub(crate) fn run_diff(
         &paras,
         &gone,
         &markup,
+        None,
         ids_only,
         None,
         &mut kept,

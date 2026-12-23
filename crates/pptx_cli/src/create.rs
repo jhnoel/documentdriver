@@ -13,10 +13,7 @@ pub(crate) fn create_command() -> cli::Command {
         optional: vec!["plan.json|-".into()],
         flags: vec![
             flag("dry-run", "", &[], "check and write nothing"),
-            cli::Flag {
-                help: "write to this file (-o); it may be left out with --dry-run".into(),
-                ..cli::out_flag()
-            },
+            cli::out_flag(),
             flag(
                 "size",
                 "16:9|4:3",
@@ -125,10 +122,7 @@ A complete plan, which `{create}` takes as it is:
 /// run_create reads the look and the plan, creates the deck and writes the
 /// result.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
-    let out = p.get("out");
-    if out.is_empty() && !p.has("dry-run") {
-        return Err(cli::err!(cli::CODE_USAGE, "-o", "create needs -o, the deck to write").into());
-    }
+    let out = p.created("deck")?;
     let mut look = Look {
         size: Size::parse(p.get("size")).unwrap_or_default(),
         ..Look::default()

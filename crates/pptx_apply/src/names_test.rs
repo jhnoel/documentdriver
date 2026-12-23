@@ -76,7 +76,10 @@ fn kinds() {
         let e = apply_fixed(&path, &path, &[op.to_string()]).unwrap_err();
         let found = e.find::<cli::Error>();
         let c = found.as_ref().and_then(|e| e.downcast_ref::<cli::Error>());
-        format!("{e} ({})", c.map_or("", |c| c.hint.as_str()))
+        let near: Vec<&str> = c.map_or(Vec::new(), |c| {
+            c.suggestions.iter().map(|s| s.name.as_str()).collect()
+        });
+        format!("{e} ({}) {near:?}", c.map_or("", |c| c.hint.as_str()))
     };
     let add = |kind: &str| {
         fault(&format!(

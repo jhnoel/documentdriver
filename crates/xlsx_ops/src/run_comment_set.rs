@@ -60,7 +60,11 @@ impl Spec for CommentSet {
         let out = comments_set_text(&st.xml, &st.list, i, &self.text)
             .map_err(|err| unreadable_comments(&s, err.to_string()))?;
         env.ws.set_part_text(&st.part, &out)?;
-        env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
+        env.changed_facts(
+            &a.sheet,
+            [a.row, a.col, a.row, a.col],
+            xlsx_model::Shows::COMMENTS,
+        );
         Ok(())
     }
 }

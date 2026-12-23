@@ -4,10 +4,10 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
 

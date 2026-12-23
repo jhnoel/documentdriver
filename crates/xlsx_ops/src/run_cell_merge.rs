@@ -80,7 +80,11 @@ impl CellMerge {
         );
         let xml = add_merge(&xml.unwrap_or_default(), &s.prefix(), &area).map_err(at)?;
         s.set_element("mergeCells", &xml).map_err(at)?;
-        env.changed_range(&s.name(), a.r1, a.c1, a.r2, a.c2);
+        env.changed_facts(
+            &s.name(),
+            [a.r1, a.c1, a.r2, a.c2],
+            xlsx_model::Shows::MERGES,
+        );
         Ok(())
     }
 }

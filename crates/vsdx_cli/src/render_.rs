@@ -17,8 +17,8 @@ draw it, and the result's renderer says which one did:
                LibreOffice 26.2: it draws a shape's whole text in the
                formatting of its last run (Visio-written text too), so a
                label with mixed sizes or bold words shows one style; it
-               honours text_block box, angle, valign and margins, but
-               draws a background only behind the letters (no margins)
+               honours text_block box, angle, valign and insets, but
+               draws a background only behind the letters (no insets)
                and opaque (no transparency).
   svg          the drawing read --format svg writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
@@ -33,9 +33,15 @@ draw it, and the result's renderer says which one did:
 
 --renderer auto (the default) uses libreoffice when it is installed (DD_SOFFICE
 names a file that exists, or soffice is on PATH or in its usual place, and a
-PDF rasteriser is on PATH) and svg otherwise; libreoffice without LibreOffice is operation_failed and writes
-nothing. Either picture is for checking, not proof of what Visio draws.
-Overlays come from the read model, in the page's coordinates.",
+PDF rasteriser is on PATH) and svg otherwise; libreoffice without
+LibreOffice is operation_failed and writes nothing. Either picture is for checking, not proof of what Visio draws.
+Overlays come from the read model, in the page's coordinates.
+
+The result: saved, px [width, height] in pixels, size [width, height] in
+points (the page's), region [x, y, width, height] in points with --region
+content, scale, hidden, key [{n, id}] (the number each marked object has in
+the picture), renderer, notes [{at, reason}] (what svg left out; always
+empty for libreoffice).",
     ]
     .concat();
     cli::Command {
@@ -51,6 +57,7 @@ Overlays come from the read model, in the page's coordinates.",
             cli::required_out_flag(),
             cli::Flag { name: "overlay".into(), value: "ids,sites,glue".into(), help: "marks to draw".into(), ..Default::default() },
             cli::Flag { name: "ids".into(), value: "ids".into(), help: "limit the marks to these objects and their descendants".into(), ..Default::default() },
+            cli::Flag { name: "region".into(), value: render::CONTENT.into(), enum_: vec![render::CONTENT.into()], help: render::REGION_HELP.into(), ..Default::default() },
             cli::Flag { name: "scale".into(), value: "n".into(), help: "pixels per point (default 1.5)".into(), ..Default::default() },
             cli::Flag { name: "renderer".into(), value: "auto|libreoffice|svg".into(), enum_: vec!["auto".into(), "libreoffice".into(), "svg".into()], help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)".into(), ..Default::default() },
         ],
@@ -68,7 +75,8 @@ Overlays come from the read model, in the page's coordinates.",
 pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let (page, out) = (p.get("page"), p.get("out"));
     if page.is_empty() {
-        return Err(cli::err!(cli::CODE_USAGE, "--page", "render needs --page").into());
+        let err = cli::err!(cli::CODE_USAGE, "--page", "render needs --page");
+        return Err(pages_hint(&p.args[0], err));
     }
     check_page_value(&p.args[0], page, "--page", vsdx_vsd::KIND_PAGE)?;
     if out.is_empty() {
@@ -86,7 +94,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     }
     let overlay = render::parse_overlay(p.get("overlay"))
         .map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
-    let input = gostd::os::read_file(&p.args[0]).map_err(|err| cli::wrap(cli::CODE_IO, "", err))?;
+    let input = read_input(&p.args[0])?;
     let info = vsdx_read::locate(&input, page).map_err(operation_failed)?;
     let (mut img, renderer, notes) = draw_page(p, &input, &info, scale)?;
     let mut key = Vec::new();
@@ -95,6 +103,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
             .map_err(operation_failed)?;
         key = render::draw(&mut img, info.w, info.h, &marks, overlay);
     }
+    let (img, region) = render::crop_region(img, p.get("region"), scale);
     let mut png = Vec::new();
     render::encode_png(&mut png, &img)?;
     opc::write_file(out, &png, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
@@ -105,6 +114,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
             geom::format_num(info.w).into(),
             geom::format_num(info.h).into(),
         ],
+        region,
         scale,
         key,
         ..Default::default()

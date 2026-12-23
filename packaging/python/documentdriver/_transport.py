@@ -15,6 +15,7 @@ import os
 import shutil
 from typing import Dict, List, Mapping, Optional, Sequence, Union
 
+from ._speech import spoken
 from ._run import STDERR_CAP, _check_name, _execute, _failure, _label, _parse_object, _PrivateDirectory
 from ._types import FileInput, Files
 
@@ -83,7 +84,7 @@ class Transport:
     """How requests reach the program. Safe to call from several threads at once."""
 
     def send(self, request: Request) -> Response:
-        """Run the request. Raises EngineError for the contract's errors object, EngineTimeout, EngineFailure."""
+        """Run the request. Raises EngineError for the program's errors object, EngineTimeout, EngineFailure."""
         raise NotImplementedError
 
     def close(self) -> None:
@@ -127,7 +128,7 @@ class ProcessTransport(Transport):
                 timeout=self._timeout if self._timeout <= _LONGEST else None,
                 stdout_cap=self._max_result, stderr_cap=max(STDERR_CAP, self._max_result), label=label)
         if code != 0:
-            raise _failure(request.format, code, stderr)
+            raise _failure(request.format, code, stderr, spoken)
         wrote = request.output is not None and os.path.isfile(request.output)
         if request.json:
             return Response(_parse_object(stdout, label), None, wrote)

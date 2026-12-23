@@ -29,7 +29,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         alias: "visio",
         instead: crate::instead::instead(),
         version: version.into(),
-        summary: "vsdx reads, edits and creates Visio drawings: pages, shapes, connectors, groups, shape data and their text; its command line, results and errors follow docs/contract.md.".into(),
+        summary: "vsdx reads, edits and creates Visio drawings: pages, shapes, connectors, groups, shape data and their text.".into(),
         guide: crate::guide::GUIDE,
         commands: vec![
             read_command(),
@@ -43,7 +43,15 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topics: topics.map(|(name, f)| (name.to_string(), Rc::new(f) as Rc<dyn Fn() -> String>)).into(),
         topic: Some(Rc::new(op_help)),
         ops: Some(vsdx_ops::op_names),
+        aliases: vsdx_ops::ALIASES,
+        op_docs: Some(crate::op_docs),
+        settings: Some(settings),
         handlers: handlers.map(|(name, f)| (name.to_string(), Rc::new(f) as cli::Handler)).into(),
         ..Default::default()
     })
+}
+
+/// The fields of a vsdx plan besides those every plan has.
+pub fn settings() -> Vec<cli::FieldDoc> {
+    cli::units_setting("in")
 }

@@ -129,8 +129,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             "The base of the document the plan was made for; the program refuses another.",
         )
         + "  base?: string;\n"
-        + &comment("  ", "The version of the contract the plan follows.")
-        + "  contract?: number;\n  ops: readonly Op[];\n}\n";
+        + "  ops: readonly Op[];\n}\n";
     let mut ops = Vec::new();
     for op in &f.ops {
         let name = t.define(&[&op.name])?;
@@ -191,7 +190,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         + "export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;\n"
         + "export function help(...topics: string[]): Promise<string>;\n"
         + &format!(
-            "{surface}\n{}\n{plan}\n",
+            "/** This module, as the package's index has it. */\nexport * as {name} from \"./{name}.js\";\n{surface}\n{}\n{plan}\n",
             t.decls[..option_types].join("\n")
         )
         + &comment("", "One operation of a plan, by its op.")

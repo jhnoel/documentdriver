@@ -1,0 +1,6 @@
+arg docx
+arg view
+arg in.docx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 6529e4b52679495245dc45baacfc396f400a25df16901eb291cebd1e73756fb3

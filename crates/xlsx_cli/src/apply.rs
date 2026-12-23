@@ -12,11 +12,11 @@ pub(crate) fn apply_help() -> String {
         r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows), author (the name comments are by; required when the plan adds one) and contract. A plan that fails changes no file.
+The plan envelope has ops, and optionally base (the hash read shows) and author (the name comments are by; required when the plan adds one). A plan that fails changes no file.
 
 Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale_values hazard still apply.
 
-changed has one unit for each thing the plan changed, at its address in the saved file: a cell or range {"id","cells"} (at most 10,000 cells, then truncated), a sheet {"id","formulas_adjusted"}, a name and a table as read lists them, with an id. What a later operation deleted is left out, and a plan that changes nothing has "changed": []. aliases gives the address of each sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its sheet through renames. A VBA project is copied as it is.
+changed has one unit for each thing the plan changed, at its address in the saved file: a cell or range {"id","cells"} (at most 10,000 cells, then truncated) with the lists of read the plan changed in it (merges, hyperlinks, validations, conditional_formats, auto_filter, comments, styles; an empty list, or an empty auto_filter, says there is none now); rows and columns that got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a sheet, a name and a table as read lists them, with an id, a sheet also with formulas_adjusted; the workbook's properties that changed, {"id":"document","properties"}. A sheet that was renamed, and a name that belongs to it, has also was, its old address; deleted does not list it. Comments, hyperlinks, validations, merges, conditional formats and filters have no address of their own: one that was removed is missing from the entry of its cells, and deleted lists only sheets, names, tables, rows and columns (a deleted sheet stands for what was on it). Both lists are in the workbook's order, a sheet before what is on it. A range inside another one listed is part of that entry, and everything is shown as the plan leaves it. What a later operation deleted is left out, and a plan that changes nothing has "changed": []. aliases gives the address of each sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its sheet through renames. A VBA project is copied as it is.
 
 An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote in the name doubled), has no $, and is not name: or a table's range. Operations run in order: after a row.insert the next operation sees the new row numbers.
 
@@ -59,10 +59,9 @@ pub(crate) fn print(p: &cli::Parsed, stdout: &mut dyn Write, v: &dyn ToJson) -> 
     p.write_result(stdout, &cli::marshal(v)?)
 }
 
-/// plan_arg reads and decodes the plan named name ("-": stdin).
-pub(crate) fn plan_arg(name: &str) -> Result<xlsx_ops::Plan> {
-    let text = cli::read_plan(name, &mut std::io::stdin().lock())?;
-    match xlsx_ops::parse_plan(&text) {
+/// plan_arg decodes the plan that text holds.
+pub(crate) fn plan_arg(text: &[u8]) -> Result<xlsx_ops::Plan> {
+    match xlsx_ops::parse_plan(text) {
         (Some(plan), errs) if errs.is_empty() => Ok(plan),
         (_, errs) => Err(errs.into()),
     }
@@ -84,7 +83,8 @@ pub(crate) fn soffice_env() -> String {
 /// slash, as docx and pptx print them). Output through
 /// cli.Marshal and cli.WriteJSON with --pretty.
 pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let mut decoded = plan_arg(&p.args[1])?;
+    let text = cli::read_plan(&p.args[1], &mut std::io::stdin().lock())?;
+    let mut decoded = plan_arg(&text)?;
     let mut opt = xlsx_apply::Options::default();
     opt.dry_run = p.has("dry-run");
     opt.out = p.get("out").to_string();
@@ -112,7 +112,8 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
             ..Default::default()
         }));
     }
-    let res = xlsx_apply::run(&p.args[0], &mut decoded, &opt)?;
+    let res = xlsx_apply::run(&p.args[0], &mut decoded, &opt)
+        .map_err(|err| crate::with_there(p, err, |path| cli::plan_text(&text, path)))?;
     let changed: &dyn ToJson = if p.get("changed") == "ids" {
         &res.changed_ids
     } else {

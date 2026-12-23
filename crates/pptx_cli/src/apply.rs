@@ -44,9 +44,8 @@ fails changes no file.
 
 plan: {{"ops": [{{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}}]}}
 optional plan fields: base (the hash {} shows: the plan is refused
-if the deck has changed), units (pt, the default, or emu), contract (the
-contract version the plan is written to). ops holds at least one operation;
-an unknown or repeated key and null are errors.
+if the deck has changed), units (pt, the default, or emu). ops holds at
+least one operation; an unknown or repeated key and null are errors.
 
 A plan that changes nothing writes no file, not even the one named: parts is
 empty and new_base is base.
@@ -188,14 +187,29 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resul
         ids: cli::seed_clock(p)?,
     };
     let text = cli::read_plan(&p.args[1], &mut std::io::stdin())?;
-    let res = pptx_apply::run(&p.args[0], &text, &opt)?;
+    let res = pptx_apply::run(&p.args[0], &text, &opt).map_err(|err| {
+        let value = |path: &str| cli::plan_text(&text, path);
+        cli::with_existing(err, value, |path, address| {
+            let (pkg, d, _) = crate::open_deck(&p.args[0]).ok()?;
+            let _open = pptx_apply::Opened(pkg);
+            if path.ends_with(".layout") {
+                let (all, _) = d.layouts();
+                let ids: Vec<String> = all
+                    .iter()
+                    .map(|l| pptx_model::short_name(&l.part))
+                    .collect();
+                return Some(cli::exist("layouts", &ids));
+            }
+            crate::there(&d, address)
+        })
+    })?;
     p.write_result(stdout, &res.json()?)
 }
 
 /// htmlHelp is `pptx help html`.
 pub(crate) fn html_help() -> String {
     format!(
-        r##"HTML in pptx results and plans (docs/contract.md, section 7).
+        r##"HTML in pptx results and plans.
 
 {read} writes an object's text body as HTML in html; a plan writes it
 in html (text.set, object.add, object.set). The input is HTML5: end tags

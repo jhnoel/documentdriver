@@ -92,15 +92,8 @@ pub(crate) fn set_transform(
         )
         .into());
     };
-    let no_transform = || {
-        cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{shape_addr} has no readable transform"
-        )
-    };
     if !loc.ok {
-        return Err(no_transform().into());
+        return Err(no_transform(&shape_addr, "at", &loc.gap));
     }
     let Some(node) = pg.shape(ws, &a) else {
         return Err(cli::err!(
@@ -125,7 +118,11 @@ pub(crate) fn set_transform(
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "box", "{BOX_RULE}").into());
     }
     if ![loc.t.width, loc.t.height].iter().all(|&v| v > 0.0) {
-        return Err(no_transform().into());
+        return Err(no_transform(
+            &shape_addr,
+            "at",
+            "its width or height is not above 0",
+        ));
     }
     let field = transform_field(s);
     scaled_refusal(&r, Some(&d), a.container, a.page_dup, &page_addr, &field)?;
@@ -139,7 +136,7 @@ pub(crate) fn set_transform(
         .into());
     }
     if !move_ancestors_ok(&r, node) {
-        return Err(no_transform().into());
+        return Err(no_transform(&shape_addr, "at", GROUP_GAP));
     }
     let cur_box = vsdx_place::box_(loc.f, &loc.t, pg.height).map_err(|err| {
         cli::err!(
@@ -240,16 +237,10 @@ pub(crate) fn set_transform(
         in_: Cell::new(units == "in"),
     };
     let cells = mark_inherits(&style, &cells);
-    let stale_ends = match ws.move_shape(&shape_addr, &cells) {
-        Ok(ends) => ends,
-        Err(err) => return move_edit_error(&err).map(|()| Default::default()),
-    };
+    let stale_ends = ws.move_shape(&shape_addr, &cells)?;
     let mut stale_re = Vec::new();
     if !cells.is_empty() {
-        stale_re = match ws.recompute_shape(&shape_addr, &changed_names) {
-            Ok(stale) => stale,
-            Err(err) => return move_edit_error(&err).map(|()| Default::default()),
-        };
+        stale_re = ws.recompute_shape(&shape_addr, &changed_names)?;
     }
     // A held LocPin that recompute_shape left stale (because
     // another dependent failed) is materialised directly with
@@ -273,9 +264,7 @@ pub(crate) fn set_transform(
             })
             .collect();
         if !fallback.is_empty() {
-            if let Err(err) = ws.set_cells(&shape_addr, &fallback) {
-                return move_edit_error(&err).map(|()| Default::default());
-            }
+            ws.set_cells(&shape_addr, &fallback)?;
             stale_re.retain(|entry| {
                 let name = entry
                     .rsplit_once(' ')
