@@ -76,16 +76,29 @@ function findBinary() {
     if (!existsSync(built)) throw new EngineFailure(`${built} does not exist: run make build, or set DOCUMENTDRIVER_BINARY`);
     return built;
   }
-  const name = `@documentdriver/${process.platform}-${process.arch}`;
+  let name = `@documentdriver/${process.platform}-${process.arch}`;
   let manifest;
-  try {
-    manifest = require.resolve(`${name}/package.json`);
-  } catch {
-    return undefined;
-  }
+  // On Linux there may be two: one that needs glibc, and so its loader, and
+  // a static one for musl, which runs on any system.
+  const loader = process.platform === "linux" ? LOADERS.get(process.arch) : undefined;
+  if (!loader || existsSync(loader)) manifest = resolved(name);
+  if (!manifest && loader) manifest = resolved((name += "-musl"));
+  if (!manifest) return undefined;
   const found = JSON.parse(readFileSync(manifest, "utf8")).version;
   if (found !== VERSION) throw new EngineFailure(`${name} is version ${found}, and documentdriver is ${VERSION}: install both at one version`);
   return join(dirname(manifest), "bin", "documentdriver");
+}
+
+/** Where a Linux system has glibc's loader, by processor. */
+const LOADERS = new Map([["x64", "/lib64/ld-linux-x86-64.so.2"], ["arm64", "/lib/ld-linux-aarch64.so.1"]]);
+
+/** The manifest of a package, where it is installed. @param {string} name @returns {string | undefined} */
+function resolved(name) {
+  try {
+    return require.resolve(`${name}/package.json`);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Compiles the build an engine's wasm option gives, or that of @documentdriver/wasm. @param {any} source @returns {Promise<WebAssembly.Module>} */

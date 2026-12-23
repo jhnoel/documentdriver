@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -37,8 +38,15 @@ const npmVersionFile = "lib/version.js"
 // npmArch are Node's names of the architectures of targets.
 var npmArch = map[string]string{"amd64": "x64", "arm64": "arm64"}
 
-// npmPlatform is Node's name of a target, as in linux-x64.
-func npmPlatform(t target) string { return t.GOOS + "-" + npmArch[t.GOARCH] }
+// npmPlatform is Node's name of a target, as in linux-x64, with the C
+// library of the static programs: linux-x64-musl.
+func npmPlatform(t target) string {
+	name := t.GOOS + "-" + npmArch[t.GOARCH]
+	if t.Libc != "" {
+		name += "-" + t.Libc
+	}
+	return name
+}
 
 // npmName is the release file name of the npm package pkg, as npm pack
 // spells it: @documentdriver/wasm is documentdriver-wasm-0.1.0.tgz.
@@ -107,8 +115,14 @@ func npmFiles(root, version string, bins map[string][]byte, wasm []byte, license
 }
 
 // npmBinaryManifest is the package.json of a package that carries the
-// program for t; npm skips it on another platform.
+// program for t; npm skips it on another platform. Of the two for Linux,
+// npm from 9.6.3 on takes the one for the system's C library; an older one
+// takes both, and the SDK chooses (lib/host-node.js).
 func npmBinaryManifest(version string, t target) []byte {
+	libc := ""
+	if t.GOOS == "linux" {
+		libc = fmt.Sprintf(",\n  \"libc\": [%q]", cmp.Or(t.Libc, "glibc"))
+	}
 	return fmt.Appendf(nil, `{
   "name": %q,
   "version": %q,
@@ -117,9 +131,9 @@ func npmBinaryManifest(version string, t target) []byte {
   "repository": { "type": "git", "url": "git+%s.git" },
   "publishConfig": { "access": "public" },
   "os": [%q],
-  "cpu": [%q]
+  "cpu": [%q]%s
 }
-`, npmScope+npmPlatform(t), version, "The documentdriver program for "+npmPlatform(t)+".", licenseExpression, projectURL, t.GOOS, npmArch[t.GOARCH])
+`, npmScope+npmPlatform(t), version, "The documentdriver program for "+npmPlatform(t)+".", licenseExpression, projectURL, t.GOOS, npmArch[t.GOARCH], libc)
 }
 
 // readNpmSource reads the files of a source package, with the release's

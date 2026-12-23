@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -49,6 +50,12 @@ func TestNpmPackages(t *testing.T) {
 		}
 		if err := verifyNpm(files[file], pkg, "1.2.4"); err == nil {
 			t.Errorf("%s: another version passed", file)
+		}
+	}
+	for i, want := range []string{`"libc": ["glibc"]`, "", `"libc": ["musl"]`, "", ""} {
+		m := string(npmBinaryManifest("1.2.3", targets[i]))
+		if !json.Valid([]byte(m)) || !strings.Contains(m, want) || (targets[i].GOOS != "linux" && strings.Contains(m, "libc")) {
+			t.Errorf("%s: manifest %s", npmPlatform(targets[i]), m)
 		}
 	}
 	bare, err := makeTarball([]wheelFile{{Name: "package.json", Data: npmBinaryManifest("1.2.3", targets[0])}})
