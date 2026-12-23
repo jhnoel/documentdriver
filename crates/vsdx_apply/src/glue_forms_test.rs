@@ -186,3 +186,24 @@ fn whole_glue_hint() {
         );
     }
 }
+
+/// The result names the side each glued end landed on, and none for
+/// whole-shape glue and a point on no side.
+#[test]
+fn glue_sides() {
+    let plan = br#"{"ops":[{"op":"object.set","at":"page0/s3","to_glue":"s1:2"},{"op":"object.set","at":"page0/s5","from_glue":"s2:1","to_glue":"s1:right"}]}"#;
+    let d = fixture("v5-glue");
+    let (plan, _) = vsdx_ops::parse_plan(plan);
+    let opt = Options {
+        out: d.dir.file("out.vsdx"),
+        ..Default::default()
+    };
+    let r = run(&d.path, plan.as_ref(), &opt).unwrap();
+    let got = String::from_utf8(cli::marshal(&r.changed).unwrap()).unwrap();
+    for want in [
+        r#""from_glue":"s1","to_glue":"s1:2","to_side":"left","fill""#,
+        r#""from_glue":"s2:1","to_glue":"s1:1","from_side":"left","to_side":"right","fill""#,
+    ] {
+        assert!(got.contains(want), "changed {got}, want {want}");
+    }
+}

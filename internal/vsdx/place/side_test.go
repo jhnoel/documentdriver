@@ -21,7 +21,8 @@ func TestSide(t *testing.T) {
 				// The bearing of the edge from the centre, clockwise from up.
 				bearing := math.Atan2(at.X-140, 65-at.Y) * 180 / math.Pi
 				want := names[int(math.Ceil((bearing-45)/90-1e-6)+4)%4]
-				got, off := Side(box, at)
+				side, off := Side(box, at)
+				got := side.String()
 				if got != want || off > 1e-9 {
 					t.Errorf("rot %v flips %v: %v is on %q, %v from its middle; want %q, 0", rot, flips, mid, got, off, want)
 				}
@@ -41,12 +42,12 @@ func TestSide(t *testing.T) {
 		{40, 20, "", 0}, {45, 20, "", 0}, {0, 0, "", 0}, {80, 40, "", 0},
 		{60, 20, "right", 20}, {10, 0, "top", 30}, {40, 45, "bottom", 5}, {-10, 20, "left", 10},
 	} {
-		if got, off := Side(box, geom.Pt{X: tc.x, Y: tc.y}); got != tc.want || math.Abs(off-tc.off) > 1e-9 {
+		if got, off := Side(box, geom.Pt{X: tc.x, Y: tc.y}); got.String() != tc.want || math.Abs(off-tc.off) > 1e-9 {
 			t.Errorf("(%v, %v) is on %q, %v; want %q, %v", tc.x, tc.y, got, off, tc.want, tc.off)
 		}
 	}
 	for _, box := range []geom.Box{{W: 80}, {H: 40}, {}, {W: math.NaN(), H: 1}, {W: math.Inf(1), H: 1}} {
-		if got, _ := Side(box, geom.Pt{X: 1, Y: 1}); got != "" {
+		if got, _ := Side(box, geom.Pt{X: 1, Y: 1}); got != NoSide {
 			t.Errorf("%v: a point is on %q", box, got)
 		}
 	}

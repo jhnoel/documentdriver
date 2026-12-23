@@ -44,7 +44,7 @@ func (g *addGlue) resolvePoint(located map[string]addLocated, field string, heig
 	if box, ok := glueBox(loc, height); ok {
 		for _, pt := range loc.pts {
 			side, off := place.Side(box, place.Site(loc.f, loc.t, pt.x, pt.y, height))
-			if side == g.side && (off < best-place.GlueTolerance || g.point == 0) {
+			if side.String() == g.side && (off < best-place.GlueTolerance || g.point == 0) {
 				best, g.point = off, pt.ix+1
 			}
 		}
@@ -66,8 +66,8 @@ func pointList(loc addLocated, height float64) string {
 	for _, pt := range loc.pts[:min(len(loc.pts), pointListMax)] {
 		item := fmt.Sprint(pt.ix + 1)
 		if ok {
-			if side, _ := place.Side(box, place.Site(loc.f, loc.t, pt.x, pt.y, height)); side != "" {
-				item += " " + side
+			if side, _ := place.Side(box, place.Site(loc.f, loc.t, pt.x, pt.y, height)); side != place.NoSide {
+				item += " " + side.String()
 			}
 		}
 		list = append(list, item)

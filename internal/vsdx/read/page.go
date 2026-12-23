@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/vsdx/model"
+	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -207,6 +208,8 @@ type objectJSON struct {
 	To         []json.Number     `json:"to,omitempty"`
 	FromGlue   string            `json:"from_glue,omitempty"`
 	ToGlue     string            `json:"to_glue,omitempty"`
+	FromSide   place.OnSide      `json:"from_side,omitempty"`
+	ToSide     place.OnSide      `json:"to_side,omitempty"`
 	Glued      []gluedJSON       `json:"glued,omitempty"`
 	Fill       any               `json:"fill,omitempty"`
 	Line       any               `json:"line,omitempty"`
@@ -436,7 +439,7 @@ func propValue(v any) any {
 // objectJSONOf converts one model object into its read form.
 func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 	j := objectJSON{ID: obj.ID, Kind: string(obj.Kind), Name: obj.Name, Parent: obj.Parent,
-		FromGlue: obj.FromGlue, ToGlue: obj.ToGlue}
+		FromGlue: obj.FromGlue, ToGlue: obj.ToGlue, FromSide: obj.FromSide, ToSide: obj.ToSide}
 	if obj.Kind == model.Other {
 		j.Type = obj.Type
 	}
@@ -511,6 +514,9 @@ func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 			for k, v := range obj.Origins {
 				j.Origins[k] = string(v)
 			}
+		}
+		if n := len(obj.Cells); n > 0 {
+			j.Cells = make([]cellJSON, 0, n)
 		}
 		for _, c := range obj.Cells {
 			j.Cells = append(j.Cells, cellJSON{N: c.Key, V: c.V, U: c.U, F: c.F})

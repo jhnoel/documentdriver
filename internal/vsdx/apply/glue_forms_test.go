@@ -129,3 +129,29 @@ func TestWholeGlueHint(t *testing.T) {
 		}
 	}
 }
+
+// TestGlueSides checks that the result names the side each glued end
+// landed on, and none for whole-shape glue and a point on no side.
+func TestGlueSides(t *testing.T) {
+	p, errs := ops.ParsePlan([]byte(`{"ops":[{"op":"object.set","at":"page0/s3","to_glue":"s1:2"},{"op":"object.set","at":"page0/s5","from_glue":"s2:1","to_glue":"s1:right"}]}`))
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	path := vsdxtest.Fixture(t, "v5-glue")
+	r, err := Run(path, p, Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := cli.Marshal(r.Changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"from_glue":"s1","to_glue":"s1:2","to_side":"left","fill"`,
+		`"from_glue":"s2:1","to_glue":"s1:1","from_side":"left","to_side":"right","fill"`,
+	} {
+		if !bytes.Contains(got, []byte(want)) {
+			t.Errorf("changed %s, want %s", got, want)
+		}
+	}
+}

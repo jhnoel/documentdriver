@@ -3389,7 +3389,9 @@ form in `read` output and in plans (`help values`).
 - Object keys are pptx's where pptx has them (`id`, `kind`, `type`,
   `name`, `parent`, `hidden`, `box`, `rot`, `flip_h`, `flip_v`,
   `from`, `to`, `from_glue`, `to_glue`, `fill`, `line`, `html`,
-  `sites` with `--detail sites`, `z`, `origins`, `omitted`, `xml` for
+  `from_side`, `to_side` (read only: the side, `top`, `right`,
+  `bottom` or `left`, the point of `from_glue` or `to_glue` is on; left
+  out when it is on none, §3, Glue), `sites` with `--detail sites`, `z`, `origins`, `omitted`, `xml` for
   kind `other` with `--detail full`); vsdx adds `name_u` (when it
   differs), `master`, `text` (plain), `props`, `hyperlinks`, `layers`, `glued`
   (control-handle glue, read only) and, with `--detail full`, `cells`

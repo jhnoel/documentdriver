@@ -308,6 +308,10 @@ pub(crate) struct ObjectJSON {
     pub from_glue: String,
     #[tag(json = "to_glue,omitempty")]
     pub to_glue: String,
+    #[tag(json = "from_side,omitempty")]
+    pub from_side: String,
+    #[tag(json = "to_side,omitempty")]
+    pub to_side: String,
     #[tag(json = "glued,omitempty")]
     pub glued: Vec<GluedJSON>,
     #[tag(json = "fill,omitempty")]
@@ -570,6 +574,8 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
         to: point_json(to.as_deref(), in_),
         from_glue: obj.from_glue.borrow().clone(),
         to_glue: obj.to_glue.borrow().clone(),
+        from_side: obj.from_side.get().into(),
+        to_side: obj.to_side.get().into(),
         fill: fill_json(fill.as_deref()),
         line: line_json_of(line.as_deref(), in_),
         shadow: shadow_json_of(shadow.as_deref(), in_),
