@@ -465,7 +465,9 @@ part, or `"document"` for the file as a whole. An empty list means the output is
 ### 5.2 read
 
 `read <file>` gives the format's summary, with `properties` (the
-package's core properties, each key only when stored) and `hazards`;
+package's core properties, each key only when stored) and `hazards`,
+those known without reading the units (the hazards of a slide or page
+come with the read of it);
 with a scope, `--kind`, `--view` or `--detail` it gives that part, as
 the format's chapter says. `read` is cheap to narrow: ask for less
 instead of filtering afterwards. A read cut by `--limit` or by a bound
@@ -873,7 +875,8 @@ listing the sites it has. An object whose stored id is empty or holds
 
 - The summary: `{"base","slides":[{"id","index","part","title",
   "objects","speaker_notes"}],"layouts":[{"id","part","name","type",
-  "master","placeholders"}],"properties","hazards","notes"}`.
+  "master","placeholders"}],"properties","hazards","notes"}`; `hazards`
+  is `[]` here (5.2).
 - A slide: `{"base","slide","units","size","colors","fonts","objects",
   "hazards","notes"}`: the theme's colours and fonts, and the objects in
   paint order, each with `id`, `kind`, `name` and what applies of
@@ -900,10 +903,12 @@ listing the sites it has. An object whose stored id is empty or holds
 
 - An object added without a `name` gets the name PowerPoint would give
   it ("Rectangle 5"); this is the tool's choice (P2's exception).
-- A connector whose two ends are glued needs no `from` and `to`. A glued
+- A glued end needs no point of its own (`from`, `to`). A glued
   end given a point off its site is written there and reported
   (`stale_connector`).
-- `rot` is degrees clockwise, stored modulo 360.
+- `rot` is degrees clockwise, stored modulo 360. A new `crop` may be
+  negative on a side; left plus right, or top plus bottom, of 100 or
+  more is `invalid_operation`.
 - A new slide's address is `slideN`, N one more than any slide part the
   deck uses or the plan deleted, so a deleted slide's address never
   comes back. `slide.delete` removes the slide and every part only it
