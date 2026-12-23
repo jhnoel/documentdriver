@@ -824,7 +824,9 @@ pub(crate) fn path_units(p: &str, o: &Options) -> String {
 /// (model.Deck.Layouts), the core properties (model.Deck.Properties: an
 /// object of the keys present, in sorted order, {} when none) and, as
 /// notes, each slide whose notes slide's text cannot be shown and what
-/// else could not be read (omitted: masters, layouts, core properties).
+/// else could not be read (omitted: masters, layouts, core properties). Its
+/// hazards are what is known without reading the slides: none; a slide's come
+/// with the read of it.
 pub fn slide_list(
     list: &[pptx_model::SlideInfo],
     layouts: &[pptx_model::LayoutInfo],
@@ -855,6 +857,7 @@ pub fn slide_list(
         pj.set(k, v.as_str());
     }
     root.set("properties", pj);
+    root.set("hazards", Vec::<Obj>::new());
     notes.extend(omitted.iter().map(|x| note(&x.prop, &x.reason)));
     root.set("notes", notes);
     layout(&root)

@@ -279,7 +279,9 @@ fn summary() {
     ] {
         let got = summary(path);
         assert!(
-            got.contains(&format!("\n \"properties\": {want},\n \"notes\": []\n}}")),
+            got.contains(&format!(
+                "\n \"properties\": {want},\n \"hazards\": [],\n \"notes\": []\n}}"
+            )),
             "{got}"
         );
     }

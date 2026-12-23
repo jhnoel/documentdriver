@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::fmt::{q, v_f64};
+use gostd::fmt::q;
 
 /// The fields of a line every format has.
 pub const LINE_FIELDS: [&str; 5] = ["width", "color", "dash", "begin", "end"];
@@ -17,7 +17,8 @@ pub enum PlanLine<'a> {
 /// The properties of a line a plan sets; one left out keeps its value.
 #[derive(Clone, Debug, Default)]
 pub struct LineParts<'a> {
-    /// The width, 0 or more, in the plan's units.
+    /// The width in the plan's units, of any sign: the format refuses a
+    /// negative one unless the line holds it.
     pub width: Option<f64>,
     pub color: Option<&'a Value>,
     pub dash: Option<&'a Value>,
@@ -65,11 +66,6 @@ impl Decoder {
                     let (mut w, faults) = (0.0, self.errs().len());
                     self.value(&m.value, &at, &mut w);
                     if self.errs().len() > faults {
-                        continue;
-                    }
-                    if w < 0.0 {
-                        let msg = format!("width {} is negative", v_f64(w));
-                        self.fail(CODE_INVALID_OPERATION, &at, &*m.value, msg);
                         continue;
                     }
                     out.width = Some(w);

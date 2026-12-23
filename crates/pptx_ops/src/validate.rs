@@ -231,6 +231,29 @@ pub(crate) fn sides_over(given: &cli::Sides, now: Option<[i64; 4]>) -> Result<[i
     Ok(out)
 }
 
+/// check_room refuses the sides of a picture's field (crop or fill_rect) a
+/// plan changes, in 1000ths of a percent, when left and right, or top and
+/// bottom, leave nothing of the picture between them: 100 percent or more
+/// together. Two sides the picture already holds are left as they are.
+pub(crate) fn check_room(field: &str, now: Option<[i64; 4]>, want: [i64; 4]) -> Result<()> {
+    let now = now.unwrap_or_default();
+    let [left, top, right, bottom] = cli::SIDES;
+    for (a, b, names) in [(0, 2, (left, right)), (1, 3, (top, bottom))] {
+        if (want[a], want[b]) != (now[a], now[b]) && want[a] + want[b] >= 100_000 {
+            let sum = format_num((want[a] + want[b]) as f64 / 1000.0);
+            return Err(Error::of(pptx_ops_text::RangeError {
+                field: field.into(),
+                msg: format!(
+                    "{field}: {} and {} are {sum} percent together; want less than 100",
+                    names.0, names.1
+                ),
+                ..Default::default()
+            }));
+        }
+    }
+    Ok(())
+}
+
 /// checkDelta checks a move's dx or dy (field) in the plan's units: in
 /// EMU a whole number, since a stored offset is whole EMU and a move is
 /// applied to it exactly; in any units no larger than a coordinate
@@ -336,7 +359,7 @@ mod tests {
             ),
             (
                 set(r#""line": {"width": -1}"#),
-                r##"invalid_operation ops[0].line.width: width -1 is negative"##,
+                r##"line.width: -1 is not from 0 to 1584"##,
             ),
             (
                 set(r#""line": {"color": "red"}"#),

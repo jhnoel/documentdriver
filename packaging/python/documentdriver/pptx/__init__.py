@@ -46,9 +46,10 @@ class Document(_Document):
         The list: base, slides (id, index, part, title, objects, speaker_notes),
         layouts (id, part, name, type, master, placeholders), properties (the core
         properties the deck stores: title, subject, creator, keywords, description,
-        category, content_status, last_modified_by, revision, created, modified) and
-        notes. A slide or layout that cannot be read is left out, with a note, and the
-        others keep their index.
+        category, content_status, last_modified_by, revision, created, modified),
+        hazards (always empty here: a slide's come with `slide`) and notes. A slide or
+        layout that cannot be read is left out, with a note, and the others keep their
+        index.
 
         A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
         object has id, kind (shape, connector, picture, group, other), name and what
@@ -92,9 +93,10 @@ class Document(_Document):
         The list: base, slides (id, index, part, title, objects, speaker_notes),
         layouts (id, part, name, type, master, placeholders), properties (the core
         properties the deck stores: title, subject, creator, keywords, description,
-        category, content_status, last_modified_by, revision, created, modified) and
-        notes. A slide or layout that cannot be read is left out, with a note, and the
-        others keep their index.
+        category, content_status, last_modified_by, revision, created, modified),
+        hazards (always empty here: a slide's come with `slide`) and notes. A slide or
+        layout that cannot be read is left out, with a note, and the others keep their
+        index.
 
         A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
         object has id, kind (shape, connector, picture, group, other), name and what
@@ -129,10 +131,15 @@ class Document(_Document):
         query, as {"at", "text"}. text.replace at that address takes the query,
         spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
           {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-        A match with not_replaceable is one text.replace refuses, and why: it touches
-        a field, an equation, a line_break, a paragraph_break or alternate_content, or
-        is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
-        cut search has truncated.after, the last match returned.
+        A match with not_replaceable is one text.replace refuses, and why:
+          field              it touches a field
+          equation           it touches an equation
+          line_break         it touches a line break
+          paragraph_break    it goes from one paragraph into the next
+          alternate_content  it touches content stored in several forms
+                             (mc:AlternateContent)
+          speaker_notes      in a slide's notes; slide.set_speaker_notes writes them
+        A cut search has truncated.after, the last match returned.
 
         Matches are in the order of the slides, on each in paint order, then its
         speaker notes. text is the whole text there: a paragraph or line break is a

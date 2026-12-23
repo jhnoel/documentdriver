@@ -545,6 +545,7 @@
   {"id":"x","part":"x","master":"","placeholders":[]}
  ],
  "properties": {"creator":"z","title":"x<y"},
+ "hazards": [],
  "notes": [
   {"at":"slide3","reason":"notes: r"},
   {"at":"/docProps/core.xml","reason":"bad"}
@@ -554,5 +555,6 @@
  "slides": [],
  "layouts": [],
  "properties": {},
+ "hazards": [],
  "notes": []
 }

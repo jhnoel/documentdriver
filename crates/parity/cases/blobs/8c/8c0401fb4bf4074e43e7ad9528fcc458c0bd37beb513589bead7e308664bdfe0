@@ -7,5 +7,6 @@
   {"id":"slideLayout1","part":"/ppt/slideLayouts/slideLayout1.xml","name":"Blank","type":"blank","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[]}
  ],
  "properties": {},
+ "hazards": [],
  "notes": []
 }

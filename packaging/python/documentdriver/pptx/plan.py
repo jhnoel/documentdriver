@@ -528,7 +528,7 @@ class Plan(_Plan):
         rules:
           text (descr, title, name) holds no control character other than tab, line feed and carriage return
           a length is at most 2147483647 EMU (about 169093 points); with units emu lengths are whole numbers
-          insets, crop and fill_rect give at least one side; a side of crop or fill_rect may be negative, which leaves room beside the image or draws it past the picture's sides
+          insets, crop and fill_rect give at least one side; a side of crop or fill_rect may be negative, which leaves room beside the image or draws it past the picture's sides; left and right together, and top and bottom, are less than 100
           a value in html outside its range is refused: all the text is new
         """
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("name", name),
@@ -654,7 +654,7 @@ class Plan(_Plan):
 
         rules:
           text (descr, title, name) holds no control character other than tab, line feed and carriage return
-          insets, crop and fill_rect give at least one side
+          insets, crop and fill_rect give at least one side; of crop and fill_rect left and right together, and top and bottom, are less than 100
           first and elbows are an elbow connector's, tx_box a shape's, image, svg, crop, fit, fill_rect and locks a picture's
         """
         return self._op("object.set", ("at", at), ("name", name), ("box", box), ("rot", rot),
