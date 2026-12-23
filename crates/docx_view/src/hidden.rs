@@ -47,6 +47,9 @@ pub(crate) fn hidden_cells(t: Node, v: View) -> HashSet<Node> {
 pub struct Visibility {
     pub(crate) view: View,
     pub(crate) tables: RefCell<HashMap<Node, HashSet<Node>>>,
+    /// branches are the shown branches (docx_model::shown_box_branch) of
+    /// the alternate content judged so far.
+    pub(crate) branches: RefCell<HashMap<Node, Option<Node>>>,
     /// blocks are the block lists (keyed by their container) laid out for
     /// an unsettled render (blockStep).
     pub(crate) blocks: RefCell<HashMap<Node, BlockLayout>>,
@@ -161,12 +164,15 @@ impl Visibility {
     /// in the view, and what it renders there. For a main-document paragraph
     /// of a settled view, the settled copy decides (ForDocument). Otherwise p
     /// is not shown when it lies, at any depth, inside a cell hiddenCells
-    /// leaves out of its table, or, outside markup, when its block list joins
+    /// leaves out of its table or in a stored copy of a text box (Copy), or, outside markup, when its block list joins
     /// it into the next paragraph or drops it (blockStep); a shown paragraph
     /// renders as its group, the paragraphs joined into it and itself.
     pub fn rendered(&self, p: Node) -> Option<Rendering> {
         if self.in_main(p) {
             return self.kept.get(&p).cloned();
+        }
+        if self.copy(p) {
+            return None;
         }
         for n in std::iter::successors(p.parent(), |n| n.parent()) {
             if !docx_model::is_w(n, "tc") {
@@ -226,6 +232,26 @@ impl Visibility {
             },
             None => own,
         })
+    }
+
+    /// Copy reports whether paragraph p is in a stored copy of a text box
+    /// (docx_model::TextBoxes), which has no address of its own.
+    pub fn copy(&self, p: Node) -> bool {
+        let mut c = p;
+        while let Some(n) = c.parent() {
+            if docx_model::is_local(n, "AlternateContent") {
+                let shown = *self
+                    .branches
+                    .borrow_mut()
+                    .entry(n)
+                    .or_insert_with(|| docx_model::shown_box_branch(n));
+                if shown.is_some_and(|b| b != c) {
+                    return true;
+                }
+            }
+            c = n;
+        }
+        false
     }
 
     /// inMain reports whether p lies in the main document s.kept judges.

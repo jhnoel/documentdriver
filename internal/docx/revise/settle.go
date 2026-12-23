@@ -286,7 +286,8 @@ func (s *settler) resolveContent(w *tree.Node) error {
 	return wrap(s.h.Unwrap(w))
 }
 
-// marks settles the selected paragraph-mark revisions, the last
+// marks settles the selected paragraph-mark revisions, a text box's
+// included, the last
 // paragraph's first: a joined mark moves the paragraph's content to the
 // front of the next paragraph, whose mark and identity win; a rejected
 // inserted paragraph with nothing to join goes.
@@ -300,9 +301,7 @@ func (s *settler) marks(scope *tree.Node) error {
 		}
 		return nil
 	}
-	paras := model.ParagraphsIn(scope)
-	for _, para := range slices.Backward(paras) {
-		p := para.Node
+	for _, p := range slices.Backward(everyParagraph(scope)) {
 		for p.Parent() != nil {
 			m := mark(p)
 			if m == nil {
@@ -316,6 +315,18 @@ func (s *settler) marks(scope *tree.Node) error {
 		}
 	}
 	return nil
+}
+
+// everyParagraph returns the story paragraphs under scope, then those of
+// every text box there, stored copies included.
+func everyParagraph(scope *tree.Node) []*tree.Node {
+	var out []*tree.Node
+	for _, root := range append([]*tree.Node{scope}, model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "txbxContent") })...) {
+		for _, p := range model.ParagraphsIn(root) {
+			out = append(out, p.Node)
+		}
+	}
+	return out
 }
 
 // onlyProperties reports whether paragraph p holds only paragraph properties.

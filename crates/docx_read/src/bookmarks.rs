@@ -198,8 +198,8 @@ impl BookmarkWalk<'_> {
             // here, but a story nested in it (a text box) has paragraphs
             // and bookmarks of its own.
             if alternate {
-                // Of alternate content, only the effective branch.
-                if let Some(b) = docx_model::alternate_content_branch(c) {
+                // Of alternate content, only the branch read shows.
+                if let Some(b) = docx_model::nested_branch(c) {
                     self.node(b, para, true, false, false);
                 }
                 continue;

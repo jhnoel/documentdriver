@@ -1,6 +1,7 @@
 //! The scaling gate of docx: read, find and each operation cost at most
 //! linearly more on a document of four times the paragraphs, in memory and,
 //! with LAWS_TIME_VERDICT=1, in time.
+use crate::boxcopies_test::{para, two_copies};
 use crate::laws_test::view_opt;
 use crate::*;
 use gostd::Result;
@@ -313,6 +314,42 @@ fn revisions() {
             )
         },
     );
+}
+
+/// Read, and an edit of every text box, cost in proportion to the number
+/// of boxes.
+#[test]
+fn text_boxes() {
+    let boxes = |n: usize| {
+        let mut b = String::new();
+        for i in 0..n {
+            let p = para(&format!("{:08X}", 2 * i + 2), "at it", "");
+            b += &para(
+                &format!("{:08X}", 2 * i + 1),
+                "host",
+                &two_copies(i + 1, &p, &p),
+            );
+        }
+        docx(&format!("{W}{W14}{IGNORABLE}"), &b)
+    };
+    check("text_boxes", "docx read, text boxes", &|n| {
+        let b = std::fs::read(boxes(n).1).unwrap();
+        let opt = docx_read::Options {
+            equation: view_opt().equation,
+            ..Default::default()
+        };
+        Ok(Box::new(move || {
+            docx_read::read(&b, "document", "", &opt).map(drop)
+        }))
+    });
+    check("text_boxes", "docx apply text.revise, text boxes", &|n| {
+        applying(
+            boxes(n),
+            DIRECT,
+            r#"{"op":"text.revise","all":true,"edits":[{"select":"t","with":"T","all":true}]}"#,
+            "",
+        )
+    });
 }
 
 /// Edits of one paragraph cost in proportion to their number: neither making

@@ -61,12 +61,13 @@ func entryFor(n, para *tree.Node, kind string, paragraph int, locator, text stri
 // revise.Revisions.
 func collectRevisions(container *tree.Node) []revisionEntry {
 	var out []revisionEntry
-	for _, p := range model.ParagraphsIn(container) {
+	boxes := model.FindTextBoxes(container)
+	for _, p := range revise.Paragraphs(container, boxes) {
 		segs := model.BuildSegments(p.Node)
 		loc := func(a, b int) string {
 			return "p" + strconv.Itoa(p.Index) + ":" + strconv.Itoa(a) + "-" + strconv.Itoa(b)
 		}
-		wrappers := model.Descendants(p.Node, func(n *tree.Node) bool {
+		wrappers := revise.Own(p.Node, func(n *tree.Node) bool {
 			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p.Node)
 		})
 		for _, w := range wrappers {
@@ -104,7 +105,7 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 			n := utf8.RuneCountInString(model.AllText(segs))
 			out = append(out, entryFor(m, p.Node, kind, p.Index, loc(n, n), ""))
 		}
-		props := model.Descendants(p.Node, func(n *tree.Node) bool {
+		props := revise.Own(p.Node, func(n *tree.Node) bool {
 			k, ok := revisionKind(n)
 			return ok && strings.HasSuffix(k, "Change") && k != "tblPrExChange"
 		})
@@ -113,13 +114,13 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 			out = append(out, entryFor(n, p.Node, kind, p.Index, loc(0, 0), ""))
 		}
 	}
-	rows := model.Descendants(container, func(n *tree.Node) bool { return model.IsW(n, "tr") })
+	rows := revise.Shown(container, boxes, func(n *tree.Node) bool { return model.IsW(n, "tr") })
 	for _, row := range rows {
 		for _, m := range model.RowRevisions(row) {
 			out = append(out, entryFor(m, nil, m.Local(), 0, "row", ""))
 		}
 	}
-	for _, n := range revise.StructureRevisions(container) {
+	for _, n := range revise.StructureRevisions(container, boxes) {
 		out = append(out, entryFor(n, nil, n.Local(), 0, structureLocators[n.Local()], ""))
 	}
 	return out
@@ -175,11 +176,13 @@ func structureAddress(st *model.Document) func(*tree.Node) string {
 // with that id. The notes are rendered only when a notes part holds a
 // revision element, so a document without note revisions lists exactly
 // what it listed before. A change of a body table, row, cell or section
-// has the address of what it changed (at, structureAddress).
+// has the address of what it changed (at, structureAddress), one in a text
+// box the address of its paragraph there (paragraph, boxAddress).
 func listRevisions(st *model.Document, opt Options) (Object, error) {
 	pkg, x := st.Pkg, st.XML
 	revisions := []any{}
 	address := structureAddress(st)
+	boxed := boxAddress(st)
 	var number func(*tree.Node) string
 	add := func(entries []revisionEntry, part string, where func(revisionEntry) string) {
 		for _, e := range entries {
@@ -196,6 +199,8 @@ func listRevisions(st *model.Document, opt Options) (Object, error) {
 				if p := where(e); p != "" {
 					o["paragraph"] = p
 				}
+			} else if p := boxed(e.para); p != "" {
+				o["paragraph"] = p
 			}
 			revisions = append(revisions, o)
 		}
@@ -242,6 +247,32 @@ func listRevisions(st *model.Document, opt Options) (Object, error) {
 		add(kept, name, func(e revisionEntry) string { return noteRevisionLocation(ids, refs, e.node, e.para) })
 	}
 	return Object{"revisions": revisions}, nil
+}
+
+// boxAddress returns the address of a paragraph in a text box of the
+// body, a header or a footer, and "" for another: paragraph_index names
+// the paragraph holding the box.
+func boxAddress(st *model.Document) func(*tree.Node) string {
+	var story map[*tree.Node]string
+	return func(p *tree.Node) string {
+		a := p
+		for a != nil && !model.IsW(a, "txbxContent") {
+			a = a.Parent()
+		}
+		if a == nil {
+			return ""
+		}
+		if id, ok := st.ParaIDs().IDs[p]; ok {
+			return id.ID
+		}
+		if story == nil {
+			story = map[*tree.Node]string{}
+			for _, s := range view.StoryParagraphs(st) {
+				story[s.Node] = s.ID
+			}
+		}
+		return story[p]
+	}
 }
 
 // noteRevisionLocation returns the address read shows a note paragraph

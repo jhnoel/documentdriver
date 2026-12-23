@@ -8,8 +8,9 @@ use std::rc::Rc;
 /// paragraph in a table cell, the smallest block of the cell holding it:
 /// the paragraph, or its list; blockIndex): the
 /// "affected" markup edit reports carry (docxdriver's commands/mod.rs
-/// affected_markup). One render serves every address; an address no block
-/// lists (a text box paragraph) is found by its rendered id attribute, and
+/// affected_markup). One render serves every address; a text box's
+/// paragraph has the markup of the smallest block of the box holding it,
+/// an address no block lists is found by its rendered id attribute, and
 /// an address not rendered at all is absent from the result. A paragraph
 /// of a header or footer (StoryParagraphs) has the markup of the header or
 /// footer it is in, one of a note the markup of the note's block holding
@@ -73,11 +74,13 @@ pub fn affected_markup_full(
 }
 
 /// blockSpan is where a paragraph's markup is: body block i, or within
-/// it, its inner block j (Block.Inner; None for the block itself).
+/// it, its inner block j (Block.Inner; None for the block itself), or,
+/// with in_box, region i (a text box's block, RegionBox).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct BlockSpan {
     pub(crate) i: usize,
     pub(crate) j: Option<usize>,
+    pub(crate) in_box: bool,
 }
 
 /// blockIndex maps each body paragraph address to the first body block
@@ -92,7 +95,10 @@ pub(crate) fn block_index<'a>(
     let mut block_of: HashMap<&str, BlockSpan> = HashMap::new();
     for (i, b) in r.blocks.iter().enumerate() {
         for id in b.paragraphs.iter().filter_map(|p| ids.get(p)) {
-            block_of.entry(&id.id).or_insert(BlockSpan { i, j: None });
+            block_of.entry(&id.id).or_insert(BlockSpan {
+                i,
+                ..Default::default()
+            });
         }
         for (j, n) in b.inner.iter().enumerate() {
             for id in n.paragraphs.iter().filter_map(|p| ids.get(p)) {
@@ -103,6 +109,26 @@ pub(crate) fn block_index<'a>(
                 if at.j.is_none_or(smaller) {
                     at.j = Some(j);
                 }
+            }
+        }
+    }
+    for (i, g) in r.regions.iter().enumerate() {
+        if g.kind != RegionKind::RegionBox {
+            continue;
+        }
+        // Another story's paragraphs are found by their id attribute.
+        for id in g.paragraphs.iter().filter_map(|p| ids.get(p)) {
+            let smaller = |of: &Region| g.end - g.start < of.end - of.start;
+            if block_of
+                .get(id.id.as_str())
+                .is_none_or(|at| at.in_box && smaller(&r.regions[at.i]))
+            {
+                let at = BlockSpan {
+                    i,
+                    j: None,
+                    in_box: true,
+                };
+                block_of.insert(&id.id, at);
             }
         }
     }
@@ -182,7 +208,10 @@ pub(crate) fn markup_of(
                 .blocks
                 .iter()
                 .position(|b| r.body[b.start as usize..b.end as usize].contains(&needle))?;
-            Some(BlockSpan { i, j: None })
+            Some(BlockSpan {
+                i,
+                ..Default::default()
+            })
         });
         let m = match at {
             None => story_markup(r, id, form).map(|m| notes.with_notes(&m)),
@@ -190,12 +219,17 @@ pub(crate) fn markup_of(
                 Some(&first) => found.get(first).cloned(),
                 None => {
                     rendered.insert(at, id);
-                    let b = &r.blocks[at.i];
-                    let (start, end) = match at.j.map(|j| &b.inner[j]) {
-                        Some(n) => (b.start + n.start, b.start + n.end),
-                        None => (b.start, b.end),
+                    let (text, start, end) = if at.in_box {
+                        let g = &r.regions[at.i];
+                        (&r.html, g.start, g.end)
+                    } else {
+                        let b = &r.blocks[at.i];
+                        match at.j.map(|j| &b.inner[j]) {
+                            Some(n) => (&r.body, b.start + n.start, b.start + n.end),
+                            None => (&r.body, b.start, b.end),
+                        }
                     };
-                    Some(notes.with_notes(&form(&r.body[start as usize..end as usize])))
+                    Some(notes.with_notes(&form(&text[start as usize..end as usize])))
                 }
             },
         };

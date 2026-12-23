@@ -59,7 +59,13 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		case e.row:
 			return model.Descendants(e.para, func(n *tree.Node) bool { return o.Paragraphs[n] }) != nil
 		}
-		return o.Paragraphs[e.para]
+		// A text box's paragraph is also of the paragraphs holding the box.
+		for a := e.para; a != nil; a = a.Parent() {
+			if o.Paragraphs[a] {
+				return true
+			}
+		}
+		return false
 	}
 	var entries []convEntry
 	add := func(e convEntry) {
@@ -67,19 +73,19 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 			entries = append(entries, e)
 		}
 	}
-	for _, p := range model.ParagraphsIn(scope) {
-		for _, w := range model.Descendants(p.Node, func(n *tree.Node) bool {
-			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p.Node)
+	for _, p := range everyParagraph(scope) {
+		for _, w := range Own(p, func(n *tree.Node) bool {
+			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p)
 		}) {
-			add(convEntry{node: w, para: p.Node, content: true, ins: model.IsRevIns(w)})
+			add(convEntry{node: w, para: p, content: true, ins: model.IsRevIns(w)})
 		}
-		for _, m := range []*tree.Node{model.ParagraphMarkIns(p.Node), model.ParagraphMarkDel(p.Node)} {
+		for _, m := range []*tree.Node{model.ParagraphMarkIns(p), model.ParagraphMarkDel(p)} {
 			if m != nil {
-				add(convEntry{node: m, para: p.Node, mark: true})
+				add(convEntry{node: m, para: p, mark: true})
 			}
 		}
-		for _, r := range model.Descendants(p.Node, isRecord) {
-			add(convEntry{node: r, para: p.Node})
+		for _, r := range Own(p, isRecord) {
+			add(convEntry{node: r, para: p})
 		}
 	}
 	for _, row := range model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "tr") }) {

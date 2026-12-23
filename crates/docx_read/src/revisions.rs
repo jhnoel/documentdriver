@@ -84,10 +84,11 @@ pub(crate) fn entry_for(
 /// revise.Revisions.
 pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
     let mut out = Vec::new();
-    for p in docx_model::paragraphs_in(container) {
+    let boxes = docx_model::find_text_boxes(container);
+    for p in docx_revise::paragraphs(container, &boxes) {
         let segs = docx_model::build_segments(p.node);
         let loc = |a: i64, b: i64| format!("p{}:{a}-{b}", p.index);
-        let wrappers = docx_model::descendants(p.node, &mut |n| {
+        let wrappers = docx_revise::own(p.node, &mut |n| {
             (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
                 && !docx_model::inside_p_pr(n, p.node)
         });
@@ -144,7 +145,7 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
                 String::new(),
             ));
         }
-        let props = docx_model::descendants(p.node, &mut |n| {
+        let props = docx_revise::own(p.node, &mut |n| {
             revision_kind(n).is_some_and(|k| k.ends_with("Change") && k != "tblPrExChange")
         });
         for n in props {
@@ -159,13 +160,13 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
             ));
         }
     }
-    for row in docx_model::descendants(container, &mut |n| docx_model::is_w(n, "tr")) {
+    for row in docx_revise::shown(container, &boxes, &mut |n| docx_model::is_w(n, "tr")) {
         for m in docx_model::row_revisions(row) {
             let row = "row".to_string();
             out.push(entry_for(m, None, m.local(), 0, row, String::new()));
         }
     }
-    for n in docx_revise::structure_revisions(container) {
+    for n in docx_revise::structure_revisions(container, &boxes) {
         let locator = structure_locator(n.local()).unwrap_or_default().into();
         out.push(entry_for(n, None, n.local(), 0, locator, String::new()));
     }
@@ -224,7 +225,8 @@ fn structure_address(
 /// with that id. The notes are rendered only when a notes part holds a
 /// revision element, so a document without note revisions lists exactly
 /// what it listed before. A change of a body table, row, cell or section
-/// has the address of what it changed (at, structureAddress).
+/// has the address of what it changed (at, structureAddress), one in a text
+/// box the address of its paragraph there (paragraph, box_address).
 pub(crate) fn list_revisions(
     st: &Rc<docx_model::Document>,
     opt: &Options,
@@ -249,6 +251,7 @@ pub(crate) fn list_revisions(
     // The listing of one revision: part when it is not the body's, at when
     // the address of its paragraph is known.
     let tables = OnceCell::new();
+    let story = OnceCell::new();
     let entry = |e: RevisionEntry, part: &str, at: String| {
         let mut o = object! {
             "id" => format!("revision:{}", number(e.node)), "kind" => e.kind, "author" => e.author, "date" => e.date,
@@ -270,19 +273,17 @@ pub(crate) fn list_revisions(
     let root = |name: &str| pkg.part(name).and_then(|px| px.root());
     let mut revisions: Vec<Value> = Vec::new();
     if let Some(b) = x.body() {
-        revisions.extend(
-            collect_revisions(b)
-                .into_iter()
-                .map(|e| entry(e, "", String::new())),
-        );
+        revisions.extend(collect_revisions(b).into_iter().map(|e| {
+            let at = box_address(st, &story, e.para);
+            entry(e, "", at)
+        }));
     }
     for name in docx_view::chrome_part_names(pkg, x) {
         let Some(root) = root(&name) else { continue };
-        revisions.extend(
-            collect_revisions(root)
-                .into_iter()
-                .map(|e| entry(e, &name, String::new())),
-        );
+        revisions.extend(collect_revisions(root).into_iter().map(|e| {
+            let at = box_address(st, &story, e.para);
+            entry(e, &name, at)
+        }));
     }
     let Some(shown) = &shown else {
         return Ok(object! { "revisions" => revisions });
@@ -302,6 +303,34 @@ pub(crate) fn list_revisions(
         }
     }
     Ok(object! { "revisions" => revisions })
+}
+
+/// box_address returns the address of a paragraph in a text box of the
+/// body, a header or a footer (those of story: docx_view::story_paragraphs,
+/// made when first asked for), and "" for another: paragraph_index names
+/// the paragraph holding the box.
+fn box_address(
+    st: &Rc<docx_model::Document>,
+    story: &OnceCell<HashMap<Node, String>>,
+    para: Option<Node>,
+) -> String {
+    let boxed = |&p: &Node| {
+        std::iter::successors(p.parent(), |a| a.parent())
+            .any(|a| docx_model::is_w(a, "txbxContent"))
+    };
+    let Some(p) = para.filter(boxed) else {
+        return String::new();
+    };
+    if let Some(id) = st.para_ids().ids.get(&p) {
+        return id.id.clone();
+    }
+    let story = story.get_or_init(|| {
+        docx_view::story_paragraphs(st)
+            .into_iter()
+            .map(|p| (p.node, p.id))
+            .collect()
+    });
+    story.get(&p).cloned().unwrap_or_default()
 }
 
 /// noteRevisionLocation returns the address read shows a note paragraph

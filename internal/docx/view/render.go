@@ -777,10 +777,10 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 }
 
 // tableAttrs is a table, row or cell's address (its id, as the contract
-// has an element's address) and supported CSS.
+// has an element's address; none in a text box) and supported CSS.
 func (c *partCtx) tableAttrs(n *tree.Node, tag string, original bool) string {
 	var b strings.Builder
-	if h, ok := c.tables[n]; ok {
+	if h, ok := c.tables[n]; ok && !c.inBox {
 		b.WriteString(` id="` + h + `"`)
 	}
 	if css := tableCSS(n, tag, original); css != "" {

@@ -376,15 +376,23 @@ func (t *Numbering) paragraphNumbering(p *tree.Node, v View) (string, uint32, bo
 // paragraph whose label is empty has none; one whose label is not built
 // (maxRoman) has "".
 func (t *Numbering) ListMarkers(scope *tree.Node, v View) map[*tree.Node]string {
-	markers := map[*tree.Node]string{}
 	if scope == nil || len(t.nums) == 0 {
+		return map[*tree.Node]string{}
+	}
+	return t.MarkersOf(ParagraphsIn(scope), v)
+}
+
+// MarkersOf is ListMarkers of one story's paragraphs, given in order.
+func (t *Numbering) MarkersOf(paras []Paragraph, v View) map[*tree.Node]string {
+	markers := map[*tree.Node]string{}
+	if len(t.nums) == 0 {
 		return markers
 	}
 	// Counters chain by abstractNumId; a slot absent from the map is
 	// docxdriver's None.
 	counters := map[string]map[uint32]int64{}
 	applied := map[string]map[uint32]bool{}
-	for _, para := range ParagraphsIn(scope) {
+	for _, para := range paras {
 		p := para.Node
 		if SettledAway(p, v) {
 			continue
@@ -676,12 +684,17 @@ type listKey struct {
 // under scope as view v counts them. Unlike the markers, counters here run
 // per (numId, level).
 func (t *Numbering) ListInfo(scope *tree.Node, v View) map[*tree.Node]ListInfo {
-	out := map[*tree.Node]ListInfo{}
 	if scope == nil {
-		return out
+		return map[*tree.Node]ListInfo{}
 	}
+	return t.InfoOf(ParagraphsIn(scope), v)
+}
+
+// InfoOf is ListInfo of one story's paragraphs, given in order.
+func (t *Numbering) InfoOf(paras []Paragraph, v View) map[*tree.Node]ListInfo {
+	out := map[*tree.Node]ListInfo{}
 	counters := map[listKey]int64{}
-	for _, para := range ParagraphsIn(scope) {
+	for _, para := range paras {
 		p := para.Node
 		if SettledAway(p, v) {
 			continue

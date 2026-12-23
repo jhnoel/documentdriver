@@ -72,7 +72,8 @@ pub fn convert(
         if e.row {
             first_descendant(e.para, &mut |n| chosen(n)).is_some()
         } else {
-            chosen(e.para)
+            // A text box's paragraph is also of the paragraphs holding the box.
+            std::iter::successors(Some(e.para), |a| a.parent()).any(chosen)
         }
     };
     let mut entries: Vec<ConvEntry> = Vec::new();
@@ -81,16 +82,16 @@ pub fn convert(
             entries.push(e);
         }
     };
-    for p in docx_model::paragraphs_in(scope) {
+    for p in every_paragraph(scope) {
         let entry = |node| ConvEntry {
             node,
-            para: p.node,
+            para: p,
             mark: false,
             row: false,
             content: false,
             ins: false,
         };
-        for w in content_wrappers(p.node) {
+        for w in content_wrappers(p) {
             add(ConvEntry {
                 content: true,
                 ins: docx_model::is_rev_ins(w),
@@ -98,8 +99,8 @@ pub fn convert(
             });
         }
         for m in [
-            docx_model::paragraph_mark_ins(p.node),
-            docx_model::paragraph_mark_del(p.node),
+            docx_model::paragraph_mark_ins(p),
+            docx_model::paragraph_mark_del(p),
         ]
         .into_iter()
         .flatten()
@@ -109,7 +110,7 @@ pub fn convert(
                 ..entry(m)
             });
         }
-        for r in docx_model::descendants(p.node, &mut is_record) {
+        for r in own(p, &mut is_record) {
             add(entry(r));
         }
     }

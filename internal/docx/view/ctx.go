@@ -2,6 +2,7 @@ package view
 
 import (
 	"encoding/hex"
+	"maps"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -26,6 +27,11 @@ type partCtx struct {
 	// across the part, "equation:N" and "opaque:N", built on first use.
 	storyRefs map[*tree.Node]string
 	scope     *tree.Node
+	// boxes are the text boxes read shows, by the paragraph holding them.
+	boxes map[*tree.Node][]*tree.Node
+	// inBox is set while a text box renders: its tables show no address,
+	// as the table operations do not take them.
+	inBox bool
 	// sink collects what agent markup written for the part holds
 	// (agent mode only).
 	sink *sink
@@ -56,6 +62,13 @@ func (r *renderer) newPartCtx(x *model.XML, part string) *partCtx {
 		mv := r.view.model()
 		c.lists = r.numbering.ListInfo(scope, mv)
 		c.markers = r.numbering.ListMarkers(scope, mv)
+		if boxes := model.FindTextBoxes(scope); len(boxes.List) > 0 {
+			c.boxes = boxes.ByHost()
+			// The text boxes of a part count their lists as one story.
+			paras := boxes.Paragraphs()
+			maps.Copy(c.lists, r.numbering.InfoOf(paras, mv))
+			maps.Copy(c.markers, r.numbering.MarkersOf(paras, mv))
+		}
 	}
 	return c
 }
@@ -143,9 +156,9 @@ func Tables(x *model.XML) []*tree.Node {
 // TableShown reports whether read's markup shows body table t: whether
 // the block render reaches it from the body (effectiveStoryChildren)
 // through the cells of the tables that hold it. One inside a paragraph
-// (a text box, which read shows as a placeholder), in an unchosen
-// branch of alternate content or under an element the render does not
-// descend into is not shown.
+// (a text box, whose table the markup shows without addresses), in an
+// unchosen branch of alternate content or under an element the render
+// does not descend into is not shown.
 func TableShown(t *tree.Node) bool {
 	for c, n := t, t.Parent(); n != nil; c, n = n, n.Parent() {
 		switch {

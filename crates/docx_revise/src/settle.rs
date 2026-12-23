@@ -366,12 +366,17 @@ impl Settler {
         wrap(self.h.unwrap(w))
     }
 
-    /// marks settles the selected paragraph-mark revisions, the last
+    /// marks settles the selected paragraph-mark revisions, a text box's
+    /// included, the last
     /// paragraph's first: a joined mark moves the paragraph's content to the
     /// front of the next paragraph, whose mark and identity win; a rejected
     /// inserted paragraph with nothing to join goes.
     pub(crate) fn marks(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        for p in self.paragraphs(scope).into_iter().rev() {
+        let mut paras = self.paragraphs(scope);
+        for region in self.regions(scope) {
+            paras.extend(box_paragraphs(region));
+        }
+        for p in paras.into_iter().rev() {
             while p.parent().is_some() {
                 let mark = docx_model::paragraph_mark_del(p)
                     .filter(|&m| self.picked(m))
@@ -386,6 +391,27 @@ impl Settler {
         }
         Ok(())
     }
+}
+
+/// box_paragraphs returns the paragraphs of every text box under n, stored
+/// copies included.
+pub(crate) fn box_paragraphs(n: Node) -> Vec<Node> {
+    docx_model::descendants(n, &mut |c| docx_model::is_w(c, "txbxContent"))
+        .into_iter()
+        .flat_map(docx_model::paragraphs_in)
+        .map(|p| p.node)
+        .collect()
+}
+
+/// every_paragraph returns the story paragraphs under scope, then those of
+/// every text box there, stored copies included.
+pub(crate) fn every_paragraph(scope: Node) -> Vec<Node> {
+    let mut out: Vec<Node> = docx_model::paragraphs_in(scope)
+        .iter()
+        .map(|p| p.node)
+        .collect();
+    out.extend(box_paragraphs(scope));
+    out
 }
 
 /// onlyProperties reports whether paragraph p holds only paragraph properties.

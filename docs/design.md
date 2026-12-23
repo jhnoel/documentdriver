@@ -3291,6 +3291,14 @@ Reading:
   main part's relationships, the target resolved like every other, with no
   fallback to a conventional name
   (`TestCommentPartsByRelationship`).
+- A text box's paragraphs are shown, found and listed as a story of
+  their own (`view/boxes.go`), in an aside, because an edit reaches them:
+  `text.revise` with `all` changed words read never showed. A box stored
+  twice (`mc:AlternateContent`) is shown once, the first branch holding
+  one (`model.FindTextBoxes`); the other branches are stored copies:
+  counted for `~n`, never addressed. A box list is numbered with the other
+  boxes of its part, apart from the body's lists. The tables of a box have
+  no address, as before.
 - A part with a UTF-16 byte order mark is transcoded before it is parsed.
 - A stored `w14:paraId` is the paragraph's address even when it repeats
   (`id~2`) or is 80000000 or above: rewriting it would change addresses
@@ -3328,6 +3336,14 @@ Writing:
   cannot register one refuses up front (`unreadable_target`); one whose
   own target part is malformed refuses with the same code. A defect an
   operation does not need never blocks it.
+- After the operations of a plan, `apply` writes what changed in a shown
+  text box into its stored copies (`apply/boxcopies.go`), whatever the
+  operation: paragraph by paragraph where the box kept its paragraphs,
+  the whole content otherwise, so a copy keeps its own bytes elsewhere. A
+  copy that read differently before the plan is left, with the hazard
+  `text-box-copy`. Of 446 boxes stored twice in the corpus, 444 read the
+  same. A part whose bytes name no `txbxContent` and `AlternateContent`
+  is not parsed for this.
 - A copied or merged cell paragraph gets a new id, never the original's.
 - Direct replacement of text keeps the replaced run's properties, as the
   tracked form does.

@@ -250,7 +250,7 @@ var knownAttrs = set(
 	"data-marker",
 	// What read writes to describe the document; ignored on input.
 	"data-ref", "data-ord", "data-revision", "data-author", "data-number",
-	"data-tab", "data-loss", "data-table", "data-section", "data-paragraph", "data-notes", "data-note", "data-note-id",
+	"data-tab", "data-loss", "data-table", "data-section", "data-paragraph", "data-box", "data-notes", "data-note", "data-note-id",
 	"data-note-body", "data-break-ins", "data-break-del", "data-href", "data-image-part", "data-image-rid",
 	"data-image-width", "data-image-height", "data-image-alt", "data-image-unavailable",
 )

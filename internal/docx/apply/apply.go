@@ -316,6 +316,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return &folded{report: emptyReport(), diag: sourceInvalid(openErr)}, nil
 	}
 	rep := &Report{StoppedAt: -1}
+	copies := findBoxCopies(ws)
 	if len(p.Styles) > 0 {
 		if err := tx.Run("styles", func() error { return p.DefineStyles(ws) }); err != nil {
 			if r, ok := errors.AsType[*ops.Rejection](err); ok {
@@ -410,6 +411,10 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		}
 	}
 	opt.mark("operations done")
+	unsynced, err := copies.sync(ws)
+	if err != nil {
+		return nil, err
+	}
 	// Notes whose last reference the plan removed go with it, and then
 	// the parts and relationships the plan made and no longer uses
 	// (docs/contract.md §4: a comment, header or note made and deleted
@@ -464,7 +469,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			gateErr = err
 			return nil, err
 		}
-		f.hazards = hazardsIn(found, changed)
+		f.hazards = append(hazardsIn(found, changed), unsynced...)
 		f.snapshot = out
 		r := plan.NewResult()
 		return &r, nil

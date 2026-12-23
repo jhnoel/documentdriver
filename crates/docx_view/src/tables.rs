@@ -302,7 +302,7 @@ pub fn attr_map(n: impl Into<Option<Node>>) -> BTreeMap<String, Value> {
 /// give (commands/tables.rs agent_inventory): no row or cell handles or
 /// physical indexes, grid_span 1 and logical true omitted, and empty values
 /// pruned; and only the tables read's markup shows (TableShown): one in a
-/// text box, which read shows as a placeholder, is left out
+/// text box, which the markup shows without addresses, is left out
 /// (HiddenTables).
 pub fn agent_table_inventory(x: &docx_model::XML) -> Vec<Value> {
     let shown = tables(x).into_iter().map(table_shown);

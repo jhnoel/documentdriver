@@ -14,6 +14,7 @@
 
 mod aliases;
 mod apply;
+mod boxcopies;
 mod changed;
 mod deleted;
 mod narrow;
@@ -22,6 +23,7 @@ mod units;
 
 pub(crate) use aliases::*;
 pub use apply::*;
+pub(crate) use boxcopies::*;
 pub use changed::*;
 pub(crate) use deleted::*;
 pub(crate) use narrow::*;
@@ -32,6 +34,8 @@ pub use units::*;
 mod affected_law_test;
 #[cfg(test)]
 mod bookmark_copies_test;
+#[cfg(test)]
+mod boxcopies_test;
 #[cfg(test)]
 mod chrome_share_test;
 #[cfg(test)]

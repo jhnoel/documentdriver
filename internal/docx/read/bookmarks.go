@@ -167,8 +167,8 @@ func (w *bookmarkWalk) node(n *tree.Node, para *string, inPara, inRun, inDel boo
 		// and bookmarks of its own.
 		if s := model.ShownAs(c, inRun); s != model.ShownRun && s != model.ShownContent {
 			if model.IsLocal(c, "AlternateContent") {
-				// Of alternate content, only the effective branch.
-				if b := model.AlternateContentBranch(c); b != nil {
+				// Of alternate content, only the branch read shows.
+				if b := model.NestedBranch(c); b != nil {
 					w.node(b, para, true, false, false)
 				}
 				continue
