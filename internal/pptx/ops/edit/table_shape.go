@@ -249,7 +249,8 @@ type LineIDs func(key string) uint32
 // a:txBody). New cells lose their spans and merge flags, except where
 // the insertion falls strictly inside a merged region: the anchor's span
 // grows by count, with the copies of it the block's merged cells repeat,
-// and the new cells it covers are merged into it (vMerge, hMerge). The frame's a:ext grows by the new lines' size. A copied
+// and the new cells it covers are merged into it (vMerge, hMerge) and
+// repeat its span across the axis where the block's cells do. The frame's a:ext grows by the new lines' size. A copied
 // a16:rowId or a16:colId gets a new value from ids, unique in the table
 // (unusedID).
 func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids LineIDs) error {
@@ -326,7 +327,7 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 	}
 	// Regions the insertion falls strictly inside grow; the new cells in
 	// their columns (rows) are merged into them.
-	crossed := map[int]string{} // index across the axis -> merge flags of a new cell
+	crossed := map[int]covered{} // index across the axis -> what a new cell states
 	for _, a := range spanning(b.grid, l) {
 		if a.along < p && p < a.along+a.span {
 			if err := h.SetNodeAttr(a.cell.Elem, spanAttr(l), strconv.Itoa(a.span+count)); err != nil {
@@ -336,7 +337,7 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 				continue // the block's anchor marks the new cells
 			}
 			for o := a.over; o < a.over+a.cross; o++ {
-				crossed[o] = mergeFlags(l, o == a.over)
+				crossed[o] = coveredCell(l, o == a.over, a.cross)
 			}
 		}
 	}
@@ -397,7 +398,7 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 			if after {
 				pos = core.JustAfter(tmpl)
 			}
-			flags := crossed[r]
+			in := crossed[r]
 			for range count {
 				cp, err := w.core.Copy(tmpl)
 				if err != nil {
@@ -407,7 +408,7 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 					return err
 				}
 				pos = core.JustAfter(cp)
-				if err := w.emptyCell(h, part, cp, flags); err != nil {
+				if err := w.emptyCell(h, part, cp, in); err != nil {
 					return err
 				}
 			}
@@ -416,17 +417,29 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 	return resize(h, b, l, grown(b, l, size, count))
 }
 
-// mergeFlags returns the merge flags of a new cell inside a region along
-// l: "v" (vMerge) or "h" (hMerge) for the region's first line across
-// the axis, "hv" for the others.
-func mergeFlags(l Line, first bool) string {
-	switch {
-	case first && l == Rows:
-		return "v"
-	case first:
-		return "h"
+// covered is what a new cell inside a merged region states: its merge
+// flags, and in span the value of its spanning attribute, for a cell that
+// repeats the region's span across the axis edited ("" for none). The
+// zero value is a cell outside every region.
+type covered struct {
+	hMerge, vMerge bool
+	attr, span     string
+}
+
+// coveredCell returns what a new cell inside a region along l states, as
+// PowerPoint writes a block's covered cells: the first across the axis
+// is merged along l only and repeats cross, the region's span across the
+// axis, when it is above 1; the others are merged both ways.
+func coveredCell(l Line, first bool, cross int) covered {
+	c := covered{hMerge: l == Columns || !first, vMerge: l == Rows || !first}
+	if first && cross > 1 {
+		across := Columns
+		if l == Columns {
+			across = Rows
+		}
+		c.attr, c.span = spanAttr(across), strconv.Itoa(cross)
 	}
-	return "hv"
+	return c
 }
 
 // grown returns the frame's size along l once count new lines of size
@@ -501,22 +514,26 @@ func (w *Workspace) freshID(h *core.Handle, e *tree.Node, local string, next fun
 }
 
 // emptyCell makes the new cell tc empty: no spans or merge flags but
-// flags ("v", "h" or "hv", the merge it falls inside), its a:extLst
-// removed, its text body reduced to the first paragraph's a:pPr and
+// those of in, the merge it falls inside, its a:extLst removed, its text body reduced to the first paragraph's a:pPr and
 // a:endParaRPr after a:bodyPr and a:lstStyle; a cell without a text body
 // gets an empty one, first in the cell as CT_TableCell orders it.
-func (w *Workspace) emptyCell(h *core.Handle, part string, tc *tree.Node, flags string) error {
+func (w *Workspace) emptyCell(h *core.Handle, part string, tc *tree.Node, in covered) error {
 	for _, a := range []string{"gridSpan", "rowSpan", "hMerge", "vMerge"} {
 		if err := h.RemoveNodeAttr(tc, a); err != nil {
 			return err
 		}
 	}
-	if strings.Contains(flags, "h") {
+	if in.attr != "" {
+		if err := h.SetNodeAttr(tc, in.attr, in.span); err != nil {
+			return err
+		}
+	}
+	if in.hMerge {
 		if err := h.SetNodeAttr(tc, "hMerge", "1"); err != nil {
 			return err
 		}
 	}
-	if strings.Contains(flags, "v") {
+	if in.vMerge {
 		if err := h.SetNodeAttr(tc, "vMerge", "1"); err != nil {
 			return err
 		}

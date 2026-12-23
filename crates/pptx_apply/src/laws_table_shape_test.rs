@@ -411,16 +411,22 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
 }
 
 /// block is a slide with a 3 by 3 table s3 whose first cell spans two rows
-/// and two columns.
-fn block() -> String {
+/// and two columns; with repeats its merged cells repeat the spans, as those
+/// PowerPoint writes do.
+fn block(repeats: bool) -> String {
+    let [row_span, grid_span] = if repeats {
+        [r#" rowSpan="2""#, r#" gridSpan="2""#]
+    } else {
+        ["", ""]
+    };
     let rows = [
         decks::row(&[
             decks::cell(r#" gridSpan="2" rowSpan="2""#, "Block"),
-            decks::empty_cell(r#" hMerge="1""#),
+            decks::empty_cell(&format!(r#"{row_span} hMerge="1""#)),
             decks::cell("", "r1c3"),
         ]),
         decks::row(&[
-            decks::empty_cell(r#" vMerge="1""#),
+            decks::empty_cell(&format!(r#"{grid_span} vMerge="1""#)),
             decks::empty_cell(r#" hMerge="1" vMerge="1""#),
             decks::cell("", "r2c3"),
         ]),
@@ -457,16 +463,17 @@ fn two_tables() -> String {
     ])
 }
 
-/// The shape laws on a table with merged cells, one with a merged block, two
-/// tables and a plain table, each with ten series of random operations.
+/// The shape laws on a table with merged cells, two with a merged block,
+/// two tables and a plain table, each with ten series of random operations.
 #[test]
 fn table_shape() {
     let mut c = Counts::default();
     for (i, slide) in [
         decks::merged_table_slide(),
-        block(),
+        block(false),
         two_tables(),
         decks::table_slide(3, 4),
+        block(true),
     ]
     .iter()
     .enumerate()
