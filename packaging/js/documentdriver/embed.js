@@ -582,8 +582,7 @@ lists the parts.
 result (a key with nothing to say is left out):
   base                      the file's hash, for a plan's base
   kind, view                document, and the \`view\` shown
-  markup                    the document as HTML (content_type,
-                            projection_version: its form)
+  markup                    the document as HTML
   properties                the document's properties the file stores (title,
                             creator, ...), as document.set_properties takes
                             them
@@ -652,11 +651,11 @@ result with another \`kind\` (and base, kind, notes):
                             reading only; marked_text, when the marked text
                             holds deleted text
   revisions[]               in the order body, headers and footers, notes: id;
-                            kind, the element's name (ins, del, moveFrom,
-                            moveTo, rPrChange, pPrChange, sectPrChange,
-                            tblPrChange, trPrChange, tcPrChange, cellIns,
-                            cellDel, cellMerge, ...); author; date; text;
-                            paragraph_index, from 0 in its part
+                            kind, the element's name (ins, del, move_from,
+                            move_to, r_pr_change, p_pr_change, sect_pr_change,
+                            tbl_pr_change, tr_pr_change, tc_pr_change,
+                            cell_ins, cell_del, cell_merge, ...); author; date;
+                            text; paragraph_index, from 0 in its part
   revisions[].at            the table, row, cell or section a change of one is
                             on
   revisions[].paragraph     the id of the paragraph of a change in a text box,
@@ -691,13 +690,21 @@ stands, tracked changes accepted. text.replace at that address takes the
 query, spelled as text shows it, as select. After "30 days" is found at
 0A1B2C3D:
   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-A match with not_replaceable is one text.replace refuses, and why: it touches
-a ruby, a field, a drawing, a note, a content_control or alternate_content
-(stored in several forms), crosses the edge of a comment or of a text
-direction, or is unreadable, in content no operation edits. With
-"change_mode": "direct" text in a tracked change or a comment is refused too.
-Matches in the body come first and have index, the paragraph's place in it;
-then those of its text boxes, then headers and footers, then footnotes and
+A match with not_replaceable is one text.replace refuses, and why:
+  field              it touches a field
+  equation           it touches an equation
+  ruby               it touches a ruby (text with a reading above it)
+  drawing            it touches a drawing
+  note               it touches a footnote's or endnote's mark
+  comment            it crosses the edge of a comment's range
+  content_control    it touches a content control
+  direction          it crosses the edge of a text direction
+  alternate_content  it touches content stored in several forms
+                     (mc:AlternateContent)
+  unreadable         it touches content no operation edits
+With "change_mode": "direct" text in a tracked change or a comment is refused
+too. Matches in the body come first and have index, the paragraph's place in
+it; then those of its text boxes, then headers and footers, then footnotes and
 endnotes, which have story (text_box, header, footer, footnote, endnote).
 Headers and footers are those the sections use, each once, in section order;
 notes those the text refers to, in that order. Comments are not searched. In
@@ -908,13 +915,14 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding, border), and images (<img
-src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
-with neither size the image's own, with one its aspect), and footnotes and
-endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
-content, inline content without an image, is the note's text: a reference
-where it stands and a note in the "footnote text" or "endnote text" style). A
-top-level <equation display="block"> is a paragraph of its own.
+border-spacing, padding, border; \`docx.help("html")\` gives their values), and
+images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
+CSS pixels; with neither size the image's own, with one its aspect), and
+footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
+table cell; its content, inline content without an image, is the note's text:
+a reference where it stands and a note in the "footnote text" or "endnote
+text" style). A top-level <equation display="block"> is a paragraph of its
+own.
 
 read's markup of a whole document is accepted unchanged: its <section>
 wrappers and derived attributes (ids, data-section, the page attributes,
@@ -957,7 +965,7 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del, <format pending>),
+                           data-break-ins, data-break-del),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field

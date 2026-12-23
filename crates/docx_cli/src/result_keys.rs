@@ -9,7 +9,7 @@ pub(crate) type Keys = &'static [(&'static str, &'static str)];
 pub(crate) const READ: Keys = &[
     ("base", "the file's hash, for a plan's base"),
     ("kind, view", "document, and the --view shown"),
-    ("markup", "the document as HTML (content_type, projection_version: its form)"),
+    ("markup", "the document as HTML"),
     ("properties", "the document's properties the file stores (title, creator, ...), as document.set_properties takes them"),
     ("tables[]", "id; grid_twips, the column widths in twips; properties; rows[]"),
     ("tables[].rows[]", "properties, cells[]; or same_as_row alone, the number of an earlier row of this table with the same layout"),
@@ -39,7 +39,7 @@ pub(crate) const READ: Keys = &[
 pub(crate) const READ_KINDS: Keys = &[
     ("comments[]", "id; status, open or resolved; root and replies[], each author, date, text and the stored para_id and durable_id, a reply also id"),
     ("comments[].anchor.ranges[]", "the text the thread is on: at, select and occurrence as a plan takes them; start and end, for reading only; marked_text, when the marked text holds deleted text"),
-    ("revisions[]", "in the order body, headers and footers, notes: id; kind, the element's name (ins, del, moveFrom, moveTo, rPrChange, pPrChange, sectPrChange, tblPrChange, trPrChange, tcPrChange, cellIns, cellDel, cellMerge, ...); author; date; text; paragraph_index, from 0 in its part"),
+    ("revisions[]", "in the order body, headers and footers, notes: id; kind, the element's name (ins, del, move_from, move_to, r_pr_change, p_pr_change, sect_pr_change, tbl_pr_change, tr_pr_change, tc_pr_change, cell_ins, cell_del, cell_merge, ...); author; date; text; paragraph_index, from 0 in its part"),
     ("revisions[].at", "the table, row, cell or section a change of one is on"),
     ("revisions[].paragraph", "the id of the paragraph of a change in a text box, header, footer or note"),
     ("revisions[].part", "the part, when not the main one"),

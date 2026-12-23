@@ -265,7 +265,7 @@ pub(crate) fn list_revisions(
     let story = OnceCell::new();
     let entry = |e: RevisionEntry, part: &str, at: String| {
         let mut o = object! {
-            "id" => format!("revision:{}", number(e.node)), "kind" => e.kind, "author" => e.author, "date" => e.date,
+            "id" => format!("revision:{}", number(e.node)), "kind" => cli::snake(e.kind), "author" => e.author, "date" => e.date,
             "paragraph_index" => e.paragraph, "locator" => e.locator, "text" => e.text,
         };
         if part.is_empty() {
@@ -452,20 +452,20 @@ mod tests {
             })
             .collect();
         let want = [
-            "revision:12 sectPrChange Ann p11:0-0 section:0A000002",
+            "revision:12 sect_pr_change Ann p11:0-0 section:0A000002",
             "revision:6 ins Ann row table:1/row:2",
             "revision:7 del Bob row table:1/row:2",
             "revision:14 ins Cy row ",
-            "revision:1 tblPrChange Ann table table:1",
-            "revision:2 tblGridChange  table table:1",
-            "revision:3 trPrChange Ann row table:1/row:1",
-            "revision:4 tcPrChange Ann cell table:1/row:1/cell:1",
-            "revision:5 cellIns Bob cell table:1/row:1/cell:2",
-            "revision:8 cellMerge Ann cell table:1/row:3/cell:1",
-            "revision:9 cellDel Ann cell table:1/row:3/cell:2",
-            "revision:10 tblPrExChange Ann row table:1/row:4",
-            "revision:11 cellMerge Ann cell table:1/row:4/cell:1",
-            "revision:13 sectPrChange Ann section section:final",
+            "revision:1 tbl_pr_change Ann table table:1",
+            "revision:2 tbl_grid_change  table table:1",
+            "revision:3 tr_pr_change Ann row table:1/row:1",
+            "revision:4 tc_pr_change Ann cell table:1/row:1/cell:1",
+            "revision:5 cell_ins Bob cell table:1/row:1/cell:2",
+            "revision:8 cell_merge Ann cell table:1/row:3/cell:1",
+            "revision:9 cell_del Ann cell table:1/row:3/cell:2",
+            "revision:10 tbl_pr_ex_change Ann row table:1/row:4",
+            "revision:11 cell_merge Ann cell table:1/row:4/cell:1",
+            "revision:13 sect_pr_change Ann section section:final",
         ];
         assert_eq!(got, want);
     }

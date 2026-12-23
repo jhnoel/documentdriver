@@ -5,10 +5,6 @@ use ooxml_tree::Node;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// projectionVersion identifies the document shape with section layout in
-/// the inventory and table-local references for repeated row layouts.
-pub(crate) const PROJECTION_VERSION: i64 = 6;
-
 /// readDocument is the document read kind (api.rs typed_read "document"):
 /// the agent markup of the view, with the style catalog, tables, sections,
 /// equations, selections, assets and comment threads it refers to.
@@ -34,8 +30,6 @@ pub(crate) fn read_document(
     };
     set("kind", "document".into());
     set("view", view_or(view_name).into());
-    set("projection_version", PROJECTION_VERSION.into());
-    set("content_type", "text/html".into());
     set("properties", properties(&st.pkg).into());
 
     let styles = docx_view::load_styles(&st.pkg);

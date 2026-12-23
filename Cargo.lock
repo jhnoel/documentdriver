@@ -144,6 +144,7 @@ dependencies = [
  "laws",
  "ooxml_tree",
  "opc",
+ "plan",
 ]
 
 [[package]]
@@ -305,6 +306,7 @@ dependencies = [
  "gostd",
  "ooxml_edit",
  "ooxml_tree",
+ "plan",
 ]
 
 [[package]]
