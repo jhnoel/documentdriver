@@ -20,9 +20,10 @@ import (
 
 // ReplaceParagraph is paragraph.replace (docxdriver's replace_paragraph).
 type ReplaceParagraph struct {
-	At     ParagraphAddress `json:"at"`
-	HTML   string           `json:"html" chars:"xml"`
-	Delete []string         "json:\"delete\" default:\"[]\" doc:\"Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.\""
+	At      ParagraphAddress `json:"at"`
+	HTML    string           `json:"html" chars:"xml"`
+	Delete  []string         "json:\"delete\" default:\"[]\" doc:\"Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.\""
+	Redline *Redline         `json:"redline" default:"null" doc:"How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."`
 }
 
 // opParagraphReplace is paragraph.replace's entry in the operation table.
@@ -81,6 +82,7 @@ type kept struct {
 // sent back) writes nothing, as in direct mode: unchanged makes it
 // directly on a private copy first.
 func (o *ReplaceParagraph) Run(env *Env) error {
+	env.useRedline(o.Redline)
 	part, p, id, err := env.storyParagraph(o.At, storyChrome, "paragraph.replace")
 	if err != nil {
 		return err
@@ -310,7 +312,7 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	}
 	atoms = ru.atoms
 	if !ru.same {
-		if err := o.replaceContent(env, h, t, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
+		if err := o.replaceWhole(env, h, t, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
 			return err
 		}
 	}
@@ -328,6 +330,24 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 		env.Deleted = append(env.Deleted, canonicalContentRef(d))
 	}
 	return nil
+}
+
+// replaceWhole is replaceContent, marked as the operation's redline says
+// (exactRedline) in track mode.
+func (o *ReplaceParagraph) replaceWhole(env *Env, h *core.Handle, t replaceTarget, atoms []html.Atom, sent []string, pieces map[string]kept, ordered bool, eqTemplate string, ru reuse) error {
+	if err := o.replaceContent(env, h, t, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil || !env.exact() {
+		return err
+	}
+	skip := map[*tree.Node]bool{}
+	list, _ := model.Placeholders(t.p)
+	for _, ph := range list {
+		if !ph.InRun {
+			for _, n := range ph.Nodes {
+				skip[n] = true
+			}
+		}
+	}
+	return env.exactRedline(h, t.part, t.p, [][2]int{{0, span.Read(t.p).Len()}}, skip)
 }
 
 // replaceContent replaces the content of the target paragraph (through

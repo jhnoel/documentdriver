@@ -56,6 +56,8 @@ func docxSettings() []cli.FieldDoc {
 			Doc: "track records revisions; direct changes the document without them."},
 		{Name: "author", Type: "string",
 			Doc: "The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation."},
+		{Name: "redline", Type: "string", Default: "auto", Enum: []string{"auto", "exact"},
+			Doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. An operation's own redline overrides it. No effect in direct mode."},
 		styles,
 	}
 }

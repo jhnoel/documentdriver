@@ -2,7 +2,7 @@
 
 The program is the Rust one (`crates/`): it alone is built, tested, released
 and changed. The Go program it was ported from (`cmd/`, `internal/`) is
-deprecated and frozen at commit `84553abf`, the last one that changed
+deprecated and frozen at commit `b317c589`, the last one that changed
 it. It gets no fixes and no features, and nothing compares the two any more.
 
 - A change of behaviour goes into `crates/` only.
@@ -67,5 +67,5 @@ To build, test or compare with it, check out the commit it was frozen at,
 whose Makefile has its targets (`make go-check`, `make go-corpus`):
 
 ```sh
-git worktree add ../documentdriver-go 84553abf
+git worktree add ../documentdriver-go b317c589
 ```

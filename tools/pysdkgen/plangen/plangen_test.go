@@ -203,10 +203,10 @@ func TestFormats(t *testing.T) {
 		want    []string
 	}{
 		"docx": {43, []string{
-			`def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None, styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None, contract: Optional[int] = None) -> None:`,
-			`super().__init__(settings=(("change_mode", change_mode), ("author", author), ("styles", styles)), base=base, contract=contract)`,
-			`def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None, all: Optional[bool] = None) -> "Plan": r"""text.replace `,
-			`return self._op("text.replace", ("at", at), ("select", select), ("with", with_), ("occurrence", occurrence), ("all", all))`,
+			`def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None, redline: Optional[Literal["auto", "exact"]] = None, styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None, contract: Optional[int] = None) -> None:`,
+			`super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)), base=base, contract=contract)`,
+			`def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None, all: Optional[bool] = None, redline: Optional[Literal["auto", "exact"]] = None) -> "Plan": r"""text.replace `,
+			`return self._op("text.replace", ("at", at), ("select", select), ("with", with_), ("occurrence", occurrence), ("all", all), ("redline", redline))`,
 			`_TextReviseEditsRequired = TypedDict("_TextReviseEditsRequired", { "select": str, "with": str, })`,
 			`def row_insert(self, *, at: str, position: Literal["before", "after"], count: int, cells: Optional[Sequence[str]] = None, as_: Optional[str] = None) -> "Plan":`,
 		}},

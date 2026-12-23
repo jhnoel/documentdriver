@@ -34,6 +34,12 @@ pub struct ReviseText {
         doc = "The replacements, all found in the text as it was before the operation."
     )]
     pub edits: Vec<TextEdit>,
+    #[tag(
+        json = "redline",
+        default_ = "null",
+        doc = "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+    )]
+    pub redline: Option<Redline>,
 }
 
 impl Spec for ReviseText {
@@ -143,6 +149,7 @@ impl ReviseText {
     /// never shift later ones, and edits may not overlap. Each replacement
     /// goes through the text engine as text.replace's does.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        env.use_redline(self.redline.as_ref());
         for (i, e) in self.edits.iter().enumerate() {
             check_with(&format!("edits[{i}].with"), &e.with)?;
         }

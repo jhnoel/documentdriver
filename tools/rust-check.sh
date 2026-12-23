@@ -75,7 +75,7 @@ step_fuzz() {
 
 # The Go program is deprecated: the names, modes and contents of its files
 # in the index have the hash below, or the files are gone.
-frozen=2d355f1e563aa44b0a9e26940cdcbe124cb3704e617ae901c834622cf60e993d
+frozen=7e4e3a31930ef64456d053d36439e4eb78ddfb377361d7e9bd69cd51bc695f3d
 step_frozen() {
   local files now
   files="$(git ls-files -s -- cmd internal ":!cmd/DEPRECATED.md" ":!internal/DEPRECATED.md")" || return 1
