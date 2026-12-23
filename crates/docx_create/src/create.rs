@@ -286,10 +286,8 @@ pub(crate) fn html_refusal(err: &gostd::Error) -> gostd::Error {
     if err.find::<docx_html::ImageSourceError>().is_some() {
         return refuse("html<img>", err.to_string());
     }
-    if let Some(path) = err.with_as(|at: &docx_html::AttrError| format!("html@{}", at.attr)) {
-        return refuse(&path, err.to_string());
-    }
-    refuse("html", err.to_string())
+    let path = docx_html::fault_path(err, "html");
+    refuse(path.as_deref().unwrap_or("html"), err.to_string())
 }
 
 /// contentRefusal maps a refusal of the build lowering to the input's.

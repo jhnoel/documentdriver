@@ -174,7 +174,11 @@ fn every_refused_style_is_reported() {
     .unwrap_err();
     let all = err.with_as(crate::Errors::clone).unwrap().0;
     let paths: Vec<_> = all.iter().map(|e| e.path.as_str()).collect();
-    assert_eq!(paths, ["html", "html@style", "html@style", "html"], "{err}");
+    assert_eq!(
+        paths,
+        ["html@border", "html@style", "html@style", "html@style"],
+        "{err}"
+    );
 }
 
 #[test]

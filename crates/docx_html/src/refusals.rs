@@ -9,10 +9,13 @@ pub type TableCheck<'a> = &'a dyn Fn(&str, &str) -> Vec<gostd::Error>;
 /// tag in document HTML, naming the style property or operation that does
 /// what it asks.
 pub(crate) fn table_attr_err(tag: &str, attr: &str) -> gostd::Error {
-    gostd::errors::new(format!(
-        "unsupported table formatting attribute {attr} on <{tag}>: {}",
-        table_attr_instead(tag, attr)
-    ))
+    fault(
+        format!("@{attr}"),
+        format!(
+            "unsupported table formatting attribute {attr} on <{tag}>: {}",
+            table_attr_instead(tag, attr)
+        ),
+    )
 }
 
 /// tableAttrInstead says what to write for table formatting attribute attr
@@ -118,10 +121,11 @@ impl Refusals<'_> {
 /// the refusal of css as a whole when it does not parse.
 fn each_decl(css: &str, check: fn(&str) -> gostd::Result<()>) -> Vec<gostd::Error> {
     match declarations(css) {
-        Err(err) => vec![err],
+        Err(err) => vec![style_fault(err)],
         Ok(decls) => decls
             .iter()
             .filter_map(|d| check(&format!("{}:{}", d.name, d.value)).err())
+            .map(style_fault)
             .collect(),
     }
 }

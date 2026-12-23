@@ -15,6 +15,19 @@ edit by; validate reports old faults too, so that a document edited by
 other means, such as its XML by hand, can be repaired there.
 
 validate never writes and exits 0 whether or not the file is valid.
+A file that is not a package at all is a finding too.
+
+result:
+  base                      the file's hash
+  valid                     true when there is no finding
+  findings[].part           the part; empty for the package as a whole
+  findings[].message        what is wrong
+  findings[].count          how often it occurs in the part
+  findings[].at[]           up to five places: element (empty for XML that does
+                            not parse) and offset, in bytes; none for a fault
+                            of a whole part or the package
+  findings[].new            with --against: true when the file has more of it
+                            than the original
 
 flags:
   --against <original.docx>    mark the faults the file has more of than this one as new

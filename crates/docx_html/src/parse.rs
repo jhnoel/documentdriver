@@ -434,13 +434,15 @@ impl DialectState {
                 let add = t.value(ADD_DECORATION);
                 if add.ok {
                     let (underline, strike) = (self.fmt.underline, self.fmt.strike);
-                    self.fmt = apply_inline_css(std::mem::take(&mut self.fmt), &add.v)?;
+                    self.fmt = apply_inline_css(std::mem::take(&mut self.fmt), &add.v)
+                        .map_err(style_fault)?;
                     self.fmt.underline |= underline;
                     self.fmt.strike |= strike;
                 }
                 let style = t.value("style");
                 if style.ok {
-                    self.fmt = apply_inline_css(std::mem::take(&mut self.fmt), &style.v)?;
+                    self.fmt = apply_inline_css(std::mem::take(&mut self.fmt), &style.v)
+                        .map_err(style_fault)?;
                 }
                 if t.has("pending") {
                     self.pending_format = some(new_pending(t, false));
@@ -874,10 +876,6 @@ fn struct_item(t: &Tag) -> Item {
             }
         }
     }
-    let format = t.value("data-format");
-    if format.ok {
-        token.push_str(&format!(" data-format=\"{}\"", escape_attr(&format.v)));
-    }
     Item {
         kind: ItemKind::ItemStruct,
         struct_: token,
@@ -986,7 +984,7 @@ mod tests {
             ),
             (
                 r#"<p><equation display="inline" latex="x"></equation></p>"#,
-                "<equation> takes its LaTeX as text content, not a latex attribute",
+                "unknown HTML attribute latex on <equation>; an equation's LaTeX is its text",
             ),
             (
                 r#"<p><equation display="inline">a<b>c</b></equation></p>"#,
@@ -1064,7 +1062,10 @@ mod tests {
                 r#"<p><a href="javascript:x">x</a></p>"#,
                 "unsupported hyperlink URL scheme",
             ),
-            ("<p><field>1</field></p>", "<field> requires instr=\"…\""),
+            (
+                "<p><field>1</field></p>",
+                "unsupported HTML element <field>",
+            ),
             (
                 "<p><ins><ins>a</ins></ins></p>",
                 "<ins> nested inside <ins>",
@@ -1079,7 +1080,7 @@ mod tests {
             ),
             (
                 r#"<p onclick="x">a</p>"#,
-                "unsupported HTML attribute onclick",
+                "unknown HTML attribute onclick on <p>",
             ),
             (
                 r#"<table style="x"><tr><td>a</td></tr></table>"#,
@@ -1111,7 +1112,7 @@ mod tests {
     #[test]
     fn tables() {
         let items = fragment(
-            r#"<table><tr><th colspan=2>a</th></tr><tr><td><p>b</p><p>c</p></td><td data-format="x&quot;">d</td></tr></table>"#,
+            r#"<table><tr><th colspan=2>a</th></tr><tr><td><p>b</p><p>c</p></td><td>d</td></tr></table>"#,
         );
         let structs: Vec<&str> = items
             .iter()
@@ -1120,7 +1121,7 @@ mod tests {
             .collect();
         assert_eq!(
             structs.join("|"),
-            r#"table|tr|td colspan="2"|/td|/tr|tr|td|/td|td data-format="x&quot;"|/td|/tr|/table"#
+            r#"table|tr|td colspan="2"|/td|/tr|tr|td|/td|td|/td|/tr|/table"#
         );
     }
 

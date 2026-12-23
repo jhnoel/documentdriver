@@ -559,25 +559,106 @@ Show the document, or one kind of thing in it.
 Returns the document as JSON: markup (HTML, with each paragraph's address in
 its id), and the tables, sections, styles, equations and comments the markup
 refers to. \`kind\` lists one kind of thing instead: comments, revisions,
-bookmarks, styles or assets. Every result starts with base, the file's hash,
-and has notes: the parts that could not be read. Read never writes.
+bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or the
 header, footer or note) that holds it, each with its id. data-box is the
 placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in
-document order, then those of text boxes, headers, footers, footnotes and
-endnotes, in find's order. sections carries page layout. A story with
-explicit=false is inherited. same_as_row points to an earlier row layout in
-this table (1-based). Each row retains its own text and addresses in markup. A
-cell's properties are inline or a zero-based index into cell_properties. HTML
-retains direct formatting and names paragraph and character styles with
-data-style. \`kind: "styles"\` lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character styles
+with data-style. A header, footer or note paragraph whose id the file does not
+store has none. A text box Word stores in two forms is shown once; a note says
+where the two read differently.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
 lists the parts.
+
+result (a key with nothing to say is left out):
+  base                      the file's hash, for a plan's base
+  kind, view                document, and the \`view\` shown
+  markup                    the document as HTML (content_type,
+                            projection_version: its form)
+  properties                the document's properties the file stores (title,
+                            creator, ...), as document.set_properties takes
+                            them
+  tables[]                  id; grid_twips, the column widths in twips;
+                            properties; rows[]
+  tables[].rows[]           properties, cells[]; or same_as_row alone, the
+                            number of an earlier row of this table with the
+                            same layout
+  tables[].rows[].cells[]   grid_column, its first grid column from 1;
+                            grid_span, when over 1; vertical_merge, restart or
+                            continue; logical, false for a cell merged into the
+                            one above; properties
+  properties (of a table, row or cell)
+                            the stored properties by their OOXML names with
+                            their attributes:
+                            {"tblBorders":{"top":{"val":"single","sz":"4"}}};
+                            of a cell also an index from 0 into cell_properties
+  cell_properties[]         properties several cells share
+  sections[]                id; index, from 1; final; implicit, when the file
+                            stores no properties for it; boundary_after, the
+                            paragraph that ends it; paragraph_start,
+                            paragraph_end, its body paragraphs, from 0, the end
+                            not in it
+  sections[].page_size      w and h in points; orient
+  sections[].margins        top, right, bottom, left, header, footer, gutter,
+                            in points
+  sections[].columns        num; space, in points; sep; equalWidth;
+                            definitions[]: width and spacing of each column, in
+                            points
+  sections[]                break_type; first_page; page_numbering: fmt, start
+  sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
+                            (default, first, even), part, and explicit, false
+                            for one inherited
+  styles, default_style     the styles the markup names and the default, by id,
+                            each its resolved CSS
+  other_styles[]            the ids of the others; \`kind: "styles"\` describes them
+  equations[]               id; at, its paragraph; display, true for a block;
+                            editable, whether equation.replace takes it
+  comments[]                the threads, as \`kind: "comments"\` lists them
+  assets[]                  the images: url, as the markup's src; asset_url;
+                            mime; size; parts
+  selections.paragraphs[]   [at, text]: the paragraphs whose text may read
+                            differently in the markup (tracked changes,
+                            placeholders, notes), with the text select matches
+  selection_space           view, final: selections and anchors count the text
+                            with tracked changes accepted; offset_unit,
+                            unicode_scalar
+  id_repairs_needed         how many paragraphs have an id the file does not
+                            store yet; the first apply stores them
+  notes[]                   at, reason: each thing left out or not read
+
+result with another \`kind\` (and base, kind, notes):
+  comments[]                id; status, open or resolved; root and replies[],
+                            each author, date, text and the stored para_id and
+                            durable_id, a reply also id
+  comments[].anchor.ranges[]
+                            the text the thread is on: at, select and
+                            occurrence as a plan takes them; start and end, for
+                            reading only; marked_text, when the marked text
+                            holds deleted text
+  revisions[]               in the order body, headers and footers, notes: id;
+                            kind, the element's name (ins, del, moveFrom,
+                            moveTo, rPrChange, pPrChange, sectPrChange,
+                            tblPrChange, trPrChange, tcPrChange, cellIns,
+                            cellDel, cellMerge, ...); author; date; text;
+                            paragraph_index, from 0 in its part
+  revisions[].at            the table, row, cell or section a change of one is
+                            on
+  revisions[].paragraph     the id of the paragraph of a change in a text box,
+                            header, footer or note
+  revisions[].part          the part, when not the main one
+  revisions[].locator       where in the paragraph: p2:0-5, or what of it
+                            changed (numbering)
+  bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
+                            start and end, paragraph ids; text, at most 200
+                            characters; part
+  styles[]                  id; type; name; based_on; next; default, when it
+                            is; css, resolved, of a paragraph or character
+                            style
+  assets[]                  url; mime; size; parts; data_url, the image's bytes
 
 options:
   kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
@@ -603,9 +684,22 @@ direction, or is unreadable, in content no operation edits. With
 "change_mode": "direct" text in a tracked change or a comment is refused too.
 Matches in the body come first and have index, the paragraph's place in it;
 then those of its text boxes, then headers and footers, then footnotes and
-endnotes, which have story (text_box, header, footer, footnote, endnote). The
-empty query matches every paragraph with text. A cut search has
-truncated.after, the last match returned.
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section order;
+notes those the text refers to, in that order. Comments are not searched. The
+empty query matches every paragraph with text.
+
+result:
+  base                      the file's hash
+  matches[].at              the paragraph's address
+  matches[].text            its whole text
+  matches[].index           a body paragraph's place, from 1
+  matches[].story           of any other paragraph: text_box, header, footer,
+                            footnote or endnote
+  matches[].not_replaceable
+                            why text.replace would refuse the match
+  truncated.after           the last at, when \`limit\` cut the search
+  notes[]                   at, reason: each thing not searched
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -681,14 +775,20 @@ Checks what apply would do and makes no document. See help("apply").
 Show what turns one document into the other.
 
 Compares two documents and returns what turns the first into the second, in
-the edit result's fields: base and other (the two files' hashes), every unit
-new or changed in other as \`read()\` shows it there, the paragraphs and comment
-threads of the first that other lacks (deleted), the parts that differ
-(parts), and how many paragraphs, tables, sections, comment threads and parts
-are the same (unchanged). Paragraphs are matched by address: the copy apply
-writes keeps them, and so does Word, so diff of a document and its edited copy
-lists exactly what changed. A paragraph that only gained its address counts as
-unchanged. diff never writes.
+the edit result's fields. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word, so
+diff of a document and its edited copy lists exactly what changed. A paragraph
+that only gained its address counts as unchanged. diff never writes.
+
+result:
+  base, other               the two files' hashes
+  changed[]                 every unit of other that is new or not as in the
+                            first, as read shows it: a paragraph id and html,
+                            tables, sections and comments as in read
+  deleted[]                 the paragraphs and comment threads other lacks
+  parts[]                   the parts that differ, and those only one file has
+  unchanged                 how many paragraphs, tables, sections, comments and
+                            parts are the same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -713,7 +813,20 @@ more of it than the original. That is the rule apply refuses an edit by;
 validate reports old faults too, so that a document edited by other means,
 such as its XML by hand, can be repaired there.
 
-A file that is not valid is no error: the result says so.
+A file that is not valid is no error: the result says so. A file that is not a
+package at all is a finding too.
+
+result:
+  base                      the file's hash
+  valid                     true when there is no finding
+  findings[].part           the part; empty for the package as a whole
+  findings[].message        what is wrong
+  findings[].count          how often it occurs in the part
+  findings[].at[]           up to five places: element (empty for XML that does
+                            not parse) and offset, in bytes; none for a fault
+                            of a whole part or the package
+  findings[].new            with \`against\`: true when the file has more of it
+                            than the original
 
 options:
   against: Document | Source - mark the faults the file has more of than
@@ -724,17 +837,24 @@ options:
 
 List the parts, or get the XML of a part or a paragraph.
 
-Without an argument, lists the package's parts as JSON text: name, content
-type and size in bytes. With a part's name (/word/document.xml), returns the
-part's bytes exactly as the file holds them. With a paragraph's address, the
-id \`read()\` shows in the main document, a header, a footer or a note
-(02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
-paragraph whose address the file does not hold yet is shown without
-w14:paraId; the tool writes it on the first save.
+Without an argument, lists the package's parts as JSON text: the result below.
+With a part's name (/word/document.xml; the slash may be left out, case is
+ignored), returns the part's bytes exactly as the file holds them. With a
+paragraph's address, the id \`read()\` shows in the main document, a header, a
+footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
+part writes it. A paragraph whose address the file does not hold yet is shown
+without w14:paraId; the tool writes it on the first save. The namespaces its
+prefixes stand for are declared on the part's root, not here.
 
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
 the file. The output is the XML itself, not JSON.
+
+result with the file alone:
+  base                      the file's hash
+  parts[].name              with its leading slash
+  parts[].content_type      empty when the package gives none
+  parts[].size              in bytes
 ` },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xmlBytes(partOrAddress?)

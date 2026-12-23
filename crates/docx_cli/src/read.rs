@@ -1,3 +1,5 @@
+use crate::help_rows::result;
+use crate::result_keys::{FIND, READ, READ_KINDS};
 use std::io::Write;
 use std::rc::Rc;
 
@@ -48,22 +50,16 @@ pub(crate) fn read_command() -> cli::Command {
             "Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
 markup refers to. --kind lists one kind of thing instead: comments,
-revisions, bookmarks, styles or assets. Every result starts with base,
-the file's hash, and has notes: the parts that could not be read. Read
-never writes.
+revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or
 the header, footer or note) that holds it, each with its id. data-box is
 the placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in document order,
-then those of text boxes, headers, footers, footnotes and endnotes, in find's order.
-sections carries page layout. A story with explicit=false is inherited.
-same_as_row points to an earlier row layout in this table (1-based).
-Each row retains its own text and addresses in markup.
-A cell's properties are inline or a zero-based index into cell_properties.
-HTML retains direct formatting and names paragraph and character styles
-with data-style. --kind styles lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character
+styles with data-style. A header, footer or note paragraph whose id the
+file does not store has none. A text box Word stores in two forms is
+shown once; a note says where the two read differently.
 
 read is a projection of the package's XML. Each paragraph's id is its
 address in the XML: ",
@@ -72,6 +68,11 @@ address in the XML: ",
 holds it, and ",
             &cli::spell("docx", "xml <file>"),
             " lists the parts.",
+            &result("result (a key with nothing to say is left out):", READ),
+            &result(
+                "result with another --kind (and base, kind, notes):",
+                READ_KINDS,
+            ),
         ]
         .concat(),
         ..Default::default()
@@ -101,7 +102,8 @@ pub(crate) fn find_command() -> cli::Command {
                 r"print a line per match instead of JSON: at, tab, text (\\, \t, \n and \r escaped)",
             ),
         ],
-        help: r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
+        help: [
+            r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
 contains the query, as {"at", "text"}: its address and its whole text as it
 stands, tracked changes accepted. text.replace at that address takes the
 query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
@@ -114,9 +116,12 @@ change or a comment is refused too.
 Matches in the body come first and have index, the paragraph's place in it;
 then those of its text boxes, then headers and footers, then footnotes and
 endnotes, which have story (text_box, header, footer, footnote, endnote).
-The empty query matches every paragraph with text. A cut search has
-truncated.after, the last match returned."#
-            .into(),
+Headers and footers are those the sections use, each once, in section
+order; notes those the text refers to, in that order. Comments are not
+searched. The empty query matches every paragraph with text."#,
+            &result("result:", FIND),
+        ]
+        .concat(),
         ..Default::default()
     }
 }
