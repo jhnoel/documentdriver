@@ -66,7 +66,7 @@ impl Workspace {
             return Ok(true);
         }
         let pt = self.pkg.part(&part).map_err(|_| err_custom_unreadable())?;
-        let cur = pt.bytes().map_err(|_| err_custom_unreadable())?;
+        let cur = pt.text().map_err(|_| err_custom_unreadable())?;
         let (next, changed) = recalc_edit_bytes(&cur).map_err(|_| err_custom_unreadable())?;
         if changed {
             self.core.declare_part(&part);

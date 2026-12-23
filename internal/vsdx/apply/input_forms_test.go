@@ -2,6 +2,7 @@ package apply
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -292,4 +294,34 @@ func TestByteOrderMark(t *testing.T) {
 	form := func(b string) string { return "\uFEFF" + strings.TrimPrefix(b, "\uFEFF") }
 	sameFind(t, form)
 	sameEdits(t, everyMember(t, "v5-glue", form))
+}
+
+// TestUTF16 checks that a drawing whose parts are stored in UTF-16, of
+// either byte order, is read, searched and edited like one in UTF-8, and
+// that an edit writes the parts it changes in UTF-8 (sameEdits holds the
+// others to their bytes).
+func TestUTF16(t *testing.T) {
+	for name, order := range map[string]binary.AppendByteOrder{"little endian": binary.LittleEndian, "big endian": binary.BigEndian} {
+		t.Run(name, func(t *testing.T) {
+			form := func(b string) string {
+				text := strings.Replace(strings.TrimPrefix(b, "\uFEFF"), `encoding="UTF-8"`, `encoding="UTF-16"`, 1)
+				out := order.AppendUint16(nil, 0xFEFF)
+				for _, u := range utf16.Encode([]rune(text)) {
+					out = order.AppendUint16(out, u)
+				}
+				return string(out)
+			}
+			sameFind(t, form)
+			path := everyMember(t, "v5-glue", form)
+			sameEdits(t, path)
+			_, _, out := formResult(t, path, formPlans["move"])
+			parts, err := laws.Parts(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := string(parts["/visio/pages/page1.xml"]); !strings.HasPrefix(b, "<") || strings.Contains(b, "UTF-16") {
+				t.Errorf("the edited page starts with %q, want UTF-8 that says so", b[:min(len(b), 60)])
+			}
+		})
+	}
 }

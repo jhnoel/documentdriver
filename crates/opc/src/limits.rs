@@ -320,6 +320,24 @@ impl Budget {
         }
     }
 
+    /// countText counts the n bytes of a part's text decoded from UTF-16,
+    /// which is held beside the stored bytes, within the limits of a part and
+    /// of all parts read.
+    pub(crate) fn count_text(&self, n: usize) -> Result<()> {
+        let (part, total) = (self.limits.max_part_size, self.limits.max_total_size);
+        let n = i64::try_from(n).unwrap_or(i64::MAX);
+        if n > part {
+            return Err(limit(format!(
+                "part decompresses to more than {part} bytes"
+            )));
+        }
+        if n > total - self.used.get() {
+            return Err(over_total(total));
+        }
+        self.used.set(self.used.get() + n);
+        Ok(())
+    }
+
     /// reread counts n bytes read before, and dropped since (Part::forget),
     /// as read again: what decompressing them again would count, and the
     /// error it would give when they no longer fit in the total.

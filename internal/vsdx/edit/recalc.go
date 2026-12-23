@@ -76,11 +76,11 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 	if err != nil {
 		return false, ErrCustomUnreadable
 	}
-	cur, err := pt.Bytes()
+	cur, err := pt.Text()
 	if err != nil {
 		return false, ErrCustomUnreadable
 	}
-	next, changed, err := recalcEdit(string(cur))
+	next, changed, err := recalcEdit(cur)
 	if err != nil {
 		return false, ErrCustomUnreadable
 	}

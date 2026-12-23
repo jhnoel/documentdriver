@@ -261,6 +261,7 @@ the helper, never a second copy of it.
 | Sub-node byte edits of a small element | `xmlscan.Apply` | a patch sorter |
 | Whole-node edits of a large part | `splice.Patch` + `splice.Writer` | anything else |
 | Decode / escape XML | `xmlscan.DecodeText/DecodeAttr/EscapeText/EscapeAttr` (`EscapeAttrMinimal` keeps `>`) | a Replacer, an entity switch |
+| UTF-16 parts | `Part.Text`, `Tree`, `OriginalString` in `opc` (`xmlscan.DecodeUTF16` for loose bytes) | a parse of `Part.Bytes` |
 | XML names | `xmlscan.ValidQName`, `IsNameStart` | a name table |
 | `_xHHHH_` | `sml.UnescapeX`, `sml.EscapeX` | a hex4 |
 | SpreadsheetML namespaces, main child | `sml.NS*`, `sml.IsMain`, `sml.MainChild` | a namespace literal |

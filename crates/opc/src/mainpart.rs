@@ -23,17 +23,7 @@ impl Package {
     /// compare without ASCII case (PartKey); the name returned is the one the
     /// relationship gives.
     pub fn main_part(&self, kind: &str, rel_types: &[&str]) -> Result<String> {
-        self.main_part_of(kind, &self.rels("/")?.all(), rel_types)
-    }
-
-    /// MainPartOf is MainPart over package relationships the caller read
-    /// itself: docx reads a relationships part in UTF-16, which Rels does not.
-    pub fn main_part_of(
-        &self,
-        kind: &str,
-        rels: &[Relationship],
-        rel_types: &[&str],
-    ) -> Result<String> {
+        let rels = self.rels("/")?.all();
         let fail = |e: MainPartError| {
             Error::of(MainPartError {
                 kind: kind.into(),

@@ -3,6 +3,7 @@ use gostd::errors::path_error;
 use gostd::{Error, Result, strings, zip};
 use ooxml_splice::{Patch, Text};
 use ooxml_tree::Document;
+use ooxml_xmlscan::{declare_utf8, decode_utf16, is_utf16, utf16_size};
 use std::any::Any;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -174,6 +175,9 @@ pub(crate) struct Member {
     pub(crate) budget: Rc<Budget>,
     /// decompressed original bytes, once read; a parsed tree shares them
     pub(crate) orig: RefCell<Option<Content>>,
+    /// decoded is the original's text when orig is UTF-16
+    /// (original_shared)
+    pub(crate) decoded: RefCell<Option<Content>>,
     /// the original as OriginalString gives it when it is not UTF-8
     masked: Cell<Option<&'static str>>,
     /// held is what the arena holds of the original, for the life of the
@@ -581,7 +585,7 @@ impl Package {
                 ct.set_override(name, content_type)?;
             }
         }
-        let data = Content::Bytes(Rc::new(data.to_vec()));
+        let data = self.utf8_xml(name, data);
         if let Some(old) = old {
             // Re-adding a deleted part: write it in the old member's place.
             old.deleted.set(false);
@@ -598,6 +602,17 @@ impl Package {
         self.by_name.borrow_mut().insert(part_key(name), m.clone());
         self.members.borrow_mut().push(m.clone());
         Ok(self.part_of(m))
+    }
+
+    /// utf8XML returns a copy of data, the content of a new or replaced part
+    /// called name: in UTF-8 when it is XML in well-formed UTF-16 (a copy of
+    /// a part stored so), else as it is.
+    fn utf8_xml(&self, name: &str, data: &[u8]) -> Content {
+        let text = (is_utf16(data) && self.is_xml(name)).then(|| decode_utf16(data));
+        Content::Bytes(Rc::new(match text.flatten() {
+            Some(text) => declare_utf8(&text).into_owned().into_bytes(),
+            None => data.to_vec(),
+        }))
     }
 
     /// DeletePart removes a part and its content-type Override, if any. It does
@@ -737,13 +752,37 @@ impl Member {
         Ok(())
     }
 
-    /// original_shared is original with a buffer that is UTF-8 turned into
-    /// text, without a copy.
+    /// decode returns the text of the original b, which is UTF-16, in UTF-8,
+    /// its declaration then naming UTF-8. The text counts against the limits
+    /// like the bytes. Malformed UTF-16 gives None: it is left as it is
+    /// stored, which the tree refuses.
+    fn decode(&self, b: &[u8]) -> Result<Option<Content>> {
+        if let Some(text) = &*self.decoded.borrow() {
+            return Ok(Some(text.clone()));
+        }
+        let Some(n) = utf16_size(b) else {
+            return Ok(None);
+        };
+        self.budget
+            .count_text(n)
+            .map_err(|err| self.unreadable(err))?;
+        let text = decode_utf16(b).unwrap_or_default();
+        let text = Content::Shared(Rc::new(declare_utf8(&text).into_owned()));
+        self.decoded.replace(Some(text.clone()));
+        Ok(Some(text))
+    }
+
+    /// original_shared is the text XML is read from: original with a buffer
+    /// that is UTF-8 turned into text, without a copy, or what one with a
+    /// UTF-16 byte order mark says in UTF-8. Other bytes stay a buffer.
     fn original_shared(&self) -> Result<Content> {
         let b = match self.original()? {
             Content::Bytes(b) => b,
             text => return Ok(text),
         };
+        if is_utf16(&b) {
+            return Ok(self.decode(&b)?.unwrap_or(Content::Bytes(b)));
+        }
         if std::str::from_utf8(&b).is_err() {
             return Ok(Content::Bytes(b));
         }
@@ -755,22 +794,29 @@ impl Member {
         Ok(text)
     }
 
-    /// original_text is original as text the arena holds, None when it is not
-    /// UTF-8.
+    /// original_text is original_shared as text the arena holds, None when it
+    /// is not text.
     pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
         let s = match self.original_shared()? {
             Content::Text(s) => return Ok(Some(s)),
             Content::Shared(s) => s,
             Content::Bytes(_) => return Ok(None),
         };
-        self.orig.take(); // as above
+        let decoded = self.decoded.take().is_some();
+        if !decoded {
+            self.orig.take(); // as above
+        }
         let text = Rc::unwrap_or_clone(s);
         let text = match &self.zf {
             Some(zf) => keep_text(text, zf.crc32),
             None => ooxml_tree::keep(text),
         };
-        self.held.text.set(Some(text));
-        self.orig.replace(Some(Content::Text(text)));
+        if decoded {
+            self.decoded.replace(Some(Content::Text(text)));
+        } else {
+            self.held.text.set(Some(text));
+            self.orig.replace(Some(Content::Text(text)));
+        }
         Ok(Some(text))
     }
 
@@ -824,22 +870,29 @@ impl Member {
         Ok(doc)
     }
 
+    /// text is Part::text.
+    pub(crate) fn text(&self) -> Result<Content> {
+        let patched = self.patch.borrow().as_ref().is_some_and(|p| !p.empty());
+        let edited = self.doc.get().is_some_and(|d| d.modified()) || self.replaced.get() || patched;
+        if self.zf.is_some() && !edited {
+            self.original_shared()
+        } else {
+            self.current()
+        }
+    }
+
     /// current returns the member's bytes as they would be saved.
     pub(crate) fn current(&self) -> Result<Content> {
-        if let Some(doc) = self.doc.get() {
-            return Ok(if doc.modified() {
-                Content::Bytes(Rc::new(doc.bytes()))
-            } else {
-                Content::Text(doc.original_string())
-            });
+        if let Some(doc) = self.doc.get().filter(|doc| doc.modified()) {
+            return Ok(Content::Bytes(Rc::new(doc.bytes())));
         }
         if self.replaced.get() {
             return Ok(self.data.borrow().clone());
         }
         let patch = self.patch.borrow().clone();
         match patch {
-            Some(p) => Ok(Content::Bytes(Rc::new(p.string().into_bytes()))),
-            None => self.original(),
+            Some(p) if !p.empty() => Ok(Content::Bytes(Rc::new(p.string().into_bytes()))),
+            _ => self.original(),
         }
     }
 }
@@ -877,7 +930,7 @@ impl Member {
             return Ok(None);
         }
         let cur = self.current()?;
-        let same = *cur == *self.original()?;
+        let same = *cur == *self.original()? || *cur == *self.original_shared()?;
         Ok((!same).then_some(Payload::Data(cur)))
     }
 }
@@ -937,6 +990,13 @@ impl Part {
     /// parsed, otherwise the replacement or original bytes.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         Ok(self.m.current()?.to_vec())
+    }
+
+    /// Text returns the current text of an XML part as bytes: Bytes, or
+    /// OriginalString when the part has not changed. Whatever parses a part's
+    /// bytes itself takes them from here, since Bytes may be UTF-16.
+    pub fn text(&self) -> Result<Vec<u8>> {
+        Ok(self.m.text()?.to_vec())
     }
 
     /// The SHA-256 and the length of the part's current bytes. Those of an
@@ -1045,8 +1105,10 @@ impl Part {
         Ok(self.m.original()?.to_vec())
     }
 
-    /// OriginalString is Original as text, without a copy and held for the
-    /// life of the process; None for an added part. A byte that is not
+    /// OriginalString is the text of Original, an XML part's, without a copy
+    /// and held for the life of the process: a part stored in UTF-16 is in
+    /// UTF-8 here, and its declaration says so. Tree, SetPatch and every
+    /// offset are over this text. None for an added part. A byte that is not
     /// UTF-8 is U+0001 in it: XML allows neither, so reading the text gives
     /// the error, at the offset, that the bytes give.
     pub fn original_string(&self) -> Result<Option<&'static str>> {
@@ -1080,7 +1142,8 @@ impl Part {
         }
     }
 
-    /// original_shared is Original without a copy; None for an added part.
+    /// original_shared is OriginalString's text, or the bytes when they are
+    /// not text; None for an added part.
     /// Unlike OriginalString, whose text is held for the life of the
     /// process, the bytes go once Forget is called and every PartText of
     /// them is dropped.
@@ -1119,9 +1182,10 @@ impl Part {
 
     /// SetBytes replaces the part's content, discarding any parsed tree or
     /// patch (and the package's cached view of it, for content types and
-    /// relationships).
+    /// relationships). XML in UTF-16 is stored in UTF-8, as a part that is
+    /// edited is.
     pub fn set_bytes(&self, b: &[u8]) {
-        self.m.replace(Content::Bytes(Rc::new(b.to_vec())));
+        self.m.replace(self.pkg.utf8_xml(&self.m.name, b));
         self.drop_cached();
     }
 }
@@ -1154,7 +1218,7 @@ impl Part {
                 m.name
             );
         }
-        if p.original().as_bytes() != &*m.original()? {
+        if p.original().as_bytes() != &*m.original_shared()? {
             gostd::bail!("opc: {}: the patch is not over the part's original", m.name);
         }
         m.doc.set(None);
@@ -1183,6 +1247,7 @@ impl Part {
             return false;
         }
         m.orig.take();
+        m.decoded.take();
         m.counted.set(false);
         true
     }

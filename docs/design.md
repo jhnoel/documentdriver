@@ -364,6 +364,20 @@ serialised back.
 - Save to a temporary file, then rename it over the original atomically.
 - A no-op save writes nothing.
 
+### UTF-16
+
+- `opc` decodes, for all formats: a part whose bytes start with a UTF-16
+  byte order mark has a text in UTF-8 beside its stored bytes
+  (`Part.Text`, `OriginalString`, `Tree`, `SetPatch`), and its XML
+  declaration then names UTF-8. `Bytes`, `Original`, hashes and copies of
+  an unchanged part are the stored bytes. Only an edited part is written in
+  UTF-8 (`docs/contract.md`, section 9).
+- XML asks for the mark on UTF-16, so UTF-16 without one is not
+  recognised. Malformed UTF-16 (an odd length, a surrogate without its
+  pair) is not decoded, and the part cannot be read.
+- The decoded length is checked before anything is decoded, and counts
+  against `MaxPartSize` and `MaxTotalSize` beside the stored bytes.
+
 ### Lossless XML tree
 
 - Parsing: a custom tokenizer keeps each node's original byte span,
@@ -3291,7 +3305,7 @@ Reading:
   main part's relationships, the target resolved like every other, with no
   fallback to a conventional name
   (`TestCommentPartsByRelationship`).
-- A part with a UTF-16 byte order mark is transcoded before it is parsed.
+- A part in UTF-16 is read as its text in UTF-8 (UTF-16, under Engine).
 - A stored `w14:paraId` is the paragraph's address even when it repeats
   (`id~2`) or is 80000000 or above: rewriting it would change addresses
   between saves and break the `w15` references to it. Only a value that is
@@ -3406,10 +3420,8 @@ only marks the span leaves it.
   find output on the fixtures, authored files and corpus/lo is
   byte-identical to the eager, pre-normalising model (14,405 corpus XML
   parts contain CR).
-- UTF-16 rule: the read model transcodes a part with a UTF-16 byte order
-  mark into a private tree; the working tree reads UTF-8 only, so such a
-  part fails to open for editing and no span is computed over text read
-  differently (no corpus/lo part is UTF-16).
+- UTF-16 rule: read and edit work on the opc package's text of the part in
+  UTF-8 (UTF-16, under Engine).
 - Strict: `model.WordML` is the transitional and Strict family; Strict
   documents read like transitional ones (docxdriver refuses them). An
   operation that cannot write Strict refuses with `model.ErrStrict`

@@ -2,16 +2,14 @@ package model
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Namespaces the read model checks.
@@ -46,13 +44,10 @@ type XML struct {
 // at <line>:<column>: <what>", docxdriver's wording, positioned in the
 // line-end-normalised text as docxdriver's parser sees it.
 //
-// UTF-16 rule: a part with a UTF-16 byte order mark is transcoded to UTF-8
-// first (its declared encoding then says UTF-8), as docxdriver's parser
-// reads UTF-16. Such a tree is the read model's own; the edit side's
-// working tree reads UTF-8 only and refuses the part (no corpus/lo part is
-// UTF-16).
+// A part with a UTF-16 byte order mark is parsed from its text in UTF-8,
+// which is what the opc package's tree of it holds too.
 func ParseXML(b []byte) (*XML, error) {
-	b = utf16ToUTF8(b)
+	b = utf8Text(b)
 	d, err := tree.Parse(b)
 	if err != nil {
 		return nil, parseFailure(b)
@@ -64,7 +59,7 @@ func ParseXML(b []byte) (*XML, error) {
 // as docxdriver does: it parses the line-end-normalised bytes, so the
 // position is counted there.
 func parseFailure(b []byte) error {
-	n := normalizeLineEnds(utf16ToUTF8(b))
+	n := normalizeLineEnds(utf8Text(b))
 	_, err := tree.Parse(n)
 	if err == nil {
 		// Unreachable: line ends do not change well-formedness.
@@ -73,45 +68,24 @@ func parseFailure(b []byte) error {
 	return parseError(n, err)
 }
 
-// isUTF16 reports whether b starts with a UTF-16 byte order mark.
-func isUTF16(b []byte) bool {
-	return bytes.HasPrefix(b, []byte{0xFF, 0xFE}) || bytes.HasPrefix(b, []byte{0xFE, 0xFF})
-}
-
-// utf16ToUTF8 transcodes a part with a UTF-16 byte order mark to UTF-8
-// and rewrites its XML declaration's encoding; other input is returned
-// unchanged. An odd trailing byte is dropped.
-func utf16ToUTF8(b []byte) []byte {
-	var order binary.ByteOrder
-	switch {
-	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
-		order = binary.LittleEndian
-	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
-		order = binary.BigEndian
-	default:
+// utf8Text returns b with UTF-16 text, by its byte order mark, in UTF-8,
+// its declaration then naming UTF-8; other bytes, malformed UTF-16
+// included, are returned unchanged.
+func utf8Text(b []byte) []byte {
+	if len(b) < 2 || !xmlscan.IsUTF16(string(b[:2])) {
 		return b
 	}
-	units := make([]uint16, 0, len(b)/2)
-	for i := 2; i+1 < len(b); i += 2 {
-		units = append(units, order.Uint16(b[i:]))
+	text, ok := xmlscan.DecodeUTF16(string(b))
+	if !ok {
+		return b
 	}
-	out := []byte(string(utf16.Decode(units)))
-	if bytes.HasPrefix(out, []byte("<?xml")) {
-		if end := bytes.Index(out, []byte("?>")); end > 0 {
-			decl := encodingDecl.ReplaceAll(out[:end], []byte("${1}UTF-8$2"))
-			out = append(decl, out[end:]...)
-		}
-	}
-	return out
+	return []byte(xmlscan.DeclareUTF8(text))
 }
 
-var encodingDecl = regexp.MustCompile(`(encoding\s*=\s*["'])[^"']*(["'])`)
-
 // normalizeLineEnds applies XML end-of-line handling to raw bytes (for
-// error positions and CDATA text), except for UTF-16 input (by its byte
-// order mark).
+// error positions and CDATA text).
 func normalizeLineEnds(b []byte) []byte {
-	if isUTF16(b) || bytes.IndexByte(b, '\r') < 0 {
+	if bytes.IndexByte(b, '\r') < 0 {
 		return b
 	}
 	out := make([]byte, 0, len(b))

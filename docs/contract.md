@@ -3480,8 +3480,12 @@ are the precise rules.
   read-back, and LibreOffice import. A vsdx save that adds or releases a picture changes
   `[Content_Types].xml`, the page's relationships and the media parts
   as §3 says; these are the op's own targets, not exceptions.
-- Content no op targeted is unchanged, byte for byte. There are three
+- Content no op targeted is unchanged, byte for byte. There are four
   exceptions:
+  - a part stored in UTF-16 (with its byte order mark) reads like any
+    other, and a save that changes it writes that part in UTF-8, with
+    the same characters and an XML declaration that says so. A UTF-16
+    part the save does not change stays as it is;
   - a docx save writes the `w14:paraId` of every paragraph that lacked
     one (§6), so that addresses stay stable;
   - an xlsx save that changes a value, a formula or the structure of a

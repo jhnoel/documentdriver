@@ -80,11 +80,10 @@ func (w *Workspace) CopySheet(from SheetRef, name, text string) (SheetRef, error
 	if err != nil {
 		return SheetRef{}, err
 	}
-	b, err := pt.Bytes()
+	src, err := pt.Text()
 	if err != nil {
 		return SheetRef{}, err
 	}
-	src := string(b)
 	var edits []xmlscan.Edit
 	copied := map[string]string{} // the target of each part's copy, by part key
 	for i := 0; i < len(src); {

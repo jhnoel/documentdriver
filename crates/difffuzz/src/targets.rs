@@ -12,7 +12,7 @@ const MAX_OUTPUT: usize = 4 << 20;
 /// The targets, by name.
 pub const NAMES: &[&str] = &[
     "xml", "scan", "lex", "codec", "zip", "inflate", "deflate", "image", "html", "strict",
-    "htmldoc", "xlsxfind",
+    "htmldoc", "xlsxfind", "utf16",
 ];
 
 /// Runs one target on `b` and renders what came of it.
@@ -30,6 +30,7 @@ pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
             "image" => run_image(b, &mut w),
             "html" => run_html(b, &mut w, false, false),
             "strict" => run_html(b, &mut w, false, true),
+            "utf16" => run_utf16(b, &mut w),
             "xlsxfind" => run_xlsx_find(b, &mut w),
             _ => run_html(b, &mut w, true, false),
         };
@@ -244,6 +245,20 @@ fn run_codec(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
         ),
     );
     Ok(())
+}
+
+/// Decodes b, with a byte order mark put before it when it has none, and
+/// parses the text.
+fn run_utf16(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
+    use ooxml_xmlscan::{declare_utf8, decode_utf16, is_utf16, utf16_size};
+    let marked = [&b"\xFF\xFE"[..], b].concat();
+    let b = if is_utf16(b) { b } else { &marked };
+    let Some(text) = decode_utf16(b) else {
+        w.extend_from_slice(b"not UTF-16\n");
+        return Ok(());
+    };
+    put(w, format_args!("{}\n", utf16_size(b).unwrap_or_default()));
+    run_xml(declare_utf8(&text).as_bytes(), w)
 }
 
 fn run_zip(b: &[u8], w: &mut Vec<u8>) -> Result<()> {

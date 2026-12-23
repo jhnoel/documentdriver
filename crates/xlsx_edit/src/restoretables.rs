@@ -293,8 +293,8 @@ impl Workspace {
     /// change, or changed otherwise, is left as it is.
     pub(crate) fn settle_space(&self, part: &str) -> std::result::Result<(), gostd::Error> {
         let pt = self.pkg.part(part)?;
-        let orig = pt.original()?;
-        let cur = pt.bytes()?;
+        let orig = pt.original_rc()?.unwrap_or_default().as_bytes().to_vec();
+        let cur = pt.text()?;
         if orig == cur {
             return Ok(());
         }

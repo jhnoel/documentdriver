@@ -71,7 +71,7 @@ impl Workspace {
             return Ok(ref_);
         }
         let rels_name = rels.name();
-        let src = text_of(self.pkg.part(&rels_name)?.bytes()?);
+        let src = text_of(self.pkg.part(&rels_name)?.text()?);
         let mut edits = Vec::new();
         // The target of each part's copy, by part key.
         let mut copied: HashMap<String, String> = HashMap::new();

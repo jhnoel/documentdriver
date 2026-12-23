@@ -270,3 +270,26 @@ fn byte_order_mark() {
     same_find(form);
     same_edits(&every_member("v5-glue", form));
 }
+
+/// A drawing whose parts are stored in UTF-16, of either byte order, is read,
+/// searched and edited like one in UTF-8, and an edit writes the parts it
+/// changes in UTF-8 (apply_to holds the others to their bytes).
+#[test]
+fn utf16() {
+    for bytes in [u16::to_le_bytes, u16::to_be_bytes] {
+        let form = |b: &[u8]| -> Vec<u8> {
+            let text = std::str::from_utf8(b).unwrap();
+            let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+            let text = text.replacen("encoding=\"UTF-8\"", "encoding=\"UTF-16\"", 1);
+            let units = std::iter::once(0xFEFF).chain(text.encode_utf16());
+            units.flat_map(bytes).collect()
+        };
+        same_find(form);
+        let d = every_member("v5-glue", form);
+        same_edits(&d);
+        let (_, _, out) = apply_to(&d, PLANS[0]);
+        let page = laws::parts(&out).unwrap()["/visio/pages/page1.xml"].clone();
+        let page = String::from_utf8(page).unwrap();
+        assert!(page.starts_with('<') && !page.contains("UTF-16"), "{page}");
+    }
+}

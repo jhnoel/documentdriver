@@ -33,15 +33,9 @@ func (p *Package) MainPart(kind string, relTypes ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return p.MainPartOf(kind, rels.All(), relTypes...)
-}
-
-// MainPartOf is MainPart over package relationships the caller read
-// itself: docx reads a relationships part in UTF-16, which Rels does not.
-func (p *Package) MainPartOf(kind string, rels []Relationship, relTypes ...string) (string, error) {
 	var first Relationship
 	count := 0
-	for _, r := range rels {
+	for _, r := range rels.All() {
 		if r.External() || !slices.ContainsFunc(relTypes, func(want string) bool { return ctypes.Is(r.Type, want) }) {
 			continue
 		}
@@ -52,7 +46,7 @@ func (p *Package) MainPartOf(kind string, rels []Relationship, relTypes ...strin
 	if count == 0 {
 		return "", p.disagreement(&MainPartError{Kind: kind})
 	}
-	name, err := (&Rels{source: "/"}).TargetPart(first)
+	name, err := rels.TargetPart(first)
 	if err == nil && name == "/" {
 		err = errors.New("opc: relationship " + first.ID + " names no part")
 	}
