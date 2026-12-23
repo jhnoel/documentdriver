@@ -109,12 +109,13 @@ func SetWith(o Object, html string, rels Rels) error { return SetAt(o, html, rel
 // writes nothing. A placeholder keeps its equation's bytes wherever the
 // html places it.
 //
-// Another branch holding the same equations follows every edit. One
-// that does not (PowerPoint's picture fallback, whose picture shows the
-// equations) is written with the html's text alone, provided every
-// equation stays, in its order; a delete or a reorder, which would leave
-// the picture showing what the choice no longer holds, fails with
-// ErrUnsupported.
+// Another branch holding the same equations follows every edit. A picture
+// of the text (PictureFallback, as PowerPoint writes it) is left as it is:
+// text written there would show on top of the picture. One without the
+// equations and no picture is written with the html's text alone. In both
+// every equation must stay, in its order: a delete or a reorder, which
+// would leave the branch showing what the choice no longer holds, fails
+// with ErrUnsupported.
 //
 // also are other names of the text (an alias, $d, of an object the plan
 // made), which data-refs and del entries may use in place of at.
@@ -139,6 +140,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 	}
 	// What each branch is made to show.
 	wants := make([]Body, o.Branches())
+	pictures := pictureBranches(o)
 	for i := range wants {
 		wants[i] = want
 		if i == 0 || sameEquations(eqs0, eqList(o.TextBody(i))) {
@@ -151,7 +153,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 	}
 	need := false
 	for i := range o.Branches() {
-		if o.TextBody(i) == nil {
+		if o.TextBody(i) == nil && !pictures[i] {
 			need = true
 		}
 	}
@@ -171,6 +173,9 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 	dirty := false
 	var before []string
 	for i := range frags {
+		if pictures[i] {
+			continue
+		}
 		body := o.TextBody(i)
 		before = append(before, linkIDs(body)...)
 		g := gone
@@ -201,6 +206,9 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		return err
 	}
 	for i := range o.Branches() {
+		if pictures[i] {
+			continue
+		}
 		body := o.TextBody(i)
 		if body == nil {
 			return inVersion(i, fmt.Errorf("%w: the text body is missing after writing", ErrInexpressible))

@@ -55,7 +55,8 @@ impl TextSet {
         let spelled: Vec<&str> = also.iter().map(String::as_str).collect();
         let rels = Some(Rc::new(h.rels()) as Rc<dyn pptx_ops_text::Rels>);
         let write = || pptx_ops_text::set_at(&*h, &self.html, rels, &at, &self.delete, &spelled);
-        if let Err(err) = text_timing::follow_animations(&h, write) {
+        let follow = || text_timing::follow_animations(&h, write);
+        if let Err(err) = t.note_stale_picture(&h, &at, follow) {
             let field = if err.is(&pptx_ops_text::err_unsupported()) && !self.delete.is_empty() {
                 "delete" // the deletion is what the picture fallback cannot follow
             } else {
@@ -85,6 +86,47 @@ impl TextSet {
 }
 
 impl Tx {
+    /// noteStalePicture runs write, a write of h's text (at the address at),
+    /// and records whether it leaves the picture fallback of the text, which
+    /// no write changes, showing a text that is not the object's any more.
+    pub(crate) fn note_stale_picture(
+        &self,
+        h: &Handle,
+        at: &str,
+        write: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        if !pptx_ops_text::picture_fallback(h) {
+            return write();
+        }
+        let shown = || h.text_body(0).map(|b| b.bytes().to_vec());
+        let before = shown();
+        write()?;
+        let after = shown();
+        if before == after {
+            return Ok(());
+        }
+        self.stale_pictures.borrow_mut().retain(|s| s != at);
+        let input = h.original_text_body(0)?.map(|b| b.bytes().to_vec());
+        if input.is_none() || input != after {
+            self.stale_pictures.borrow_mut().push(at.to_string());
+        }
+        Ok(())
+    }
+
+    /// StalePictures returns the addresses of the objects a text the plan
+    /// wrote is in (slide3/s17) whose picture fallback still shows the text
+    /// as it was, each once, in the order first written.
+    pub fn stale_pictures(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for at in self.stale_pictures.borrow().iter() {
+            let object = at.splitn(3, '/').take(2).collect::<Vec<_>>().join("/"); // a table cell's is its table's
+            if !out.contains(&object) {
+                out.push(object);
+            }
+        }
+        out
+    }
+
     /// followEquations records what an html SetAt accepted did to the
     /// equations of the text at the address at (named ats in the html):
     /// the input's number of each equation it keeps, in their new order,

@@ -188,10 +188,38 @@ func TestEquationParse(t *testing.T) {
 	}
 }
 
-// TestEquationFallback: the shape PowerPoint writes, an a14 choice with
-// the equation and a fallback whose picture shows it (Apache POI
-// stress013.pptx slide5 s34). The fallback can follow text edits that
-// keep the equations where they are, not a move or a delete.
+// TestPictureFallback: a version PowerPoint filled with a picture of the
+// text is never written: not by an edit, and an edit it cannot follow is
+// refused. One with a picture fill and visible text is no picture of it.
+func TestPictureFallback(t *testing.T) {
+	choice := sp(`<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Area is </a:t></a:r>` + eqDisplay + `</a:p></p:txBody>`)
+	fill := func(text string) string {
+		s := sp(`<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t>` + text + `</a:t></a:r></a:p></p:txBody>`)
+		return strings.Replace(s, "<p:spPr/>", `<p:spPr><a:blipFill><a:blip/></a:blipFill></p:spPr>`, 1)
+	}
+	picture := fill("\u00a0")
+	f := newFake(t, choice, picture)
+	if !PictureFallback(f) || PictureFallback(newFake(t, choice, fill("Area is x"))) || PictureFallback(newFake(t, sp(diagramBody), picture)) {
+		t.Error("PictureFallback")
+	}
+	if err := SetAt(f, "<p>Volume is "+eqPH("1")+" now</p>", nil, "slide1/s3", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := RenderAt(ReadBody(f.body(0)), "slide1/s3"); got != "<p>Volume is "+eqPH("1")+" now</p>" {
+		t.Errorf("choice: %s", got)
+	}
+	if f.xml(1) != picture {
+		t.Errorf("the picture version was written: %s", f.xml(1))
+	}
+	if err := SetAt(f, "<p>none</p>", nil, "slide1/s3", []string{"slide1/s3/equation:1"}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("delete: %v", err)
+	}
+}
+
+// TestEquationFallback: an a14 choice with the equation and a fallback
+// without it, which holds text and no picture. The fallback can follow
+// text edits that keep the equations where they are, not a move or a
+// delete.
 func TestEquationFallback(t *testing.T) {
 	choice := sp(`<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr/>` + eqDisplay + `<a:endParaRPr lang="en-US"/></a:p></p:txBody>`)
 	picture := sp(`<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p></p:txBody>`)

@@ -57,6 +57,9 @@ type Tx struct {
 	// number of each equation it now holds, in order; a text it lacks
 	// still numbers its equations as the input did.
 	eqOrigin map[string][]int
+	// stalePictures are the texts (textAddr) whose picture fallback shows
+	// them as they were before the plan, in the order first written.
+	stalePictures []string
 	// made are the objects the plan created (object.add, the copy of
 	// object.duplicate with its descendants, group.create), by
 	// edit.Ref.Key: their equations are not the input's, so deleting

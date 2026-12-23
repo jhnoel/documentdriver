@@ -151,12 +151,13 @@ pub fn set_with(
 /// writes nothing. A placeholder keeps its equation's bytes wherever the
 /// html places it.
 ///
-/// Another branch holding the same equations follows every edit. One
-/// that does not (PowerPoint's picture fallback, whose picture shows the
-/// equations) is written with the html's text alone, provided every
-/// equation stays, in its order; a delete or a reorder, which would leave
-/// the picture showing what the choice no longer holds, fails with
-/// ErrUnsupported.
+/// Another branch holding the same equations follows every edit. A picture
+/// of the text (PictureFallback, as PowerPoint writes it) is left as it is:
+/// text written there would show on top of the picture. One without the
+/// equations and no picture is written with the html's text alone. In both
+/// every equation must stay, in its order: a delete or a reorder, which
+/// would leave the branch showing what the choice no longer holds, fails
+/// with ErrUnsupported.
 ///
 /// also are other names of the text (an alias, $d, of an object the plan
 /// made), which data-refs and del entries may use in place of at.
@@ -187,6 +188,7 @@ pub fn set_at(
     let branches = o.branches();
     // What each branch is made to show.
     let mut wants = Vec::new();
+    let pictures = picture_branches(o);
     for i in 0..branches {
         if i == 0 || same_equations(&eqs0, &eq_list(o.text_body(i))) {
             wants.push(want.clone());
@@ -198,14 +200,21 @@ pub fn set_at(
         }
         wants.push(without_equations(&want));
     }
-    if (0..branches).any(|i| o.text_body(i).is_none()) {
+    if (0..)
+        .zip(&pictures)
+        .any(|(i, picture)| !picture && o.text_body(i).is_none())
+    {
         o.ensure(&Path::default(), &p("txBody"))?;
         o.ensure(&Path(vec![p("txBody")]), &a("bodyPr"))?;
     }
     let mut frags: Vec<Option<Vec<u8>>> = Vec::new();
     let mut before = Vec::new();
     let none = BTreeMap::new();
-    for (i, want) in (0..).zip(&wants) {
+    for ((i, want), &picture) in (0..).zip(&wants).zip(&pictures) {
+        if picture {
+            frags.push(None);
+            continue;
+        }
         let body = o.text_body(i);
         before.extend(link_ids(body));
         let g = if same_equations(&eqs0, &eq_list(body)) {
@@ -232,7 +241,10 @@ pub fn set_at(
         Some(r) => Some(&**r),
         None => None,
     };
-    for (i, want) in (0..).zip(&wants) {
+    for ((i, want), &picture) in (0..).zip(&wants).zip(&pictures) {
+        if picture {
+            continue;
+        }
         let e = err_inexpressible();
         let Some(body) = o.text_body(i) else {
             return Err(in_version(

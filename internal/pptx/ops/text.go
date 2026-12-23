@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"maps"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/text"
 )
@@ -53,7 +55,8 @@ func (o *TextSet) apply(t *Tx) error {
 	for _, s := range t.slideSpellings(h.Ref().Part()) {
 		also = append(also, s+strings.TrimPrefix(at, edit.SlideName(h.Ref().Part())))
 	}
-	if err := followAnimations(h, func() error { return text.SetAt(h, o.HTML, h.Rels(), at, o.Delete, also...) }); err != nil {
+	write := func() error { return text.SetAt(h, o.HTML, h.Rels(), at, o.Delete, also...) }
+	if err := t.noteStalePicture(h, at, func() error { return followAnimations(h, write) }); err != nil {
 		field := "html"
 		if errors.Is(err, text.ErrUnsupported) && len(o.Delete) > 0 {
 			field = "delete" // the deletion is what the picture fallback cannot follow
@@ -73,6 +76,52 @@ func (o *TextSet) apply(t *Tx) error {
 		copy(t.deletedEquations[n:], inputAddresses(t.deletedEquations[n:], at, t.inputCell(h.Ref(), o.Cell.Row, o.Cell.Col)))
 	}
 	return nil
+}
+
+// noteStalePicture runs write, a write of h's text (at the address at), and
+// records whether it leaves the picture fallback of the text, which no
+// write changes, showing a text that is not the object's any more.
+func (t *Tx) noteStalePicture(h *edit.Handle, at string, write func() error) error {
+	if !text.PictureFallback(h) {
+		return write()
+	}
+	bytesOf := func(body *tree.Node) []byte {
+		if body == nil {
+			return nil
+		}
+		return bytes.Clone(body.Bytes())
+	}
+	before := bytesOf(h.TextBody(0))
+	if err := write(); err != nil {
+		return err
+	}
+	after := bytesOf(h.TextBody(0))
+	if bytes.Equal(before, after) {
+		return nil
+	}
+	t.stalePictures = slices.DeleteFunc(t.stalePictures, func(s string) bool { return s == at })
+	input, err := h.OriginalTextBody(0)
+	if err != nil {
+		return err
+	}
+	if input == nil || !bytes.Equal(bytesOf(input), after) {
+		t.stalePictures = append(t.stalePictures, at)
+	}
+	return nil
+}
+
+// StalePictures returns the addresses of the objects a text the plan wrote
+// is in (slide3/s17) whose picture fallback still shows the text as it was,
+// each once, in the order first written.
+func (t *Tx) StalePictures() []string {
+	var out []string
+	for _, at := range t.stalePictures {
+		parts := strings.SplitN(at, "/", 3) // a table cell's is its table's
+		if o := strings.Join(parts[:min(2, len(parts))], "/"); !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // followEquations records what an html SetAt accepted did to the

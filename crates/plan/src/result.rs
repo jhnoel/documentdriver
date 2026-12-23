@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 /// Hazard is a place where the document, after a plan, contradicts
 /// itself, as the format's read model reports it. Kinds are the format's
-/// (pptx: stale-connector, dangling-glue, group-frame, inset-overflow). New is set when
+/// (pptx: stale-connector, dangling-glue, group-frame, inset-overflow,
+/// stale-picture). New is set when
 /// the output has an occurrence of the fault that the input did not have
 /// (MarkNew).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]

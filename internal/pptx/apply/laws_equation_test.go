@@ -27,6 +27,9 @@ const (
 	lawEqDisplay = `<a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>E</m:t></m:r><m:r><m:t>=</m:t></m:r><m:r><m:t>m</m:t></m:r></m:oMath></m:oMathPara></a14:m>`
 )
 
+// eqPicture is the fill of PowerPoint's picture fallback, without the image.
+const eqPicture = `<a:blipFill><a:blip/><a:stretch><a:fillRect/></a:stretch></a:blipFill>`
+
 // eqSlide returns a slide with a plain shape s2 and three equation
 // shapes, reduced from corpus decks:
 //
@@ -35,8 +38,9 @@ const (
 //   - s4, LibreOffice's import-characters.pptx slide1 s5: an equation in
 //     a shape outside mc:AlternateContent, a14 declared on the shape;
 //   - s5, Apache POI stress013.pptx slide5 s34 (as mcTextSlide's s3):
-//     an a14 choice holding the equation and a fallback whose picture
-//     shows it, with one transparent space of text.
+//     an a14 choice holding the equation and a fallback filled with a
+//     picture of it (its image left out), with one transparent space of
+//     text.
 func eqSlide() []byte {
 	para := func(inner string) string {
 		return `<a:p><a:pPr marL="0" indent="0"><a:buNone/></a:pPr>` + inner + `</a:p>`
@@ -54,7 +58,7 @@ func eqSlide() []byte {
 		pptxtest.Shape(2, "Title"),
 		pandoc,
 		bare,
-		mcShape(textBox("5", "<a:noFill/>", body(`<a:p><a:pPr/>`+lawEqDisplay+`<a:endParaRPr lang="en-US" sz="3600"/></a:p>`)), textBox("5", "<a:noFill/>", picture)),
+		mcShape(textBox("5", "<a:noFill/>", body(`<a:p><a:pPr/>`+lawEqDisplay+`<a:endParaRPr lang="en-US" sz="3600"/></a:p>`)), textBox("5", eqPicture, picture)),
 	)
 }
 
@@ -229,5 +233,64 @@ func TestEquationPlaceholders(t *testing.T) {
 	}
 	if !bytes.Equal([]byte(cut(before)), []byte(cut(after))) {
 		t.Errorf("bytes outside the shape changed")
+	}
+}
+
+// TestStalePicture: an edit of a text PowerPoint keeps a picture of leaves
+// the picture version's bytes as they were and reports stale-picture; one
+// the plan takes back reports nothing and writes the input.
+func TestStalePicture(t *testing.T) {
+	src := pptxtest.Deck(t, eqSlide())
+	fallback := func(path string) string {
+		s := eqSlideXML(t, path)
+		i := strings.LastIndex(s, "<mc:Fallback>")
+		return s[i : i+strings.Index(s[i:], "</mc:Fallback>")]
+	}
+	shown := eqHTMLOf(t, src, "slide1/s5")
+	set := func(html string) map[string]any {
+		return map[string]any{"op": "text.set", "at": "slide1/s5", "html": html}
+	}
+	edited := strings.Replace(shown, "<p>", "<p>Mass is ", 1)
+	for _, c := range []struct {
+		name  string
+		ops   []any
+		stale bool
+	}{
+		{"text.set", []any{set(edited)}, true},
+		{"object.set", []any{map[string]any{"op": "object.set", "at": "slide1/s5", "html": strings.ReplaceAll(edited, "slide1/s5/", "")}}, true},
+		{"taken back", []any{set(edited), set(shown)}, false},
+		{"unchanged", []any{set(shown)}, false},
+		{"another shape", []any{map[string]any{"op": "text.set", "at": "slide1/s2", "html": "<p>x</p>"}}, false},
+	} {
+		plan, err := json.Marshal(map[string]any{"ops": c.ops})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(t.TempDir(), "out.pptx")
+		res, err := Run(src, plan, Options{Out: out})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var got []string
+		for _, h := range res.Hazards {
+			got = append(got, fmt.Sprintf("%s %s %v", h.Kind, h.ID, h.New))
+		}
+		want := ""
+		if c.stale {
+			want = "stale-picture slide1/s5 true"
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s: hazards %v, want %q", c.name, got, want)
+		}
+		if _, err := os.Stat(out); err != nil {
+			continue // nothing to write
+		}
+		if a, b := fallback(src), fallback(out); a != b {
+			t.Errorf("%s: the picture version changed:\n%s", c.name, b)
+		}
+		if h := eqHTMLOf(t, out, "slide1/s5"); strings.Contains(h, "Mass is") != c.stale {
+			t.Errorf("%s: read shows %s", c.name, h)
+		}
 	}
 }

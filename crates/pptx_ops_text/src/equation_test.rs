@@ -164,11 +164,41 @@ fn addresses_that_name_nothing_are_refused() {
     }
 }
 
-/// The shape PowerPoint writes, an a14 choice with the equation and a
-/// fallback whose picture shows it: the fallback can follow text edits
-/// that keep the equations where they are, not a move or a delete.
+/// A version PowerPoint filled with a picture of the text is never written:
+/// not by an edit, and an edit it cannot follow is refused. One with a
+/// picture fill and visible text is no picture of it.
 #[test]
-fn a_picture_fallback_follows_text_edits_only() {
+fn a_picture_fallback_is_left_alone() {
+    let choice = sp(&format!(
+        "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Area is </a:t></a:r>{EQ_DISPLAY}</a:p></p:txBody>"
+    ));
+    let fill = |text: &str| {
+        sp(&format!(
+            r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t>{text}</a:t></a:r></a:p></p:txBody>"#
+        ))
+        .replacen("<p:spPr/>", "<p:spPr><a:blipFill><a:blip/></a:blipFill></p:spPr>", 1)
+    };
+    let picture = fill("\u{a0}");
+    let f = Fake::new(&[&choice, &picture]);
+    assert!(picture_fallback(&f));
+    assert!(!picture_fallback(&Fake::new(&[
+        &choice,
+        &fill("Area is x")
+    ])));
+    let plain = sp("<p:txBody><a:bodyPr/><a:p><a:r><a:t>a</a:t></a:r></a:p></p:txBody>");
+    assert!(!picture_fallback(&Fake::new(&[&plain, &picture])));
+    let edited = format!("<p>Volume is {} now</p>", eq_ph(1));
+    set_eq(&f, &edited, &[]).unwrap();
+    assert_eq!((shown(&f, 0), f.xml(1)), (edited, picture));
+    let err = set_eq(&f, "<p>none</p>", &["slide1/s3/equation:1"]).unwrap_err();
+    assert!(err.is(&err_unsupported()), "{err}");
+}
+
+/// An a14 choice with the equation and a fallback without it, which holds
+/// text and no picture: the fallback can follow text edits that keep the
+/// equations where they are, not a move or a delete.
+#[test]
+fn a_text_fallback_follows_text_edits_only() {
     let choice = sp(&format!(
         r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr/>{EQ_DISPLAY}<a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
     ));

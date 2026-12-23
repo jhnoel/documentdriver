@@ -1659,10 +1659,13 @@ PowerPoint; each says what it rests on.
   equation as the body's own `a14:m` bytes, so a move (within or across
   paragraphs) keeps it exactly, and leaves out the ones deleted. A
   paragraph holding one is no longer "hidden content". Another branch
-  with byte-identical equations follows every edit; one without them
-  (PowerPoint's picture fallback) is written with the html's text
-  alone when the equations stay, in order, and a delete or reorder is
-  `ErrUnsupported`. The read-back check renumbers the wanted body's
+  with byte-identical equations follows every edit. PowerPoint's
+  fallback is a picture of the whole text (a picture fill, and one
+  transparent space as text; all five in the corpus): it is left alone
+  (`PictureFallback`), since text written there showed on top of the
+  picture, and the plan reports `stale-picture`. A branch without the
+  equations and no picture is written with the html's text alone. A
+  delete or reorder is `ErrUnsupported` with either. The read-back check renumbers the wanted body's
   equations where they stand. The content is not shown: LaTeX needs
   `internal/docx/math`, which pptx may not import (a move to a shared
   package is proposed).

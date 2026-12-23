@@ -60,6 +60,9 @@ pub struct Tx {
     /// number of each equation it now holds, in order; a text it lacks
     /// still numbers its equations as the input did.
     pub(crate) eq_origin: RefCell<BTreeMap<String, Vec<i64>>>,
+    /// stalePictures are the texts (textAddr) whose picture fallback shows
+    /// them as they were before the plan, in the order first written.
+    pub(crate) stale_pictures: RefCell<Vec<String>>,
     /// made are the objects the plan created (object.add, the copy of
     /// object.duplicate with its descendants, group.create), by
     /// edit.Ref.Key: their equations are not the input's, so deleting
@@ -121,6 +124,7 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> Result<Rc<Tx>> {
         noted_slides: RefCell::default(),
         deleted_equations: RefCell::default(),
         eq_origin: RefCell::default(),
+        stale_pictures: RefCell::default(),
         made: RefCell::default(),
         retired: RefCell::default(),
         comment_idx: RefCell::default(),

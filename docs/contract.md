@@ -2261,7 +2261,10 @@ Hazard kinds:
   shapes the plan changes, so `read` never reports it, and a shape whose
   box or any inset is not derived is not checked. The plan is applied:
   insets that fill the box are valid DrawingML, and the tool reports,
-  it does not refuse.
+  it does not refuse. `stale-picture` (the plan changed the text of an
+  object that holds a picture of it for programs that cannot show its
+  equations, §7; the picture still shows the old text; only an apply
+  reports it, never `read`).
 - **docx**: the findings of the integrity check, which is the same
   check that guards a save (§10); there is no second detector. `kind` is
   the finding's class (`schema`, `xml`, `integrity` or `package`), `id` the part or the
@@ -2717,10 +2720,11 @@ that names no equation of the text being replaced (another object's,
 a number past the last), or names one twice, is `not_found` at
 `ops[n].html` or `ops[n].delete[i]`. An object PowerPoint writes in
 `mc:AlternateContent`, an a14 choice with the equation and a fallback
-whose picture shows it, is written in both: the fallback takes the
-html's text without the equations, so an edit that keeps every
-equation, in its order, is written; deleting or reordering an
-equation, which the picture could not follow, is refused
+whose picture shows the whole text, takes an edit that keeps every
+equation, in its order: the choice is written and the fallback, picture
+and all, stays as it was, reported as the hazard `stale-picture` (a
+fallback that holds text and no picture is written too, without the
+equations). Deleting or reordering an equation is refused
 (`operation_failed` at `ops[n].delete`, or `ops[n].html` for a
 reorder). An `a14:m` inside a paragraph's own
 `mc:AlternateContent` is not shown; such a paragraph is rewritten
