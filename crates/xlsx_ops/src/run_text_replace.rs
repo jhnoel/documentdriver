@@ -166,7 +166,6 @@ impl TextReplace {
             .into());
         }
         let tables = env.ws.tables(&s.name()).map_err(at)?;
-        let anchors = s.anchors();
         let refused = |msg: &str, detail| {
             Err(Rejection {
                 detail,
@@ -213,14 +212,11 @@ impl TextReplace {
             if text == was {
                 continue;
             }
-            for a in anchors.iter() {
-                let (r1, c1, r2, c2) = a.ref_.bounds();
-                if (r1 != r2 || c1 != c2) && a.ref_.contains(c.row, c.col) {
-                    return refused(
-                        "cannot replace inside an array or data table",
-                        format!("an array or data table at {}", a.ref_.string()),
-                    );
-                }
+            if let Some(a) = s.array_at(c.row, c.col) {
+                return refused(
+                    "cannot replace inside an array or data table",
+                    format!("an array or data table at {}", a.ref_.string()),
+                );
             }
             for t in tables.iter() {
                 let (r1, ..) = t.ref_.bounds();
