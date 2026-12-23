@@ -664,7 +664,7 @@ class Plan(_Plan):
                         position: Optional[Literal["before", "after"]] = None) -> "Plan":
         r"""sheet.duplicate
 
-        Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.
+        Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks, print settings and tables, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. Each table gets a new name, made as Excel makes one (Sales copied is Sales3), and the copy's formulas that name a table of the sheet name its copy. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy, each copied table and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.
 
         example:
           plan.sheet_duplicate(at="sheet:Budget", name="Budget 2025")

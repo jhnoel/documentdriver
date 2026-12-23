@@ -430,6 +430,51 @@ fn scaling_growing_both() {
     });
 }
 
+/// tables_book is a sheet of n tables, one below the other, each read
+/// by a formula beside it.
+fn tables_book(n: usize) -> Book {
+    let (mut rows, mut tables) = (String::new(), Vec::new());
+    for k in 0..n {
+        let r = 2 * k + 1;
+        write!(
+            rows,
+            r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>Item</t></is></c><c r="C{r}"><f>SUM(Block{k}_x[Item])</f></c></row><row r="{}"><c r="A{}"><v>1</v></c></row>"#,
+            r + 1,
+            r + 1
+        )
+        .unwrap();
+        tables.push(format!(
+            r#"<table id="{}" name="Block{k}_x" displayName="Block{k}_x" ref="A{r}:A{}"><tableColumns count="1"><tableColumn id="1" name="Item"/></tableColumns></table>"#,
+            k + 1,
+            r + 1
+        ));
+    }
+    let mut budget = sheet("Budget", rows);
+    budget.tables = tables;
+    Book {
+        sst: sst(),
+        sheets: vec![budget],
+        ..Book::default()
+    }
+}
+
+/// Copying a sheet's tables is linear in the tables and in the formulas that
+/// read them, not a scan of every table per formula.
+#[test]
+fn scaling_sheet_duplicate_tables() {
+    let name = "sheet.duplicate, many tables";
+    let setup: Setup = &|n| {
+        let copy = xlsx_ops::SheetDuplicate {
+            at: at_sheet("sheet:Budget"),
+            name: "Copy".into(),
+            ..Default::default()
+        };
+        dry_run(|| tables_book(n), vec![Box::new(copy)])
+    };
+    scales("scaling_test::scaling_sheet_duplicate_tables", name, setup);
+    time_scales("scaling_test::scaling_sheet_duplicate_tables", name, setup);
+}
+
 /// Copying a sheet's scoped names, and reporting each copy as changed, is
 /// linear in the names, not a scan of every name per copied one.
 #[test]

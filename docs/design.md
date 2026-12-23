@@ -4738,8 +4738,7 @@ then a verification pass that owns the design. What it settled:
 - Relationships (`edit.CopyableRel`): external hyperlinks are kept with
   their ids; a printer settings part is copied beside the source's
   (`printerSettingsN`, first free N) and the copied relationship
-  retargeted; anything else refuses by name. Tables need workbook-wide
-  unique names and ids, drawings and charts their own parts and ids,
+  retargeted; tables are below; anything else refuses by name. Drawings and charts their own parts and ids,
   comments a VML drawing, pivot tables their caches: each is a copy of
   its own with renaming rules, left for later.
 - Names: each sheet-scoped name of the source is appended with all its
@@ -4769,6 +4768,24 @@ then a verification pass that owns the design. What it settled:
   VML 19, other parts 42, non-worksheets 8); 4 unreadable. 15 sampled
   outputs recalculated by LibreOffice (`--recalc`) give the copy the
   source's values. Not opened in Excel.
+- Tables (Rust, 2026-12-23; `copytables.rs`): each table of the sheet is
+  copied to a part of its own (`tables/tableN.xml`, first free N) under
+  the relationship id the source uses, so `tableParts` stays as copied.
+  Its id is one past the largest table id of the package, and its name
+  the source's followed by the number after that id. That rule is read
+  off workbooks Excel 16 wrote, each with tables that are copies:
+  closedxml TableStyle-input.xlsx (Table2 to Table24, id 3, and Table25,
+  id 4), apache-poi ConditionalFormattingSamples.xlsx (Table6 to Table69,
+  id 8, and Table610, id 9) and dataValidationTableRange.xlsx (`_1` to
+  `_17`, id 6, and `_17` to `_179`, id 8). Unconfirmed, as no file shows
+  them: the next number when the name is taken, a `_` before the number
+  when the name would be a cell (Tax and 5), and a name cut to stay
+  within 255 characters. Structured references and bare table names in
+  the copy's cells, conditional formats, validations (extension lists
+  too), its scoped names and the copied tables' own column formulas name
+  the copied table; text in quotes (`INDIRECT("Sales[Qty]")`) stays, as
+  do references to tables of other sheets. A table linked to a query or
+  an XML map is refused.
 
 ### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, accepted by the owner 2026-12-16)
 

@@ -9,21 +9,37 @@ use std::collections::{HashMap, HashSet};
 use xlsx_sml::main_child;
 
 /// CopyableRel reports whether CopySheet copies relationship r of a
-/// worksheet: an external hyperlink (kept as it is) or an internal
-/// printer settings part (the part is copied). Every other relationship
-/// (tables, drawings, comments, VML, pivot tables, controls, anything
+/// worksheet: an external hyperlink (kept as it is), an internal
+/// printer settings part (the part is copied) or a table (the caller gives
+/// the copy's text). Every other relationship (drawings, comments, VML, pivot tables, controls, anything
 /// unknown) is not copied, and the caller refuses the copy.
 pub fn copyable_rel(r: &opc::Relationship) -> bool {
     if ctypes::is(&r.type_, ctypes::REL_HYPERLINK) {
         r.external()
-    } else if ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS) {
+    } else if ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS)
+        || ctypes::is(&r.type_, ctypes::REL_TABLE)
+    {
         !r.external()
     } else {
         false
     }
 }
 
+/// PartCopy is the text of the copy of a part of a sheet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PartCopy {
+    pub part: String,
+    pub text: String,
+}
+
 impl Workspace {
+    /// sheet_rel_part is the part relationship r of the worksheet from
+    /// targets, None when the package has none.
+    pub fn sheet_rel_part(&self, from: &SheetRef, r: &opc::Relationship) -> Option<String> {
+        let part = self.pkg.rels(&from.part).ok()?.target_part(r).ok()?;
+        self.pkg.has(&part).then_some(part)
+    }
+
     /// SheetRels returns the relationships of the worksheet from (its
     /// relationships part as the plan leaves it), nil for none; an error
     /// when the part does not parse.
@@ -42,13 +58,15 @@ impl Workspace {
     /// first free N and its extension) that the copied relationship targets,
     /// one copy however many relationships target the part;
     /// a printer settings relationship whose part is missing is kept as it
-    /// is. A relationship CopyableRel refuses is an error, before anything
+    /// is. A table is copied the same way, to tables/tableN.xml with the text
+    /// tables gives for its part. A relationship CopyableRel refuses is an error, before anything
     /// is written. Then ReloadBook; it returns the new entry.
     pub fn copy_sheet(
         &self,
         from: &SheetRef,
         name: &str,
         text: &str,
+        tables: &[PartCopy],
     ) -> std::result::Result<SheetRef, gostd::Error> {
         if from.part.is_empty() {
             let err = err_not_found();
@@ -73,6 +91,10 @@ impl Workspace {
         let rels_name = rels.name();
         let src = text_of(self.pkg.part(&rels_name)?.text()?);
         let mut edits = Vec::new();
+        let tables: HashMap<String, &str> = tables
+            .iter()
+            .map(|t| (opc::part_key(&t.part), t.text.as_str()))
+            .collect();
         // The target of each part's copy, by part key.
         let mut copied: HashMap<String, String> = HashMap::new();
         let mut i = 0;
@@ -86,10 +108,7 @@ impl Workspace {
             let id = xmlscan::find_attr(&src, t, "Id")
                 .map(|a| a.value(&src))
                 .unwrap_or_default();
-            let Some(r) = by_id
-                .get(&*id)
-                .filter(|r| ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS))
-            else {
+            let Some(r) = by_id.get(&*id).filter(|r| !r.external()) else {
                 continue;
             };
             let Ok(part) = rels.target_part(r) else {
@@ -98,7 +117,10 @@ impl Workspace {
             let target = match copied.entry(opc::part_key(&part)) {
                 Entry::Occupied(e) => e.get().clone(),
                 Entry::Vacant(e) => {
-                    let target = self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?;
+                    let target = match tables.get(e.key()) {
+                        Some(text) => self.copy_table_part(text, &ref_.part)?,
+                        None => self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?,
+                    };
                     e.insert(target).clone()
                 }
             };
@@ -127,6 +149,18 @@ impl Workspace {
             ctypes::CT_PACKAGE_RELATIONSHIPS,
         )?;
         Ok(ref_)
+    }
+
+    /// copy_table_part adds a table part holding text beside the directory
+    /// of the sheet part to, as add_table_part does, and returns the target
+    /// that reaches it from the sheet.
+    fn copy_table_part(&self, text: &str, to: &str) -> gostd::Result<String> {
+        let (dir, prefix) = parts_dir(to);
+        let (n, part) = first_free(&self.pkg, |n| {
+            path::join(&[&dir, "tables", &format!("table{n}.xml")])
+        });
+        self.add_part(&part, text.as_bytes(), ctypes::CT_SPREADSHEETML_TABLE)?;
+        Ok(format!("{prefix}tables/table{n}.xml"))
     }
 
     /// copyPrinterSettings copies the printer settings part relationship r
