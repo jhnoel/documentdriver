@@ -260,6 +260,23 @@ fn save_keeps_permissions() {
     );
 }
 
+/// A file write_file replaces takes away the permissions it did not have.
+#[cfg(unix)]
+#[test]
+fn write_file_keeps_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let path = minimal();
+    let mode = |path: &str| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    for (old, want) in [(0o600, 0o600), (0o666, 0o644), (0o640, 0o640)] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(old)).unwrap();
+        write_file(&path, b"x", 0o644).unwrap();
+        assert_eq!(mode(&path), want, "over a file with mode {old:o}");
+    }
+    fs::remove_file(&path).unwrap();
+    write_file(&path, b"x", 0o644).unwrap();
+    assert_eq!(mode(&path), 0o644);
+}
+
 /// large_stored is a package with a part and a stored member of 1 MiB, in a
 /// directory of its own.
 fn large_stored() -> String {

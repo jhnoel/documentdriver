@@ -387,8 +387,14 @@ impl Write for Tee<'_> {
 /// WriteFile writes data to dst atomically, as a save does: through a
 /// temporary file beside dst, synced and renamed over it with mode perm,
 /// so dst is either the whole of data or untouched; a dst writes_into names
-/// takes the bytes itself. A failure is a *WriteError for dst.
+/// takes the bytes itself. A file already at dst takes away the permissions
+/// it does not have, so a private file stays private. A failure is a
+/// *WriteError for dst.
 pub fn write_file(dst: &str, data: &[u8], perm: u32) -> Result<()> {
+    let perm = match fs::metadata(gostd::os::path(dst)) {
+        Ok(old) if old.is_file() => perm & perm_of(&old),
+        _ => perm,
+    };
     atomic_write(dst, "", perm, &mut |w| Ok(w.write_all(data)?), None)
 }
 
