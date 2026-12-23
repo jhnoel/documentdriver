@@ -1023,7 +1023,8 @@ class Plan(_Plan):
         """
         return self._op("table.format", ("at", at), ("format", format))
 
-    def row_insert(self, *, at: str, position: Literal["before", "after"], count: int,
+    def row_insert(self, *, at: str, position: Literal["before", "after"],
+                   count: Optional[int] = None,
                    cells: Optional[Union[List[str], Tuple[str, ...]]] = None,
                    as_: Optional[str] = None) -> "Plan":
         r"""row.insert
@@ -1033,7 +1034,7 @@ class Plan(_Plan):
         fields:
           at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
           position           before|after, required. Before or after at.
-          count              integer, required. 1 to 100.
+          count              integer, default 1. 1 to 100.
           cells              list of string, optional. The new row's content, inline HTML for each cell from the left; with count 1.
           as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs.
 
@@ -1046,14 +1047,14 @@ class Plan(_Plan):
         return self._op("row.insert", ("at", at), ("position", position), ("count", count),
                         ("cells", cells), ("as", as_))
 
-    def row_delete(self, *, at: str, count: int) -> "Plan":
+    def row_delete(self, *, at: str, count: Optional[int] = None) -> "Plan":
         r"""row.delete
 
         Delete `count` rows from the row `at`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
 
         fields:
           at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
-          count              integer, required. 1 to 100, at included.
+          count              integer, default 1. 1 to 100, at included.
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
@@ -1084,7 +1085,8 @@ class Plan(_Plan):
         """
         return self._op("row.format", ("at", at), ("format", format))
 
-    def column_insert(self, *, at: str, position: Literal["before", "after"], count: int,
+    def column_insert(self, *, at: str, position: Literal["before", "after"],
+                      count: Optional[int] = None,
                       cells: Optional[Union[List[str], Tuple[str, ...]]] = None,
                       as_: Optional[str] = None) -> "Plan":
         r"""column.insert
@@ -1094,7 +1096,7 @@ class Plan(_Plan):
         fields:
           at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
           position           before|after, required. Before or after at.
-          count              integer, required. 1 to 100.
+          count              integer, default 1. 1 to 100.
           cells              list of string, optional. The new column's content, inline HTML for each cell from the top; with count 1.
           as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs.
 
@@ -1107,14 +1109,14 @@ class Plan(_Plan):
         return self._op("column.insert", ("at", at), ("position", position), ("count", count),
                         ("cells", cells), ("as", as_))
 
-    def column_delete(self, *, at: str, count: int) -> "Plan":
+    def column_delete(self, *, at: str, count: Optional[int] = None) -> "Plan":
         r"""column.delete
 
         Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.
 
         fields:
           at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
-          count              integer, required. 1 to 100, at included.
+          count              integer, default 1. 1 to 100, at included.
 
         rules:
           at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
