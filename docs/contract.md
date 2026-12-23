@@ -589,7 +589,7 @@ The tool reports hazards and never fixes them.
 | `stale_connector` | pptx, vsdx | yes | a connector end is glued but not on its site. `reason`: `off_site`, `whole_shape_glue`, `route_geometry`, `formula_not_evaluated`, `target_moved`, `site_not_derived` |
 | `dangling_glue` | pptx, vsdx | yes | glue to a missing object |
 | `group_frame` | pptx | yes | a child outside its group's frame |
-| `off_page` | vsdx | yes | an object wholly outside its page |
+| `off_page` | pptx, vsdx | yes | an object outside its slide or page. `reason`: `outside` (wholly), `crosses_edge` (partly; only for an object the plan changed, never on `read`) |
 | `text_overflow` | pptx, vsdx | no | a changed shape cannot hold its text. `reason`: `insets` (they leave no room), `box` (lower than one line or narrower than one character) |
 | `stale_picture` | pptx | no | a text was changed whose stored picture, for programs that cannot show its equations, still shows the old text |
 | `dead_reference` | xlsx, vsdx | no | a formula or link still names a shape, page or sheet the plan deleted |
@@ -977,6 +977,9 @@ listing the sites it has. An object whose stored id is empty or holds
   PowerPoint's own, as PowerPoint does; `parts` lists it. A glued
   end given a point off its site is written there and reported
   (`stale_connector`).
+- `column.insert` gives the new column its neighbour's width, as
+  PowerPoint does, so the table grows; `changed` shows its new box, and
+  a table that then crosses the slide's edge is reported (`off_page`).
 - `rot` is degrees clockwise, stored modulo 360. A new `crop` may be
   negative on a side; left plus right, or top plus bottom, of 100 or
   more is `invalid_operation`.
@@ -999,7 +1002,8 @@ listing the sites it has. An object whose stored id is empty or holds
 
 ### 9.6 Hazards
 
-`stale_connector`, `dangling_glue`, `group_frame` (on `read` too);
+`stale_connector`, `dangling_glue`, `group_frame`, `off_page` (on
+`read` too);
 `text_overflow`, `stale_picture`, `defect`.
 
 ### 9.7 Exceptions, confirmation, not supported
@@ -1040,7 +1044,7 @@ documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 | Kind | Form | Stable |
 | --- | --- | --- |
 | sheet | `sheet:Budget` | until renamed |
-| cell, range | `Budget!B2`, `Budget!A1:D10`; a name that needs it quoted as Excel does, `'Q1 Budget'!A1`. Always sheet-qualified; `$` is refused; A1 only | positional |
+| cell, range | `Budget!B2`, `Budget!A1:D10`; a name that needs it quoted as Excel does, `'Q1 Budget'!A1`. Always sheet-qualified; `$` is refused; A1 only. Unquoted, a name without blanks that is exactly a sheet's is taken | positional |
 | rows, columns | `Budget!5:7`, `Budget!C:E` | positional |
 | several areas | `Budget!A2:A10 C2` (the sheet once), where an operation takes them | positional |
 | name | `name:Tax_Rate`, `name:Budget!Local` (sheet scope) | yes |
