@@ -1,7 +1,7 @@
 # The Rust program under the Python and Node SDKs
 
 Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
-one static program per processor for Linux, linked with glibc; both take effect when the
+two programs per processor for Linux; both take effect when the
 Rust program is released. Until then the Go generators stay, and both must
 give the same files. The program in `crates/` is the one `tools/release` packages now; it gives the same output. The
 WebAssembly side of the JavaScript SDK is looked at elsewhere.
@@ -15,9 +15,9 @@ WebAssembly side of the JavaScript SDK is looked at elsewhere.
    the 21 generated files byte for byte and leaves the contract alone.
 3. **Before switch-over, stop `apply` hashing the same bytes repeatedly.** With
    large pictures the Rust program is now slower than Go, and this is why.
-4. **Ship one static binary per processor on Linux, with glibc in it.** It serves
-   glibc and musl systems, as the Go one does, and the packages keep their
-   shape. One with musl is slower, on some reads slower than Go (section 5).
+4. **Ship two binaries per processor on Linux.** One uses the system's glibc,
+   2.17 or later, and is the faster; a static one with musl is for the systems
+   without glibc. pip and npm take the right one (section 5).
 5. **Build no worker and no in-process module.** The one case for more is a
    Node or old Python host that holds a lot of memory (section 3).
 
@@ -159,14 +159,14 @@ Mac; `-programs` is for programs built on several machines.
 
 | Target | Go, MB (compressed) | Rust, MB (compressed) | Linked with | Built twice, same bytes | Run here | Needs another machine |
 |---|---:|---:|---|---|---|---|
-| Linux x86-64 | 25.1 (10.5) | 28.4 (12.1) | `rust-lld` and Ubuntu 20.04's static glibc | yes | yes: all parity cases, wheel and npm packages installed and used | no |
-| Linux arm64 | 23.2 (9.7) | 24.1 (11.3) | the same | yes | under emulation: all parity cases | a run and a timing on arm64 |
+| Linux x86-64 | 25.1 (10.5) | 27.4 (11.7); musl 27.5 (11.8) | `rust-lld`; glibc 2.17's symbols, or musl | yes | yes: all parity cases, wheel and npm packages installed and used | no |
+| Linux arm64 | 23.2 (9.7) | 24.7 (11.1); musl 23.5 (11.0) | the same | yes | under emulation: all parity cases | a run and a timing on arm64 |
 | macOS arm64 | 23.7 (9.9) | 24.1 (11.0) | here only with a hand-written library stub | no | no | **a Mac, to build and to run** |
 | Windows x86-64 | not released | 26.7 (11.8) | `rust-lld` and Rust's `rust-mingw` libraries | yes | under Wine 9 | **Windows, to run** |
 | WebAssembly | | 21.3 (8.1) | Rust's own linker | yes | in Node: `rust-check.sh wasm`, npm package used | no |
 
 Compressed is DEFLATE, which is nearly all of a wheel or npm package. The
-packages grow by about 1.6 MB; 6.6 MB of the program is fonts. Nothing but the
+packages grow by about 1.3 MB; 6.6 MB of the program is fonts. Nothing but the
 pinned Rust toolchain and the pinned files the script fetches is needed for the
 targets built here: `rust-toolchain.toml`
 names compiler 1.97.0, whose pinned and unpinned builds are the same file.
@@ -228,26 +228,17 @@ machine, not by Rust, whose own floor is 2.17.
 |---|---|---|
 | Ubuntu 24.04 (glibc 2.39), as `cargo build` does here | 2.39 | Debian 12, Ubuntu 22.04, RHEL 9 |
 | glibc 2.27 files, x86-64 and arm64 | 2.25 | CentOS 7, Ubuntu 16.04 |
+| glibc 2.17 files, x86-64 and arm64: **the release** | 2.17 | CentOS 6 |
 | musl, static | none | nothing |
 
 The 2.39 comes from two optional functions of the standard library; the
 loader refuses the program all the same. The next steps down are 2.34
 (threads were moved into `libc`) and 2.33 (`stat64`).
 
-**Lowering it needs no new tool.** `rust-lld`, which comes with the
-compiler, linked both processors' programs against files taken from Ubuntu
-18.04's `libc6`, `libc6-dev` and `libgcc1` packages, unpacked and not
-installed. That is a new input, three packages per processor to pin by sha256,
-but nothing of it runs in the build. The x86-64 program ran on glibc 2.27's
-own loader; the present build is refused there.
-
-**Packages.** A wheel with the glibc program may only say
-`manylinux_2_25_x86_64` or `_aarch64` (pip 20.3 or later), and a second wheel
-with the musl one says `musllinux_1_1_*`: four Linux wheels, not two. On npm it
-is two packages per processor with `"libc": ["glibc"]` and `["musl"]`. npm obeys
-that from 9.6.3 (Node 18.17); an older one installs both, so the package must
-choose at run time. A static program keeps today's two wheels
-(`manylinux2014` with `musllinux_1_1`) and two npm packages.
+**Lowering it needs no new tool.** `rust-lld`, which comes with the compiler,
+links both processors' programs against an older glibc's files, unpacked and not
+installed; nothing of them runs in the build. The x86-64 program built so ran on
+the loaders of glibc 2.17, 2.23 and 2.27, with the output it has here.
 
 **Where the musl time goes: copying, not the allocator.** `docx read`, whole
 time in ms, and the most memory held in MB:
@@ -279,75 +270,48 @@ time in ms, and the most memory held in MB:
 
 | Option | For | Against |
 |---|---|---|
-| One static musl file | no floor, today's packages, least memory, rustup's files only | slower than glibc on longer x86-64 documents, and than Go on some reads |
-| glibc and musl files | fast where most users are | twice the Linux packages, a floor, pinned system files, a choice at run time for old npm |
-| **One static glibc file** | fast, no floor, today's packages | two pinned packages per processor, the LGPL's duties |
+| One static musl file | no floor, fewest packages, least memory, rustup's files only | slower than glibc on longer x86-64 documents, and than Go on some reads |
+| **glibc and musl files** | fast where most users are, no floor in practice, no licence duties | twice the Linux packages, pinned link files, a choice at run time for old npm |
+| One static glibc file | fast, no floor, fewest packages | the LGPL's duties: glibc's source with every release, and a way to link another glibc |
 
-**Decision of the owner: one static glibc file per processor.** Time against the Go
-program, x86-64, 5 rounds (below 1 is faster):
+**Decision of the owner: the glibc file is dynamic, for now.** A static one was
+built and measured (`1bf603e4` in the history); it is as fast, but passes glibc on.
+Time against the Go program, x86-64, median of 15 runs (below 1 is faster):
 
-| | musl | static glibc |
-|---|---:|---:|
-| `xlsx read`, summary, many sheets | 1.35 | 0.67 |
-| `xlsx read`, summary, one sheet | 1.17 | 0.64 |
-| `pptx read`, list of shapes | 1.19 | 0.63 |
-| `docx read`, long | 0.82 | 0.56 |
+| | musl | glibc, dynamic | glibc, static |
+|---|---:|---:|---:|
+| start (`--version`) | 0.30 | 0.50 | 0.36 |
+| `docx read`, 12,000 paragraphs | 0.82 | 0.64 | 0.50 |
+| `xlsx read`, summary, one sheet | 0.96 | 0.64 | 0.58 |
+| `xlsx read`, summary, 60 sheets | 0.75 | 0.45 | 0.41 |
+| `pptx read` | 0.98 | 0.54 | 0.48 |
+| `docx apply` | 0.72 | 0.48 | 0.49 |
+| `xlsx apply` | 0.58 | 0.45 | 0.45 |
+| `pptx apply` | 0.93 | 0.53 | 0.51 |
+| `vsdx apply` | 0.32 | 0.30 | 0.27 |
 
-Files with much media are slower than with Go in both, as Rust's SHA-256 is
-plain software. Peak memory is 8 to 18% above musl's.
+### The two Linux files
 
-All 1,538 parity cases pass on the x86-64 musl, glibc 2.27 and static glibc
-programs.
-
-### The static glibc file
-
-It is what `tools/rust-release.sh` builds for `linux-amd64` and `linux-arm64`, and
-what a release packs. The musl one is still there as `linux-amd64-musl` and
-`linux-arm64-musl`, for comparing or going back; no release takes it.
-
-**What it is linked with**: glibc 2.31-0ubuntu9.18 and the unwinder of gcc
-9.4.0-1ubuntu1~20.04.2, from Ubuntu 20.04's packages `libc6-dev` and `libgcc-9-dev`.
-The script downloads them (5 MB for x86-64, 3 MB for arm64), checks their sha256 and
-takes 13 files. Nothing in them is run, and `rust-lld` links, so neither the build
-machine's libc nor a C compiler matters.
-
-| | musl | static glibc |
-|---|---:|---:|
-| x86-64, MB | 27.5 | 28.4 |
-| arm64, MB | 23.5 | 24.1 |
-| `docx read`, small, ms | 2.6 | 2.7 |
-| medium | 45 | 32 |
-| long | 290 | 219 |
-| long, most memory, MB | 29 | 38 |
-
-- **Checked**: all 1,538 parity cases on both processors (arm64 under emulation); two
-  builds from different directories, one with a space, are the same bytes; no
-  private path; `docx` read, create and validate in a root with nothing but the
-  program, `/dev/urandom` and `/tmp`. The musl file needs `/dev/urandom` too.
-- **Not checked**: Alpine itself, whose download the build environment does not allow.
-  The bare root asks for more, as the file uses nothing of the system's libc. Also a
-  build on a Mac, and the speed on arm64.
-- **Shared files**: in a trace of the x86-64 program's commands, `render` and
-  `--recalc` among them, it opened no name service, locale or character set file.
-- **arm64 loads at a fixed address**: Ubuntu 20.04 has no start file for a static
-  arm64 program that does not. The address space is less random, a small loss of
-  hardening. A later glibc has the file, but its packages need `zstd` to unpack, and
-  are still replaced in the archive by updates.
-- **Security fixes**: Ubuntu 20.04 gets no more public updates. That keeps the files in
-  place, but a flaw found in glibc from now on means moving to another version.
-
-**Licences** (`packaging/licenses/linux`, in every wheel and npm package):
-
-- glibc is LGPL-2.1-or-later. Its start files `rcrt1.o`, `crt1.o`, `crti.o` and
-  `crtn.o` have an exception that allows linking them without conditions.
-- `libgcc.a`, `libgcc_eh.a`, `crtbegin*.o` and `crtend*.o` are GPL-3.0-or-later with
-  the GCC Runtime Library Exception 3.1, which leaves the program's own licence
-  alone.
-- The LGPL asks for more than a notice. `NOTICE.md` names glibc and says how
-  to link the program with another one, which the public sources allow. The source
-  of that glibc is part of a release: `tools/release` refuses to build one without
-  it. It must be published beside the programs.
-- No lawyer has read this. One should before the first release.
+- **`linux-amd64`, `linux-arm64`** use the system's glibc, 2.17 or later: CentOS 7,
+  Debian 8, Ubuntu 14.04 and anything newer. That is Rust's own floor and what
+  `manylinux2014` promises. They also need the system's `libgcc_s`, as Rust programs do.
+- **`linux-amd64-musl`, `linux-arm64-musl`** are static and need nothing: for Alpine,
+  empty images and NixOS.
+- **The floor does not depend on the build machine.** The script links against glibc
+  2.17's libraries, which conda-forge packs from CentOS 7, and Ubuntu 20.04's
+  `libgcc_s`: two pinned packages per processor, about 36 MB. Their symbols are read;
+  nothing in them is run. conda-forge does not take packages down.
+- **What stays in the program** is glibc's start-up code (`Scrt1.o`, `crti.o`,
+  `crtn.o`, a few functions of `libc_nonshared.a`), whose sources give unlimited
+  permission to link them. As we read it that leaves no source to offer and no
+  notice to give; it is not a lawyer's opinion.
+- **Checked**: all 1,538 parity cases on the four programs (arm64 under emulation).
+  Not checked: Alpine, and real arm64 hardware.
+- **Wheels**: `manylinux2014_*` and `musllinux_1_1_*`; pip chooses.
+- **npm**: `@documentdriver/linux-x64` and `-arm64` say `"libc": ["glibc"]`, those ending
+  in `-musl` say `["musl"]`. npm obeys from 9.6.3 on; an older one installs both, and
+  the SDK takes the first where glibc's loader exists. The static one serves
+  wherever the first is missing.
 
 ### At switch-over
 

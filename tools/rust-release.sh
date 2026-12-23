@@ -5,19 +5,16 @@
 #
 # Usage: tools/rust-release.sh VERSION OUT [target...]
 #
-#   linux-amd64    static, with Ubuntu 20.04's glibc
-#   linux-arm64    static, with Ubuntu 20.04's glibc
+#   linux-amd64, linux-arm64
+#                  use the system's glibc, 2.17 or later
 #   linux-amd64-musl, linux-arm64-musl
-#                  static, with musl: slower, and not part of a release
-#                  (docs/rust-sdk-native.md)
-#   glibc-source   not a program: the source of that glibc, three files a
-#                  release must carry (packaging/licenses/linux/NOTICE.md)
+#                  static, with musl: for systems without glibc (Alpine)
 #   windows-amd64  with the import libraries of Rust's rust-mingw component
 #   wasip1-wasm    the WebAssembly build, by tools/build-wasm.sh
 #   darwin-arm64   on a Mac only: it needs Apple's linker and SDK
 #
-# The default is every target this machine can build but the musl ones. The
-# compiler is the one rust-toolchain.toml names; its own linker links all but the Mac program, so
+# The default is every target this machine can build. The compiler is the one
+# rust-toolchain.toml names; its own linker links all but the Mac program, so
 # no C toolchain is needed. Two builds of a commit give the same bytes,
 # wherever the sources and the cargo directory are.
 set -euo pipefail
@@ -29,7 +26,7 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 cd "$(dirname "$0")/.."
 if [ $# = 0 ]; then
-  set -- linux-amd64 linux-arm64 glibc-source windows-amd64 wasip1-wasm
+  set -- linux-amd64 linux-arm64 linux-amd64-musl linux-arm64-musl windows-amd64 wasip1-wasm
   [ "$(uname -s)" != Darwin ] || set -- "$@" darwin-arm64
 fi
 
@@ -66,43 +63,39 @@ mingw() {
   echo "$dir/rust-mingw/lib/rustlib/x86_64-pc-windows-gnu/lib/self-contained"
 }
 
-# Unpacks, below the target directory, the two packages a static program is
-# linked with for ARCH: glibc's static library and start files, and gcc's
-# unwinder. Ubuntu 20.04 gets no more updates in the archive, so the
-# files stay as they are; the hashes are those of its signed index. Prints the
-# directory with the files it takes from them.
+# Unpacks, below the target directory, what a program that uses the system's
+# glibc is linked with for ARCH: the libraries and start files of glibc 2.17,
+# as conda-forge packs them from CentOS 7, and Ubuntu 20.04's libgcc_s. The
+# linker reads the libraries' symbols; no code of them reaches the program.
+# Prints the directory.
 glibc() {
-  local arch="$1" base libc_sha256 gcc_sha256 cpu libm=libm.a start=(rcrt1.o crtbeginS.o crtendS.o)
-  local dir="$target/glibc-2.31-0ubuntu9.18-$arch"
+  local arch="$1" cpu sysroot sysroot_sha256 base gcc_sha256 from l
+  local dir="$target/glibc-2.17-$arch"
   case "$arch" in
     amd64)
-      base=https://archive.ubuntu.com/ubuntu cpu=x86_64
-      libm=libm-2.31.a # libm.a is a script that names this one
-      libc_sha256=11029900f2315b93ce487792ae1bf15f0927e5e50880c091e6a440b14d4e164a
-      gcc_sha256=f21b9daeefa0712b6c6f035face86f5ae9cef5079ae61570b84ebda0352db77e
+      cpu=x86_64 sysroot=sysroot_linux-64-2.17-h4a8ded7_13.tar.bz2 base=https://archive.ubuntu.com/ubuntu
+      sysroot_sha256=f09f2fea4b571dcd225f1e35bd3c851e809cd4c2f5f151438133969ab28478e5
+      gcc_sha256=4aa7b9c9f3225df65a750ae0ff5c890fc6108c82a609b3c5abd45d211838bf3c
       ;;
     arm64)
-      base=https://ports.ubuntu.com/ubuntu-ports cpu=aarch64
-      start=(crt1.o crtbeginT.o crtend.o) # it has no rcrt1.o
-      libc_sha256=a690787a4ed5ad1bb9ce6aebe0bef3300e483e7ed97d11a6af3cdb107e642292
-      gcc_sha256=d1dba58a4b1befd34d69765ef68576ac26c4bf3fc2daa9569111fa2264a54b81
+      cpu=aarch64 sysroot=sysroot_linux-aarch64-2.17-h43d7e78_13.tar.bz2 base=https://ports.ubuntu.com/ubuntu-ports
+      sysroot_sha256=932f7f8947c206ad4707a18c3bebbe217efdef67fd2cf9e0e94f5ccf0edeee38
+      gcc_sha256=9638c0a04a540175e34314f51bc3c5709859c6f7690cb16f2deccbf8f5f1ecc6
       ;;
   esac
+  rm -rf "$dir/lib"
   mkdir -p "$dir/lib"
-  deb "$base/pool/main/g/glibc/libc6-dev_2.31-0ubuntu9.18_$arch.deb" "$libc_sha256" "$dir" \
-    "./usr/lib/$cpu-linux-gnu/" "${start[0]}" crti.o crtn.o libc.a libpthread.a libdl.a librt.a libutil.a "$libm" || return 1
-  [ "$libm" = libm.a ] || mv "$dir/lib/$libm" "$dir/lib/libm.a" || return 1
-  deb "$base/pool/main/g/gcc-9/libgcc-9-dev_9.4.0-1ubuntu1~20.04.2_$arch.deb" "$gcc_sha256" "$dir" \
-    "./usr/lib/gcc/$cpu-linux-gnu/9/" "${start[1]}" "${start[2]}" libgcc.a libgcc_eh.a || return 1
+  fetch "https://conda.anaconda.org/conda-forge/noarch/$sysroot" "$sysroot_sha256" "$dir" || return 1
+  from="$cpu-conda-linux-gnu/sysroot"
+  tar -xjf "$dir/$sysroot" -C "$dir" "$from/usr/lib64/"{Scrt1.o,crti.o,crtn.o,libc_nonshared.a} \
+    "$from/lib64/"{libc,libm,libpthread,libdl,librt,libutil}-2.17.so || return 1
+  mv "$dir/$from/usr/lib64/"* "$dir/lib/" && mv "$dir/$from/lib64/libc-2.17.so" "$dir/lib/libc.so.6" || return 1
+  for l in libm libpthread libdl librt libutil; do mv "$dir/$from/lib64/$l-2.17.so" "$dir/lib/$l.so" || return 1; done
+  rm -r "${dir:?}/$cpu-conda-linux-gnu"
+  echo "GROUP(libc.so.6 libc_nonshared.a)" >"$dir/lib/libc.so"
+  deb "$base/pool/main/g/gcc-10/libgcc-s1_10.5.0-1ubuntu1~20.04_$arch.deb" "$gcc_sha256" "$dir" "./lib/$cpu-linux-gnu/" libgcc_s.so.1 || return 1
+  mv "$dir/lib/libgcc_s.so.1" "$dir/lib/libgcc_s.so"
   echo "$dir/lib"
-}
-
-# Puts the source of that glibc into the output directory.
-glibc_source() {
-  local base=https://archive.ubuntu.com/ubuntu/pool/main/g/glibc
-  fetch "$base/glibc_2.31.orig.tar.xz" 2b22c7b04a36747d6c74796a73193a6f8856bfd1efc551b5db96baefa053fe5e "$out" &&
-    fetch "$base/glibc_2.31-0ubuntu9.18.debian.tar.xz" 958d60a6e4f212f6438862b2ac2a4c45eca75891b5dc1894f62053cc775d2ea3 "$out" &&
-    fetch "$base/glibc_2.31-0ubuntu9.18.dsc" b21e6952f2bb957d2c8bae40485ad94b1f6fb539b91bb3ceedce3af4a6340f13 "$out"
 }
 
 # fetch URL SHA256 DIR downloads a file to DIR, unless it is there, and
@@ -127,9 +120,10 @@ deb() {
     size="${header:48:10}" size="${size%% *}" at=$((at + 60))
     case "$header" in
       data.tar.xz*)
-        rm -rf "$dir/usr"
-        dd if="$file" bs="$at" skip=1 2>/dev/null | tar -xJf - -C "$dir" "${members[@]}" || return 1
-        mv "$dir/$from"* "$dir/lib/" && rm -r "$dir/usr"
+        rm -rf "$dir/data"
+        mkdir "$dir/data"
+        dd if="$file" bs="$at" skip=1 2>/dev/null | tar -xJf - -C "$dir/data" "${members[@]}" || return 1
+        mv "$dir/data/$from"* "$dir/lib/" && rm -r "$dir/data"
         return
         ;;
     esac
@@ -146,22 +140,17 @@ for t in "$@"; do
   flags=(-Cstrip=symbols -Clinker=rust-lld)
   suffix="" made=documentdriver
   case "$t" in
-    glibc-source)
-      glibc_source
-      continue
-      ;;
     linux-amd64-musl) triple=x86_64-unknown-linux-musl ;;
     linux-arm64-musl) triple=aarch64-unknown-linux-musl ;;
     linux-amd64 | linux-arm64)
-      arch="${t#linux-}"
-      case "$arch" in amd64) triple=x86_64-unknown-linux-gnu ;; arm64) triple=aarch64-unknown-linux-gnu ;; esac
-      libs="$(glibc "$arch")"
-      # What a C compiler adds by itself, the start files: of a program that
-      # runs at any address or, for arm64, at a fixed one.
-      flags+=(-Ctarget-feature=+crt-static "-Lnative=$libs")
-      start=(rcrt1.o crti.o crtbeginS.o crtendS.o crtn.o)
-      [ "$arch" = amd64 ] || { start=(crt1.o crti.o crtbeginT.o crtend.o crtn.o) && flags+=(-Crelocation-model=static); }
-      for o in "${start[@]}"; do flags+=("-Clink-arg=$libs/$o"); done
+      case "$t" in
+        linux-amd64) triple=x86_64-unknown-linux-gnu loader=/lib64/ld-linux-x86-64.so.2 ;;
+        linux-arm64) triple=aarch64-unknown-linux-gnu loader=/lib/ld-linux-aarch64.so.1 ;;
+      esac
+      libs="$(glibc "${t#linux-}")"
+      # What a C compiler adds by itself.
+      flags+=("-Lnative=$libs" "-Clink-arg=-dynamic-linker=$loader")
+      for o in Scrt1.o crti.o crtn.o; do flags+=("-Clink-arg=$libs/$o"); done
       ;;
     windows-amd64)
       triple=x86_64-pc-windows-gnu suffix=.exe made=documentdriver.exe
