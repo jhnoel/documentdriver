@@ -55,6 +55,12 @@ impl App {
         self.commands.iter().find(|c| c.name == name)
     }
 
+    /// The names of the commands that help lists.
+    pub(crate) fn command_names(&self) -> Vec<&str> {
+        let listed = self.commands.iter().filter(|c| !c.hidden);
+        listed.map(|c| c.name.as_str()).collect()
+    }
+
     /// The top-level help.
     pub fn usage(&self) -> String {
         let mut b = format!(
@@ -100,9 +106,8 @@ impl App {
         } else if let Some(hint) = field_hint(&self.tool, topic, &docs) {
             hint
         } else {
-            let commands = self.commands.iter().map(|c| &c.name);
-            let names = self.topics.keys().chain(commands).map(String::as_str);
-            let names: Vec<&str> = names.collect();
+            let mut names = self.command_names();
+            names.extend(self.topics.keys().map(String::as_str));
             let ask = did_you_mean(topic, &names);
             let field = near_field(topic, &docs).filter(|_| ask.is_empty());
             field
@@ -183,7 +188,8 @@ impl App {
         }
         let Some(c) = self.command(first) else {
             let use_ = self.instead.iter().find(|(name, _)| name == first);
-            let hint = use_.map_or(hint, |(_, text)| text.clone());
+            let ask = did_you_mean(first, &self.command_names());
+            let hint = use_.map_or(ask + &hint, |(_, text)| text.clone());
             return Err(err!(CODE_USAGE, "", "{} has no command {first}", self.tool)
                 .with_hint(hint)
                 .into());

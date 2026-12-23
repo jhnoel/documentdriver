@@ -42,6 +42,7 @@ var (
 		{"change", "replace"},
 		{"cf", "cond", "conditional"},
 		{"note", "speaker"},
+		{"view", "show", "open", "read", "render"},
 	}
 	related = [][]string{{"add", "set"}, {"style", "format", "set"}, {"change", "replace", "set"}}
 )

@@ -30,6 +30,7 @@ const SYNONYMS: &[&[&str]] = &[
     &["change", "replace"],
     &["cf", "cond", "conditional"],
     &["note", "speaker"],
+    &["view", "show", "open", "read", "render"],
 ];
 /// Words that may name the same thing.
 const RELATED: &[&[&str]] = &[

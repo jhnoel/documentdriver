@@ -92,7 +92,15 @@ func (d *Program) Run(args []string, stdout, stderr io.Writer) int {
 		return c != nil
 	})
 	if command == nil {
-		return usage(help, "unknown command %q", name)
+		var names []string
+		for _, a := range d.Apps {
+			for _, n := range a.commandNames() {
+				if !slices.Contains(names, n) {
+					names = append(names, n)
+				}
+			}
+		}
+		return usage(didYouMean(name, names)+help, "unknown command %q", name)
 	}
 	if command.NoDocument {
 		return usage("run `"+Spell(formats[0], "help "+name)+"`", "%s needs a format: `%s`", name, Spell(strings.Join(formats, "|"), name))

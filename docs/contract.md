@@ -61,7 +61,8 @@ keep the others from being printed: stdout has the pages found, stderr
 one errors object with a `usage` error for each topic that was not, and
 the exit code is 2.
 The hint for a topic that is a field of a plan names the operations that
-have it, the first three and how many more.
+have it, the first three and how many more. The hint for a command there is
+none of names the near ones: `read` and `render` for `view`.
 
 **xlsx** has `read`, `find`, `apply`, `create`, `help` and `--version`;
 there is no `xml` or `render`. Its help topics are `ops`, `<op>` and

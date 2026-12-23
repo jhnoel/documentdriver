@@ -146,3 +146,34 @@ fn help_on_a_field() {
         assert_eq!((code, hint(&err)), (2, want), "{line}");
     }
 }
+
+/// The hint of a command there is none of.
+#[test]
+fn near_commands() {
+    for (line, want) in [
+        (
+            "view in.docx",
+            "did you mean read or render? run `documentdriver help`",
+        ),
+        (
+            "docx view in.docx",
+            "did you mean read? run `documentdriver docx help`",
+        ),
+        (
+            "pptx show in.pptx",
+            "did you mean read or render? run `documentdriver pptx help`",
+        ),
+        (
+            "vsdx help view",
+            "did you mean read or render? run `documentdriver vsdx help`",
+        ),
+        ("docx export in.docx", "run `documentdriver docx help`"),
+        (
+            "xlsx render in.xlsx",
+            "LibreOffice can convert the file to PDF, which shows it drawn",
+        ),
+    ] {
+        let (code, _, err) = run(Path::new("."), line);
+        assert_eq!((code, hint(&err).as_str()), (2, want), "{line}");
+    }
+}

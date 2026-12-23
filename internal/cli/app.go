@@ -54,6 +54,17 @@ func (a *App) command(name string) *Command {
 	return nil
 }
 
+// commandNames are the names of the commands that help lists.
+func (a *App) commandNames() []string {
+	var names []string
+	for _, c := range a.Commands {
+		if !c.Hidden {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
 // Usage is the top-level help.
 func (a *App) Usage() string {
 	var b strings.Builder
@@ -121,10 +132,7 @@ func (a *App) help(topic string) (string, *Error) {
 		e.Hint = hint
 		return "", e
 	}
-	names := slices.Collect(maps.Keys(a.Topics))
-	for _, c := range a.Commands {
-		names = append(names, c.Name)
-	}
+	names := slices.AppendSeq(a.commandNames(), maps.Keys(a.Topics))
 	if near := nearField(topic, docs); near != "" && len(Near(topic, names)) == 0 {
 		e.Hint = fieldHint(a.Tool, near, docs)
 		return "", e
@@ -185,6 +193,7 @@ func (a *App) Run(args []string, stdout, stderr io.Writer) int {
 	}
 	c := a.command(args[0])
 	if c == nil {
+		hint = didYouMean(args[0], a.commandNames()) + hint
 		if use, ok := a.Instead[args[0]]; ok {
 			hint = use
 		}
