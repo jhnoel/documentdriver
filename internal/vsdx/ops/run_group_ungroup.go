@@ -23,8 +23,8 @@ import (
 // BeginY, EndX and EndY from its end points; a formula on the group
 // (Sheet.<group>!...) is dropped, a constant one replaced, and any
 // other kept (an inherited one as F="Inh"). A shape that is not a
-// group, a master instance, a group with text or shape data (which
-// would be deleted) and a group a Connect row names are refused with
+// group, a master instance, a group with text, shape data or a comment
+// (which would be deleted) and a group a Connect row names are refused with
 // operation_failed at at. Changed: the children; deleted: the group.
 func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ string, _ ids.Source) (string, []string, []string, string, error) {
 	addr, err := ResolveAlias(s.At, aliases, "at")
@@ -113,6 +113,8 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 		switch {
 		case errors.Is(err, edit.ErrGlued):
 			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is named by a Connect row (glued to or from); ungrouping would leave that glue pointing at nothing", addr)
+		case errors.Is(err, edit.ErrCommented):
+			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s has a comment, which ungrouping would delete", addr)
 		case errors.Is(err, edit.ErrNotFound):
 			return "", nil, nil, "", cli.Errorf(cli.CodeNotFound, "at", "%s", err)
 		}

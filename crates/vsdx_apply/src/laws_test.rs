@@ -18,7 +18,7 @@ use vsdx_model::{Object, Page};
 use vsdx_ops::{ObjectAddSpec, ObjectSetSpec, Plan, Spec};
 
 /// FIXTURES are the fixtures the write laws run on.
-pub(crate) const FIXTURES: [&str; 17] = [
+pub(crate) const FIXTURES: [&str; 18] = [
     "v1-minimal",
     "v2-master",
     "v3-styles",
@@ -36,6 +36,7 @@ pub(crate) const FIXTURES: [&str; 17] = [
     "v15-foreign",
     "v17-orientation",
     "v19-theme",
+    "v20-refs",
 ];
 
 /// LawOp is one operation a law applies.

@@ -61,6 +61,9 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 		if !seenAny || pid > largest {
 			largest, seenAny = pid, true
 		}
+		if back, ok := connectID(p, "BackPage"); ok && back != noID {
+			largest = max(largest, back)
+		}
 		if hasAfter && pid == afterAddr.Container {
 			afterSeen++
 			if afterSeen == afterAddr.PageDup {
@@ -77,6 +80,11 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 			return "", errors.New("vsdx edit: page ID space exhausted")
 		}
 		nextID = largest + 1
+	}
+	// Nor does a new page take an ID something still names: a comment
+	// or a window left of a page that is gone.
+	if named, ok := w.highestPageNamed(); ok && named >= nextID {
+		nextID = named + 1
 	}
 	rels, err := w.pkg.Rels(w.pagesPart)
 	if err != nil {

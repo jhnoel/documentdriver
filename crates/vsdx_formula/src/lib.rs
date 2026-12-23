@@ -10,6 +10,7 @@ mod eval;
 mod glueform;
 mod lex;
 mod oned;
+mod refs;
 mod sheets;
 
 pub use bounds::*;
@@ -18,4 +19,5 @@ pub use eval::*;
 pub use glueform::*;
 pub use lex::*;
 pub use oned::*;
+pub use refs::*;
 pub use sheets::*;

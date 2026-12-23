@@ -69,7 +69,7 @@ type pageIDs struct {
 	scanned bool
 	// named is the highest shape ID a reference of the page names
 	// (a Connect row, a Sheet.N! formula reference, a RefBy of a
-	// shape), namedAny whether any does, and namer the shape the
+	// shape) or anything outside it (Workspace.namedOutside), namedAny whether any does, and namer the shape the
 	// reference belongs to.
 	named    uint32
 	namedAny bool
@@ -175,6 +175,18 @@ func (idx *shapeIndex) owner(n *tree.Node) shapeRef {
 		return shapeRef{id: id, dup: 1, ok: true}
 	}
 	return shapeRef{}
+}
+
+// nextShapeID is idx.next for the page of address a, whose index idx is,
+// with the IDs the rest of the drawing names on it (namedOutside).
+func (w *Workspace) nextShapeID(idx *shapeIndex, a vsd.Address, need int) (uint32, error) {
+	if !idx.ids.scanned {
+		idx.scanNames()
+		if id, ok := w.namedOutside(a.Container); ok {
+			idx.ids.name(id, func() shapeRef { return shapeRef{} })
+		}
+	}
+	return idx.next(vsd.PageID(a.Container, a.PageDup), need)
 }
 
 // next returns the first of need new shape IDs of page (its address,

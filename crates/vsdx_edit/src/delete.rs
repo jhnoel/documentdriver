@@ -105,6 +105,10 @@ impl Workspace {
         self.core.delete(&part, target).map_err(wrap_edit)?;
         self.delete_made_shapes(&part, root, shapes)?;
         self.drop_index(&part);
+        if a.page_dup == 1 {
+            self.drop_id_refs(a.container, Some(&deleted_first))?;
+        }
+        self.drop_ref_bys(&part, root, &deleted_first)?;
         let changed = changed_shapes
             .into_iter()
             .filter_map(shape_id)

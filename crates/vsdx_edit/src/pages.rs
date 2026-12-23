@@ -37,7 +37,9 @@ impl Workspace {
                 continue;
             }
             let Some(pid) = shape_id(p) else { continue };
-            largest = largest.max(Some(pid));
+            largest = largest
+                .max(Some(pid))
+                .max(connect_id(p, "BackPage").filter(|&back| back != NO_ID));
             if let Some(a) = after_addr.as_ref().filter(|a| a.container == pid) {
                 after_seen += 1;
                 if after_seen == a.page_dup {
@@ -52,6 +54,12 @@ impl Workspace {
             None => 0,
             Some(u32::MAX) => return Err(gostd::errorf!("vsdx edit: page ID space exhausted")),
             Some(n) => n + 1,
+        };
+        // Nor does a new page take an ID something still names: a comment
+        // or a window left of a page that is gone.
+        let next_id = match self.highest_page_named() {
+            Some(named) if named >= next_id => named + 1,
+            _ => next_id,
         };
         // The new page's relationship cannot be added to a
         // relationships part that cannot be read (§10).

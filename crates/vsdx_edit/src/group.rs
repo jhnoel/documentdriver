@@ -7,6 +7,12 @@ gostd::sentinel! {
     pub fn err_glued = "vsdx edit: the group is glued to or glued from"
 }
 
+gostd::sentinel! {
+    /// ErrCommented reports a group that has a comment, which removing the
+    /// group would delete.
+    pub fn err_commented = "vsdx edit: the group has a comment"
+}
+
 impl Workspace {
     /// GroupShapes wraps the shapes at addrs, all children of one Shapes
     /// element (the page's or one group's), in a new group: frag is the
@@ -70,7 +76,7 @@ impl Workspace {
             .map(|(k, c)| (c, k))
             .collect();
         nodes.sort_by_key(|n| pos.get(n).copied());
-        let id = idx.next(&page_addr, 1)?;
+        let id = self.next_ids(&idx, &page, 1)?;
         let parsed = self
             .core
             .parse(container, frag, &std::collections::BTreeMap::new())
@@ -120,9 +126,10 @@ impl Workspace {
     /// and in paint order, into the group's container where the group was
     /// (where each stood before, whitespace around it included, when this
     /// plan made the group from exactly these shapes), and removes the
-    /// group. Their cells are the caller's to rewrite into
+    /// group and what names it by ID (dropIDRefs). Their cells are the caller's to rewrite into
     /// the container's space. It returns the children's addresses in paint
-    /// order. A group that a Connect row names (ErrGlued), a shape that is
+    /// order. A group that a Connect row names (ErrGlued) or that has a
+    /// comment (ErrCommented), a shape that is
     /// not a group and a missing shape are errors.
     pub fn ungroup(&self, shape: &str) -> std::result::Result<Vec<String>, gostd::Error> {
         let PageShape {
@@ -148,6 +155,15 @@ impl Workspace {
                 }
             }
         }
+        let first = a.page_dup == 1 && a.dup == 1;
+        let id = IdRef {
+            page: a.container,
+            shape: a.shape,
+        };
+        if first && self.named_by_id().comments.contains(&id) {
+            let e = err_commented();
+            return Err(gostd::errorf!(wrap e; "{e}: {shape}"));
+        }
         let page_addr = vsdx_vsd::page_id(a.container, a.page_dup);
         let mut kids: Vec<Node> = Vec::new();
         let mut addrs = Vec::new();
@@ -172,6 +188,13 @@ impl Workspace {
         }
         self.core.delete(&part, g)?;
         self.drop_index(&part);
+        if a.dup == 1 {
+            let gone = std::collections::BTreeMap::from([(a.shape, true)]);
+            if first {
+                self.drop_id_refs(a.container, Some(&gone))?;
+            }
+            self.drop_ref_bys(&part, root, &gone)?;
+        }
         Ok(addrs)
     }
 }

@@ -145,6 +145,14 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 		return nil, nil, err
 	}
 	delete(w.shapes, part)
+	if a.PageDup == 1 {
+		if err := w.dropIDRefs(a.Container, deletedFirst); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := w.dropRefBys(part, root, deletedFirst); err != nil {
+		return nil, nil, err
+	}
 	var changed []string
 	for _, sn := range changedShapes {
 		if id, ok := shapeID(sn); ok {
