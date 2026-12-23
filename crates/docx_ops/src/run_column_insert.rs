@@ -12,7 +12,7 @@ pub struct InsertColumns {
     pub at: String,
     #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "count", doc = "1 to 100.")]
+    #[tag(json = "count", default_ = "1", doc = "1 to 100.")]
     pub count: Whole,
     #[tag(
         json = "cells",
@@ -39,7 +39,12 @@ impl Spec for InsertColumns {
 pub(crate) fn op_column_insert() -> OpDef {
     OpDef {
         name: "column.insert".into(),
-        new: Some(Rc::new(|| Box::new(InsertColumns::default()))),
+        new: Some(Rc::new(|| {
+            Box::new(InsertColumns {
+                count: Whole(1),
+                ..Default::default()
+            })
+        })),
         rules: insert_columns_rules(),
         track: Track::DirectOnly,
         direct: Direct::OnlyDirect,

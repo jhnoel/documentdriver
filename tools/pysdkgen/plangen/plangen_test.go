@@ -208,7 +208,7 @@ func TestFormats(t *testing.T) {
 			`def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None, all: Optional[bool] = None, redline: Optional[Literal["auto", "exact"]] = None) -> "Plan": r"""text.replace `,
 			`return self._op("text.replace", ("at", at), ("select", select), ("with", with_), ("occurrence", occurrence), ("all", all), ("redline", redline))`,
 			`_TextReviseEditsRequired = TypedDict("_TextReviseEditsRequired", { "select": str, "with": str, })`,
-			`def row_insert(self, *, at: str, position: Literal["before", "after"], count: int, cells: Optional[Sequence[str]] = None, as_: Optional[str] = None) -> "Plan":`,
+			`def row_insert(self, *, at: str, position: Literal["before", "after"], count: Optional[int] = None, cells: Optional[Sequence[str]] = None, as_: Optional[str] = None) -> "Plan":`,
 		}},
 		"pptx": {21, []string{
 			`def __init__(self, *, units: Optional[Literal["pt", "emu"]] = None, base: Optional[str] = None, contract: Optional[int] = None) -> None:`,

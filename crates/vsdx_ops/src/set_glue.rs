@@ -225,7 +225,8 @@ pub(crate) fn set_ends(
                     _ => &s.to_glue,
                 };
                 let raw = raw.as_deref().unwrap_or_default();
-                return Err(whole_glue_refusal(&d, &r, &shape_addr, field, raw));
+                let at = (&req.glue, &located, pg.height);
+                return Err(whole_glue_refusal(&d, &r, &shape_addr, field, raw, at));
             }
             if req.point_given {
                 validate_glue_target(&req.glue, &located, field)?;

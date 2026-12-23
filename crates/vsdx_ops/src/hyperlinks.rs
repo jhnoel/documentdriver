@@ -82,13 +82,13 @@ pub(crate) static HYPERLINK_FIELDS: &[&str] = &[
 
 /// decodeHyperlinks decodes a hyperlinks value: an array (possibly
 /// empty) of hyperlink objects. A value of another form, an item that
-/// is not an object and an unknown member are invalid_plan faults; a
-/// name outside the row-name rule, a repeated name (given or default),
-/// an address outside newAddressOK when isNew (object.add: the shape
-/// is new, so every address is; object.set judges its addresses when it
-/// runs, setHyperlinks, rulings R5) and a text with a control character
-/// or one XML cannot store are invalid_operation faults at the member,
-/// all reported together.
+/// is not an object and an unknown member are invalid_plan faults, and a
+/// text with a character XML cannot store an invalid_operation one. When
+/// isNew (object.add: the shape is new, so every value is) so are a name
+/// outside the row-name rule, a repeated name (given or default), an
+/// address outside newAddressOK and a text with a control character, all
+/// reported together. object.set judges these when it runs
+/// (check_new_links): a value the shape stores is kept whatever it is.
 pub(crate) fn decode_hyperlinks(
     v: &cli::Value,
     path: &str,
@@ -121,41 +121,35 @@ pub(crate) fn decode_hyperlinks(
         }
         for m in &item.members {
             let fp = cli::join(&ip, &m.key);
+            let text = |d: &mut cli::Decoder, dst: &mut String| {
+                decode_link_text(&m.value, &fp, &m.key, d, is_new, dst)
+            };
             match m.key.as_str() {
                 "name" => {
                     d.value(&m.value, &fp, &mut h.name);
-                    if !cli::valid_alias(&h.name) {
-                        let e = cli::err!(
-                            cli::CODE_INVALID_OPERATION,
-                            &fp,
-                            "name {}: want ASCII letters, digits and _, not starting with a digit",
-                            q(&h.name)
-                        );
-                        d.add(e, &*m.value);
+                    if (is_new || h.name.is_empty()) && !cli::valid_alias(&h.name) {
+                        d.add(name_error(&fp, &h.name), &*m.value);
                     }
                 }
                 "address" => {
-                    if decode_link_text(&m.value, &fp, &m.key, d, &mut h.address)
-                        && is_new
-                        && !new_address_ok(&h.address)
-                    {
+                    if text(d, &mut h.address) && is_new && !new_address_ok(&h.address) {
                         d.add(address_error(&fp, &h.address), &*m.value);
                     }
                 }
                 "sub_address" => {
-                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.sub_address);
+                    text(d, &mut h.sub_address);
                 }
                 "description" => {
-                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.description);
+                    text(d, &mut h.description);
                 }
                 "extra_info" => {
-                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.extra_info);
+                    text(d, &mut h.extra_info);
                 }
                 "frame" => {
-                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.frame);
+                    text(d, &mut h.frame);
                 }
                 "sort_key" => {
-                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.sort_key);
+                    text(d, &mut h.sort_key);
                 }
                 "new_window" => d.value(&m.value, &fp, &mut h.new_window),
                 "default" => d.value(&m.value, &fp, &mut h.default),
@@ -170,15 +164,8 @@ pub(crate) fn decode_hyperlinks(
             }
         }
         let name = hyperlink_row_name(&h, i as i64);
-        if names.contains(&name) {
-            d.add(
-                cli::err!(
-                    cli::CODE_INVALID_OPERATION,
-                    &ip,
-                    "hyperlink row {name} is given twice"
-                ),
-                &**item,
-            );
+        if is_new && names.contains(&name) {
+            d.add(twice_error(&ip, &name), &**item);
         }
         names.insert(name);
         out.push(h);
@@ -188,8 +175,8 @@ pub(crate) fn decode_hyperlinks(
 
 /// decodeLinkText decodes the text member name of a hyperlink into
 /// dst: a string with no character XML cannot store
-/// (cli.Decoder.XMLText, which names the character) and no other
-/// control character (a link must not hide them), both
+/// (cli.Decoder.XMLText, which names the character) and, when isNew, no
+/// other control character (a link must not hide them), both
 /// invalid_operation at the member. It reports whether the member is
 /// free of faults.
 pub(crate) fn decode_link_text(
@@ -197,6 +184,7 @@ pub(crate) fn decode_link_text(
     path: &str,
     name: &str,
     d: &mut cli::Decoder,
+    is_new: bool,
     dst: &mut String,
 ) -> bool {
     let n = d.errs().len();
@@ -204,19 +192,42 @@ pub(crate) fn decode_link_text(
     if d.errs().len() > n || !d.xml_text(v, path, name) {
         return false;
     }
-    if dst.chars().any(gostd::unicode::is_control) {
-        d.add(
-            cli::err!(
-                cli::CODE_INVALID_OPERATION,
-                path,
-                "{} has a control character",
-                q(dst)
-            ),
-            v,
-        );
+    if is_new && let Some(e) = control_error(path, dst) {
+        d.add(e, v);
         return false;
     }
     true
+}
+
+/// The fault of a new link text with a control character.
+pub(crate) fn control_error(path: &str, text: &str) -> Option<cli::Error> {
+    text.chars().any(gostd::unicode::is_control).then(|| {
+        cli::err!(
+            cli::CODE_INVALID_OPERATION,
+            path,
+            "{} has a control character",
+            q(text)
+        )
+    })
+}
+
+/// The fault of a new row name outside the row-name rule.
+pub(crate) fn name_error(path: &str, name: &str) -> cli::Error {
+    cli::err!(
+        cli::CODE_INVALID_OPERATION,
+        path,
+        "name {}: want ASCII letters, digits and _, not starting with a digit",
+        q(name)
+    )
+}
+
+/// The fault of a row name (given or default) that an earlier hyperlink has.
+pub(crate) fn twice_error(path: &str, name: &str) -> cli::Error {
+    cli::err!(
+        cli::CODE_INVALID_OPERATION,
+        path,
+        "hyperlink row {name} is given twice"
+    )
 }
 
 /// hyperlinkRowName returns the row name hyperlink h at index i of

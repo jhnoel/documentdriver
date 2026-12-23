@@ -684,7 +684,7 @@ fn story_keep() {
 /// header.set of one section where a section for every forty of n shares a
 /// header of n paragraphs: the header is rendered for the result once, not
 /// for each section, marking its paragraphs deleted costs the same for each,
-/// and so does finding their markup, which is the header's.
+/// and so does finding their markup.
 #[test]
 fn shared_story() {
     let docx = |n: usize| {
