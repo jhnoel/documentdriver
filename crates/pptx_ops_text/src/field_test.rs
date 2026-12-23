@@ -136,3 +136,35 @@ fn field_branches() {
     assert_eq!(f.xml(1), other.replacen("Page", "Slide", 1));
     assert_eq!(f.html(2), r#"<p lang="en-US">Slide 3</p>"#);
 }
+
+/// A field in a paragraph's own mc:AlternateContent shows as plain text, and
+/// no edit makes it plain text or drops it: what touches its paragraph is
+/// refused, what does not keeps it.
+#[test]
+fn field_in_alternate_content() {
+    let ac = format!(
+        concat!(
+            r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">"#,
+            "{0}</mc:Choice><mc:Fallback>{0}</mc:Fallback></mc:AlternateContent>",
+        ),
+        FLD
+    );
+    let src = body(&(run("Page ") + &ac + "</a:p><a:p>" + &run("Second")));
+    let first = r#"<p lang="en-US">Page 3</p>"#;
+    let f = Fake::new(&[&src]);
+    for html in [
+        r#"<p lang="en-US">Slide 3</p><p lang="en-US">Second</p>"#,
+        r#"<p lang="en-US">Second</p>"#,
+        &format!(r#"<p lang="en-US">Second</p>{first}"#),
+        r#"<p lang="en-US"><b>Page 3</b></p>"#,
+        "",
+    ] {
+        let err = set(&f, html, &[]).unwrap_err();
+        assert!(err.is(&err_unsupported()), "{html}: {err}");
+    }
+    let err = replace_text(&f, "3", "4", false, 0).unwrap_err();
+    assert!(err.is(&err_crossing()), "{err}");
+    assert_eq!(f.replaces.get(), 0);
+    set(&f, &format!(r#"{first}<p lang="en-US">Third</p>"#), &[]).unwrap();
+    assert_eq!(f.xml(0), src.replacen("Second", "Third", 1));
+}

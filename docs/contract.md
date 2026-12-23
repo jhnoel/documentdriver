@@ -2746,8 +2746,10 @@ a field has formatting, which stands around it (`<b><opaque …></b>`) and
 may be changed, and one in an `mc:AlternateContent` object may be moved or
 deleted. `text.replace` matches the text a field shows, and refuses
 (`operation_failed`) a match that touches one. A field inside a
-paragraph's own `mc:AlternateContent` shows as plain text. Writing a new
-field is not supported.
+paragraph's own `mc:AlternateContent` shows as plain text, and is as safe:
+an `html` that changes, moves or leaves out such a paragraph is refused, as
+is a `text.replace` that touches the field. Writing a new field is not
+supported.
 
 **vsdx** text uses the pptx text grammar's subset that Visio stores
 (`help html`): `<p>`, `<ul><li>` (`data-char`), `<b> <i> <u> <s>`,
