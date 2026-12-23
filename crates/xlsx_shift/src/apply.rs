@@ -13,9 +13,6 @@ pub struct Refused {
     /// Construct names it as the contract's detail does ("a multi-cell
     /// array formula at Budget!B2:B5", "a pivot table on Budget").
     pub construct: String,
-    /// Notes is set when it is comments that comment.delete and comment.add
-    /// can take away and put back.
-    pub notes: bool,
 }
 
 impl gostd::ErrorValue for Refused {
@@ -51,6 +48,9 @@ pub struct Report {
     /// address ("name:Tax", "name:Budget!Local"), in the workbook's
     /// order (read's order).
     pub names: Vec<String>,
+    /// Comments is whether a comment, its box or its thread is at or after
+    /// the point: Apply leaves them, the caller moves them.
+    pub comments: bool,
 }
 
 /// Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
@@ -91,10 +91,11 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         own: e.sheet.clone(),
         order: ws.order(),
     });
-    guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
+    let comments = guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
     guard_charts(ws, e).map_err(|err| shift_error(&err, &e.sheet))?;
     let mut pieces = s.pieces()?;
     let mut report = Report {
+        comments,
         adjusted: BTreeMap::from([(e.sheet.clone(), 0)]),
         ..Default::default()
     };
@@ -325,7 +326,6 @@ pub(crate) fn shift_error(err: &Error, sheet: &str) -> Error {
     }
     if let Some(r) = err.with_as(|r: &xlsx_formula::Refusal| Refused {
         construct: format!("a reference ({})", r.reason),
-        ..Refused::default()
     }) {
         return r.into();
     }
@@ -346,7 +346,8 @@ pub(crate) fn guard_parts(
     ws: &xlsx_edit::Workspace,
     s: &xlsx_edit::Sheet,
     e: &xlsx_formula::Edit,
-) -> Result<()> {
+) -> Result<bool> {
+    let mut comments = false;
     let sheet_part = s.part_name();
     for source in [sheet_part.clone(), ws.workbook_part()] {
         let rels = ws.package().rels(&source).map_err(|err| {
@@ -355,15 +356,7 @@ pub(crate) fn guard_parts(
                 detail: format!("relationships cannot be read: {err}"),
             })
         })?;
-        // Comments come first: their boxes are in the VML drawing, which the
-        // refusal would name otherwise. A thread's comment is a note too.
-        let mut all = rels.all().to_vec();
-        all.sort_by_key(|rel| match () {
-            _ if rel.type_.ends_with("/threadedComment") => 0,
-            _ if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_COMMENTS) => 1,
-            _ => 2,
-        });
-        for rel in all {
+        for rel in rels.all().to_vec() {
             let is = |want| ooxml_ctypes::is(&rel.type_, want);
             let text;
             let mut p = Parts::default();
@@ -394,8 +387,8 @@ pub(crate) fn guard_parts(
                 text = ws.part_text(&part)?;
                 put(&mut p, &text);
             }
-            guard(&p, &e.sheet, e)?;
+            comments |= guard(&p, &e.sheet, e)?;
         }
     }
-    Ok(())
+    Ok(comments)
 }

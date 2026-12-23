@@ -27,16 +27,18 @@ pub struct Parts<'a> {
 /// it): a pivot table on the sheet (a pivotTable relationship type in
 /// SheetRelTypes) or a pivot cache whose worksheetSource, or a rangeSet
 /// of whose consolidation, in this workbook, names the sheet at or after the point; drawing anchors (xdr:from/xdr:to rows or
-/// columns) at or after the point; VML anchors (x:Anchor, x:Row,
-/// x:Column) and comments (comment@ref, threaded comment@ref) at or
-/// after the point; an external link part whose sheetNames list the
+/// columns) at or after the point; VML anchors (x:Anchor) of what is not a
+/// comment's box at or after the point; an external link part whose sheetNames list the
 /// sheet. Nothing at or after the point is never a refusal.
-pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
+///
+/// Comments, their boxes and threads are no refusal: the result is whether
+/// one is at or after the point, for the caller to move.
+pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<bool> {
+    let mut comments = false;
     for rel in &p.sheet_rel_types {
         if rel == ooxml_ctypes::REL_PIVOT_TABLE {
             return Err(Refused {
                 construct: format!("a pivot table on {sheet}"),
-                ..Refused::default()
             }
             .into());
         }
@@ -62,56 +64,32 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
                 stack: Vec::new(),
                 text: String::new(),
                 hit: false,
-                comments: Default::default(),
+                comments: false,
                 note: None,
-                boxes_only: true,
             };
             if let Err(err) = ooxml_tree::scan_borrowed(src, &mut v) {
                 return Err(errorf!(wrap err; "checking {kind}: {err}"));
             }
+            comments |= v.comments;
             if v.hit {
-                let cells: Vec<String> = v
-                    .comments
-                    .iter()
-                    .map(|&(row, col)| xlsx_model::cell(sheet, row, col))
-                    .collect();
-                let boxes = kind == "VML drawing" && v.boxes_only && !cells.is_empty();
-                let construct = match cells.len() {
-                    1 if boxes => format!("the box of the comment at {}", cells[0]),
-                    _ if boxes => format!("the boxes of the comments at {}", listed(&cells)),
-                    _ if kind == "VML drawing" => format!("a {kind} on {sheet}"),
-                    0 if kind == "external link" => format!("an {kind} on {sheet}"),
-                    0 => format!("a {kind} on {sheet}"),
-                    1 => format!("the {kind} at {}", cells[0]),
-                    _ => format!("the {kind}s at {}", listed(&cells)),
-                };
+                let an = if kind == "external link" { "an" } else { "a" };
                 return Err(Refused {
-                    construct,
-                    notes: kind == "comment" || boxes,
+                    construct: format!("{an} {kind} on {sheet}"),
                 }
                 .into());
             }
         }
     }
-    Ok(())
+    Ok(comments)
 }
 
-/// Note is what an x:ClientData of a comment's box has said so far.
+/// Note is what an x:ClientData of a comment's box has said so far: its cell,
+/// and whether that or the box reaches the point.
 #[derive(Default)]
 struct Note {
     row: Option<i64>,
     col: Option<i64>,
     hit: bool,
-}
-
-/// listed is the first ten of cells, and how many more there are.
-fn listed(cells: &[String]) -> String {
-    let shown = cells.len().min(10);
-    let more = match cells.len() - shown {
-        0 => String::new(),
-        n => format!(" and {n} more"),
-    };
-    cells[..shown].join(", ") + &more
 }
 
 pub(crate) struct GuardVisitor<'g, 'a> {
@@ -122,13 +100,11 @@ pub(crate) struct GuardVisitor<'g, 'a> {
     pub(crate) stack: Vec<&'a str>,
     pub(crate) text: String,
     pub(crate) hit: bool,
-    /// The comments that reach the edit point, by row and column.
-    pub(crate) comments: std::collections::BTreeSet<(i64, i64)>,
+    /// Whether a comment or a comment's box reaches the point.
+    pub(crate) comments: bool,
     /// The comment whose box the open x:ClientData describes: its cell as far
     /// as read, and whether the box or the cell reaches the point.
     note: Option<Note>,
-    /// Whether only the boxes of comments reach the point.
-    boxes_only: bool,
 }
 
 impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
@@ -151,14 +127,8 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
                 self.hit |= strings::equal_fold(&n.attr("val").unwrap_or_default(), self.sheet);
             }
             "comment" | "threaded comment" if matches!(name, "comment" | "threadedComment") => {
-                if let Some(ref_) = n.attr("ref")
-                    && self.range_hit(&ref_)?
-                {
-                    self.hit = true;
-                    if let Some(r) = xlsx_formula::parse_range(&ref_) {
-                        let (row, col, ..) = r.bounds();
-                        self.comments.insert((row, col));
-                    }
+                if let Some(ref_) = n.attr("ref") {
+                    self.comments |= self.range_hit(&ref_)?;
                 }
             }
             "VML drawing" if name == "ClientData" => {
@@ -205,11 +175,10 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
                 && let Some(note) = self.note.take()
                 && note.hit
             {
+                // A box that names no cell cannot follow it.
                 match (note.row, note.col) {
-                    (Some(row), Some(col)) => {
-                        self.comments.insert((row, col));
-                    }
-                    _ => self.boxes_only = false,
+                    (Some(_), Some(_)) => self.comments = true,
+                    _ => self.hit = true,
                 }
             }
         }
@@ -255,10 +224,9 @@ impl<'a> GuardVisitor<'_, 'a> {
         match gostd::strconv::atoi(s) {
             Ok(n) if n >= 0 => {
                 if n >= self.edit.at - 1 {
-                    self.hit = true;
                     match &mut self.note {
                         Some(note) => note.hit = true,
-                        None => self.boxes_only = false,
+                        None => self.hit = true,
                     }
                 }
                 Ok(())

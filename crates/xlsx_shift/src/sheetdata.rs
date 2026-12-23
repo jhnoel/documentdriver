@@ -766,7 +766,6 @@ impl<'a> SdW<'a> {
         {
             return Err(Error::of(Refused {
                 construct: format!("a data table's input cell at {}!{orig}", self.e.sheet),
-                ..Refused::default()
             }));
         }
         Ok(())
@@ -942,7 +941,6 @@ pub(crate) fn sd_map_coord(v: i64, e: &Edit, limit: i64) -> Result<Option<i64>> 
             };
             return Err(Error::of(Refused {
                 construct: construct.into(),
-                ..Refused::default()
             }));
         }
         return Ok(Some(nv));

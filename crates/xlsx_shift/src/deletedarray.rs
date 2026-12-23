@@ -27,7 +27,6 @@ impl SdW<'_> {
         };
         Error::of(Refused {
             construct: format!("{kind} at {}!{ref_}", self.e.sheet),
-            ..Refused::default()
         })
     }
 }

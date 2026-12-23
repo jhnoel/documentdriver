@@ -242,8 +242,6 @@ pub struct Rejection {
     pub field: String,
     pub msg: String,
     pub detail: String,
-    /// Hint is what the plan can do instead ("" for none).
-    pub hint: String,
     /// Matches is an ambiguous selection's count.
     pub matches: i64,
 }
@@ -285,7 +283,6 @@ pub fn from_edit(err: gostd::Error, field: &str) -> gostd::Error {
         field: field.into(),
         msg,
         detail,
-        hint: String::new(),
         matches: 0,
     };
     if let Some(r) = err.with_as(|u: &xlsx_edit::Unreadable| {

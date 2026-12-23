@@ -1,6 +1,5 @@
 //! What an edit result says of each kind of effect: every one is in changed,
 //! as read shows it, or in deleted.
-use crate::laws_test::refusal;
 use crate::testbook::{Book, Sheet};
 use crate::*;
 use laws::TempDir;
@@ -210,41 +209,6 @@ fn a_name_without_the_equals_sign() {
     let set = r#"{"ops":[{"op":"name.set","at":"name:Rate","refers_to":"0.2"}]}"#;
     let plan = r#"{"ops":[{"op":"name.add","name":"Rate","refers_to":"=1"}]}"#;
     assert!(changed(&[plan, set])[0].contains(r#""refers_to":"=0.2""#));
-}
-
-/// A row or column edit that would move comments names them, and says what a
-/// plan can do.
-#[test]
-fn comments_in_the_way() {
-    let add = r#"{"author":"Ann","ops":[{"op":"comment.add","at":"Data!B3","text":"b"},{"op":"comment.add","at":"Data!A2","text":"a"},{"op":"comment.add","at":"Data!A1","text":"c"}]}"#;
-    for (op, want) in [
-        (
-            r#""row.insert","at":"Data!2:2","position":"before""#,
-            "the comments at Data!A2, Data!B3",
-        ),
-        (
-            r#""row.insert","at":"Data!3:3","position":"after""#,
-            "the boxes of the comments at Data!A1, Data!A2, Data!B3",
-        ),
-        (
-            r#""column.delete","at":"Data!B:B""#,
-            "the comment at Data!B3",
-        ),
-    ] {
-        let err = edited(&[add, &format!(r#"{{"ops":[{{"op":{op}}}]}}"#)]).unwrap_err();
-        let e = refusal(&err).expect("a contract error");
-        assert_eq!(
-            (e.code.as_str(), e.path.as_str()),
-            (cli::CODE_OPERATION_FAILED, "ops[0].at")
-        );
-        assert_eq!(e.detail, want);
-        assert!(
-            e.message.ends_with(want) && e.hint.contains("comment.delete"),
-            "{e:?}"
-        );
-    }
-    let after = r#"{"ops":[{"op":"row.insert","at":"Data!99:99","position":"after"}]}"#;
-    assert!(edited(&[add, after]).is_ok());
 }
 
 /// Both lists are in the workbook's order, a sheet before what is on it,

@@ -497,7 +497,6 @@ pub(crate) fn op_refusal(i: i64, err: Error) -> Error {
         };
         cli::Error {
             detail: r.detail.clone(),
-            hint: r.hint.clone(),
             matches: r.matches,
             ..cli::Error::new(&r.code, &path, r.msg.clone())
         }

@@ -55,6 +55,8 @@ mod comments_drawing_test;
 #[cfg(test)]
 mod comments_ids_test;
 #[cfg(test)]
+mod comments_move_test;
+#[cfg(test)]
 mod comments_shared_test;
 #[cfg(test)]
 mod damaged_books_test;
