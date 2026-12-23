@@ -31,6 +31,9 @@ pub(crate) fn read_document(
     set("kind", "document".into());
     set("view", view_or(view_name).into());
     set("properties", properties(&st.pkg).into());
+    if let Some(on) = even_and_odd(st) {
+        set("even_and_odd", on.into());
+    }
 
     let styles = docx_view::load_styles(&st.pkg);
     let catalog = styles.catalog();
