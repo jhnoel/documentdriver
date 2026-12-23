@@ -6,18 +6,14 @@ use gostd::rand::Rand;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use vsdx_ops::{LayerColorSpec, LayerSpec, PageSetSpec};
+use vsdx_ops::{ClearColorSpec, LayerSpec, PageSetSpec};
 
 /// layers_of are the page's layers in page.set's form, as read shows them.
 pub(crate) fn layers_of(p: &vsdx_model::Page) -> Vec<LayerSpec> {
-    let color = |l: &vsdx_model::Layer| LayerColorSpec {
+    let color = |l: &vsdx_model::Layer| ClearColorSpec {
         none: false,
         hex: l.color.clone(),
-        transparency: if l.has_transparency {
-            l.transparency
-        } else {
-            0.0
-        },
+        transparency: l.has_transparency.then_some(l.transparency),
     };
     let spec = |l: &vsdx_model::Layer| LayerSpec {
         id: l.id.clone(),
@@ -33,9 +29,13 @@ pub(crate) fn layers_of(p: &vsdx_model::Page) -> Vec<LayerSpec> {
 
 /// show_color is a layer colour for the laws; read shows no colour for
 /// none and for "none" alike.
-fn show_color(c: Option<&LayerColorSpec>) -> String {
+fn show_color(c: Option<&ClearColorSpec>) -> String {
     c.filter(|c| !c.none).map_or("none".into(), |c| {
-        format!("{}/{}", c.hex, geom::format_num(c.transparency))
+        format!(
+            "{}/{}",
+            c.hex,
+            geom::format_num(c.transparency.unwrap_or_default())
+        )
     })
 }
 
@@ -94,13 +94,13 @@ pub(crate) fn page_layers_suite() -> LawSuite<Vec<LayerSpec>> {
 /// page_layer_color_suite gives the first layer another colour.
 pub(crate) fn page_layer_color_suite() -> LawSuite<Vec<LayerSpec>> {
     layers_suite("page-layer-color", |rng, l| {
-        let mut c = LayerColorSpec {
+        let mut c = ClearColorSpec {
             none: false,
             hex: format!("#{:06X}", rng.int_n(1 << 24)),
-            transparency: rng.int_n(101) as f64,
+            transparency: Some(rng.int_n(101) as f64),
         };
         if show_color(l.color.as_deref()) == show_color(Some(&c)) {
-            c.transparency = (c.transparency + 50.0) % 101.0;
+            c.transparency = c.transparency.map(|t| (t + 50.0) % 101.0);
         }
         l.color = Some(Rc::new(c));
     })

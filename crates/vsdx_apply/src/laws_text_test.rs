@@ -8,7 +8,7 @@ use laws::Target;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use vsdx_model::Object;
-use vsdx_ops::{HyperlinkSpec, PropSetSpec, TextBgSpec, TextBlockSpec, TextSetSpec};
+use vsdx_ops::{ClearColorSpec, HyperlinkSpec, PropSetSpec, TextBlockSpec, TextSetSpec};
 
 /// text_suite: text.set with the html read shows.
 pub(crate) fn text_suite() -> LawSuite<String> {
@@ -56,7 +56,7 @@ fn block_of(o: &Object) -> Option<BlockValue> {
         (block.box_, block.angle) = (vec![b.x, b.y, b.w, b.h], Some(b.rot));
     }
     if tb.has_bg {
-        block.background = Some(Rc::new(TextBgSpec {
+        block.background = Some(Rc::new(ClearColorSpec {
             none: tb.bg_none,
             hex: tb.bg_hex.clone(),
             transparency: Some(tb.bg_trans),
@@ -116,12 +116,12 @@ pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
         }
         let filled = now.background.as_ref().is_some_and(|bg| !bg.none);
         block.background = Some(Rc::new(match filled {
-            true => TextBgSpec {
+            true => ClearColorSpec {
                 none: true,
                 transparency: Some(0.0),
                 ..Default::default()
             },
-            false => TextBgSpec {
+            false => ClearColorSpec {
                 hex: "#FFFF00".into(),
                 transparency: Some(25.0),
                 none: false,

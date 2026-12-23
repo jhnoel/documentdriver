@@ -4,19 +4,26 @@ use gostd::json::{Encoder, Number, ToJson, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
-/// OrNone is a value read shows as itself or, when the property is
-/// cleared, as the word "none".
+/// Short is a value read shows as a string where that says all of it:
+/// "none", or a plain colour.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum OrNone<T> {
-    Cleared,
-    Shown(T),
+pub(crate) enum Short<T> {
+    Text(String),
+    More(T),
 }
 
-impl<T: ToJson> ToJson for OrNone<T> {
+impl<T> Short<T> {
+    /// What read shows for a value that is cleared.
+    fn none() -> Self {
+        Short::Text("none".into())
+    }
+}
+
+impl<T: ToJson> ToJson for Short<T> {
     fn to_json(&self, e: &mut Encoder) {
         match self {
-            OrNone::Cleared => e.string("none"),
-            OrNone::Shown(v) => v.to_json(e),
+            Short::Text(s) => e.string(s),
+            Short::More(v) => v.to_json(e),
         }
     }
 }
@@ -38,17 +45,28 @@ pub(crate) struct LayerJSON {
     pub lock: bool,
     /// Color is the layer's colour, absent when it has none.
     #[tag(json = "color,omitempty")]
-    pub color: Option<LayerColorJSON>,
+    pub color: Option<Short<ClearColorJSON>>,
 }
 
-/// layerColorJSON is a layer's colour as read shows it: the colour and
-/// its transparency in percent, absent when 0.
+/// clearColorJSON is a colour that is partly transparent: the colour and
+/// its transparency in percent.
 #[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
-pub(crate) struct LayerColorJSON {
+pub(crate) struct ClearColorJSON {
     #[tag(json = "hex")]
     pub hex: String,
-    #[tag(json = "transparency,omitempty")]
+    #[tag(json = "transparency")]
     pub transparency: Number,
+}
+
+/// clear_color shows a colour with its transparency in percent.
+pub(crate) fn clear_color(hex: &str, transparency: f64) -> Short<ClearColorJSON> {
+    if transparency == 0.0 {
+        return Short::Text(hex.into());
+    }
+    Short::More(ClearColorJSON {
+        hex: hex.into(),
+        transparency: geom::format_num(transparency).into(),
+    })
 }
 
 /// connectionJSON is one connector's glue as read shows it.
@@ -116,25 +134,17 @@ pub(crate) struct PageTailJSON {
     pub notes: Vec<Note>,
 }
 
-/// hexJSON is a colour as read shows it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub(crate) struct HexJSON {
-    #[tag(json = "hex")]
-    pub hex: String,
-}
-
-/// fillJSON is a fill as read shows it (docs/contract.md §3): its
-/// colour alone, or for a pattern fill the foreground colour, the
+/// fillJSON is a pattern fill as read shows it: the foreground colour, the
 /// pattern's name or stored number, and the background, a colour or
 /// "none" (left out when not derived).
 #[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
 pub(crate) struct FillJSON {
     #[tag(json = "hex")]
     pub hex: String,
-    #[tag(json = "pattern,omitempty")]
+    #[tag(json = "pattern")]
     pub pattern: String,
     #[tag(json = "bg,omitempty")]
-    pub bg: Option<OrNone<HexJSON>>,
+    pub bg: String,
 }
 
 /// lineJSON is a line as read shows it.
@@ -143,7 +153,7 @@ pub(crate) struct LineJSON {
     #[tag(json = "w,omitempty")]
     pub w: Number,
     #[tag(json = "color,omitempty")]
-    pub color: Option<HexJSON>,
+    pub color: String,
     #[tag(json = "dash,omitempty")]
     pub dash: String,
     #[tag(json = "begin,omitempty")]
@@ -178,7 +188,7 @@ pub(crate) struct MediaJSON {
 #[derive(Clone, Default, godrive::ToJson)]
 pub(crate) struct ShadowJSON {
     #[tag(json = "color,omitempty")]
-    pub color: Option<HexJSON>,
+    pub color: String,
     #[tag(json = "transparency,omitempty")]
     pub transparency: Number,
     #[tag(json = "offset,omitempty")]
@@ -328,9 +338,9 @@ pub(crate) struct ObjectJSON {
     #[tag(json = "glued,omitempty")]
     pub glued: Vec<GluedJSON>,
     #[tag(json = "fill,omitempty")]
-    pub fill: Option<OrNone<FillJSON>>,
+    pub fill: Option<Short<FillJSON>>,
     #[tag(json = "line,omitempty")]
-    pub line: Option<OrNone<LineJSON>>,
+    pub line: Option<Short<LineJSON>>,
     #[tag(json = "shadow,omitempty")]
     pub shadow: Option<ShadowJSON>,
     #[tag(json = "text_block,omitempty")]
@@ -399,35 +409,35 @@ pub(crate) fn point_json(p: Option<&geom::Pt>, in_: bool) -> Vec<Number> {
 
 /// fillJSON shows a fill as read shows it: nil for a fill not derived
 /// or one read leaves out (Unshown, named in omitted).
-pub(crate) fn fill_json(p: Option<&vsdx_model::Paint>) -> Option<OrNone<FillJSON>> {
+pub(crate) fn fill_json(p: Option<&vsdx_model::Paint>) -> Option<Short<FillJSON>> {
     let p = p?;
     if p.none {
-        return Some(OrNone::Cleared);
+        return Some(Short::none());
     }
     if p.hex.is_empty() || p.unshown.get() {
         return None;
     }
-    let mut j = FillJSON {
-        hex: p.hex.clone(),
-        pattern: p.pattern.borrow().clone(),
-        bg: None,
-    };
-    if !j.pattern.is_empty() {
-        let bg_hex = p.bg_hex.borrow().clone();
-        if p.bg_none.get() {
-            j.bg = Some(OrNone::Cleared);
-        } else if !bg_hex.is_empty() {
-            j.bg = Some(OrNone::Shown(HexJSON { hex: bg_hex }));
-        }
+    let pattern = p.pattern.borrow().clone();
+    if pattern.is_empty() {
+        return Some(Short::Text(p.hex.clone()));
     }
-    Some(OrNone::Shown(j))
+    let bg = if p.bg_none.get() {
+        "none".into()
+    } else {
+        p.bg_hex.borrow().clone()
+    };
+    Some(Short::More(FillJSON {
+        hex: p.hex.clone(),
+        pattern,
+        bg,
+    }))
 }
 
 /// lineJSONOf shows a line as read shows it.
-pub(crate) fn line_json_of(l: Option<&vsdx_model::Line>, in_: bool) -> Option<OrNone<LineJSON>> {
+pub(crate) fn line_json_of(l: Option<&vsdx_model::Line>, in_: bool) -> Option<Short<LineJSON>> {
     let l = l?;
     if l.none {
-        return Some(OrNone::Cleared);
+        return Some(Short::none());
     }
     let (begin, end) = (l.begin.borrow().clone(), l.end.borrow().clone());
     let j = LineJSON {
@@ -436,17 +446,12 @@ pub(crate) fn line_json_of(l: Option<&vsdx_model::Line>, in_: bool) -> Option<Or
         } else {
             Number::default()
         },
-        color: hex_of(!l.color.is_empty(), &l.color),
+        color: l.color.clone(),
         dash: l.dash.clone(),
         begin: line_end_json_of(begin.as_deref()),
         end: line_end_json_of(end.as_deref()),
     };
-    (j != LineJSON::default()).then_some(OrNone::Shown(j))
-}
-
-/// hexOf shows a colour, nothing when it is not known.
-fn hex_of(known: bool, hex: &str) -> Option<HexJSON> {
-    known.then(|| HexJSON { hex: hex.into() })
+    (j != LineJSON::default()).then_some(Short::More(j))
 }
 
 /// lineEndJSONOf shows one arrowhead, nil when there is none.
@@ -467,7 +472,11 @@ pub(crate) fn line_end_json_of(e: Option<&vsdx_model::LineEnd>) -> Option<LineEn
 pub(crate) fn shadow_json_of(s: Option<&vsdx_model::Shadow>, in_: bool) -> Option<ShadowJSON> {
     let s = s?;
     let mut j = ShadowJSON {
-        color: hex_of(s.has_color, &s.color),
+        color: if s.has_color {
+            s.color.clone()
+        } else {
+            String::new()
+        },
         ..ShadowJSON::default()
     };
     if s.has_trans {
@@ -501,17 +510,7 @@ pub(crate) struct TextBlockJSON {
     #[tag(json = "margins,omitempty")]
     pub margins: Vec<Number>,
     #[tag(json = "background,omitempty")]
-    pub background: Option<OrNone<TextBgJSON>>,
-}
-
-/// textBgJSON is a text background colour: hex, and its transparency
-/// in percent when not 0.
-#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
-pub(crate) struct TextBgJSON {
-    #[tag(json = "hex")]
-    pub hex: String,
-    #[tag(json = "transparency,omitempty")]
-    pub transparency: Number,
+    pub background: Option<Short<ClearColorJSON>>,
 }
 
 /// textBlockJSONOf shows a text block: box (the block's place on the
@@ -543,16 +542,9 @@ pub(crate) fn text_block_json_of(tb: &vsdx_model::TextBlockInfo, in_: bool) -> T
     }
     if tb.has_bg {
         j.background = Some(if tb.bg_none {
-            OrNone::Cleared
+            Short::none()
         } else {
-            let mut bg = TextBgJSON {
-                hex: tb.bg_hex.clone(),
-                ..TextBgJSON::default()
-            };
-            if tb.bg_trans != 0.0 {
-                bg.transparency = geom::format_num(tb.bg_trans).into();
-            }
-            OrNone::Shown(bg)
+            clear_color(&tb.bg_hex, tb.bg_trans)
         });
     }
     j
@@ -800,13 +792,13 @@ mod tests {
             }),
             r#""none""#
         );
-        assert_eq!(show(&paint("#FF0000", "")), r##"{"hex":"#FF0000"}"##);
+        assert_eq!(show(&paint("#FF0000", "")), r##""#FF0000""##);
         let p = paint("#FF0000", "grid");
         assert_eq!(show(&p), r##"{"hex":"#FF0000","pattern":"grid"}"##);
         p.bg_hex.replace("#00FF00".into());
         assert_eq!(
             show(&p),
-            r##"{"hex":"#FF0000","pattern":"grid","bg":{"hex":"#00FF00"}}"##
+            r##"{"hex":"#FF0000","pattern":"grid","bg":"#00FF00"}"##
         );
         p.bg_none.set(true);
         assert_eq!(
@@ -890,7 +882,7 @@ mod tests {
         };
         assert_eq!(
             json(&text_block_json_of(&tb, true)),
-            r##"{"margins":[0,0.125,0,0.25],"background":{"hex":"#FFFFFF"}}"##
+            r##"{"margins":[0,0.125,0,0.25],"background":"#FFFFFF"}"##
         );
     }
 

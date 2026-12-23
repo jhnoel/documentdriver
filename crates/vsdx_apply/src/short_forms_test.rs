@@ -54,6 +54,26 @@ const FORMS: &[[&str; 2]] = &[
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family: Segoe UI 2'>x</span></p>"}"#,
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Segoe UI 2'\">x</span></p>"}"#,
     ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","fill":"FFCC00","line":{"color":"#0f0"}}"##,
+        r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#ffcc00"},"line":{"color":"#00FF00"}}"##,
+    ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","fill":{"pattern":"grid","hex":"ff0000","bg":"#0f0"}}"##,
+        r##"{"op":"object.set","at":"page0/s1","fill":{"pattern":"grid","hex":"#FF0000","bg":{"hex":"#00FF00"}}}"##,
+    ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","shadow":{"color":{"hex":"123456"},"transparency":0,"offset":[2,2]},"text_block":{"background":{"hex":"#abc","transparency":40}}}"##,
+        r##"{"op":"object.set","at":"page0/s1","shadow":{"color":"#123456","transparency":0,"offset":[2,2]},"text_block":{"background":{"hex":"#AABBCC","transparency":40}}}"##,
+    ],
+    [
+        r##"{"op":"page.set","at":"page0","layers":[{"name":"A","color":"#abc"}]}"##,
+        r##"{"op":"page.set","at":"page0","layers":[{"name":"A","color":{"hex":"AABBCC"}}]}"##,
+    ],
+    [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='color:#abc'>x</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='color:AABBCC'>x</span></p>"}"#,
+    ],
 ];
 
 /// Operations on a fixture that give a value in a form that is not taken,
@@ -131,13 +151,13 @@ const REFUSALS: &[[&str; 3]] = &[
     ],
     [
         "v5-glue",
-        r#"{"op":"object.set","at":"page0/s1","fill":"FFCC00"}"#,
-        "fill \"FFCC00\": want \"none\", a colour as \"#RRGGBB\" or an object",
+        r#"{"op":"object.set","at":"page0/s1","fill":"red"}"#,
+        "\"red\" is not a colour: want #RRGGBB, RRGGBB or #RGB",
     ],
     [
         "v5-glue",
         r#"{"op":"object.set","at":"page0/s1","fill":3}"#,
-        "expected \"none\", a colour as \"#RRGGBB\" or an object, found a number",
+        "expected \"none\", a colour as \"#RRGGBB\", or an object, found a number",
     ],
     [
         "v5-glue",
@@ -463,5 +483,28 @@ fn stored_links_are_kept() {
     ] {
         let got = set(&d, &format!("[{link}]")).unwrap_err();
         assert!(got.contains(want), "{link}: {got}");
+    }
+}
+
+/// Read shows a plain colour as its string, and an object only where
+/// there is more to say.
+#[test]
+fn shown_colors() {
+    let plan = r##"
+        {"op":"page.set","at":"page0","layers":[{"name":"A","color":"#abc"},{"name":"B","color":{"hex":"#010203","transparency":40}}]},
+        {"op":"object.set","at":"page0/s1","fill":"ff0000","line":{"color":"0000ff"},"shadow":{"color":"#0f0","transparency":25,"offset":[2,2]},"text_block":{"background":{"hex":"#010203","transparency":40}}},
+        {"op":"object.set","at":"page0/s2","fill":{"pattern":"grid","hex":"#f00","bg":"#fff"},"text_block":{"background":"#010203"}}"##;
+    let page = crate::numbers_test::read_page(&form_run("v5-glue", plan).unwrap());
+    for want in [
+        r##""color":"#AABBCC""##,
+        r##""color":{"hex":"#010203","transparency":40}"##,
+        r##""fill":"#FF0000""##,
+        r##""color":"#0000FF""##,
+        r##""shadow":{"color":"#00FF00","transparency":25,"##,
+        r##""background":{"hex":"#010203","transparency":40}"##,
+        r##""fill":{"hex":"#FF0000","pattern":"grid","bg":"#FFFFFF"}"##,
+        r##""background":"#010203""##,
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
     }
 }

@@ -7,7 +7,7 @@ from .._plan import Plan as _Plan
 from .._types import Json
 
 __all__ = ["Plan", "Path", "FillHex", "Color", "FillPattern", "Fill", "LineEnd", "Line", "Shadow",
-           "Background", "TextBlock", "Hyperlink", "Layer"]
+           "ClearColor", "TextBlock", "Hyperlink", "Layer"]
 
 
 _PathRequired = TypedDict("_PathRequired", {
@@ -48,9 +48,9 @@ class FillPattern(_FillPatternRequired, total=False):
 
     fields:
       pattern            hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, required. A pattern by its name, or by its FillPattern number, 2 to 24.
-      hex                string, optional. #RRGGBB: the colour, or a pattern's lines (#000000 when left out).
-      bg                 string or object, optional. What is behind the pattern: #RRGGBB, {"hex"} or "none", the default.
-        bg.hex           string, required. #RRGGBB.
+      hex                string, optional. The colour as "#RRGGBB" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.
+      bg                 string or object, optional. What is behind the pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+        bg.hex           string, required. The colour, #RRGGBB.
     """
 
     hex: str
@@ -82,8 +82,8 @@ class Line(TypedDict, total=False):
 
     fields:
       w                  number, optional. The width in points, or the plan's units.
-      color              string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-        color.hex        string, required. #RRGGBB.
+      color              string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+        color.hex        string, required. The colour, #RRGGBB.
       dash               string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
       begin              string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
         begin.arrow      string, required. triangle, stealth, dot, none, or the number.
@@ -102,8 +102,8 @@ class Shadow(TypedDict, total=False):
     r"""Shadow
 
     fields:
-      color              string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-        color.hex        string, required. #RRGGBB.
+      color              string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+        color.hex        string, required. The colour, #RRGGBB.
       transparency       number, optional. 0 to 100 percent.
       offset             list of 2 numbers, optional. [dx, dy], y down.
     """
@@ -113,17 +113,17 @@ class Shadow(TypedDict, total=False):
     offset: Sequence[float]
 
 
-_BackgroundRequired = TypedDict("_BackgroundRequired", {
+_ClearColorRequired = TypedDict("_ClearColorRequired", {
     "hex": str,
 })
 
 
-class Background(_BackgroundRequired, total=False):
-    r"""Background
+class ClearColor(_ClearColorRequired, total=False):
+    r"""ClearColor
 
     fields:
-      hex                string, required. #RRGGBB.
-      transparency       number, optional. 0 to 100 percent.
+      hex                string, required. The colour, #RRGGBB.
+      transparency       number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
     transparency: float
@@ -137,16 +137,16 @@ class TextBlock(TypedDict, total=False):
       angle              number, optional. The text's angle on the page, in degrees.
       valign             top|middle|bottom, optional. Where the text stands in the block.
       margins            number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
-      background         string or object, optional. "none", #RRGGBB, or an object.
-        background.hex   string, required. #RRGGBB.
-        background.transparency number, optional. 0 to 100 percent.
+      background         string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+        background.hex   string, required. The colour, #RRGGBB.
+        background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
     box: Sequence[float]
     angle: float
     valign: Literal["top", "middle", "bottom"]
     margins: Union[float, Sequence[float]]
-    background: Union[str, Background]
+    background: Union[str, ClearColor]
 
 
 class Hyperlink(TypedDict, total=False):
@@ -187,9 +187,9 @@ class Layer(TypedDict, total=False):
       visible            boolean, optional. Its shapes are shown.
       print              boolean, optional. Its shapes are printed.
       lock               boolean, optional. Its shapes cannot be changed in Visio.
-      color              string or object, optional. "none", #RRGGBB, or an object.
-        color.hex        string, required. #RRGGBB.
-        color.transparency number, optional. 0 to 100 percent.
+      color              string or object, optional. The colour Visio draws its shapes in: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+        color.hex        string, required. The colour, #RRGGBB.
+        color.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
     id: str
@@ -198,7 +198,7 @@ class Layer(TypedDict, total=False):
     visible: bool
     print: bool
     lock: bool
-    color: Union[str, Background]
+    color: Union[str, ClearColor]
 
 
 class Plan(_Plan):
@@ -226,7 +226,7 @@ class Plan(_Plan):
                    closed: Optional[bool] = None, paths: Optional[Sequence[Path]] = None,
                    box: Optional[Sequence[float]] = None, pin: Optional[Sequence[float]] = None,
                    name: Optional[str] = None, html: Optional[str] = None,
-                   fill: Optional[Union[Literal["none"], Fill]] = None,
+                   fill: Optional[Union[str, Fill]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None,
                    from_: Optional[Sequence[float]] = None, to: Optional[Sequence[float]] = None,
                    from_glue: Optional[str] = None, to_glue: Optional[str] = None,
@@ -240,7 +240,7 @@ class Plan(_Plan):
         add a shape (from a master, or a rect, ellipse, polyline or curve), a straight connector or a picture
 
         example:
-          plan.object_add(at="page0", geom="rect", box=[72, 72, 144, 72], html="<p>Start</p>", fill={"hex": "#DDEBF7"}, as_="start")
+          plan.object_add(at="page0", geom="rect", box=[72, 72, 144, 72], html="<p>Start</p>", fill="#DDEBF7", as_="start")
 
         fields:
           at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
@@ -257,15 +257,15 @@ class Plan(_Plan):
           pin                list of 2 numbers, optional. [x, y], the centre in view points (input only: read shows box); for a 2-D master or geom shape. Without box, a geom shape is 72 x 72 pt and a master instance takes the master's size.
           name               string, optional. The shape's name, as read shows name.
           html               string, optional. The shape's text as HTML (help html), as read shows html.
-          fill               object|"none", optional. "none", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or "none" (default "none": clear). It takes hex; or pattern [hex, bg].
-            fill.hex         string, optional. #RRGGBB: the colour, or a pattern's lines (#000000 when left out).
+          fill               string or object, optional. "none", a colour as "#RRGGBB" for a solid fill, or a pattern fill {pattern, hex, bg}, as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background, a colour or "none" (default "none": clear). It takes hex; or pattern [hex, bg].
+            fill.hex         string, optional. The colour as "#RRGGBB" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.
             fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its FillPattern number, 2 to 24.
-            fill.bg          string or object, optional. What is behind the pattern: #RRGGBB, {"hex"} or "none", the default.
-              fill.bg.hex    string, required. #RRGGBB.
-          line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
+            fill.bg          string or object, optional. What is behind the pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              fill.bg.hex    string, required. The colour, #RRGGBB.
+          line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
             line.w           number, optional. The width in points, or the plan's units.
-            line.color       string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              line.color.hex string, required. #RRGGBB.
+            line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              line.color.hex string, required. The colour, #RRGGBB.
             line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
             line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
@@ -275,21 +275,21 @@ class Plan(_Plan):
           to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector or 1-D master.
           from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
           to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
-          shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
-            shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              shadow.color.hex string, required. #RRGGBB.
+          shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color "#RRGGBB", transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
+            shadow.color     string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              shadow.color.hex string, required. The colour, #RRGGBB.
             shadow.transparency number, optional. 0 to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
           image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
           crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
-          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
+          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
             text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
             text_block.angle number, optional. The text's angle on the page, in degrees.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
             text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
-            text_block.background string or object, optional. "none", #RRGGBB, or an object.
-              text_block.background.hex string, required. #RRGGBB.
-              text_block.background.transparency number, optional. 0 to 100 percent.
+            text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+              text_block.background.hex string, required. The colour, #RRGGBB.
+              text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
             hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
             hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
@@ -353,7 +353,7 @@ class Plan(_Plan):
     def object_set(self, *, at: str, box: Optional[Sequence[float]] = None,
                    rot: Optional[float] = None, flip_h: Optional[bool] = None,
                    flip_v: Optional[bool] = None, name: Optional[str] = None,
-                   fill: Optional[Union[Literal["none"], Fill]] = None,
+                   fill: Optional[Union[str, Fill]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None,
                    from_: Optional[Sequence[float]] = None, to: Optional[Sequence[float]] = None,
                    from_glue: Optional[str] = None, to_glue: Optional[str] = None,
@@ -367,7 +367,7 @@ class Plan(_Plan):
         set an object's box, rotation, flips, name, fill, line, ends or glue
 
         example:
-          plan.object_set(at="page0/s5", box=[72, 72, 144, 72], fill={"hex": "#DDEBF7"})
+          plan.object_set(at="page0/s5", box=[72, 72, 144, 72], fill="#DDEBF7")
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
@@ -376,15 +376,15 @@ class Plan(_Plan):
           flip_h             boolean, optional. Flip horizontally, as read shows flip_h.
           flip_v             boolean, optional. Flip vertically, as read shows flip_v.
           name               string, optional. The shape's name, as read shows name.
-          fill               object|"none", optional. "none", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or "none" (default "none": clear). It takes hex; or pattern [hex, bg].
-            fill.hex         string, optional. #RRGGBB: the colour, or a pattern's lines (#000000 when left out).
+          fill               string or object, optional. "none", a colour as "#RRGGBB" for a solid fill, or a pattern fill {pattern, hex, bg}, as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background, a colour or "none" (default "none": clear). It takes hex; or pattern [hex, bg].
+            fill.hex         string, optional. The colour as "#RRGGBB" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.
             fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its FillPattern number, 2 to 24.
-            fill.bg          string or object, optional. What is behind the pattern: #RRGGBB, {"hex"} or "none", the default.
-              fill.bg.hex    string, required. #RRGGBB.
-          line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
+            fill.bg          string or object, optional. What is behind the pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              fill.bg.hex    string, required. The colour, #RRGGBB.
+          line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
             line.w           number, optional. The width in points, or the plan's units.
-            line.color       string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              line.color.hex string, required. #RRGGBB.
+            line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              line.color.hex string, required. The colour, #RRGGBB.
             line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
             line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
@@ -394,21 +394,21 @@ class Plan(_Plan):
           to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector.
           from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
           to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
-          shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
-            shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              shadow.color.hex string, required. #RRGGBB.
+          shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color "#RRGGBB", transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
+            shadow.color     string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              shadow.color.hex string, required. The colour, #RRGGBB.
             shadow.transparency number, optional. 0 to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
           image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
           crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
-          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
+          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
             text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
             text_block.angle number, optional. The text's angle on the page, in degrees.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
             text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
-            text_block.background string or object, optional. "none", #RRGGBB, or an object.
-              text_block.background.hex string, required. #RRGGBB.
-              text_block.background.transparency number, optional. 0 to 100 percent.
+            text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+              text_block.background.hex string, required. The colour, #RRGGBB.
+              text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
             hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
             hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
@@ -574,16 +574,16 @@ class Plan(_Plan):
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
           background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
           background_page    string, optional. A background page's address for this page to use, as read shows background_page, or "none".
-          layers             list of object, optional. The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), a hex #RRGGBB, or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name.
+          layers             list of object, optional. The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), "#RRGGBB", or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name.
             layers[].id      string, optional. As read shows it; not used.
             layers[].name    string, optional. The layer's name; needed for a new one.
             layers[].index   integer, optional. The existing layer; left out: a new one.
             layers[].visible boolean, optional. Its shapes are shown.
             layers[].print   boolean, optional. Its shapes are printed.
             layers[].lock    boolean, optional. Its shapes cannot be changed in Visio.
-            layers[].color   string or object, optional. "none", #RRGGBB, or an object.
-              layers[].color.hex string, required. #RRGGBB.
-              layers[].color.transparency number, optional. 0 to 100 percent.
+            layers[].color   string or object, optional. The colour Visio draws its shapes in: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+              layers[].color.hex string, required. The colour, #RRGGBB.
+              layers[].color.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
 
         rules:
           at must be a page address or $name

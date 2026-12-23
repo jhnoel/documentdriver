@@ -130,15 +130,14 @@ pub(crate) fn decode_members(
 }
 
 impl PaintSpec {
-    /// DecodePlan implements cli.PlanDecoder: "none", a colour (#RRGGBB or
-    /// {"hex": "#RRGGBB"}, a solid fill), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
-    /// §3, Pattern fills): pattern a name of vsd.FillPatternIndex or a
-    /// FillPattern number from 2 to 24 (a number or its string), hex the
-    /// pattern's colour (default #000000), bg the background, a colour
-    /// (#RRGGBB or {"hex"}) or "none" (the default). A colour that is not
-    /// #RRGGBB and a pattern that is neither are invalid_operation faults
-    /// at the member; an unknown member, a missing hex on a solid fill and
-    /// any other form are invalid_plan faults.
+    /// Decodes a fill: "none", a colour (a solid fill), or a pattern fill
+    /// {"pattern", "hex", "bg"}: pattern a name of vsd.FillPatternIndex or
+    /// a FillPattern number from 2 to 24 (a number or its string), hex the
+    /// pattern's colour (default #000000), bg the background, a colour or
+    /// "none" (the default). A string that is no colour and a pattern that
+    /// is neither are invalid_operation faults at the member; an unknown
+    /// member, a missing hex on a solid fill and any other form are
+    /// invalid_plan faults.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         *self = PaintSpec::default();
         if v.kind == cli::Kind::String {
@@ -146,18 +145,7 @@ impl PaintSpec {
                 self.none = true;
                 return;
             }
-            match vsdx_vsd::color(&v.str) {
-                Some(hex) => self.hex = hex,
-                None => refuse(
-                    v,
-                    path,
-                    d,
-                    format!(
-                        "fill {}: want \"none\", a colour as \"#RRGGBB\" or an object",
-                        q(&v.str)
-                    ),
-                ),
-            }
+            self.hex = d.hex_color(v, path).unwrap_or_default();
             return;
         }
         if v.kind != cli::Kind::Object {
@@ -166,7 +154,7 @@ impl PaintSpec {
                 path,
                 v,
                 format!(
-                    "expected \"none\", a colour as \"#RRGGBB\" or an object, found {}",
+                    "expected \"none\", a colour as \"#RRGGBB\", or an object, found {}",
                     v.kind
                 ),
             );
@@ -176,16 +164,14 @@ impl PaintSpec {
             let mp = cli::join(path, &m.key);
             match m.key.as_str() {
                 "hex" => {
-                    if let Some(hex) = decode_fill_color(&m.value, &mp, d, false) {
-                        self.hex = hex;
-                    }
+                    self.hex = d.hex_color(&m.value, &mp).unwrap_or_default();
                 }
                 "pattern" => self.pattern = decode_fill_pattern(&m.value, &mp, d),
                 "bg" => {
                     if m.value.kind == cli::Kind::String && m.value.str == "none" {
                         self.bg_none = true;
-                    } else if let Some(hex) = decode_fill_color(&m.value, &mp, d, true) {
-                        self.bg_hex = hex;
+                    } else {
+                        self.bg_hex = d.color(&m.value, &mp).unwrap_or_default();
                     }
                 }
                 _ => unknown_field(m, &mp, &["hex", "pattern", "bg"], d),
@@ -215,63 +201,6 @@ impl PaintSpec {
 /// defaultPatternHex is a pattern fill's colour when the plan gives
 /// none: black, the colour of line art (docs/contract.md §3).
 pub(crate) const DEFAULT_PATTERN_HEX: &str = "#000000";
-
-/// decodeFillColor decodes a fill colour at path: a string "#RRGGBB",
-/// or, when object is true (bg), also {"hex": "#RRGGBB"}; it returns the
-/// upper-case hex and false after recording a fault.
-pub(crate) fn decode_fill_color(
-    v: &cli::Value,
-    path: &str,
-    d: &mut cli::Decoder,
-    object: bool,
-) -> Option<String> {
-    if object && v.kind == cli::Kind::Object {
-        let mp = cli::join(path, "hex");
-        let mut hex = None;
-        for m in &v.members {
-            if m.key != "hex" {
-                unknown_field(m, &cli::join(path, &m.key), &["hex"], d);
-                return None;
-            }
-            hex = Some(decoded::<String>(&m.value, &mp, d)?);
-        }
-        let Some(hex) = hex else {
-            missing_field(v, path, "hex", d);
-            return None;
-        };
-        return check_fill_hex(&hex, &mp, v, d);
-    }
-    if v.kind != cli::Kind::String {
-        let want = if object {
-            "\"none\", a string or an object"
-        } else {
-            "a string"
-        };
-        d.fail(
-            cli::CODE_INVALID_PLAN,
-            path,
-            v,
-            format!("expected {want}, found {}", v.kind),
-        );
-        return None;
-    }
-    check_fill_hex(&v.str, path, v, d)
-}
-
-/// checkFillHex returns hex in upper case, or records an
-/// invalid_operation fault at path when it is not #RRGGBB.
-pub(crate) fn check_fill_hex(
-    hex: &str,
-    path: &str,
-    v: &cli::Value,
-    d: &mut cli::Decoder,
-) -> Option<String> {
-    let upper = vsdx_vsd::color(hex);
-    if upper.is_none() {
-        refuse(v, path, d, format!("hex {} is not #RRGGBB", q(hex)));
-    }
-    upper
-}
 
 /// decodeFillPattern decodes a pattern at path to its stored FillPattern
 /// number as a string: a name of vsd.FillPatternIndex, or a whole
@@ -318,9 +247,8 @@ pub(crate) fn decode_fill_pattern(v: &cli::Value, path: &str, d: &mut cli::Decod
 
 impl LineSpec {
     /// DecodePlan implements cli.PlanDecoder: "none" or an object with w, a
-    /// colour (a string #RRGGBB or {"hex": "#RRGGBB"}) and dash (a string or
-    /// a number, as stored), with an invalid_operation fault for a colour
-    /// that is not #RRGGBB and a dash that is not a number.
+    /// colour and dash (a string or a number, as stored), with an
+    /// invalid_operation fault for a dash that is not a number.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
@@ -361,7 +289,7 @@ impl LineSpec {
                     }
                     self.w = Some(w);
                 }
-                "color" => decode_line_color(self, &m.value, &mp, d),
+                "color" => self.color = d.color(&m.value, &mp).unwrap_or_default(),
                 "dash" => self.dash = decode_dash(&m.value, &mp, d),
                 "begin" => self.begin = decode_line_end(&m.value, &mp, d),
                 "end" => self.end = decode_line_end(&m.value, &mp, d),
@@ -491,25 +419,9 @@ impl ShadowSpec {
             let mp = cli::join(path, &m.key);
             match m.key.as_str() {
                 "color" => {
-                    let mut l = LineSpec::default();
-                    decode_line_color(&mut l, &m.value, &mp, d);
-                    self.color = l.color;
+                    self.color = d.color(&m.value, &mp).unwrap_or_default();
                 }
-                "transparency" => {
-                    let Some(t) = decoded::<f64>(&m.value, &mp, d) else {
-                        continue;
-                    };
-                    if !(0.0..=100.0).contains(&t) {
-                        refuse(
-                            &m.value,
-                            &mp,
-                            d,
-                            format!("transparency {}: want 0 to 100", V(t)),
-                        );
-                        continue;
-                    }
-                    self.transparency = Some(t);
-                }
+                "transparency" => self.transparency = decode_transparency(&m.value, &mp, d),
                 "offset" => {
                     let Some(off) = decoded::<Vec<f64>>(&m.value, &mp, d) else {
                         continue;
@@ -528,47 +440,6 @@ impl ShadowSpec {
                 _ => unknown_field(m, &mp, &["color", "transparency", "offset"], d),
             }
         }
-    }
-}
-
-/// decodeLineColor decodes one line colour value into l: a string
-/// #RRGGBB stored in upper case, or an object {"hex": "#RRGGBB"}.
-pub(crate) fn decode_line_color(
-    l: &mut LineSpec,
-    v: &cli::Value,
-    path: &str,
-    d: &mut cli::Decoder,
-) {
-    match v.kind {
-        cli::Kind::String => match vsdx_vsd::color(&v.str) {
-            Some(upper) => l.color = upper,
-            None => refuse(v, path, d, format!("color {} is not #RRGGBB", q(&v.str))),
-        },
-        cli::Kind::Object => {
-            for m in &v.members {
-                let mp = cli::join(path, &m.key);
-                if m.key != "hex" {
-                    unknown_field(m, &mp, &["hex"], d);
-                    continue;
-                }
-                let Some(hex) = decoded::<String>(&m.value, &mp, d) else {
-                    continue;
-                };
-                match vsdx_vsd::color(&hex) {
-                    Some(upper) => l.color = upper,
-                    None => refuse(&m.value, &mp, d, format!("hex {} is not #RRGGBB", q(&hex))),
-                }
-            }
-            if v.get("hex").is_none() {
-                missing_field(v, path, "hex", d);
-            }
-        }
-        k => d.fail(
-            cli::CODE_INVALID_PLAN,
-            path,
-            v,
-            format!("expected a string or an object, found {k}"),
-        ),
     }
 }
 
@@ -806,7 +677,7 @@ impl TextBlockSpec {
     /// written, as the box read shows is a no-op whatever its size), angle finite
     /// degrees; valign is top, middle or
     /// bottom; margins one number (all four sides) or four, each finite and
-    /// 0 or more; background "none", #RRGGBB, or {hex, transparency} with
+    /// 0 or more; background "none", a colour, or {hex, transparency} with
     /// transparency 0 to 100. A value out of range is an invalid_operation
     /// fault at the member; an unknown member, an empty object and any
     /// other form are invalid_plan faults.
@@ -882,7 +753,7 @@ impl TextBlockSpec {
                     self.v_align = s;
                 }
                 "margins" => self.margins = decode_margins(&m.value, &mp, d).unwrap_or_default(),
-                "background" => self.background = decode_text_bg(&m.value, &mp, d),
+                "background" => self.background = decode_clear_color(&m.value, &mp, d),
                 _ => unknown_field(
                     m,
                     &mp,
@@ -915,92 +786,54 @@ pub(crate) fn decode_margins(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
     Some(out)
 }
 
-/// decodeTextBg decodes a text background: "none", "#RRGGBB", or
-/// {"hex", "transparency"}; nil after a fault.
-pub(crate) fn decode_text_bg(
+/// Decodes a colour that may be partly transparent: "none", a colour, or
+/// {"hex", "transparency"}, transparency from 0 to 100; None after a
+/// fault.
+pub(crate) fn decode_clear_color(
     v: &cli::Value,
     path: &str,
     d: &mut cli::Decoder,
-) -> Option<Rc<TextBgSpec>> {
+) -> Option<Rc<ClearColorSpec>> {
+    let mut out = ClearColorSpec::default();
     match v.kind {
-        cli::Kind::String => {
-            if v.str == "none" {
-                return Some(Rc::new(TextBgSpec {
-                    none: true,
-                    ..TextBgSpec::default()
-                }));
-            }
-            let Some(hex) = vsdx_vsd::color(&v.str) else {
-                refuse(
-                    v,
-                    path,
-                    d,
-                    format!(
-                        "background {}: want \"none\", #RRGGBB or {{hex, transparency}}",
-                        q(&v.str)
-                    ),
-                );
-                return None;
-            };
-            Some(Rc::new(TextBgSpec {
-                hex,
-                ..TextBgSpec::default()
-            }))
-        }
+        cli::Kind::String if v.str == "none" => out.none = true,
+        cli::Kind::String => out.hex = d.hex_color(v, path)?,
         cli::Kind::Object => {
-            let mut bg = TextBgSpec::default();
             let n = d.errs().len();
             for m in &v.members {
                 let mp = cli::join(path, &m.key);
                 match m.key.as_str() {
-                    "hex" => {
-                        let Some(s) = decoded::<String>(&m.value, &mp, d) else {
-                            continue;
-                        };
-                        match vsdx_vsd::color(&s) {
-                            Some(hex) => bg.hex = hex,
-                            None => {
-                                refuse(&m.value, &mp, d, format!("hex {} is not #RRGGBB", q(&s)))
-                            }
-                        }
-                    }
-                    "transparency" => {
-                        let Some(t) = decoded::<f64>(&m.value, &mp, d) else {
-                            continue;
-                        };
-                        if !(0.0..=100.0).contains(&t) {
-                            refuse(
-                                &m.value,
-                                &mp,
-                                d,
-                                format!("transparency {}: want 0 to 100", V(t)),
-                            );
-                            continue;
-                        }
-                        bg.transparency = Some(t);
-                    }
+                    "hex" => out.hex = d.hex_color(&m.value, &mp).unwrap_or_default(),
+                    "transparency" => out.transparency = decode_transparency(&m.value, &mp, d),
                     _ => unknown_field(m, &mp, &["hex", "transparency"], d),
                 }
+            }
+            if v.get("hex").is_none() {
+                d.missing_field(v, path, "hex");
             }
             if d.errs().len() > n {
                 return None;
             }
-            if bg.hex.is_empty() {
-                missing_field(v, path, "hex", d);
-                return None;
-            }
-            Some(Rc::new(bg))
         }
         k => {
-            d.fail(
-                cli::CODE_INVALID_PLAN,
-                path,
-                v,
-                format!("expected \"none\", #RRGGBB or an object, found {k}"),
-            );
-            None
+            let msg =
+                format!("expected \"none\", a colour as \"#RRGGBB\", or an object, found {k}");
+            d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
+            return None;
         }
     }
+    Some(Rc::new(out))
+}
+
+/// Decodes a transparency at path, a percent from 0 to 100.
+fn decode_transparency(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Option<f64> {
+    let t = decoded::<f64>(v, path, d)?;
+    if !(0.0..=100.0).contains(&t) {
+        let msg = format!("transparency {}: want 0 to 100", V(t));
+        refuse(v, path, d, msg);
+        return None;
+    }
+    Some(t)
 }
 
 /// decodePaths decodes object.add's paths: a non-empty array of

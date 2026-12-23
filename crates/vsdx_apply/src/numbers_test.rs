@@ -40,7 +40,7 @@ fn refusal(name: &str, plan: &str) -> cli::Error {
 }
 
 /// read_page is the JSON of page0 of a drawing.
-fn read_page(data: &[u8]) -> String {
+pub(crate) fn read_page(data: &[u8]) -> String {
     let json = vsdx_read::page(data, "sha256:x", "page0", &Default::default());
     String::from_utf8(json.unwrap_or_else(|e| panic!("page0: {e}"))).unwrap()
 }

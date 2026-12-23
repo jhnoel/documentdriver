@@ -177,13 +177,13 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "fill,omitempty",
         plan = "optional",
-        doc = "\"none\", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or \"none\" (default \"none\": clear)."
+        doc = "\"none\", a colour as \"#RRGGBB\" for a solid fill, or a pattern fill {pattern, hex, bg}, as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background, a colour or \"none\" (default \"none\": clear)."
     )]
     pub fill: Option<PaintSpec>,
     #[tag(
         json = "line,omitempty",
         plan = "optional",
-        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
+        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is \"#RRGGBB\"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
     )]
     pub line: Option<LineSpec>,
     #[tag(
@@ -215,7 +215,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "shadow,omitempty",
         plan = "optional",
-        doc = "\"none\" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."
+        doc = "\"none\" or {color, transparency, offset} (shapes and groups): color \"#RRGGBB\", transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."
     )]
     pub shadow: Option<ShadowSpec>,
     #[tag(
@@ -234,7 +234,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "text_block,omitempty",
         plan = "optional",
-        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
+        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", \"#RRGGBB\", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
     )]
     pub text_block: Option<TextBlockSpec>,
     #[tag(
@@ -307,13 +307,13 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "fill,omitempty",
         plan = "optional",
-        doc = "\"none\", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or \"none\" (default \"none\": clear)."
+        doc = "\"none\", a colour as \"#RRGGBB\" for a solid fill, or a pattern fill {pattern, hex, bg}, as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background, a colour or \"none\" (default \"none\": clear)."
     )]
     pub fill: Option<PaintSpec>,
     #[tag(
         json = "line,omitempty",
         plan = "optional",
-        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
+        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is \"#RRGGBB\"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
     )]
     pub line: Option<LineSpec>,
     #[tag(
@@ -345,7 +345,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "shadow,omitempty",
         plan = "optional",
-        doc = "\"none\" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."
+        doc = "\"none\" or {color, transparency, offset} (shapes and groups): color \"#RRGGBB\", transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."
     )]
     pub shadow: Option<ShadowSpec>,
     #[tag(
@@ -364,7 +364,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "text_block,omitempty",
         plan = "optional",
-        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
+        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", \"#RRGGBB\", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
     )]
     pub text_block: Option<TextBlockSpec>,
     #[tag(
@@ -395,7 +395,7 @@ impl Runner for ObjectSetSpec {
     }
 }
 
-/// PaintSpec is a fill: "none", {"hex": "#RRGGBB"} (solid), or a
+/// PaintSpec is a fill: "none", "#RRGGBB" (solid), or a
 /// pattern fill {"pattern", "hex", "bg"}, as read shows it. After
 /// decoding, Pattern is the stored FillPattern number ("" for solid),
 /// Hex the colour (a pattern's defaults to #000000), and a pattern's
@@ -457,19 +457,17 @@ impl PaintSpec {
                 cli::field_doc(
                     "hex",
                     "string",
-                    "#RRGGBB: the colour, or a pattern's lines (#000000 when left out).",
+                    "The colour as \"#RRGGBB\" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.",
                 ),
                 cli::field_doc(
                     "pattern",
                     "hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer",
                     "A pattern by its name, or by its FillPattern number, 2 to 24.",
                 ),
-                cli::field_doc(
+                color_doc(
                     "bg",
-                    "string or object",
-                    "What is behind the pattern: #RRGGBB, {\"hex\"} or \"none\", the default.",
-                )
-                .holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+                    "What is behind the pattern: \"none\", the default, or ",
+                ),
             ],
             forms: &[(&["hex"], &[]), (&["pattern"], &["hex", "bg"])],
         }
@@ -477,7 +475,7 @@ impl PaintSpec {
 
     /// HelpType names PaintSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        "object|\"none\"".into()
+        "string or object".into()
     }
 }
 
@@ -488,7 +486,7 @@ impl LineSpec {
             name: "Line",
             fields: vec![
                 cli::field_doc("w", "number", "The width in points, or the plan's units."),
-                cli::field_doc("color", "string or object", "#RRGGBB, or {\"hex\": \"#RRGGBB\"} as read shows it.").holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+                color_doc("color", ""),
                 cli::field_doc("dash", "string or integer", "The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot."),
                 cli::field_doc("begin", "string or object", "The arrowhead at from: \"none\", triangle, stealth, dot, or an arrow's number as a string, \"1\" to \"45\".").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
                 cli::field_doc("end", "string or object", "The same at to.").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
@@ -550,12 +548,7 @@ impl ShadowSpec {
         cli::ObjectHelp {
             name: "Shadow",
             fields: vec![
-                cli::field_doc(
-                    "color",
-                    "string or object",
-                    "#RRGGBB, or {\"hex\": \"#RRGGBB\"} as read shows it.",
-                )
-                .holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+                color_doc("color", ""),
                 cli::field_doc("transparency", "number", "0 to 100 percent."),
                 cli::field_doc("offset", "list of 2 numbers", "[dx, dy], y down."),
             ],
@@ -586,7 +579,7 @@ pub struct TextBlockSpec {
     #[tag(go = "Margins")]
     pub margins: Vec<f64>,
     #[tag(go = "Background")]
-    pub background: Option<Rc<TextBgSpec>>,
+    pub background: Option<Rc<ClearColorSpec>>,
 }
 
 impl TextBlockSpec {
@@ -615,18 +608,7 @@ impl TextBlockSpec {
                     "number or list of 4 numbers",
                     "One for all sides, or [left, top, right, bottom].",
                 ),
-                cli::field_doc(
-                    "background",
-                    "string or object",
-                    "\"none\", #RRGGBB, or an object.",
-                )
-                .holding(
-                    "Background",
-                    vec![
-                        cli::field_doc("hex", "!string", "#RRGGBB."),
-                        cli::field_doc("transparency", "number", "0 to 100 percent."),
-                    ],
-                ),
+                clear_color_doc("background", "What is behind the text"),
             ],
             forms: &[],
         }
@@ -638,13 +620,44 @@ impl TextBlockSpec {
     }
 }
 
-/// TextBgSpec is a text background: None, or Hex "#RRGGBB" (upper case)
-/// with an optional Transparency in percent.
+/// ClearColorSpec is a colour that may be partly transparent, a text
+/// background or a layer's colour: None ("none"), or Hex "#RRGGBB" (upper
+/// case) with its Transparency in percent (0 when None).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct TextBgSpec {
+pub struct ClearColorSpec {
     pub none: bool,
     pub hex: String,
     pub transparency: Option<f64>,
+}
+
+/// COLOR is how help describes a field that holds a plain colour.
+const COLOR: &str = "#RRGGBB, as read shows it; RRGGBB, #RGB and {\"hex\": ...} are taken too";
+
+/// The fields of a colour given as an object.
+fn color_fields(transparency: bool) -> Vec<cli::FieldDoc> {
+    let mut fields = vec![cli::field_doc("hex", "!string", "The colour, #RRGGBB.")];
+    if transparency {
+        fields.push(cli::field_doc(
+            "transparency",
+            "number",
+            "0, opaque, to 100 percent; 0 when left out.",
+        ));
+    }
+    fields
+}
+
+/// The help of a field that holds a ClearColorSpec: what "none" does and
+/// what the colour is of.
+pub(crate) fn clear_color_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
+    let doc =
+        format!("{doc}: \"none\", a colour ({COLOR}), or an object when it is partly transparent.");
+    cli::field_doc(name, "string or object", &doc).holding("ClearColor", color_fields(true))
+}
+
+/// The help of a field that holds a plain colour.
+fn color_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
+    cli::field_doc(name, "string or object", &format!("{doc}{COLOR}."))
+        .holding("Color", color_fields(false))
 }
 
 /// TextSetSpec is text.set: replace a shape's tried text with HTML.
@@ -887,7 +900,7 @@ pub struct PageSetSpec {
     #[tag(
         json = "layers,omitempty",
         plan = "optional",
-        doc = "The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), a hex #RRGGBB, or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name."
+        doc = "The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), \"#RRGGBB\", or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name."
     )]
     pub layers: Option<Vec<LayerSpec>>,
 }
