@@ -144,6 +144,21 @@ func badAddress(d *cli.Decoder, v *cli.Value, path, format string, args ...any) 
 	d.Fail(cli.CodeInvalidOperation, path, v, format, args...)
 }
 
+// badParagraph is badAddress for s, which stands where a paragraph is
+// wanted. A cell of what an alias names ($n/row:1/cell:2) has a paragraph
+// with an alias of its own, which the hint gives.
+func badParagraph(d *cli.Decoder, v *cli.Value, path, s, msg string) {
+	err := cli.Errorf(cli.CodeInvalidOperation, path, "%s", msg)
+	alias, rest, _ := strings.Cut(s, "/row:")
+	row, cell, _ := strings.Cut(rest, "/cell:")
+	r, okRow := addressNumber(row)
+	c, okCell := addressNumber(cell)
+	if name, ok := strings.CutPrefix(alias, "$"); ok && cli.ValidAlias(name) && okRow && okCell && r > 0 && c > 0 {
+		err.Hint = fmt.Sprintf("the paragraph of that cell is %s_r%dc%d", alias, r, c)
+	}
+	d.Add(err, v)
+}
+
 // DecodePlan implements cli.PlanDecoder.
 func (a *ParagraphAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	s, ok := planString(d, v, path)
@@ -152,7 +167,7 @@ func (a *ParagraphAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder)
 	}
 	p, msg := parseParagraphAddress(s)
 	if msg != "" {
-		badAddress(d, v, path, "%s", msg)
+		badParagraph(d, v, path, s, msg)
 		return
 	}
 	*a = p
@@ -175,7 +190,7 @@ func (a *InsertAnchor) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	}
 	p, msg := parseParagraphAddress(s)
 	if msg != "" {
-		badAddress(d, v, path, "%s", msg)
+		badParagraph(d, v, path, s, msg)
 		return
 	}
 	*a = InsertAnchor(p)

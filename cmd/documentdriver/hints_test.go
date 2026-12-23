@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -80,6 +82,27 @@ func TestNearCommands(t *testing.T) {
 		_, _, stderr := exec(strings.Fields(line)...)
 		if _, e := errorObject(t, stderr); e.Hint != want {
 			t.Errorf("%s: hint %q, want %q", line, e.Hint, want)
+		}
+	}
+}
+
+// TestCellParagraphHint checks the hint of an operation on a paragraph that
+// names a cell of what an earlier one made: the alias of its paragraph.
+func TestCellParagraphHint(t *testing.T) {
+	files := fixtures(t)
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	for at, want := range map[string]string{
+		"$n/row:2/cell:3": "the paragraph of that cell is $n_r2c3",
+		"$n/row:0/cell:1": "",
+		"$n/row:1":        "",
+	} {
+		text := `{"change_mode":"direct","ops":[{"op":"paragraph.replace","at":"` + at + `","html":"<p>x</p>"}]}`
+		if err := os.WriteFile(plan, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, _, stderr := exec("docx", "apply", files["docx"], plan, "--dry-run")
+		if _, e := errorObject(t, stderr); e.Path != "ops[0].at" || e.Hint != want {
+			t.Errorf("%s: %s, hint %q, want %q", at, e.Path, e.Hint, want)
 		}
 	}
 }
