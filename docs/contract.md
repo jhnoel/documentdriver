@@ -1,12 +1,11 @@
-# The agent contract (version 1)
+# The agent contract
 
 ## 0. Status and how to read
 
 - **Status.** Not signed. This page was rewritten to
   `docs/contract-target.md`, which the owner signed on 2026-12-23; until
   the owner signs this page, `docs/contract-v1.md` is kept beside it as
-  the record of the text before. Open for the owner: the version number
-  (chapter 12). When signed, this paragraph becomes
+  the record of the text before. When signed, this paragraph becomes
   "signed by the owner through `<commit>` on `<date>`", followed by the
   list of anything added since and not yet signed.
 - **What the contract is.** This page, and the help the program prints
@@ -157,7 +156,7 @@ format's page: how to work, which operation does what, examples.
 example, then fields, types, defaults, rules and refusals; `help
 <command>` a command's flags and result. Topics shared by all formats,
 the same text in each: `plans`, `addresses`, `values`, `results`,
-`errors`, `contract` (the principles, the version and this list).
+`errors`, `aliases`.
 `schema` prints the format's plan as a JSON Schema, generated from the
 same tables. Format topics: `html` (docx, pptx, vsdx), `fonts` (vsdx: the embedded fonts and their licences).
 
@@ -218,7 +217,7 @@ operation that does not apply is the only error.
 | `usage` | unknown command, flag or topic; a missing argument; a flag value that is not of its form; a format left out that the file does not state | 2 |
 | `io` | a file the caller named (document, plan, image, output) cannot be read or written | 1 |
 | `invalid_json` | the plan is not JSON, has a duplicate key, or nests deeper than 128 | 1 |
-| `invalid_plan` | the plan's shape is wrong: an unknown or missing field, a wrong type, an unknown operation, `null`, empty `ops`, an unsupported `contract` | 1 |
+| `invalid_plan` | the plan's shape is wrong: an unknown or missing field, a wrong type, an unknown operation, `null`, empty `ops` | 1 |
 | `invalid_operation` | a value of the right type breaks a rule (`path` names the field), including an enumerated value outside its list, an address that is malformed and HTML the format cannot store | 1 |
 | `invalid_document` | the container is unreadable or a safety limit trips (chapter 7) | 1 |
 | `stale_base` | the plan's `base` is not this document's hash | 1 |
@@ -257,7 +256,6 @@ A plan is one JSON object: plan-wide settings, then ordered operations.
 | --- | --- | --- |
 | `ops` | all, required | the operations, applied in order; at least one |
 | `base` | all | the hash of the document the plan was written for (5.7); not in `create` |
-| `contract` | all | the contract version the plan is written to (chapter 12) |
 | `units` | pptx, vsdx | the unit of the plan's lengths (3.5) |
 | `author` | docx, xlsx | the name on tracked changes and comments; required, and not empty, when the plan tracks or has a `comment.*` operation that writes one |
 | `change_mode` | docx, required | `track` (record revisions) or `direct`. It has no default, except in `create` (8.2) |
@@ -269,7 +267,8 @@ A plan is one JSON object: plan-wide settings, then ordered operations.
   is inside it. One exception: a plan setting that an operation field of
   the same name may override, used only by `redline`. There is no
   plan-level target: every operation names what it acts on.
-- Unknown keys are errors at every level. `null` is not a value: leave
+- Unknown keys are errors at every level; a top-level `contract`, which
+  released plans carry, is accepted and ignored. `null` is not a value: leave
   the field out (one exception: a cell of xlsx `range.set`, 10.4).
   Duplicate keys are errors. Numbers are plain JSON numbers; a whole
   number is one without a fraction (`1.0` is 1), exact up to 2^53 - 1.
@@ -1151,25 +1150,29 @@ rename one by its index with `page.set`.
   writes; images other than PNG and JPEG; theme values beyond those
   `docs/vsdx-design.md` lists.
 
-## 12. Versioning and the change log
+## 12. Changing the contract
 
-- The contract has one integer version, now `1`. `documentdriver
-  --version` prints `{"tool":"documentdriver","version":"<release>",
-  "contract":1,"formats":["docx","pptx","vsdx","xlsx"]}`. A plan may say
-  `"contract": 1`; a higher number than the tool implements is
-  `invalid_plan` at `contract`.
+- This page is a developers' document. The program never names it: no
+  result, help page, hint or message refers to a contract or to a
+  contract version, a plan has no field for one, and nothing in
+  operation depends on one. What an agent can ask is `documentdriver
+  --version` (`{"tool":"documentdriver","version":"<release>",
+  "formats":["docx","pptx","vsdx","xlsx"]}`) and help.
+- This page is versioned with the program's releases: a release's
+  contract is this file at its tag.
 - **P10.** A change to this page or to the help it names is one of:
   1. *additive*: a new operation, optional field, output key, flag,
      error code, hazard kind, or a new value of an output enumeration;
   2. *loosening*: an input that was refused is accepted, allowed under
-     P4;
+     P4; an alias (3.6); raising one of the tool's own limits;
   3. *fix*: the old behaviour broke a principle or contradicted this
      page;
   4. *breaking*: anything else that removes, renames or changes what a
      valid plan does.
 
-  The first three keep the version; a breaking change raises it. Raising
-  one of the tool's own limits is a loosening.
+  A breaking change needs the owner's decision, is named as breaking in
+  the release's notes, and keeps the released spelling as an alias
+  wherever 3.6 allows one.
 - Every change is one line of the log below. Text added after the
   signed commit is unsigned until the owner signs it, and is listed in
   chapter 0, never marked in the body.
@@ -1178,9 +1181,7 @@ rename one by its index with `page.set`.
 
 **2026-12-23, the rewrite to the signed target.** Releases up to
 0.4.2 carry the contract of `docs/contract-v1.md`, so the entries are
-classed against it. The breaking ones raise the version under P10:
-whether this page is released as version 2, and how long the released
-names are kept as aliases (3.6), is open for the owner (chapter 0).
+classed against it.
 
 - *Breaking (renamed or reshaped):* `group.create`, `group.ungroup`,
   `group.fit` are `object.group`, `object.ungroup`, `object.fit`; pptx
@@ -1199,7 +1200,8 @@ names are kept as aliases (3.6), is open for the owner (chapter 0).
   shown as `"#RRGGBB"` strings; part names in notes have the leading
   slash; pptx output is one line; vsdx links to files are not written;
   a shared layout or master name is `ambiguous`; `help` with an unknown
-  topic prints nothing.
+  topic prints nothing; `--version` has no `contract` and a plan's
+  `contract` is ignored.
 - *Additive:* `suggestions`; the shared help topics; `--limit` for docx;
   `not_replaceable` and `text` in every `find`; `unchanged` in every
   format; `hazards` on every `read`; `reason` on hazards; `from_side`,
