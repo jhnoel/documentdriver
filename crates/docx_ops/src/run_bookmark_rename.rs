@@ -47,6 +47,10 @@ impl BookmarkRename {
         for n in b.starts() {
             h.set_node_attr(n, &qualified(n, "name"), &self.name)?;
         }
+        let address = |name: &str| format!("bookmark:{name}");
+        env.renamed
+            .borrow_mut()
+            .push((address(&b.name), address(&self.name)));
         Ok(())
     }
 }

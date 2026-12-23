@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_operation","path":"ops[0].cells[1]","message":"unsupported HTML element <foo>","span":{"line":1,"column":216,"end_line":1,"end_column":230}}]}

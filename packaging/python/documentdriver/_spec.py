@@ -40,7 +40,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": False,
             "flags": {
-                "kind": {"value": "kind", "enum": ("document", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},

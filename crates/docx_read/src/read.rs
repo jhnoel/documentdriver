@@ -140,6 +140,8 @@ pub(crate) fn parse(
 /// Kinds are the read kinds, in help order.
 pub static KINDS: &[&str] = &[
     "document",
+    "sections",
+    "tables",
     "comments",
     "revisions",
     "bookmarks",
@@ -174,6 +176,8 @@ pub fn read(
             let threads = comment_threads(&st).map_err(|reject| unreadable(&reject))?;
             listing(object! { "comments" => threads }, "comments")
         }
+        "sections" => listing(object! { "sections" => sections(&st, false) }, "sections"),
+        "tables" => listing(tables(&st)?, "tables"),
         "revisions" => listing(list_revisions(&st, opt)?, "revisions"),
         "bookmarks" => listing(list_bookmarks(&st), "bookmarks"),
         _ => {
@@ -234,7 +238,7 @@ mod tests {
         let err = read(&b, "x", "", &Options::default()).err().unwrap();
         assert!(
             err.to_string()
-                .contains(r#"unknown read kind "x": document, comments"#),
+                .contains(r#"unknown read kind "x": document, sections, tables"#),
             "{err}"
         );
     }

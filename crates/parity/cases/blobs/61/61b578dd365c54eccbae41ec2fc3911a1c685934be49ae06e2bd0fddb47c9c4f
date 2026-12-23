@@ -1,1 +1,0 @@
-{"format":"docx","base":"sha256:0246f13594cbffaedb7a0ea195eb7e32d9a450f484108fdcfd6a6e8c80543e42","author":"Ann","change_mode":"track","dry_run":true,"aliases":{},"changed":[{"html":"<p id=\"0000000A\">a <s>old</s> <u>new</u></p>","id":"0000000A"}],"deleted":[],"hazards":[],"parts":["/word/document.xml"],"unchanged":{"paragraphs":0,"tables":0,"sections":1,"comments":0,"parts":2}}

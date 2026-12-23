@@ -10,8 +10,8 @@ use gostd::strconv::quote;
 ///
 /// Every fault that can be found without the document is returned
 /// together: the envelope's, then per operation its decoding faults
-/// (invalid_plan, or invalid_operation for a malformed address) or its
-/// first broken rule (invalid_operation), each with the path of the value
+/// (invalid_plan, or invalid_operation for a malformed address), its
+/// first broken rule or what is wrong with its html (invalid_operation), each with the path of the value
 /// at fault.
 ///
 /// A plan without a base has an empty Base: the caller fills in the
@@ -102,6 +102,9 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         }
         if let Some((code, msg, path)) = def.check(&*spec) {
             d.fail(&code, &cli::join(&at, &path), &**op, msg);
+            continue;
+        }
+        if !fail_html(&mut d, &name, op, &at) {
             continue;
         }
         if let Some(normalize) = &def.normalize {

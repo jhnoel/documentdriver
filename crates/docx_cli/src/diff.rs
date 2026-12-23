@@ -37,6 +37,8 @@ pub(crate) struct Unchanged {
     pub sections: i64,
     #[tag(json = "comments")]
     pub comments: i64,
+    #[tag(json = "bookmarks")]
+    pub bookmarks: i64,
     #[tag(json = "parts")]
     pub parts: i64,
 }
@@ -44,7 +46,8 @@ pub(crate) struct Unchanged {
 impl Unchanged {
     /// keep takes the counts of the units left as they were.
     pub(crate) fn keep(&mut self, kept: docx_apply::Kept) {
-        (self.tables, self.sections, self.comments) = (kept.tables, kept.sections, kept.comments);
+        (self.tables, self.sections) = (kept.tables, kept.sections);
+        (self.comments, self.bookmarks) = (kept.comments, kept.bookmarks);
     }
 }
 
@@ -204,6 +207,7 @@ pub(crate) fn run_diff(
         &paras,
         &gone,
         &markup,
+        None,
         ids_only,
         None,
         &mut kept,

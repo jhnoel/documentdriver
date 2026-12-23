@@ -33,7 +33,7 @@ fn inserted_numbering() {
     ));
     let revisions = listing(&path, "revisions", "revisions").unwrap();
     assert_eq!(revisions.len(), 2);
-    let said = ["id", "kind", "author", "locator"].map(|k| text_of(&revisions[0], k));
+    let said = ["id", "kind", "author", "target"].map(|k| text_of(&revisions[0], k));
     assert_eq!(said, ["revision:51", "ins", "Bob", "numbering"]);
     let kept = format!("{numbering}</w:numPr>");
     for (op, want) in [

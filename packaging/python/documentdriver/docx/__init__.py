@@ -26,7 +26,7 @@ class Document(_Document):
     format = "docx"
 
     def read(self, *,
-             kind: Optional[Literal["document", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
+             kind: Optional[Literal["document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
              view: Optional[Literal["markup", "final", "original"]] = None, limit: Optional[int] = None) -> Result:
         r"""Show the document, or one kind of thing in it.
 
@@ -35,8 +35,8 @@ class Document(_Document):
 
         Returns the document as JSON: markup (HTML, with each paragraph's address in
         its id), and the tables, sections, styles, equations and comments the markup
-        refers to. `kind` lists one kind of thing instead: comments, revisions,
-        bookmarks, styles or assets. Read never writes.
+        refers to. `kind` lists one kind of thing instead: sections, tables, comments,
+        revisions, bookmarks, styles or assets. Read never writes.
 
         A text box's paragraphs are in an <aside data-box> after the section (or the
         header, footer or note) that holds it, each with its id. data-box is the
@@ -59,8 +59,7 @@ class Document(_Document):
         result (a key with nothing to say is left out):
           base                      the file's hash, for a plan's base
           kind, view                document, and the `view` shown
-          markup                    the document as HTML (content_type,
-                                    projection_version: its form)
+          markup                    the document as HTML
           properties                the document's properties the file stores (title,
                                     creator, ...), as document.set_properties takes
                                     them
@@ -78,9 +77,10 @@ class Document(_Document):
                                     snake_case, with their attributes as stored (sz in
                                     eighths of a point), enumerated values in
                                     snake_case and colours as #RRGGBB:
-                                    {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
-                                    of a cell also an index from 0 into cell_properties
-          cell_properties[]         properties several cells share
+                                    {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
+          shared_cell_properties[]  properties several cells have, once; such a cell
+                                    has shared_properties, the index here from 0, in
+                                    place of properties
           sections[]                id; index, from 1; final; implicit, when the file
                                     stores no properties for it; boundary_after, the
                                     paragraph that ends it; paragraph_start,
@@ -120,6 +120,9 @@ class Document(_Document):
           notes[]                   at, reason: each thing left out or not read
 
         result with another `kind` (and base, kind, notes):
+          sections[]                as above
+          tables[], shared_cell_properties[]
+                                    as above; `limit` counts tables
           comments[]                id; status, open or resolved; root and replies[],
                                     each author, date, text and the stored para_id and
                                     durable_id, a reply also id
@@ -128,19 +131,22 @@ class Document(_Document):
                                     occurrence as a plan takes them; start and end, for
                                     reading only; marked_text, when the marked text
                                     holds deleted text
-          revisions[]               in the order body, headers and footers, notes: id;
-                                    kind, the element's name (ins, del, moveFrom,
-                                    moveTo, rPrChange, pPrChange, sectPrChange,
-                                    tblPrChange, trPrChange, tcPrChange, cellIns,
-                                    cellDel, cellMerge, ...); author; date; text;
-                                    paragraph_index, from 0 in its part
-          revisions[].at            the table, row, cell or section a change of one is
-                                    on
-          revisions[].paragraph     the id of the paragraph of a change in a text box,
-                                    header, footer or note
+          revisions[]               in document order (a change of a paragraph's mark
+                                    or format before those of its text), the body's
+                                    first, then headers and footers, then notes: id;
+                                    kind, the element's name (ins, del, move_from,
+                                    move_to, r_pr_change, p_pr_change, sect_pr_change,
+                                    tbl_pr_change, tr_pr_change, tc_pr_change,
+                                    cell_ins, cell_del, cell_merge, ...); author; date
+          revisions[].at            the address of what it changes: a paragraph's id,
+                                    or a table, row, cell or section; missing for what
+                                    has no address
+          revisions[].target        what of it changed: text, paragraph_mark (its end:
+                                    a paragraph split or joined), paragraph (its
+                                    format), numbering, row, cell, table or section
+          revisions[].text          the text inserted, deleted, moved or reformatted;
+                                    empty for another target
           revisions[].part          the part, when not the main one
-          revisions[].locator       where in the paragraph: p2:0-5, or what of it
-                                    changed (numbering)
           bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
                                     start and end, paragraph ids; text, at most 200
                                     characters; part
@@ -150,12 +156,12 @@ class Document(_Document):
           assets[]                  url; mime; size; parts; data_url, the image's bytes
 
         Keyword arguments:
-          kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
-              "assets" - what to list (default document)
+          kind: "document" | "sections" | "tables" | "comments" | "revisions" |
+              "bookmarks" | "styles" | "assets" - what to list (default document)
           view: "markup" | "final" | "original" - the text with tracked changes
               shown (markup, the default), accepted (final) or rejected (original)
           limit: int - at most n paragraphs of the document, or entries of another
-              `kind` (default 0, no limit)
+              `kind` (default 10000; 0 is no limit)
         """
         return self._json("read", (("--kind", kind), ("--view", view), ("--limit", limit)))
 
@@ -171,13 +177,20 @@ class Document(_Document):
         query, spelled as text shows it, as select. After "30 days" is found at
         0A1B2C3D:
           {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-        A match with not_replaceable is one text.replace refuses, and why: it touches
-        a ruby, a field, a drawing, a note, a content_control or alternate_content
-        (stored in several forms), crosses the edge of a comment or of a text
-        direction, or is unreadable, in content no operation edits. With
-        "change_mode": "direct" text in a tracked change or a comment is refused too.
-        Matches in the body come first and have index, the paragraph's place in it;
-        then those of its text boxes, then headers and footers, then footnotes and
+        A match with not_replaceable is one text.replace refuses, and why:
+          field              it touches a field
+          ruby               it touches a ruby (text with a reading above it)
+          drawing            it touches a drawing
+          note               it touches a footnote's or endnote's mark
+          comment            it crosses the edge of a comment's range
+          content_control    it touches a content control
+          direction          it crosses the edge of a text direction
+          alternate_content  it touches content stored in several forms
+                             (mc:AlternateContent)
+          unreadable         it touches content no operation edits
+        With "change_mode": "direct" text in a tracked change or a comment is refused
+        too. Matches in the body come first and have index, the paragraph's place in
+        it; then those of its text boxes, then headers and footers, then footnotes and
         endnotes, which have story (text_box, header, footer, footnote, endnote).
         Headers and footers are those the sections use, each once, in section order;
         notes those the text refers to, in that order. Comments are not searched. In
@@ -217,9 +230,10 @@ class Document(_Document):
         Applies a plan to the document and returns the edit result: base and new_base
         (the file's hash before and after), the addresses given to aliases, every
         changed unit as `read()` shows it (a paragraph as its id and html, a table, a
-        section, a comment thread), deleted addresses, hazards, the parts changed and
-        unchanged (how many paragraphs, tables, sections, comments and parts are as
-        they were). `apply_dry_run()` checks a plan and makes no document. A plan that
+        section, a comment thread, a bookmark; a renamed one with was, its old
+        address), deleted addresses, hazards, the parts changed and unchanged (how
+        many paragraphs, tables, sections, comments, bookmarks and parts are as they
+        were). `apply_dry_run()` checks a plan and makes no document. A plan that
         fails changes nothing.
 
         plan: {"author": "Ada", "change_mode": "track",
@@ -294,11 +308,15 @@ class Document(_Document):
           base, other               the two files' hashes
           changed[]                 every unit of other that is new or not as in the
                                     first, as read shows it: a paragraph id and html,
-                                    tables, sections and comments as in read
-          deleted[]                 the paragraphs and comment threads other lacks
+                                    tables, sections, comments and bookmarks as in
+                                    read; was, the old address of a bookmark that looks
+                                    renamed: another name, but the id, part and
+                                    paragraphs of one that is gone
+          deleted[]                 the paragraphs, comment threads and bookmarks other
+                                    lacks
           parts[]                   the parts that differ, and those only one file has
-          unchanged                 how many paragraphs, tables, sections, comments and
-                                    parts are the same
+          unchanged                 how many paragraphs, tables, sections, comments,
+                                    bookmarks and parts are the same
 
         Keyword arguments:
           changed: "ids" | "full" - show changed units as addresses only, or as
@@ -348,7 +366,7 @@ class Document(_Document):
         return self._json("validate", (("--against", None if against is None else Other(against)),))
 
     def xml(self, part_or_address: Optional[str] = None) -> str:
-        r"""List the parts, or get the XML of a part or a paragraph.
+        r"""List the parts, or get the XML of a part, a paragraph or a table.
 
         Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
         replaced. This document never changes. A refused call raises EngineError.
@@ -360,7 +378,9 @@ class Document(_Document):
         footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
         part writes it. A paragraph whose address the file does not hold yet is shown
         without w14:paraId; the tool writes it on the first save. The namespaces its
-        prefixes stand for are declared on the part's root, not here.
+        prefixes stand for are declared on the part's root, not here. The address of a
+        table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+        <w:tbl>, <w:tr> or <w:tc>.
 
         `read()` is a projection of this XML: each id in its markup is a paragraph
         here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -387,7 +407,9 @@ class Document(_Document):
         footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
         part writes it. A paragraph whose address the file does not hold yet is shown
         without w14:paraId; the tool writes it on the first save. The namespaces its
-        prefixes stand for are declared on the part's root, not here.
+        prefixes stand for are declared on the part's root, not here. The address of a
+        table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+        <w:tbl>, <w:tr> or <w:tc>.
 
         `read()` is a projection of this XML: each id in its markup is a paragraph
         here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -436,13 +458,14 @@ class Document(_Document):
         tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
         read writes on a table, row or cell: width, table-layout, margin-left/right as
         alignment, background-color, vertical-align, height, break-inside,
-        border-spacing, padding, border), and images (<img
-        src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
-        with neither size the image's own, with one its aspect), and footnotes and
-        endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
-        content, inline content without an image, is the note's text: a reference
-        where it stands and a note in the "footnote text" or "endnote text" style). A
-        top-level <equation display="block"> is a paragraph of its own.
+        border-spacing, padding, border; `docx.help("html")` gives their values), and
+        images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
+        CSS pixels; with neither size the image's own, with one its aspect), and
+        footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
+        table cell; its content, inline content without an image, is the note's text:
+        a reference where it stands and a note in the "footnote text" or "endnote
+        text" style). A top-level <equation display="block"> is a paragraph of its
+        own.
 
         read's markup of a whole document is accepted unchanged: its <section>
         wrappers and derived attributes (ids, data-section, the page attributes,
@@ -485,7 +508,7 @@ class Document(_Document):
           html                     a placeholder read wrote (data-ref) for
                                    content HTML cannot express; and the rest:
                                    revision markup (<ins>, <del>,
-                                   data-break-ins, data-break-del, <format pending>),
+                                   data-break-ins, data-break-del),
                                    list markers (data-num), a class on <h1>..<h6>,
                                    a list item of several paragraphs, text or an
                                    inline equation outside a paragraph, a field

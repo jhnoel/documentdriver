@@ -17,16 +17,6 @@ fn view_flag(help: &str) -> cli::Flag {
     }
 }
 
-/// limit_flag is --limit, with its help.
-fn limit_flag(help: &str) -> cli::Flag {
-    cli::Flag {
-        name: "limit".into(),
-        value: "n".into(),
-        help: help.into(),
-        ..Default::default()
-    }
-}
-
 /// readCommand is the grammar and help of docx read.
 pub(crate) fn read_command() -> cli::Command {
     cli::Command {
@@ -39,15 +29,17 @@ pub(crate) fn read_command() -> cli::Command {
                 name: "kind".into(),
                 value: "kind".into(),
                 enum_: docx_read::KINDS.iter().map(|k| k.to_string()).collect(),
+                hint: format!(
+                    "without --kind, `{}` shows the whole document; with --format text, its markup alone",
+                    cli::spell("docx", "read <file>")
+                ),
                 help: "what to list (default document)".into(),
                 ..Default::default()
             },
             view_flag(
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
-            limit_flag(
-                "at most n paragraphs of the document, or entries of another --kind (default 0, no limit)",
-            ),
+            cli::limit_flag("paragraphs of the document, or entries of another --kind"),
             cli::format_flag(
                 &["json", "text"],
                 "json (default), or text: the markup alone",
@@ -56,8 +48,8 @@ pub(crate) fn read_command() -> cli::Command {
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
-markup refers to. --kind lists one kind of thing instead: comments,
-revisions, bookmarks, styles or assets. Read never writes.
+markup refers to. --kind lists one kind of thing instead: sections, tables,
+comments, revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or
 the header, footer or note) that holds it, each with its id. data-box is
@@ -117,11 +109,10 @@ contains the query, as {"at", "text"}: its address and its whole text as it
 stands, tracked changes accepted. text.replace at that address takes the
 query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-A match with not_replaceable is one text.replace refuses, and why: it touches a
-ruby, a field, a drawing, a note, a content_control or alternate_content
-(stored in several forms), crosses the edge of a comment or of a text
-direction, or is unreadable, in content no operation edits. With "change_mode": "direct" text in a tracked
-change or a comment is refused too.
+"#,
+            &plan::not_replaceable_help("docx"),
+            r#"With "change_mode": "direct" text in a tracked change or a comment is
+refused too.
 Matches in the body come first and have index, the paragraph's place in it;
 then those of its text boxes, then headers and footers, then footnotes and
 endnotes, which have story (text_box, header, footer, footnote, endnote).
@@ -137,13 +128,11 @@ that character in with. The empty query matches every paragraph with text."#,
     }
 }
 
-/// read_limit is read's --limit, 0 for none, which is also what it is
-/// when absent: a read prints the whole document unless asked.
-fn read_limit(p: &cli::Parsed) -> gostd::Result<i64> {
-    if !p.has("limit") {
-        return Ok(0);
-    }
-    Ok(p.limit()?)
+/// cut is where --limit cut a result, None when it did not.
+fn cut(res: &docx_read::ReadResult) -> Option<cli::Truncated> {
+    let cut = res.value.get("truncated")?;
+    let after = cut.get("after").and_then(|a| a.as_str());
+    Some(cli::Truncated::after(after.unwrap_or_default()))
 }
 
 /// readFile reads the document at the path the caller gave.
@@ -169,7 +158,7 @@ pub(crate) fn run_read(
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
-    let limit = read_limit(p)?;
+    let limit = p.limit()?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
@@ -197,7 +186,11 @@ pub(crate) fn run_read(
     if p.is_text()
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
-        return p.write_text(stdout, &format!("{markup}\n"));
+        let mut text = format!("{markup}\n");
+        if let Some(cut) = cut(&res) {
+            text += &format!("<!-- more after {}: --limit cut the read -->\n", cut.after);
+        }
+        return p.write_text(stdout, &text);
     }
     write_result(p, stdout, res)
 }
@@ -227,9 +220,7 @@ pub(crate) fn run_find(
         let matches = res.value.get("matches").and_then(|m| m.as_array());
         let lines = matches.into_iter().flatten();
         let line = |m| (text_of(m, "at"), text_of(m, "text"));
-        let after = res.value.get("truncated").map(|t| text_of(t, "after"));
-        let cut = after.map(cli::Truncated::after);
-        return p.write_matches(stdout, lines.map(line), cut.as_ref());
+        return p.write_matches(stdout, lines.map(line), cut(&res).as_ref());
     }
     write_result(p, stdout, res)
 }

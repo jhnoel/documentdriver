@@ -34,7 +34,7 @@ OVERVIEWS: Dict[str, str] = {
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  doc.diff(other, *, changed) - Show what turns one document into the other\n"
         "  doc.validate(*, against) - List every fault in the document\n"
-        "  doc.xml(part_or_address=None) - List the parts, or get the XML of a part or a paragraph\n"
+        "  doc.xml(part_or_address=None) - List the parts, or get the XML of a part, a paragraph or a table\n"
         "  docx.create(html, *, files, engine) - Make a new document from HTML\n"
         "  docx.create_dry_run(html, *, files, engine) - Check what create would do, without making a document\n"
         "\n"

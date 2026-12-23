@@ -43,9 +43,11 @@ the edit result: base and new_base (the file's hash before and after), the
 addresses given to aliases, every changed unit as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
-paragraph as its id and html, a table, a section, a comment thread),
+paragraph as its id and html, a table, a section, a comment thread, a
+bookmark; a renamed one with was, its old address),
 deleted addresses, hazards, the parts changed and unchanged (how many
-paragraphs, tables, sections, comments and parts are as they were).
+paragraphs, tables, sections, comments, bookmarks and parts are as they
+were).
 Without -o the document is replaced in place, atomically; --dry-run prints
 the result and writes nothing. A plan that fails changes no file.
 
@@ -329,6 +331,7 @@ pub(crate) fn run_apply(
         &res.changed,
         &res.deleted,
         &res.markup,
+        Some(&res.renamed),
         ids_only,
         Some(&same_section),
         &mut kept,
