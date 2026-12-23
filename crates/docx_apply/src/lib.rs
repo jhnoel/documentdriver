@@ -97,6 +97,8 @@ mod numbering_revision_test;
 #[cfg(test)]
 mod other_forms_test;
 #[cfg(test)]
+mod range_marker_test;
+#[cfg(test)]
 mod redline_test;
 #[cfg(test)]
 mod scaling_test;

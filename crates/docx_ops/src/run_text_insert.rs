@@ -72,6 +72,11 @@ impl InsertText {
         let mut t = env.text_target_of(&self.at)?;
         t.beside = true;
         t.anchor_after = self.position.0 == "after";
+        t.edge = match (t.anchor_after, &self.select) {
+            (false, _) => Edge::Before,
+            (true, Some(_)) => Edge::After,
+            (true, None) => Edge::Last,
+        };
         if let Some(with) = &self.with {
             check_with("with", with)?;
         }

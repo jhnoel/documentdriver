@@ -35,6 +35,8 @@ pub(crate) struct TextTarget {
     /// anchorAfter: text.insert's text goes after the text it is placed
     /// beside, not before it (anchorDirection).
     pub(crate) anchor_after: bool,
+    /// edge: where text.insert's text goes among the markers at its point.
+    pub(crate) edge: Edge,
 }
 
 impl Env {
@@ -64,6 +66,7 @@ impl Env {
             ids,
             beside: false,
             anchor_after: false,
+            edge: Edge::Joined,
         })
     }
 }
@@ -499,6 +502,14 @@ impl Env {
         if text.is_empty() {
             return Ok(());
         }
+        // Text added before what stays of the replaced text goes right
+        // before it, in the ranges that start there.
+        let edge = if a == b && a == e.cs && a < e.ce {
+            Edge::Leading
+        } else {
+            t.edge
+        };
+        let t = &TextTarget { edge, ..t.clone() };
         self.insert_text(t, reading, point, link, text, like, join, field)
     }
 }
@@ -851,7 +862,9 @@ impl Env {
                 isolation_fault(&err),
             )
         })?;
-        let (parent, before) = self.placement(t, &para, off, stay.into())?;
+        let stay = stay.into();
+        let place = self.placement(t, &para, off, stay)?;
+        let (parent, before) = beside_markers(t.p, place, stay, t.edge);
         let mut runs = Vec::with_capacity(pieces.len());
         for pc in pieces {
             let mut frag = b"<w:r>".to_vec();
