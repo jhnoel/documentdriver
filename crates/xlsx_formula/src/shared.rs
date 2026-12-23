@@ -168,10 +168,19 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
             _ => None,
         }
     };
-    let alike = new_alike(g, sh, e, on_sheet);
+    let reach = Reach {
+        alike: new_alike(g, sh, e, on_sheet),
+        master: g_master,
+        edit: e,
+        on_sheet,
+    };
+    let alike = &reach.alike;
     // wanted is what member c reads after the edit, and whether it gained
     // #REF!.
     let wanted = |c: FormulaCell| -> Result<(String, bool)> {
+        if let Some(done) = reach.write(&g.text, c) {
+            return Ok(done);
+        }
         let old = translate(&g.text, g_master, c)?;
         let t = shift(&old, sh, e)?;
         let gained = strings::count(&t, "#REF!") > strings::count(&old, "#REF!");

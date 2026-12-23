@@ -102,6 +102,9 @@ pub struct Workspace {
     /// whose edit of a row could not be written.
     pub(crate) op: Cell<i64>,
     pub(crate) at_fault: Cell<Option<i64>>,
+    /// room is the most bytes the running operation may make a sheet
+    /// (set_room), 0 for no bound.
+    pub(crate) room: Cell<i64>,
     /// newRels are the relationships parts this plan created (addRel),
     /// by part name, each with its source part: Finish drops those left
     /// empty (dropEmptyNewRels).
@@ -166,6 +169,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         strings_err: Default::default(),
         op: Cell::new(0),
         at_fault: Cell::new(None),
+        room: Cell::new(0),
         styles: Default::default(),
         dangling_fn: Default::default(),
         dangling: Default::default(),
@@ -462,6 +466,18 @@ impl Workspace {
     /// set_op says that the plan's operation op runs from now on.
     pub fn set_op(&self, op: i64) {
         self.op.set(op);
+    }
+
+    /// SetRoom says that no worksheet the running operation writes may take
+    /// more than room bytes, for no later operation makes one smaller; 0
+    /// says that one may.
+    pub fn set_room(&self, room: i64) {
+        self.room.set(room);
+    }
+
+    /// Room is set_room's bound, 0 when there is none.
+    pub fn room(&self) -> i64 {
+        self.room.get()
     }
 
     /// at_fault is the operation whose edit of a damaged row made finish

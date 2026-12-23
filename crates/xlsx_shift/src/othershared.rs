@@ -66,17 +66,19 @@ impl OtherShared {
     /// e, in cell order: a group whose members all read true from the
     /// shifted master keeps its type, ref and si, with the master's text
     /// rewritten when it changes; any other is split into the groups and the
-    /// plain formulas that read true (PlanShared).
+    /// plain formulas that read true (PlanShared). room is check_room's.
     pub(crate) fn rewrites(
         &self,
         edits: &mut Vec<FormulaEdit>,
         stats: &Stats,
         sh: &Sheets,
         e: &Edit,
+        room: i64,
     ) -> Result<()> {
         if self.groups.is_empty() {
             return Ok(());
         }
+        check_room(&self.groups, sh, e, room)?;
         let (cells, st) = plan_shared(&self.groups, self.next_si, sh, e)?;
         for g in &self.groups {
             for c in &g.members {

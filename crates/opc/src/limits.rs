@@ -159,9 +159,7 @@ impl Package {
             } else if let Some(change) = change {
                 now = change.size();
                 if now > lim.max_part_size as u64 {
-                    let max = lim.max_part_size;
-                    let what = format!("part decompresses to more than {max} bytes");
-                    return Err(part_error(&m.name, limit(what)));
+                    return Err(part_too_large(&m.name, lim.max_part_size));
                 }
                 entries += i64::from(m.zf.is_none());
             }
@@ -193,6 +191,13 @@ impl Package {
         }
         Ok(())
     }
+}
+
+/// PartTooLarge is the refusal of a part named name that would hold more
+/// than max bytes: what reading it back would give.
+pub fn part_too_large(name: &str, max: i64) -> Error {
+    let what = format!("part decompresses to more than {max} bytes");
+    part_error(name, limit(what))
 }
 
 /// part_error is a PartError of the part named name.

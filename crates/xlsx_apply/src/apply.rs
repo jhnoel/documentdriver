@@ -1,3 +1,4 @@
+use crate::growing::{only_grows, writes_once};
 use crate::*;
 use gostd::{Error, ErrorValue, Result};
 use std::any::Any;
@@ -156,7 +157,12 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     // units is the place of each unit of res.units, by id; None after an
     // op that moved or dropped them.
     let mut units: Option<HashMap<String, usize>> = None;
+    let growing = only_grows(&p.ops);
     for (i, op) in p.ops.iter_mut().enumerate() {
+        ws.set_room(0);
+        if i >= growing && writes_once(&*op.spec) {
+            ws.set_room(opc::default_limits().max_part_size);
+        }
         let i = i as i64;
         let env = Rc::new(xlsx_ops::Env::new(ws.clone(), i, tx.0.ids()));
         ws.set_op(i);
@@ -423,8 +429,14 @@ pub(crate) fn unwrap_run(err: Error) -> Error {
 /// opRefusal maps op i's error: a Rejection (or an edit error FromEdit
 /// maps) is the contract error at ops[i] or ops[i].<field>; a safety
 /// limit tripping on a part read lazily is invalid_document; anything else
-/// is a bug.
+/// is a bug. A sheet the op would make too large is refused as the save
+/// refuses it (commitError).
 pub(crate) fn op_refusal(i: i64, err: Error) -> Error {
+    if let Some(large) =
+        err.with_as(|t: &xlsx_shift::TooLarge| opc::part_too_large(&t.part, t.room))
+    {
+        return commit_error(large);
+    }
     if err.is(&opc::err_limit()) {
         return cli::because(
             cli::CODE_INVALID_DOCUMENT,

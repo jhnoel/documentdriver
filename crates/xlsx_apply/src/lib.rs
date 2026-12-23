@@ -25,6 +25,7 @@ mod changed;
 mod deleted;
 mod deleted_lines;
 mod edge;
+mod growing;
 mod hazards;
 mod rebase;
 mod recalc;
@@ -83,6 +84,8 @@ mod laws_test;
 mod laws_validations_test;
 #[cfg(test)]
 mod othershared_test;
+#[cfg(test)]
+mod room_test;
 #[cfg(test)]
 mod scaling_shift_test;
 #[cfg(test)]
