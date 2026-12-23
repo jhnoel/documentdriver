@@ -313,7 +313,7 @@ pub(crate) fn table_room(
         );
         return refused(msg, format!("auto_filter {at}"));
     }
-    for an in s.index().map(|ix| ix.anchors()).unwrap_or_default() {
+    for an in s.anchors().iter() {
         let b = box_of(an.ref_);
         if (b.r1 != b.r2 || b.c1 != b.c2) && box_.meets(b) {
             let kind = if an.type_ == xlsx_sheet::FormulaType::DataTable {

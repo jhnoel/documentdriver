@@ -81,6 +81,42 @@ fn cleared_array_frees_its_cells() {
     assert!(x.contains(r#"<c r="A2"><v>7</v></c>"#) && x.contains(r#"<mergeCell ref="A1:B1"/>"#));
 }
 
+/// A table may take the cells of an array formula the plan has cleared;
+/// before that they refuse it.
+#[test]
+fn cleared_array_frees_its_cells_for_a_table() {
+    let sheet = Sheet {
+        rows: concat!(
+            r#"<row r="1"><c r="A1"><f t="array" ref="A1:B3">D1:E3</f><v>1</v></c><c r="B1"><v>1</v></c></row>"#,
+            r#"<row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row>"#
+        )
+        .into(),
+        ..Default::default()
+    };
+    let add = || {
+        law_op(xlsx_ops::TableAdd {
+            at: at_range("S!A1:B3"),
+            name: "Costs".into(),
+            ..Default::default()
+        })
+    };
+    assert_eq!(
+        sheet_after(&sheet, &[add()]),
+        refused("operation_failed", "at")
+    );
+    let text = |s: &str| xlsx_ops::str(s);
+    let values = RangeSet {
+        at: at_range("S!A1:B3"),
+        values: Grid(vec![
+            vec![text("Item"), text("Cost")],
+            vec![num(1.0), num(2.0)],
+            vec![num(3.0), num(4.0)],
+        ]),
+    };
+    let x = sheet_after(&sheet, &[clear("S!A1:B3"), law_op(values), add()]).unwrap();
+    assert!(!x.contains(r#"t="array""#) && x.contains(r#"<tableParts count="1">"#));
+}
+
 /// A mergeCell whose ref does not parse refuses the merge operations alone;
 /// cells are edited and the element stays.
 #[test]
