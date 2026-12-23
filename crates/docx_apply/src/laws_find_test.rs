@@ -166,22 +166,13 @@ fn find_says_what_replace_takes() {
     let doc = write_docx(&body);
     let mut kinds = BTreeMap::new();
     check(&doc.1, usize::MAX, &mut kinds);
+    // Each value the table has for docx; a comment is in the fixtures.
+    let table = plan::NOT_REPLACEABLE.iter();
+    let docx = table.filter(|r| r.formats.contains(&"docx") && r.why != plan::refused::COMMENT);
+    let mut want: Vec<&str> = docx.map(|r| r.why).chain([""]).collect();
+    want.sort_unstable();
     let named: Vec<&str> = kinds.keys().map(String::as_str).collect();
-    assert_eq!(
-        named,
-        [
-            "",
-            "alternate_content",
-            "content_control",
-            "direction",
-            "drawing",
-            "field",
-            "note",
-            "ruby",
-            "unreadable"
-        ],
-        "{kinds:?}"
-    );
+    assert_eq!(named, want, "{kinds:?}");
 }
 
 /// The law on the fixtures, as other programs store them.

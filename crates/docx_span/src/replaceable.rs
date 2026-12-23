@@ -5,25 +5,20 @@ use std::iter::Peekable;
 use std::slice::Iter;
 
 // Why text.replace refuses to replace a match find reports
-// (not_replaceable): what it refuses in a tracked replacement of the whole
-// match. Direct mode also refuses text in a tracked change or a comment
-// range. A blocking structure gives comment, content_control, drawing,
-// field or note (refused_label).
-/// The match touches a ruby's text.
-pub const REFUSED_RUBY: &str = "ruby";
-/// The match lies on both sides of an edge of a text direction.
-pub const REFUSED_DIRECTION: &str = "direction";
-/// The match touches content stored in several forms.
-pub const REFUSED_ALTERNATE_CONTENT: &str = "alternate_content";
-/// The match touches content no operation edits.
-pub const REFUSED_UNREADABLE: &str = "unreadable";
+// (not_replaceable, plan::NOT_REPLACEABLE): what it refuses in a tracked
+// replacement of the whole match. Direct mode also refuses text in a tracked
+// change or a comment range.
 
 /// refused_label is the reason a blocking structure with the label
 /// (blocker_label) gives.
 fn refused_label(label: &'static str) -> &'static str {
     match label {
-        "structured document tag" => "content_control",
-        label => label, // comment, drawing, field, note
+        "structured document tag" => plan::refused::CONTENT_CONTROL,
+        "comment" => plan::refused::COMMENT,
+        "drawing" => plan::refused::DRAWING,
+        "field" => plan::refused::FIELD,
+        "note" => plan::refused::NOTE,
+        label => label,
     }
 }
 
@@ -175,14 +170,19 @@ impl Walk<'_> {
                 self.visit(c, direction);
             }
             if let Some(x) = order {
-                self.add((start, self.off), Rule::Order(x), REFUSED_UNREADABLE, 2);
+                self.add(
+                    (start, self.off),
+                    Rule::Order(x),
+                    plan::refused::UNREADABLE,
+                    2,
+                );
             }
         }
         let at = (start, self.off);
         if docx_model::is_w(n, "ruby") {
-            self.add(at, Rule::Touch, REFUSED_RUBY, 0);
+            self.add(at, Rule::Touch, plan::refused::RUBY, 0);
         } else if docx_model::is_local(n, "AlternateContent") {
-            self.add(at, Rule::Part, REFUSED_ALTERNATE_CONTENT, 2);
+            self.add(at, Rule::Part, plan::refused::ALTERNATE_CONTENT, 2);
         } else if let Some(label) = blocker_label(n) {
             let rule = if at.0 == at.1 {
                 Rule::Point
@@ -194,7 +194,7 @@ impl Walk<'_> {
             // A branch of alternate content is not content of its own.
             && !n.parent().is_some_and(|p| docx_model::is_local(p, "AlternateContent"))
         {
-            self.add(at, Rule::Touch, REFUSED_UNREADABLE, 2);
+            self.add(at, Rule::Touch, plan::refused::UNREADABLE, 2);
         }
     }
 
@@ -204,7 +204,7 @@ impl Walk<'_> {
         self.off = g.end;
         let at = (g.start, g.end);
         if g.stray {
-            self.add(at, Rule::Point, REFUSED_UNREADABLE, 1);
+            self.add(at, Rule::Point, plan::refused::UNREADABLE, 1);
             return;
         }
         if g.start == g.end {
@@ -212,16 +212,16 @@ impl Walk<'_> {
         }
         let whole = g.run.is_some() && g.leaf.parent() == g.run && g.leaf.text() == g.text;
         if g.end - g.start > 1 && !whole {
-            self.add(at, Rule::Part, REFUSED_UNREADABLE, 2);
+            self.add(at, Rule::Part, plan::refused::UNREADABLE, 2);
         }
         if g.wrap == RevWrap::WrapDel {
             return;
         }
         if in_alternate(g.leaf, self.p) {
-            self.add(at, Rule::Touch, REFUSED_ALTERNATE_CONTENT, 4);
+            self.add(at, Rule::Touch, plan::refused::ALTERNATE_CONTENT, 4);
         }
         if self.direction.is_some_and(|d| d != direction) {
-            self.add(at, Rule::Point, REFUSED_DIRECTION, 5);
+            self.add(at, Rule::Point, plan::refused::DIRECTION, 5);
         }
         self.direction = Some(direction);
     }

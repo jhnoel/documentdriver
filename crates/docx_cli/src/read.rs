@@ -108,11 +108,10 @@ contains the query, as {"at", "text"}: its address and its whole text as it
 stands, tracked changes accepted. text.replace at that address takes the
 query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-A match with not_replaceable is one text.replace refuses, and why: it touches a
-ruby, a field, a drawing, a note, a content_control or alternate_content
-(stored in several forms), crosses the edge of a comment or of a text
-direction, or is unreadable, in content no operation edits. With "change_mode": "direct" text in a tracked
-change or a comment is refused too.
+"#,
+            &plan::not_replaceable_help("docx"),
+            r#"With "change_mode": "direct" text in a tracked change or a comment is
+refused too.
 Matches in the body come first and have index, the paragraph's place in it;
 then those of its text boxes, then headers and footers, then footnotes and
 endnotes, which have story (text_box, header, footer, footnote, endnote).
