@@ -21,6 +21,7 @@ type ReviseText struct {
 	Within     *string           `json:"within" default:"null"`
 	Occurrence *Whole            `json:"occurrence" default:"null"`
 	Edits      []TextEdit        `json:"edits"`
+	Redline    *Redline          `json:"redline" default:"null" doc:"How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."`
 }
 
 // opTextRevise is text.revise's entry in the operation table.
@@ -105,6 +106,7 @@ func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 // never shift later ones, and edits may not overlap. Each replacement
 // goes through the text engine as text.replace's does.
 func (o *ReviseText) Run(env *Env) error {
+	env.useRedline(o.Redline)
 	at := ""
 	if o.At != nil {
 		at = strings.ToUpper(string(*o.At))

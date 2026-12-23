@@ -28,6 +28,12 @@ pub struct ReplaceText {
         default_ = "false"
     )]
     pub all: bool,
+    #[tag(
+        json = "redline",
+        default_ = "null",
+        doc = "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+    )]
+    pub redline: Option<Redline>,
 }
 
 impl Spec for ReplaceText {
@@ -59,6 +65,7 @@ impl ReplaceText {
     /// comment, field, drawing, note or content control is refused; in direct
     /// mode so is one overlapping a tracked change or a comment range.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        env.use_redline(self.redline.as_ref());
         let t = env.text_target_of(&self.at)?;
         check_with("with", &self.with)?;
         let edit = |cs, ce| TextEditInner {

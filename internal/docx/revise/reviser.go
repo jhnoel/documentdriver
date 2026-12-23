@@ -55,6 +55,8 @@ type Reviser struct {
 	date   string
 	mode   Mode
 	ledger []authored
+	// mine holds the ledger's elements (Authored).
+	mine map[*tree.Node]bool
 	// join is called before a join the reviser makes moves content
 	// (SetJoin).
 	join func(h *edit.Handle, survivor, absorbed *tree.Node) error
@@ -89,7 +91,7 @@ type authored struct {
 
 // New returns a Reviser for author, stamping now, in mode.
 func New(author string, now time.Time, mode Mode) *Reviser {
-	return &Reviser{author: author, date: now.UTC().Format(DateLayout), mode: mode}
+	return &Reviser{author: author, date: now.UTC().Format(DateLayout), mode: mode, mine: map[*tree.Node]bool{}}
 }
 
 // Floor is the document-wide revision id counter Finish numbers from:
@@ -163,7 +165,13 @@ func (r *Reviser) attrs(q func(local string) string) [][2]string {
 func detachedName(local string) string { return "w:" + local }
 
 // note records an authored revision element in the ledger.
-func (r *Reviser) note(h *edit.Handle, n *tree.Node) { r.ledger = append(r.ledger, authored{h, n}) }
+func (r *Reviser) note(h *edit.Handle, n *tree.Node) {
+	r.ledger = append(r.ledger, authored{h, n})
+	r.mine[n] = true
+}
+
+// Authored reports whether n is a revision element the operation authored.
+func (r *Reviser) Authored(n *tree.Node) bool { return r.mine[n] }
 
 // mark places revision element w:kind under container c where the schema
 // puts it, stamps it and records it. c must not have one already.
@@ -227,19 +235,10 @@ func contiguous(nodes []*tree.Node) error {
 	if p == nil {
 		return fmt.Errorf("%w: content is not placed", ErrRevise)
 	}
-	kids := p.Children()
-	i := slices.Index(kids, nodes[0])
-	for _, n := range nodes[1:] {
-		j := slices.Index(kids, n)
-		if j <= i {
+	for i, n := range nodes[1:] {
+		if model.NextElement(nodes[i]) != n {
 			return fmt.Errorf("%w: content is not contiguous", ErrRevise)
 		}
-		for _, between := range kids[i+1 : j] {
-			if model.IsElement(between) {
-				return fmt.Errorf("%w: content is not contiguous", ErrRevise)
-			}
-		}
-		i = j
 	}
 	return nil
 }

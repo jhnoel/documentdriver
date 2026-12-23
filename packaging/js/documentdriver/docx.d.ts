@@ -67,7 +67,9 @@ export class Document extends Base {
    *        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
    * change_mode is track (record revisions) or direct. author is required when the
    * plan tracks changes or adds a comment. base is optional: the hash read shows;
-   * the plan is refused if the document has changed.
+   * the plan is refused if the document has changed. redline is how a tracked
+   * replacement is marked: auto (default) marks the words that differ, exact
+   * strikes the whole old text and inserts the whole new text.
    *
    * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
    * causes and a "detail" to read, whose wording may change. at is an address, a
@@ -306,6 +308,11 @@ export interface Plan {
   change_mode: "track" | "direct";
   /** The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation. */
   author?: string;
+  /**
+   * How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. An operation's own redline overrides it. No effect in direct mode.
+   * Default: auto.
+   */
+  redline?: "auto" | "exact";
   /** New Word styles a direct plan defines before its operations. */
   styles?: readonly PlanStyles[];
   /** The base of the document the plan was made for; the program refuses another. */
@@ -387,6 +394,7 @@ export interface PlanStyles {
  *   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   all                boolean, default false. Replace every match of `select` in the paragraph. Not with `occurrence`.
+ *   redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
  *
  * rules:
  *   select must be non-empty
@@ -408,6 +416,8 @@ export interface TextReplace {
    * Default: false.
    */
   all?: boolean;
+  /** How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one. */
+  redline?: "auto" | "exact";
 }
 
 /**
@@ -428,6 +438,7 @@ export interface TextReplace {
  *     edits[].with     string, required. The new text; "" deletes. Plain text: a tab is \t, a line break \n.
  *     edits[].occurrence integer, optional. 1-based match within the scope; omit when `select` is unique there.
  *     edits[].all      boolean, default false. Replace every match within the scope.
+ *   redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
  *
  * rules:
  *   give at (a paragraph) or all: true (the whole body)
@@ -453,6 +464,8 @@ export interface TextRevise {
   within?: string;
   /** Which match of within, counting from 1. */
   occurrence?: number;
+  /** How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one. */
+  redline?: "auto" | "exact";
 }
 
 /** edits of text.revise. */
@@ -625,6 +638,7 @@ export interface ParagraphInsert {
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
  *   html               string, required. The paragraph as read shows it, or its content alone.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
+ *   redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
  *
  * rules:
  *   delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
@@ -643,6 +657,8 @@ export interface ParagraphReplace {
    * Default: [].
    */
   delete?: readonly string[];
+  /** How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one. */
+  redline?: "auto" | "exact";
 }
 
 /**
@@ -1711,6 +1727,7 @@ export interface DocumentSetProperties {
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
  *   html               string, required. The whole header, as read shows it: one or more paragraphs.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.
+ *   redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
@@ -1729,6 +1746,8 @@ export interface HeaderSet {
    * Default: [].
    */
   delete?: readonly string[];
+  /** How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one. */
+  redline?: "auto" | "exact";
 }
 
 /**
@@ -1767,6 +1786,7 @@ export interface HeaderDelete {
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
  *   html               string, required. The whole footer, as read shows it: one or more paragraphs.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.
+ *   redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
@@ -1785,6 +1805,8 @@ export interface FooterSet {
    * Default: [].
    */
   delete?: readonly string[];
+  /** How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one. */
+  redline?: "auto" | "exact";
 }
 
 /**

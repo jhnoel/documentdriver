@@ -622,7 +622,9 @@ plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
 change_mode is track (record revisions) or direct. author is required when the
 plan tracks changes or adds a comment. base is optional: the hash read shows;
-the plan is refused if the document has changed.
+the plan is refused if the document has changed. redline is how a tracked
+replacement is marked: auto (default) marks the words that differ, exact
+strikes the whole old text and inserts the whole new text.
 
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a

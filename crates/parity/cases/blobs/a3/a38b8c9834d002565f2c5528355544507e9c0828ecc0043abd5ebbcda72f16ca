@@ -1,0 +1,1 @@
+{"base":"sha256:08f1d085c5afe8876944bd2525719d67570c0c6f2c12c75aebe60c0cd28abaac","author":"Law Author","change_mode":"track","ops":[{"op":"header.set","at":"section:1","redline":"auto","html":"\u003cp\u003eFirst line\u003c/p\u003e\u003cp\u003eThe rate is 5 today.\u003c/p\u003e"}]}

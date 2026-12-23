@@ -27,6 +27,12 @@ pub struct SetHeader {
         default_ = "[]"
     )]
     pub delete: Vec<String>,
+    #[tag(
+        json = "redline",
+        default_ = "null",
+        doc = "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+    )]
+    pub redline: Option<Redline>,
 }
 
 impl Sectioned for SetHeader {}
@@ -53,6 +59,7 @@ pub(crate) fn op_header_set() -> OpDef {
 impl SetHeader {
     /// Run sets the section's header of a kind to html's paragraphs (setStory).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        env.use_redline(self.redline.as_ref());
         env.set_story(
             &header_story(),
             Some(&self.at),

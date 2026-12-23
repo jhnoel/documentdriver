@@ -53,7 +53,9 @@ plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
 change_mode is track (record revisions) or direct. author is required when
 the plan tracks changes or adds a comment. base is optional: the hash docx
-read shows; the plan is refused if the document has changed.
+read shows; the plan is refused if the document has changed. redline is how
+a tracked replacement is marked: auto (default) marks the words that differ,
+exact strikes the whole old text and inserts the whole new text.
 
 "#,
             &docx_apply::hazards_help("docx"),
@@ -133,6 +135,7 @@ pub(crate) fn type_name(t: &cli::Type) -> String {
         "RevisionScope" | "ParagraphTargets" => "address or list of addresses".into(),
         "ParagraphContent" => "html, or a list of html".into(),
         "InsertPosition" => "before|after".into(),
+        "Redline" => "auto|exact".into(),
         "ChromeKind" => "default|first|even".into(),
         "CommentStatus" => "open|resolved".into(),
         "HighlightColor" | "RevisionAuthor" => "string".into(),

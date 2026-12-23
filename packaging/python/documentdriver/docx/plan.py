@@ -553,6 +553,7 @@ class Plan(_Plan):
     fields:
       change_mode        track|direct, required. track records revisions; direct changes the document without them.
       author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
+      redline            auto|exact, default auto. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. An operation's own redline overrides it. No effect in direct mode.
       styles             list of object, optional. New Word styles a direct plan defines before its operations.
         styles[].id      string, required. A new style id, also used as its name.
         styles[].type    paragraph|character, optional. Style type, paragraph by default.
@@ -565,13 +566,15 @@ class Plan(_Plan):
     format = "docx"
 
     def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None,
+                 redline: Optional[Literal["auto", "exact"]] = None,
                  styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None,
                  contract: Optional[int] = None) -> None:
-        super().__init__(settings=(("change_mode", change_mode), ("author", author), ("styles", styles)),
+        super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
                          base=base, contract=contract)
 
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
-                     all: Optional[bool] = None) -> "Plan":
+                     all: Optional[bool] = None,
+                     redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
         r"""text.replace
 
         Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
@@ -585,6 +588,7 @@ class Plan(_Plan):
           with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           all                boolean, default false. Replace every match of `select` in the paragraph. Not with `occurrence`.
+          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
 
         rules:
           select must be non-empty
@@ -592,11 +596,12 @@ class Plan(_Plan):
           occurrence and all exclude each other
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
-                        ("occurrence", occurrence), ("all", all))
+                        ("occurrence", occurrence), ("all", all), ("redline", redline))
 
     def text_revise(self, *, edits: Sequence[TextReviseEdits], at: Optional[str] = None,
                     all: Optional[bool] = None, within: Optional[str] = None,
-                    occurrence: Optional[int] = None) -> "Plan":
+                    occurrence: Optional[int] = None,
+                    redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
         r"""text.revise
 
         Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
@@ -614,6 +619,7 @@ class Plan(_Plan):
             edits[].with     string, required. The new text; "" deletes. Plain text: a tab is \t, a line break \n.
             edits[].occurrence integer, optional. 1-based match within the scope; omit when `select` is unique there.
             edits[].all      boolean, default false. Replace every match within the scope.
+          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
 
         rules:
           give at (a paragraph) or all: true (the whole body)
@@ -625,7 +631,7 @@ class Plan(_Plan):
           each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence
         """
         return self._op("text.revise", ("at", at), ("all", all), ("within", within),
-                        ("occurrence", occurrence), ("edits", edits))
+                        ("occurrence", occurrence), ("edits", edits), ("redline", redline))
 
     def text_insert(self, *, at: str, position: Literal["before", "after"],
                     select: Optional[str] = None, occurrence: Optional[int] = None,
@@ -726,7 +732,8 @@ class Plan(_Plan):
                         ("style", style), ("as", as_))
 
     def paragraph_replace(self, *, at: str, html: str,
-                          delete: Optional[Union[List[str], Tuple[str, ...]]] = None) -> "Plan":
+                          delete: Optional[Union[List[str], Tuple[str, ...]]] = None,
+                          redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
         r"""paragraph.replace
 
         Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
@@ -738,6 +745,7 @@ class Plan(_Plan):
           at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
           html               string, required. The paragraph as read shows it, or its content alone.
           delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
+          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
 
         rules:
           delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
@@ -745,7 +753,8 @@ class Plan(_Plan):
           refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
           refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
         """
-        return self._op("paragraph.replace", ("at", at), ("html", html), ("delete", delete))
+        return self._op("paragraph.replace", ("at", at), ("html", html), ("delete", delete),
+                        ("redline", redline))
 
     def paragraph_delete(self, *, at: Union[List[str], Tuple[str, ...]]) -> "Plan":
         r"""paragraph.delete
@@ -1348,7 +1357,8 @@ class Plan(_Plan):
 
     def header_set(self, *, at: str, html: str,
                    kind: Optional[Literal["default", "first", "even"]] = None,
-                   delete: Optional[Union[List[str], Tuple[str, ...]]] = None) -> "Plan":
+                   delete: Optional[Union[List[str], Tuple[str, ...]]] = None,
+                   redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
         r"""header.set
 
         Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
@@ -1361,13 +1371,14 @@ class Plan(_Plan):
           kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
           html               string, required. The whole header, as read shows it: one or more paragraphs.
           delete             list of string, default []. Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.
+          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
         """
         return self._op("header.set", ("at", at), ("kind", kind), ("html", html),
-                        ("delete", delete))
+                        ("delete", delete), ("redline", redline))
 
     def header_delete(self, *, at: str,
                       kind: Optional[Literal["default", "first", "even"]] = None) -> "Plan":
@@ -1389,7 +1400,8 @@ class Plan(_Plan):
 
     def footer_set(self, *, at: str, html: str,
                    kind: Optional[Literal["default", "first", "even"]] = None,
-                   delete: Optional[Union[List[str], Tuple[str, ...]]] = None) -> "Plan":
+                   delete: Optional[Union[List[str], Tuple[str, ...]]] = None,
+                   redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
         r"""footer.set
 
         Tracked and direct as `header.set`.
@@ -1402,13 +1414,14 @@ class Plan(_Plan):
           kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
           html               string, required. The whole footer, as read shows it: one or more paragraphs.
           delete             list of string, default []. Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.
+          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
         """
         return self._op("footer.set", ("at", at), ("kind", kind), ("html", html),
-                        ("delete", delete))
+                        ("delete", delete), ("redline", redline))
 
     def footer_delete(self, *, at: str,
                       kind: Optional[Literal["default", "first", "even"]] = None) -> "Plan":
