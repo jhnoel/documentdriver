@@ -86,7 +86,14 @@ impl App {
         }
         let names = self.ops.map_or_else(Vec::new, |f| f());
         let hint = if near(topic, &names).is_empty() {
-            format!("run `{}`", spell(&self.tool, "help"))
+            let commands = self.commands.iter().map(|c| &c.name);
+            let names = self.topics.keys().chain(commands).map(String::as_str);
+            let names: Vec<&str> = names.collect();
+            format!(
+                "{}run `{}`",
+                did_you_mean(topic, &names),
+                spell(&self.tool, "help")
+            )
         } else {
             ops_hint(&self.tool, topic, &names)
         };

@@ -1,1 +1,0 @@
-{"format":"docx","errors":[{"code":"usage","message":"no help for \"comment.resolve\"","hint":"did you mean comment.reply, comment.delete, comment.add or comment.set_status? run `documentdriver docx help ops` for the list"},{"code":"usage","message":"no help for \"frob\"","hint":"run `documentdriver docx help`"}]}

@@ -1,42 +1,145 @@
 use crate::*;
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 /// How many names a hint suggests.
 const NEAR_MOST: usize = 6;
 /// The longest name a near one is looked for.
 const NEAR_LONGEST: usize = 64;
 
-/// Returns the operations of names that someone who wrote name may have
-/// meant, the most like it first: those on the same thing (comment.* for
-/// comment.resolve, and row.* for rows.insert); or else those spelt almost
-/// the same; or else those that do the same to another thing (object.add
-/// for shape.add).
+/// How alike two words are, in thousandths: the same.
+const SAME: usize = 1000;
+/// The same thing by another name, or spelt almost the same.
+const NEAR: usize = 750;
+/// One that may stand for the other.
+const WEAK: usize = 500;
+
+/// Words that name the same thing or act in one format or another. They
+/// only choose what a hint suggests: no name is taken for another.
+const SYNONYMS: &[&[&str]] = &[
+    &["add", "insert", "create", "new"],
+    &["remove", "delete"],
+    &["copy", "clone", "duplicate"],
+    &["resolve", "resolved", "done", "status"],
+    &["shape", "connector", "picture", "box", "object"],
+    &["data", "property", "prop"],
+    &["range", "cell"],
+    &["size", "resize", "orientation", "setup", "set"],
+    &["style", "format"],
+    &["move", "reorder", "order"],
+    &["change", "replace"],
+    &["cf", "cond", "conditional"],
+    &["note", "speaker"],
+];
+/// Words that may name the same thing.
+const RELATED: &[&[&str]] = &[
+    &["add", "set"],
+    &["style", "format", "set"],
+    &["change", "replace", "set"],
+];
+
+/// Returns the names that someone who wrote name may have meant, the most
+/// like it first, and with the best every one that is about as near. Names
+/// are compared word by word: a word counts for more the fewer names have
+/// it, and may be part of a longer one.
 pub fn near<'a>(name: &str, names: &[&'a str]) -> Vec<&'a str> {
     if name.len() > NEAR_LONGEST {
         return Vec::new();
     }
-    let cut = |n: &str| -> (String, String) {
-        let (thing, verb) = n.split_once('.').unwrap_or((n, ""));
-        (thing.to_string(), verb.to_string())
-    };
-    let (thing, verb) = cut(name);
-    let thing = thing.strip_suffix('s').unwrap_or(&thing);
-    let likes: [&dyn Fn(&str) -> bool; 3] = [
-        &|n| cut(n).0 == thing,
-        &|n| {
-            let most = name.len() / 4;
-            name.len().abs_diff(n.len()) <= most && distance(name, n) <= most
-        },
-        &|n| cut(n).1 == verb,
-    ];
-    for like in likes {
-        let mut found: Vec<&str> = names.iter().copied().filter(|n| like(n)).collect();
-        if !found.is_empty() {
-            found.sort_by_key(|n| distance(name, n));
-            found.truncate(NEAR_MOST);
-            return found;
+    let asked = words(name);
+    let split: Vec<Vec<String>> = names.iter().map(|n| words(n)).collect();
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    for w in split.iter().flatten() {
+        *count.entry(w).or_default() += 1;
+    }
+    let weight = |w: &String| 2520 / (count.get(w.as_str()).unwrap_or(&0) + 4);
+    let asked_total: usize = asked.iter().map(weight).sum();
+    // How much of both names is in the other one, and how much of the name
+    // asked for is in this one, in thousandths.
+    let mut all: Vec<(usize, usize, &str)> = Vec::new();
+    for (n, of_name) in names.iter().zip(&split) {
+        let held: usize = of_name
+            .iter()
+            .map(|w| weight(w) * asked.iter().map(|a| alike(a, w).0).max().unwrap_or(0))
+            .sum();
+        let covered: usize = asked
+            .iter()
+            .map(|a| {
+                let (mut best, mut parts) = (0, 0);
+                for (whole, part) in of_name.iter().map(|w| alike(a, w)) {
+                    if part == whole {
+                        best = best.max(part);
+                    } else {
+                        parts += part;
+                    }
+                }
+                weight(a) * best.max(parts.min(SAME))
+            })
+            .sum();
+        if covered > 0 {
+            let total = asked_total + of_name.iter().map(weight).sum::<usize>();
+            all.push(((held + covered) / total, covered / asked_total, n));
         }
     }
-    Vec::new()
+    // About as near are those with almost the best one's score, and those
+    // with as much of the name asked for, of which nothing says which was
+    // meant.
+    if asked.len() == 1 {
+        let covered = all.iter().map(|c| c.1).max().unwrap_or(0);
+        all.retain(|c| covered >= WEAK && c.1 * 100 >= covered * 85);
+    } else {
+        let (score, covered) = all.iter().map(|c| (c.0, c.1)).max().unwrap_or_default();
+        all.retain(|c| {
+            score >= 300 && (c.0 * 100 >= score * 85 || c.0 * 100 >= score * 70 && c.1 >= covered)
+        });
+    }
+    all.sort_by_cached_key(|&(score, _, n)| (Reverse(score), distance(name, n), n));
+    all.into_iter().take(NEAR_MOST).map(|c| c.2).collect()
+}
+
+/// Returns the words of a name in lower case, without the s of a plural:
+/// they end at a dot, a line, a blank or before a capital letter.
+fn words(name: &str) -> Vec<String> {
+    let mut split = String::new();
+    let mut before = ' ';
+    for c in name.chars() {
+        if c.is_ascii_uppercase() && before.is_ascii_lowercase() {
+            split.push(' ');
+        }
+        split.push(c.to_ascii_lowercase());
+        before = c;
+    }
+    split
+        .split(['.', '_', '-', ' '])
+        .filter(|w| !w.is_empty())
+        .map(|w| match w.strip_suffix('s') {
+            Some(one) if w.len() > 3 && !one.ends_with(['s', 'u']) => one.to_string(),
+            _ => w.to_string(),
+        })
+        .collect()
+}
+
+/// Says how much a word that was asked for and the word w of a name are
+/// the same: of w, and of the word asked for, which may hold more.
+fn alike(asked: &str, w: &str) -> (usize, usize) {
+    let both = |sets: &[&[&str]]| sets.iter().any(|s| s.contains(&asked) && s.contains(&w));
+    if asked == w {
+        (SAME, SAME)
+    } else if both(SYNONYMS) {
+        (NEAR, NEAR)
+    } else if both(RELATED) {
+        (WEAK, WEAK)
+    } else if SYNONYMS.iter().any(|s| s.contains(&asked)) {
+        (0, 0)
+    } else if w.len() >= 4 && asked.contains(w) {
+        (SAME, SAME * w.len() / asked.len())
+    } else if asked.len() >= 3 && w.starts_with(asked) {
+        (SAME, SAME)
+    } else if distance(asked, w) <= asked.len().min(w.len()) / 4 {
+        (NEAR, NEAR)
+    } else {
+        (0, 0)
+    }
 }
 
 /// How many bytes to add, remove or change to make b of a.
@@ -56,14 +159,40 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// Asks about the names near to name, "" when there are none.
+pub(crate) fn did_you_mean(name: &str, names: &[&str]) -> String {
+    match near(name, names).as_slice() {
+        [] => String::new(),
+        [one] => format!("did you mean {one}? "),
+        [rest @ .., last] => format!("did you mean {} or {last}? ", rest.join(", ")),
+    }
+}
+
 /// The hint for a name that is no operation of the format tool: the near
 /// ones, and where all are listed.
 pub(crate) fn ops_hint(tool: &str, name: &str, names: &[&str]) -> String {
-    let hint = format!("run `{}` for the list", spell(tool, "help ops"));
-    match near(name, names).as_slice() {
-        [] => hint,
-        [one] => format!("did you mean {one}? {hint}"),
-        [rest @ .., last] => format!("did you mean {} or {last}? {hint}", rest.join(", ")),
+    did_you_mean(name, names) + &list_hint(tool)
+}
+
+/// Says where the operations of the format tool are listed.
+pub(crate) fn list_hint(tool: &str) -> String {
+    format!("run `{}` for the list", spell(tool, "help ops"))
+}
+
+impl Decoder {
+    /// did_you_mean for a fault of a plan. Only the first ones ask: a plan
+    /// may have any number of them.
+    pub(crate) fn near(&self, name: &str, names: &[&str]) -> String {
+        if self.errs.len() >= 100 {
+            return String::new();
+        }
+        did_you_mean(name, names)
+    }
+
+    /// The hint for a name that is no field of an object: the near ones,
+    /// and all that the object has.
+    pub fn fields_hint(&self, name: &str, fields: &[&str]) -> String {
+        format!("{}fields: {}", self.near(name, fields), fields.join(", "))
     }
 }
 
@@ -78,25 +207,53 @@ mod tests {
             "object.set",
             "row.insert",
             "row.delete",
+            "table.insert",
+            "table.format",
+            "range.format",
+            "range.set_validation",
+            "range.delete_validation",
+            "range.set_conditional_format",
             "comment.add",
             "comment.reply",
             "comment.set_status",
+            "revision.accept",
+            "revision.reject",
             "text.replace",
+            "paragraph.replace",
         ];
         for (name, want) in [
-            (
-                "comment.resolve",
-                "comment.reply comment.add comment.set_status",
-            ),
+            ("comment.resolve", "comment.set_status"),
             ("comments", "comment.add comment.reply comment.set_status"),
-            ("rows.insert", "row.insert row.delete"),
-            ("txt.replace", "text.replace"),
-            ("shape.add", "object.add comment.add"),
+            ("rows.insert", "row.insert"),
+            ("insertRow", "row.insert"),
+            ("table.insert_row", "table.insert row.insert"),
+            ("txt.replace", "text.replace paragraph.replace"),
+            ("shape.add", "object.add"),
+            (
+                "shape.remove",
+                "object.set row.delete object.add range.delete_validation",
+            ),
+            ("format_table", "table.format"),
+            ("cell.format", "range.format range.set_conditional_format"),
+            (
+                "format.set",
+                "range.format range.set_conditional_format table.format object.set",
+            ),
+            ("validation", "range.set_validation range.delete_validation"),
+            ("conditionalformatting", "range.set_conditional_format"),
+            ("accept", "revision.accept"),
+            ("reject_change", "revision.reject"),
+            ("replace", "text.replace paragraph.replace"),
             ("glue", ""),
             ("", ""),
+            ("...", ""),
         ] {
             assert_eq!(near(name, &names).join(" "), want, "{name}");
         }
+        assert_eq!(
+            Decoder::new(b"").fields_hint("colour", &["w", "color"]),
+            "did you mean color? fields: w, color"
+        );
         assert!(near(&format!("comment.{}", "x".repeat(99)), &names).is_empty());
         assert_eq!(distance("kitten", "sitting"), 3);
     }

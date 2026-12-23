@@ -1,0 +1,10 @@
+arg docx
+arg apply
+arg in.docx
+arg -
+arg --dry-run
+in 6dac5b95b1a1977b858fe3a6f5eb621a1bad38f9291112eaa7a9ae881b3851dd in.docx
+stdin 0ffcbcc7850bc289b4661ef7925eea2d811660252e94adb96f1dbda4ddd5bc15
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr df44aca9d38f0b4b4bc026b4c034b744d94b865f35f6df7794fefedc6eecb7db

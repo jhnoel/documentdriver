@@ -197,7 +197,7 @@ failure: `{"format":"docx","errors":[…]}`.
 | `code` | one of the codes below; stable; switch on this |
 | `path` | what is wrong: a plan path (`ops[2].at`, `author`), or a flag (`--view`). Omitted when nothing narrower than the whole input applies |
 | `message` | one sentence for a reader; wording may change |
-| `hint` | optional: the next step that usually fixes it; for a name that is no operation (in a plan or after `help`), up to six near ones |
+| `hint` | optional: the next step that usually fixes it; for a name that is no operation, field of a plan or topic of `help`, up to six near ones, and of those equally near all |
 | `span` | optional, plan text errors: `{"line","column","end_line","end_column"}`, 1-based, columns in characters |
 | `matches` | `ambiguous` only: how many matches there were |
 | `detail` | where the code says so: what would be introduced (`invalid_output`), what is wrong with the target (`unreadable_target`), what was left out (`operation_failed` for omitted content) |

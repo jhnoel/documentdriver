@@ -89,7 +89,8 @@ members:
 			}
 		}
 		e := Errorf(CodeInvalidPlan, m.Key, "unknown field %q", m.Key)
-		e.Hint = "plan fields: ops, base, contract" + prefixed(settings)
+		known := append([]string{"ops", "base", "contract"}, settings...)
+		e.Hint = d.near(m.Key, known) + "plan fields: " + strings.Join(known, ", ")
 		e.Span = d.places.span(text, m.KeyOff, m.KeyOff+len(m.Key)+2)
 		d.errs = append(d.errs, e)
 	}
@@ -122,14 +123,6 @@ members:
 	return env, d
 }
 
-// prefixed joins names with commas, prefixed by one, or returns empty when none.
-func prefixed(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	return ", " + strings.Join(names, ", ")
-}
-
 // validBase reports whether s is a sha256: hash with 64 lowercase hex digits.
 func validBase(s string) bool {
 	hex, ok := strings.CutPrefix(s, "sha256:")
@@ -150,7 +143,7 @@ func validBase(s string) bool {
 func (d *Decoder) UnknownOp(i int, op *Value, tool string, names []string) {
 	v := op.Get("op")
 	e := Errorf(CodeInvalidPlan, Join(Index("ops", i), "op"), "unknown operation %q", v.Str)
-	e.Hint = opsHint(tool, v.Str, names)
+	e.Hint = d.near(v.Str, names) + listHint(tool)
 	d.Add(e, v)
 }
 

@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -99,8 +101,14 @@ func (a *App) help(topic string) (string, *Error) {
 	if a.Ops != nil {
 		if names := a.Ops(); len(Near(topic, names)) != 0 {
 			e.Hint = opsHint(a.Tool, topic, names)
+			return "", e
 		}
 	}
+	names := slices.Collect(maps.Keys(a.Topics))
+	for _, c := range a.Commands {
+		names = append(names, c.Name)
+	}
+	e.Hint = didYouMean(topic, names) + e.Hint
 	return "", e
 }
 
