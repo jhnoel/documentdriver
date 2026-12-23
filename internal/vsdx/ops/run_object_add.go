@@ -318,14 +318,8 @@ func addNumberCell(r *inherit.Resolver, h *inherit.Shape, name string, dst *floa
 
 // addLoadPage reads one page's height in inches and its written PageContents.
 func addLoadPage(ws *edit.Workspace, r *inherit.Resolver, container uint32, dup int) (*addPage, error) {
-	pagesPart := ""
-	for _, name := range ws.Package().Names() {
-		if strings.HasSuffix(name, "/pages.xml") {
-			pagesPart = name
-			break
-		}
-	}
-	if pagesPart == "" {
+	pagesPart := ws.PagesPart()
+	if !ws.Package().Has(pagesPart) {
 		return nil, cli.Errorf(cli.CodeOperationFailed, "at", "the drawing has no pages part")
 	}
 	pagesDoc, err := ws.Core().Tree(pagesPart)

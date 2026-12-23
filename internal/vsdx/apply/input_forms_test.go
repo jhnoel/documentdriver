@@ -1,0 +1,183 @@
+package apply
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/opc"
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
+	"github.com/jhnoel/documentdriver/internal/vsdx/read"
+	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
+)
+
+// formPlans are plans that write every kind of new element a page and the
+// page list take, for the fixture v5-glue.
+var formPlans = map[string]string{
+	"move":      `{"op":"object.move","at":"page0/s1","dx":36}`,
+	"fill":      `{"op":"object.set","at":"page0/s1","fill":{"hex":"#FF0000"}}`,
+	"line":      `{"op":"object.set","at":"page0/s1","line":{"w":2,"color":"#00FF00","dash":2}}`,
+	"unglue":    `{"op":"object.set","at":"page0/s3","from_glue":"none"}`,
+	"glue":      `{"op":"object.set","at":"page0/s5","to_glue":"s2:1"}`,
+	"link":      `{"op":"object.set","at":"page0/s1","hyperlinks":[{"address":"https://a.example/"}]}`,
+	"text":      `{"op":"text.set","at":"page0/s1","html":"<p>a <b>b</b></p><p>c</p>"}`,
+	"prop":      `{"op":"prop.add","at":"page0/s1","name":"Cost","type":"number","value":3}`,
+	"layers":    `{"op":"page.set","at":"page0","layers":[{"name":"L"}]}`,
+	"size":      `{"op":"page.set","at":"page0","size":[595,842]}`,
+	"add":       `{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"html":"<p>n</p>"}`,
+	"connector": `{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}`,
+	"duplicate": `{"op":"object.duplicate","at":"page0/s1","dx":9}`,
+	"group":     `{"op":"group.create","at":["page0/s1","page0/s2"]}`,
+	"delete":    `{"op":"object.delete","at":"page0/s1"}`,
+	"page":      `{"op":"page.add","name":"New"}`,
+	"rename":    `{"op":"page.rename","at":"page0","name":"New"}`,
+}
+
+// formResult applies plan to the drawing at path and returns the result
+// without its paths and hashes, what read shows of the output's page
+// page0, and the output's path. It fails when a part the result does not
+// name changed.
+func formResult(t *testing.T, path, plan string) (result, page, out string) {
+	t.Helper()
+	p, errs := ops.ParsePlan([]byte(`{"ops":[` + plan + `]}`))
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	out = filepath.Join(t.TempDir(), "out.vsdx")
+	res, err := Run(path, p, Options{Out: out})
+	if err != nil {
+		return err.Error(), "", ""
+	}
+	b, err := json.Marshal([]any{res.Changed, res.Deleted, res.Aliases, res.Hazards})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Parts) == 0 {
+		return string(b), "", out
+	}
+	in, err := laws.Parts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := laws.Parts(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range in {
+		if !slices.Contains(res.Parts, opc.PartKey(n)) && !bytes.Equal(got[n], in[n]) {
+			t.Errorf("%s changed and the result does not name it", n)
+		}
+	}
+	return string(b), readForm(t, out), out
+}
+
+// readForm returns what read shows of page0 of the drawing at path.
+func readForm(t *testing.T, path string) string {
+	t.Helper()
+	input, err := os.ReadFile(path) //nolint:gosec // G304: a path of the test's own directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := read.Page(input, "", "page0", read.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// sameEdits checks that every plan of formPlans does on the drawing at
+// path what it does on the fixture v5-glue, that a part the result does
+// not name keeps its bytes, and that a plan that changes nothing writes
+// nothing.
+func sameEdits(t *testing.T, path string) {
+	t.Helper()
+	plain := vsdxtest.Fixture(t, "v5-glue")
+	if got, want := readForm(t, path), readForm(t, plain); got != want {
+		t.Errorf("read shows\n%s\nwant\n%s", got, want)
+	}
+	for name, plan := range formPlans {
+		t.Run(name, func(t *testing.T) {
+			wantRes, wantPage, _ := formResult(t, plain, plan)
+			if wantPage == "" {
+				t.Fatalf("the plan fails on the fixture: %s", wantRes)
+			}
+			res, page, _ := formResult(t, path, plan)
+			if res != wantRes {
+				t.Errorf("result %s, want %s", res, wantRes)
+			}
+			if page != wantPage {
+				t.Errorf("read after write shows\n%s\nwant\n%s", page, wantPage)
+			}
+		})
+	}
+	_, _, out := formResult(t, path, `{"op":"object.move","at":"page0/s1","dx":0}`)
+	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a move by nothing wrote the drawing (%v)", err)
+	}
+}
+
+// renamePart gives the member old the name renamed, with its
+// relationships part and wherever types and the relationships in rels
+// name it by suffix.
+func renamePart(m map[string]string, rels, old, renamed string) {
+	relsOf := func(n string) string { return strings.TrimPrefix(opc.RelsName("/"+n), "/") }
+	m[renamed] = m[old]
+	delete(m, old)
+	if r, ok := m[relsOf(old)]; ok {
+		m[relsOf(renamed)] = r
+		delete(m, relsOf(old))
+	}
+	base := func(n string) string { return n[strings.LastIndexByte(n, '/')+1:] }
+	for _, n := range []string{"[Content_Types].xml", rels} {
+		m[n] = strings.ReplaceAll(m[n], base(old)+`"`, base(renamed)+`"`)
+	}
+}
+
+// TestPageListName checks that the page list is found by its
+// relationship: under another name every operation does what it does
+// under the usual one.
+func TestPageListName(t *testing.T) {
+	path := vsdxtest.Rewritten(t, "v5-glue", func(m map[string]string) {
+		renamePart(m, "visio/_rels/document.xml.rels", "visio/pages/pages.xml", "visio/pages/list.xml")
+	})
+	sameEdits(t, path)
+}
+
+// TestCustomPartName checks that RecalcDocument goes into the custom
+// properties the drawing has, whatever their part is called, and that a
+// part that cannot be read is named.
+func TestCustomPartName(t *testing.T) {
+	const part = "docProps/own.xml"
+	with := func(body string) string {
+		return vsdxtest.Rewritten(t, "v5-glue", func(m map[string]string) {
+			m[part] = body
+			m["_rels/.rels"] = strings.Replace(m["_rels/.rels"], "</Relationships>",
+				`<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="`+part+`"/></Relationships>`, 1)
+			m["[Content_Types].xml"] = strings.Replace(m["[Content_Types].xml"], "</Types>",
+				`<Override PartName="/`+part+`" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>`, 1)
+		})
+	}
+	const head = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">`
+	_, _, out := formResult(t, with(head+"</Properties>"), formPlans["move"])
+	parts, err := laws.Parts(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := string(parts["/"+part]); !strings.Contains(b, `name="RecalcDocument"`) {
+		t.Errorf("%s = %s, want RecalcDocument in it", part, b)
+	}
+	if _, ok := parts["/docProps/custom.xml"]; ok {
+		t.Error("a second custom properties part was added")
+	}
+	res, _, _ := formResult(t, with("<Properties"), formPlans["move"])
+	if want := "RecalcDocument not set: " + part + " cannot be read"; !strings.Contains(res, want) {
+		t.Errorf("result %s, want %q in it", res, want)
+	}
+}

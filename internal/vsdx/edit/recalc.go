@@ -10,8 +10,9 @@ import (
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
-// customPart is the custom properties part that carries RecalcDocument
-// (docs/vsdx-design.md, decision c).
+// customPart is the custom properties part a drawing without one gets for
+// RecalcDocument (docs/vsdx-design.md, decision c); CustomPart is the
+// one a drawing has.
 const customPart = "/docProps/custom.xml"
 
 // customTarget is customPart relative to the package relationships.
@@ -28,10 +29,10 @@ const (
 )
 
 // ErrCustomUnreadable is returned by SetRecalcDocument when
-// docProps/custom.xml exists but cannot be read as a Properties part:
+// CustomPart exists but cannot be read as a Properties part:
 // the part is left as it is (a defect the input had never blocks the
 // save) and the caller reports that RecalcDocument was not set.
-var ErrCustomUnreadable = errors.New("vsdx edit: docProps/custom.xml cannot be read; RecalcDocument not set")
+var ErrCustomUnreadable = errors.New("vsdx edit: the custom properties cannot be read; RecalcDocument not set")
 
 // SetRecalcDocument asks Visio to recalculate the document on open: it
 // sets the RecalcDocument custom property true (notes section 2, [C]).
@@ -50,7 +51,8 @@ var ErrCustomUnreadable = errors.New("vsdx edit: docProps/custom.xml cannot be r
 // Edits are byte edits of the small part (xmlscan.Apply), declared as a
 // whole part. It reports whether anything changed.
 func (w *Workspace) SetRecalcDocument() (bool, error) {
-	if !w.pkg.Has(customPart) {
+	part := w.CustomPart()
+	if !w.pkg.Has(part) {
 		body := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
 			`<Properties xmlns="` + customNS + `" xmlns:vt="` + customVTNS + `">` + recalcProperty(2, "", false) + `</Properties>`
 		if err := w.AddPart(customPart, []byte(body), ctypes.CTCustomProperties); err != nil {
@@ -59,7 +61,7 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 		// A package relationship that already names the missing part
 		// (a corpus drawing has one) is reused: a second would be a
 		// duplicate relationship.
-		hasRel, err := w.hasCustomRel()
+		hasRel, err := w.hasCustomRel(part)
 		if err != nil {
 			return false, err
 		}
@@ -70,7 +72,7 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 		}
 		return true, nil
 	}
-	pt, err := w.pkg.Part(customPart)
+	pt, err := w.pkg.Part(part)
 	if err != nil {
 		return false, ErrCustomUnreadable
 	}
@@ -83,19 +85,39 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 		return false, ErrCustomUnreadable
 	}
 	if changed {
-		w.core.DeclarePart(customPart)
+		w.core.DeclarePart(part)
 		pt.SetBytes([]byte(next))
 	}
-	fixed, err := w.ensureCustomLinks()
+	fixed, err := w.ensureCustomLinks(part)
 	return changed || fixed, err
 }
 
+// CustomPart returns the name of the custom properties part: the target
+// of the first custom-properties relationship of the package, whatever it
+// is called, or docProps/custom.xml when no relationship names a part the
+// package has.
+func (w *Workspace) CustomPart() string {
+	rels, err := w.pkg.Rels("/")
+	if err != nil {
+		return customPart
+	}
+	for _, rel := range rels.All() {
+		if rel.External() || !ctypes.Is(rel.Type, ctypes.RelCustomProperties) {
+			continue
+		}
+		if target, err := rels.TargetPart(rel); err == nil && w.pkg.Has(target) {
+			return target
+		}
+	}
+	return customPart
+}
+
 // ensureCustomLinks adds the package relationship and the Override of
-// an existing custom.xml when either is missing, reporting whether it
-// added one.
-func (w *Workspace) ensureCustomLinks() (bool, error) {
+// the existing custom properties part when either is missing, reporting
+// whether it added one.
+func (w *Workspace) ensureCustomLinks(part string) (bool, error) {
 	added := false
-	hasRel, err := w.hasCustomRel()
+	hasRel, err := w.hasCustomRel(part)
 	if err != nil {
 		return false, err
 	}
@@ -109,9 +131,9 @@ func (w *Workspace) ensureCustomLinks() (bool, error) {
 	if err != nil {
 		return added, err
 	}
-	if _, ok := ct.Override(customPart); !ok {
+	if _, ok := ct.Override(part); !ok {
 		w.core.DeclarePart(opc.ContentTypesName)
-		if err := ct.SetOverride(customPart, ctypes.CTCustomProperties); err != nil {
+		if err := ct.SetOverride(part, ctypes.CTCustomProperties); err != nil {
 			return added, err
 		}
 		added = true
@@ -120,8 +142,8 @@ func (w *Workspace) ensureCustomLinks() (bool, error) {
 }
 
 // hasCustomRel reports whether the package has a custom-properties
-// relationship whose target is docProps/custom.xml.
-func (w *Workspace) hasCustomRel() (bool, error) {
+// relationship whose target is part.
+func (w *Workspace) hasCustomRel(part string) (bool, error) {
 	rels, err := w.pkg.Rels("/")
 	if err != nil {
 		return false, err
@@ -130,7 +152,7 @@ func (w *Workspace) hasCustomRel() (bool, error) {
 		if rel.External() || !ctypes.Is(rel.Type, ctypes.RelCustomProperties) {
 			continue
 		}
-		if target, err := rels.TargetPart(rel); err == nil && opc.PartKey(target) == opc.PartKey(customPart) {
+		if target, err := rels.TargetPart(rel); err == nil && opc.PartKey(target) == opc.PartKey(part) {
 			return true, nil
 		}
 	}

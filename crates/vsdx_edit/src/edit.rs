@@ -352,6 +352,13 @@ pub(crate) fn pages_part_name(
 }
 
 impl Workspace {
+    /// PagesPart returns the name of the pages part: the target of the
+    /// document part's pages relationship, whatever it is called, or ""
+    /// when there is none.
+    pub fn pages_part(&self) -> &str {
+        &self.pages_part
+    }
+
     /// Tx returns the plan transaction the workspace belongs to: it writes
     /// the working copy through plan.Tx (Commit, CommitTo, Finish*).
     pub fn tx(&self) -> Option<Rc<plan::Tx>> {

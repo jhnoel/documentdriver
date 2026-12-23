@@ -1,0 +1,145 @@
+//! Drawings that say the same in another form: a plan does on each what it
+//! does on the ordinary one.
+use crate::testdrawing::{Drawing, Members, fixture, members_of, write};
+use crate::*;
+
+/// Plans that write every kind of new element a page and the page list
+/// take, for the fixture v5-glue.
+const PLANS: [&str; 17] = [
+    r#"{"op":"object.move","at":"page0/s1","dx":36}"#,
+    r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#FF0000"}}"##,
+    r##"{"op":"object.set","at":"page0/s1","line":{"w":2,"color":"#00FF00","dash":2}}"##,
+    r#"{"op":"object.set","at":"page0/s3","from_glue":"none"}"#,
+    r#"{"op":"object.set","at":"page0/s5","to_glue":"s2:1"}"#,
+    r#"{"op":"object.set","at":"page0/s1","hyperlinks":[{"address":"https://a.example/"}]}"#,
+    r#"{"op":"text.set","at":"page0/s1","html":"<p>a <b>b</b></p><p>c</p>"}"#,
+    r#"{"op":"prop.add","at":"page0/s1","name":"Cost","type":"number","value":3}"#,
+    r#"{"op":"page.set","at":"page0","layers":[{"name":"L"}]}"#,
+    r#"{"op":"page.set","at":"page0","size":[595,842]}"#,
+    r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"html":"<p>n</p>"}"#,
+    r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
+    r#"{"op":"object.duplicate","at":"page0/s1","dx":9}"#,
+    r#"{"op":"group.create","at":["page0/s1","page0/s2"]}"#,
+    r#"{"op":"object.delete","at":"page0/s1"}"#,
+    r#"{"op":"page.add","name":"New"}"#,
+    r#"{"op":"page.rename","at":"page0","name":"New"}"#,
+];
+
+/// read_page returns what read shows of page0 of the drawing at path.
+fn read_page(path: &str) -> String {
+    let input = std::fs::read(path).unwrap();
+    let page = vsdx_read::page(&input[..], "", "page0", &vsdx_read::Options::default()).unwrap();
+    String::from_utf8(page).unwrap()
+}
+
+/// apply_to applies plan to d and returns the result without its paths and
+/// hashes, what read shows of the output's page0, and the output's path. A
+/// part the result does not name keeps its bytes.
+fn apply_to(d: &Drawing, plan: &str) -> (String, String, String) {
+    let out = d.dir.file("out.vsdx");
+    let _ = std::fs::remove_file(&out);
+    let (plan, errs) = vsdx_ops::parse_plan(format!("{{\"ops\":[{plan}]}}").as_bytes());
+    assert!(errs.is_empty(), "{errs:?}");
+    let opt = Options {
+        out: out.clone(),
+        ..Default::default()
+    };
+    let res = run(&d.path, plan.as_ref(), &opt).unwrap();
+    let hazards: Vec<_> = res.hazards.iter().map(|h| (&h.kind, &h.detail)).collect();
+    let shown = format!("{:?} {:?} {hazards:?}", res.changed, res.deleted);
+    if res.parts.is_empty() {
+        return (shown, String::new(), out);
+    }
+    let after = laws::parts(&out).unwrap();
+    for (name, bytes) in laws::parts(&d.path).unwrap() {
+        assert!(
+            res.parts.contains(&opc::part_key(&name)) || after.get(&name) == Some(&bytes),
+            "{name} changed and the result does not name it"
+        );
+    }
+    (shown, read_page(&out), out)
+}
+
+/// same_edits checks that every plan does on d what it does on the fixture
+/// v5-glue, and that a plan that changes nothing writes nothing.
+fn same_edits(d: &Drawing) {
+    let plain = fixture("v5-glue");
+    assert_eq!(read_page(&d.path), read_page(&plain.path));
+    for plan in PLANS {
+        let (want, got) = (apply_to(&plain, plan), apply_to(d, plan));
+        assert_eq!((got.0, got.1), (want.0, want.1), "{plan}");
+    }
+    let (_, _, out) = apply_to(d, r#"{"op":"object.move","at":"page0/s1","dx":0}"#);
+    assert!(!std::path::Path::new(&out).exists());
+}
+
+/// replace replaces every old text of the member name by new.
+fn replace(members: &mut Members, name: &str, old: &str, new: &str) {
+    let body = members.get_mut(name).unwrap();
+    let text = String::from_utf8(std::mem::take(body)).unwrap();
+    assert!(text.contains(old), "{name} has no {old:?}");
+    *body = text.replace(old, new).into();
+}
+
+/// The page list is found by its relationship: under another name every
+/// operation does what it does under the usual one.
+#[test]
+fn page_list_name() {
+    let mut m = members_of("v5-glue");
+    for (old, new) in [
+        ("visio/pages/pages.xml", "visio/pages/list.xml"),
+        (
+            "visio/pages/_rels/pages.xml.rels",
+            "visio/pages/_rels/list.xml.rels",
+        ),
+    ] {
+        let body = m.remove(old).unwrap();
+        m.insert(new.into(), body);
+    }
+    for name in ["[Content_Types].xml", "visio/_rels/document.xml.rels"] {
+        replace(&mut m, name, "pages/pages.xml", "pages/list.xml");
+    }
+    same_edits(&write(&m));
+}
+
+/// RecalcDocument goes into the custom properties the drawing has, whatever
+/// their part is called, and a part that cannot be read is named.
+#[test]
+fn custom_part_name() {
+    let with = |body: &str| {
+        let mut m = members_of("v5-glue");
+        m.insert("docProps/own.xml".into(), body.into());
+        replace(
+            &mut m,
+            "_rels/.rels",
+            "</Relationships>",
+            &format!(
+                r#"<Relationship Id="rId9" Type="{}" Target="docProps/own.xml"/></Relationships>"#,
+                ooxml_ctypes::REL_CUSTOM_PROPERTIES
+            ),
+        );
+        replace(
+            &mut m,
+            "[Content_Types].xml",
+            "</Types>",
+            &format!(
+                r#"<Override PartName="/docProps/own.xml" ContentType="{}"/></Types>"#,
+                ooxml_ctypes::CT_CUSTOM_PROPERTIES
+            ),
+        );
+        write(&m)
+    };
+    let d = with(
+        r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"></Properties>"#,
+    );
+    let (_, _, out) = apply_to(&d, PLANS[0]);
+    let parts = laws::parts(&out).unwrap();
+    let own = String::from_utf8(parts["/docProps/own.xml"].clone()).unwrap();
+    assert!(own.contains(r#"name="RecalcDocument""#), "{own}");
+    assert!(!parts.contains_key("/docProps/custom.xml"));
+    let (shown, _, _) = apply_to(&with("<Properties"), PLANS[0]);
+    assert!(
+        shown.contains("RecalcDocument not set: docProps/own.xml cannot be read"),
+        "{shown}"
+    );
+}

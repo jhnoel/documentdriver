@@ -61,6 +61,16 @@ func Patched(t testing.TB, name string, edits map[string][2]string) string {
 	return writePackage(t, name+"-patched.vsdx", members)
 }
 
+// Rewritten builds the fixture testdata/vsdx/<name> after change has
+// edited its members (by zip name) and returns its path: for the forms
+// Patched cannot express, such as a part under another name.
+func Rewritten(t testing.TB, name string, change func(members map[string]string)) string {
+	t.Helper()
+	members := fixtureMembers(t, name)
+	change(members)
+	return writePackage(t, name+"-rewritten.vsdx", members)
+}
+
 // Blank builds the blank drawing from its golden members,
 // testdata/vsdx/create/blank (create.Template is held byte-equal to
 // them), alone (no common members), and returns its path. Tests of

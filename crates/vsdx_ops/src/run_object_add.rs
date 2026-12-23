@@ -426,24 +426,20 @@ pub(crate) fn add_load_page(
     container: u32,
     dup: i64,
 ) -> Result<AddPage> {
-    let Some(pages_part) = ws
-        .package()
-        .names()
-        .into_iter()
-        .find(|n| n.ends_with("/pages.xml"))
-    else {
+    let pages_part = ws.pages_part();
+    if !ws.package().has(pages_part) {
         return Err(cli::err!(
             cli::CODE_OPERATION_FAILED,
             "at",
             "the drawing has no pages part"
         )
         .into());
-    };
+    }
     let page = vsdx_vsd::page_id(container, dup);
     let unreadable = |detail: String| not_editable("at", &page, detail);
     let pages_doc = ws
         .core()
-        .tree(&pages_part)
+        .tree(pages_part)
         .map_err(|e| unreadable(e.to_string()))?;
     let mut page_node = None;
     let mut seen = 0;
@@ -493,7 +489,7 @@ pub(crate) fn add_load_page(
     }
     let rels = ws
         .package()
-        .rels(&pages_part)
+        .rels(pages_part)
         .map_err(|e| unreadable(e.to_string()))?;
     let Some(rel) = rels.get(&rel_id) else {
         return Err(unreadable("it has no part".to_string()));

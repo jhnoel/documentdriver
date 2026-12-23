@@ -235,6 +235,11 @@ func (w *Workspace) Tx() *plan.Tx { return w.tx }
 // lacks such a page. Callers must not modify it.
 func (w *Workspace) Doc() *doc.Document { return w.doc }
 
+// PagesPart returns the name of the pages part: the target of the
+// document part's pages relationship, whatever it is called, or ""
+// when there is none.
+func (w *Workspace) PagesPart() string { return w.pagesPart }
+
 // Package returns the transaction's working copy.
 func (w *Workspace) Package() *opc.Package { return w.pkg }
 
