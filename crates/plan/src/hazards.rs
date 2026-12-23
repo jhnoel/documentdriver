@@ -136,7 +136,7 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
             INSETS,
             (
                 "box",
-                "its text box is lower than one line or narrower than one character, taken as half its font size",
+                "inside its insets its text box is lower than its smallest font size or narrower than a quarter of it",
             ),
         ],
     },

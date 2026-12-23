@@ -187,8 +187,8 @@ export class Document extends Base {
    *   off_page         (read) an object lies wholly outside its page
    *   text_overflow    an object the plan changed cannot hold its text
    *                    insets  the insets of its text box leave no room for text
-   *                    box     its text box is lower than one line or narrower
-   *                            than one character, taken as half its font size
+   *                    box     inside its insets its text box is lower than its
+   *                            smallest font size or narrower than a quarter of it
    *   dead_reference   a formula or hyperlink still names a shape or page the plan
    *                    deleted
    *   defect           a fault the input already had in a part the plan touched; a
@@ -1183,27 +1183,27 @@ export interface ObjectUngroup {
  *   {"op": "text.replace", "at": "page0/s5", "select": "Start", "with": "Begin"}
  *
  * fields:
- *   at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
+ *   at                 string, required. A shape or page address as read shows it (page0/s1 or page0), $name, or "document": every page, in the order read lists them.
  *   select             string, required. Exact text to find, as read shows text.
  *   with               string, required. The replacement text.
- *   occurrence         integer, optional. Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous.
+ *   occurrence         integer, optional. Which match, from 1, in paint order (over a document, page after page); not with all. With neither, several matches are refused as ambiguous.
  *   all                boolean, optional. Replace every match; not with occurrence.
  *
  * rules:
- *   at must be a shape or page address or $name
+ *   at must be a shape or page address, $name or "document"
  *   select must not be empty
  *   occurrence is 1 or more
  *   occurrence and all exclude each other
  */
 export interface TextReplace {
   op: "text.replace";
-  /** A shape or page address as read shows it (page0/s1 or page0), or $name. */
+  /** A shape or page address as read shows it (page0/s1 or page0), $name, or "document": every page, in the order read lists them. */
   at: string;
   /** Exact text to find, as read shows text. */
   select: string;
   /** The replacement text. */
   with: string;
-  /** Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous. */
+  /** Which match, from 1, in paint order (over a document, page after page); not with all. With neither, several matches are refused as ambiguous. */
   occurrence?: number;
   /** Replace every match; not with occurrence. */
   all?: boolean;

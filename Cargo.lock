@@ -939,6 +939,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "plan",
  "vsdx_doc",
  "vsdx_edit",
  "vsdx_emit",

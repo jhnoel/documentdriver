@@ -750,14 +750,14 @@ class Plan(_Plan):
           plan.text_replace(at="page0/s5", select="Start", with_="Begin")
 
         fields:
-          at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
+          at                 string, required. A shape or page address as read shows it (page0/s1 or page0), $name, or "document": every page, in the order read lists them.
           select             string, required. Exact text to find, as read shows text.
           with               string, required. The replacement text.
-          occurrence         integer, optional. Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous.
+          occurrence         integer, optional. Which match, from 1, in paint order (over a document, page after page); not with all. With neither, several matches are refused as ambiguous.
           all                boolean, optional. Replace every match; not with occurrence.
 
         rules:
-          at must be a shape or page address or $name
+          at must be a shape or page address, $name or "document"
           select must not be empty
           occurrence is 1 or more
           occurrence and all exclude each other
