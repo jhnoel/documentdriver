@@ -39,8 +39,8 @@ pub(crate) fn guard_charts(ws: &xlsx_edit::Workspace, e: &xlsx_formula::Edit) ->
 
 /// ChartRange returns the first formula of a chart or chartEx part (xml
 /// its whole text) that e would change or cannot rewrite, None when there
-/// is none: the text of its f and sqref elements (c:f, cx:f, and the
-/// extensions' c15:f and c15:sqref). order is the workbook's sheets in
+/// is none: the text of its f, nf and sqref elements (c:f, cx:f, cx:nf, and
+/// the extensions' c15:f and c15:sqref). order is the workbook's sheets in
 /// tab order. A reference with no sheet names no cell in a chart and is
 /// passed over.
 pub fn chart_range(
@@ -70,7 +70,7 @@ struct ChartVisitor<'g> {
     edit: &'g xlsx_formula::Edit,
     /// The open elements.
     depth: i64,
-    /// The depth of the open f or sqref element (0 for none).
+    /// The depth of the open f, nf or sqref element (0 for none).
     formula: i64,
     text: String,
     moved: Option<String>,
@@ -80,7 +80,7 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for ChartVisitor<'_> {
     /// Start notes the start of a formula.
     fn start(&mut self, n: ooxml_tree::ScanNode<'a>) -> Result<()> {
         self.depth += 1;
-        if matches!(n.local(), "f" | "sqref") && self.formula == 0 {
+        if matches!(n.local(), "f" | "nf" | "sqref") && self.formula == 0 {
             self.formula = self.depth;
             self.text.clear();
         }
@@ -141,6 +141,11 @@ mod tests {
             ("other sheet", "<c:f>Other!$A$20</c:f>", None),
             ("no sheet", "<c:f>$A$20</c:f>", None),
             ("whole columns", "<c:f>Data!$A:$A</c:f>", None),
+            (
+                "name formula",
+                "<c:nf>Data!$B$20</c:nf>",
+                Some("Data!$B$20"),
+            ),
             (
                 "extension",
                 r#"<e:sqref xmlns:e="e">Data!$A$15</e:sqref>"#,
