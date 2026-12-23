@@ -1,6 +1,8 @@
 package revise
 
 import (
+	"slices"
+
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -34,14 +36,26 @@ func (s *settler) noteEmptied(w *tree.Node) {
 // held content that was deleted, settled or removed) that is still in its
 // document and holds nothing but range markers (and a field's own data):
 // the markers move just before it, in order, and it goes, through h. A
-// link listed twice is handled once.
+// link listed twice is handled once, and one inside another before it,
+// which may hold nothing else.
 func dropEmptiedLinks(h *edit.Handle, links []*tree.Node) error {
-	seen := map[*tree.Node]bool{}
+	depth := map[*tree.Node]int{}
+	var inner []*tree.Node
 	for _, hl := range links {
-		if seen[hl] || !attached(hl) {
+		if _, ok := depth[hl]; ok {
 			continue
 		}
-		seen[hl] = true
+		depth[hl] = 0
+		for a := hl.Parent(); a != nil; a = a.Parent() {
+			depth[hl]++
+		}
+		inner = append(inner, hl)
+	}
+	slices.SortStableFunc(inner, func(a, b *tree.Node) int { return depth[b] - depth[a] })
+	for _, hl := range inner {
+		if !attached(hl) {
+			continue
+		}
 		var markers []*tree.Node
 		empty := true
 		for c := hl.FirstElement(); c != nil; c = model.NextElement(c) {
