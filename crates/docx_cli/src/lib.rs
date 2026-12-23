@@ -16,6 +16,7 @@ mod html_help;
 mod instead;
 mod read;
 mod result_keys;
+mod settings;
 mod validate;
 mod xml;
 
@@ -29,5 +30,6 @@ pub(crate) use create::*;
 pub(crate) use diff::*;
 pub(crate) use html_help::*;
 pub(crate) use read::*;
+pub use settings::settings;
 pub(crate) use validate::*;
 pub(crate) use xml::*;

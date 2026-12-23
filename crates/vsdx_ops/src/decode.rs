@@ -42,14 +42,6 @@ pub(crate) const fn may(name: &str) -> MemberSpec<'_> {
 /// The decode of a present member: its name, its value and its path.
 pub(crate) type FieldDecode<'a> = dyn FnMut(&str, &cli::Value, &str, &mut cli::Decoder) + 'a;
 
-/// Records the unknown member m at path, hinting at the fields; the span
-/// is the value's.
-fn unknown_field(m: &cli::Member, path: &str, fields: &[&str], d: &mut cli::Decoder) {
-    let e = cli::err!(cli::CODE_INVALID_PLAN, path, "unknown field {}", q(&m.key))
-        .with_hint(d.fields_hint(&m.key, fields));
-    d.add(e, &*m.value);
-}
-
 /// Records that the member name of the object v at path is missing.
 fn missing_field(v: &cli::Value, path: &str, name: &str, d: &mut cli::Decoder) {
     d.fail(
@@ -114,7 +106,7 @@ pub(crate) fn decode_members(
         let mp = cli::join(path, &m.key);
         let Some(f) = fields.iter().find(|f| f.name == m.key) else {
             let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
-            unknown_field(m, &mp, &names, d);
+            d.unknown_field(m, &mp, &names);
             continue;
         };
         decode(f.name, &m.value, &mp, d);
@@ -174,7 +166,7 @@ impl PaintSpec {
                         self.bg_hex = d.color(&m.value, &mp).unwrap_or_default();
                     }
                 }
-                _ => unknown_field(m, &mp, &["hex", "pattern", "bg"], d),
+                _ => d.unknown_field(m, &mp, &["hex", "pattern", "bg"]),
             }
         }
         let seen = |name| v.get(name).is_some();
@@ -368,7 +360,7 @@ impl ShadowSpec {
                     }
                     self.offset = off;
                 }
-                _ => unknown_field(m, &mp, &["color", "transparency", "offset"], d),
+                _ => d.unknown_field(m, &mp, &["color", "transparency", "offset"]),
             }
         }
     }
@@ -690,12 +682,7 @@ impl TextBlockSpec {
                     self.insets = decode_sides(&m.value, &mp, d, |x| x >= 0.0, rule);
                 }
                 "background" => self.background = decode_clear_color(&m.value, &mp, d),
-                _ => unknown_field(
-                    m,
-                    &mp,
-                    &["box", "angle", "valign", "insets", "background"],
-                    d,
-                ),
+                _ => d.unknown_field(m, &mp, &["box", "angle", "valign", "insets", "background"]),
             }
         }
     }
@@ -757,7 +744,7 @@ pub(crate) fn decode_clear_color(
                 match m.key.as_str() {
                     "hex" => out.hex = d.hex_color(&m.value, &mp).unwrap_or_default(),
                     "transparency" => out.transparency = decode_transparency(&m.value, &mp, d),
-                    _ => unknown_field(m, &mp, &["hex", "transparency"], d),
+                    _ => d.unknown_field(m, &mp, &["hex", "transparency"]),
                 }
             }
             if v.get("hex").is_none() {

@@ -35,7 +35,14 @@ impl Op {
 /// document-independent faults come back together, in plan order, as
 /// cli.Errors; nil errors means the plan is valid.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &["author"]);
+    let (env, mut d) = cli::parse_plan(
+        text,
+        &cli::Grammar {
+            settings: &[("author", &[])],
+            aliases: ALIASES,
+            fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.zero(), None)),
+        },
+    );
     let Some(env) = env else {
         return (None, d.errs().clone());
     };

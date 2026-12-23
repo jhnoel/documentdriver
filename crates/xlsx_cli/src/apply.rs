@@ -12,7 +12,7 @@ pub(crate) fn apply_help() -> String {
         r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows), author (the name comments are by; required when the plan adds one) and contract. A plan that fails changes no file.
+The plan envelope has ops, and optionally base (the hash read shows) and author (the name comments are by; required when the plan adds one). A plan that fails changes no file.
 
 Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale_values hazard still apply.
 
@@ -59,10 +59,9 @@ pub(crate) fn print(p: &cli::Parsed, stdout: &mut dyn Write, v: &dyn ToJson) -> 
     p.write_result(stdout, &cli::marshal(v)?)
 }
 
-/// plan_arg reads and decodes the plan named name ("-": stdin).
-pub(crate) fn plan_arg(name: &str) -> Result<xlsx_ops::Plan> {
-    let text = cli::read_plan(name, &mut std::io::stdin().lock())?;
-    match xlsx_ops::parse_plan(&text) {
+/// plan_arg decodes the plan that text holds.
+pub(crate) fn plan_arg(text: &[u8]) -> Result<xlsx_ops::Plan> {
+    match xlsx_ops::parse_plan(text) {
         (Some(plan), errs) if errs.is_empty() => Ok(plan),
         (_, errs) => Err(errs.into()),
     }
@@ -84,7 +83,8 @@ pub(crate) fn soffice_env() -> String {
 /// slash, as docx and pptx print them). Output through
 /// cli.Marshal and cli.WriteJSON with --pretty.
 pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let mut decoded = plan_arg(&p.args[1])?;
+    let text = cli::read_plan(&p.args[1], &mut std::io::stdin().lock())?;
+    let mut decoded = plan_arg(&text)?;
     let mut opt = xlsx_apply::Options::default();
     opt.dry_run = p.has("dry-run");
     opt.out = p.get("out").to_string();
@@ -112,7 +112,8 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
             ..Default::default()
         }));
     }
-    let res = xlsx_apply::run(&p.args[0], &mut decoded, &opt)?;
+    let res = xlsx_apply::run(&p.args[0], &mut decoded, &opt)
+        .map_err(|err| crate::with_there(p, err, |path| cli::plan_text(&text, path)))?;
     let changed: &dyn ToJson = if p.get("changed") == "ids" {
         &res.changed_ids
     } else {

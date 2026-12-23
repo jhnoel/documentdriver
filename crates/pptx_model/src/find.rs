@@ -3,9 +3,6 @@ use ooxml_tree::Node;
 use pptx_derive::{PML, child};
 use std::collections::HashSet;
 
-/// DefaultLimit is find's default --limit.
-pub const DEFAULT_LIMIT: i64 = 10000;
-
 /// RefusedNotes is the NotReplaceable of a match in speaker notes, which
 /// slide.set_speaker_notes writes whole.
 pub const REFUSED_NOTES: &str = "speaker_notes";
@@ -28,7 +25,7 @@ pub struct FindResult {
     #[tag(json = "matches")]
     pub matches: Vec<Match>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<FindCut>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "notes")]
     pub notes: Vec<FindNote>,
 }
@@ -44,13 +41,6 @@ pub struct Match {
     pub text: String,
     #[tag(json = "not_replaceable,omitempty")]
     pub not_replaceable: String,
-}
-
-/// FindCut names the last match returned when the limit cut the search.
-#[derive(Clone, Debug, Default, PartialEq, Eq, godrive::ToJson)]
-pub struct FindCut {
-    #[tag(json = "after")]
-    pub after: String,
 }
 
 /// FindNote says what could not be searched, and why.
@@ -188,11 +178,8 @@ impl<'a> Finder<'a> {
         let n = self.res.matches.len();
         if self.limit > 0 && n as i64 >= self.limit {
             let after = self.res.matches[n - 1].at.clone();
-            self.note(
-                &after,
-                format!("search stopped after {n} matches at --limit"),
-            );
-            self.res.truncated = Some(FindCut { after });
+            self.note(&after, cli::cut_note(n, cli::AT_LIMIT));
+            self.res.truncated = Some(cli::Truncated::after(&after));
             self.cut = true;
             return;
         }

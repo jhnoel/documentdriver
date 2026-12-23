@@ -149,8 +149,9 @@ mod tests {
         }
     }
 
-    /// A value of no enumeration, and one in another case, is refused at
-    /// the field that holds it, however deep it is.
+    /// A value of no enumeration is refused at the field that holds it,
+    /// however deep it is; one in another case is the value (cli's aliases
+    /// of spelling).
     #[test]
     fn refused_at_the_field() {
         for (op, want) in [
@@ -159,8 +160,8 @@ mod tests {
                 "invalid_operation@ops[0].align: \"middle\" is not one of general, left, center, right, fill, justify, center_continuous, distributed",
             ),
             (
-                r#"{"op":"range.format","at":"A!A1","border":"Thin"}"#,
-                "invalid_operation@ops[0].border: \"Thin\" is not one of none, thin,",
+                r#"{"op":"range.format","at":"A!A1","border":"thinner"}"#,
+                "invalid_operation@ops[0].border: \"thinner\" is not one of none, thin,",
             ),
             (
                 r#"{"op":"range.format","at":"A!A1","fill":"red"}"#,
@@ -182,5 +183,7 @@ mod tests {
             let got = faults(op);
             assert!(got.len() == 1 && got[0].starts_with(want), "{op}: {got:?}");
         }
+        let other_case = r#"{"op":"range.format","at":"A!A1","border":"Thin"}"#;
+        assert_eq!(faults(other_case), Vec::<String>::new());
     }
 }

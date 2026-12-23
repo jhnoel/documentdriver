@@ -22,7 +22,7 @@ pub fn run(p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<PlanResult> {
     if p.is_some_and(|p| !p.base.is_empty()) {
         return Err(cli::err!(cli::CODE_INVALID_PLAN, "base", "a new drawing has no base").into());
     }
-    if opt.out.is_empty() {
+    if opt.out.is_empty() && !opt.dry_run {
         return Err(cli::err!(cli::CODE_USAGE, "out", "an output path is required").into());
     }
     let src = opt.ids.clone().unwrap_or_else(ids::default);

@@ -77,7 +77,7 @@ pub struct RangeSetValidation {
 pub struct ValidationInput {
     #[tag(json = "title", doc = "The message's title.")]
     pub title: Option<String>,
-    #[tag(json = "text", short = "any", doc = "The message.")]
+    #[tag(json = "text", doc = "The message.")]
     pub text: Option<String>,
 }
 
@@ -92,7 +92,7 @@ pub struct ValidationError {
     pub style: Option<AlertStyle>,
     #[tag(json = "title", doc = "The alert's title.")]
     pub title: Option<String>,
-    #[tag(json = "text", short = "any", doc = "The alert's message.")]
+    #[tag(json = "text", doc = "The alert's message.")]
     pub text: Option<String>,
 }
 

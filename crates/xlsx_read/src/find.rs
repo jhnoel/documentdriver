@@ -122,7 +122,7 @@ pub(crate) struct Finder {
     pub(crate) req: FindRequest,
     /// matches and truncated are the result's.
     pub(crate) matches: RefCell<Vec<Match>>,
-    pub(crate) truncated: RefCell<Option<FindCut>>,
+    pub(crate) truncated: RefCell<Option<cli::Truncated>>,
     /// folded is the query, through casefold.Simple when IgnoreCase.
     pub(crate) folded: String,
     /// in_number says a number's text can hold folded.
@@ -364,16 +364,14 @@ impl Finder {
                 .map(|m| m.at.clone())
                 .unwrap_or_default();
             let why = if by_limit {
-                "at --limit".into()
+                cli::AT_LIMIT.into()
             } else {
                 format!("at the {} MiB output limit", self.max_bytes >> 20)
             };
-            self.book.notes.add(
-                xlsx_model::NOTE_TRUNCATED,
-                &after,
-                &format!("search stopped after {n} matches {why}"),
-            );
-            self.truncated.replace(Some(FindCut { after }));
+            self.book
+                .notes
+                .add(xlsx_model::NOTE_TRUNCATED, &after, &cli::cut_note(n, &why));
+            self.truncated.replace(Some(cli::Truncated::after(&after)));
             self.cut.set(true);
             return true;
         }

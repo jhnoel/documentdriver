@@ -27,15 +27,6 @@ fn limit_flag(help: &str) -> cli::Flag {
     }
 }
 
-/// plain_flag is --plain, with its help.
-fn plain_flag(help: &str) -> cli::Flag {
-    cli::Flag {
-        name: "plain".into(),
-        help: help.into(),
-        ..Default::default()
-    }
-}
-
 /// readCommand is the grammar and help of docx read.
 pub(crate) fn read_command() -> cli::Command {
     cli::Command {
@@ -57,7 +48,10 @@ pub(crate) fn read_command() -> cli::Command {
             limit_flag(
                 "at most n paragraphs of the document, or entries of another --kind (default 0, no limit)",
             ),
-            plain_flag("print the markup alone, not JSON"),
+            cli::format_flag(
+                &["json", "text"],
+                "json (default), or text: the markup alone",
+            ),
         ],
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
@@ -114,10 +108,8 @@ pub(crate) fn find_command() -> cli::Command {
                 help: "match letters of either case (simple Unicode case folding)".into(),
                 ..Default::default()
             },
-            limit_flag("at most n matches (default 10000; 0 is no limit)"),
-            plain_flag(
-                r"print a line per match instead of JSON: at, tab, text (\\, \t, \n and \r escaped)",
-            ),
+            cli::limit_flag("matches"),
+            cli::find_format_flag(),
         ],
         help: [
             r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
@@ -145,27 +137,13 @@ that character in with. The empty query matches every paragraph with text."#,
     }
 }
 
-/// limit reads --limit: default when absent, 0 for
-/// none; a usage error unless it is a decimal integer from 0 to 1<<31-1
-/// without sign or spaces, as in the other formats.
-fn limit(p: &cli::Parsed, default: i64) -> gostd::Result<i64> {
+/// read_limit is read's --limit, 0 for none, which is also what it is
+/// when absent: a read prints the whole document unless asked.
+fn read_limit(p: &cli::Parsed) -> gostd::Result<i64> {
     if !p.has("limit") {
-        return Ok(default);
+        return Ok(0);
     }
-    const MOST: i64 = (1 << 31) - 1;
-    let s = p.get("limit");
-    if ascii::digits(s)
-        && let Ok(n) = s.parse::<i64>()
-        && n <= MOST
-    {
-        return Ok(n);
-    }
-    Err(cli::err!(
-        cli::CODE_USAGE,
-        "--limit",
-        "--limit must be a decimal integer from 0 to {MOST}"
-    )
-    .into())
+    Ok(p.limit()?)
 }
 
 /// readFile reads the document at the path the caller gave.
@@ -185,45 +163,24 @@ pub(crate) fn write_result(
     cli::write_json(&mut p.result(stdout), out.as_bytes(), false)
 }
 
-/// checkPlain refuses --plain with a flag that shapes the JSON it replaces.
-fn check_plain(p: &cli::Parsed) -> gostd::Result<()> {
-    if p.has("plain") && p.has("pretty") {
-        return Err(cli::err!(
-            cli::CODE_USAGE,
-            "--plain",
-            "--plain does not go with --pretty: its output is not JSON"
-        )
-        .into());
-    }
-    Ok(())
-}
-
-/// writePlain writes the text --plain prints.
-fn write_plain(stdout: &mut dyn Write, text: &str) -> gostd::Result<()> {
-    stdout
-        .write_all(text.as_bytes())
-        .map_err(|err| cli::err!(cli::CODE_IO, "", "write the result: {err}").into())
-}
-
 /// runRead reads the named document and writes its JSON result.
 pub(crate) fn run_read(
     p: &cli::Parsed,
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
-    check_plain(p)?;
-    let limit = limit(p, 0)?;
+    let limit = read_limit(p)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
     } else {
         "document"
     };
-    if p.has("plain") && kind != "document" {
+    if p.is_text() && kind != "document" {
         return Err(cli::err!(
             cli::CODE_USAGE,
-            "--plain",
-            "--plain goes with --kind document"
+            "--format",
+            "--format text goes with --kind document"
         )
         .into());
     }
@@ -237,11 +194,10 @@ pub(crate) fn run_read(
     }
     let mut res = docx_read::read(&input, kind, p.get("view"), opt)?;
     docx_read::limit(&mut res, kind, limit);
-    if p.has("plain")
+    if p.is_text()
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
-        write_plain(stdout, markup)?;
-        return write_plain(stdout, "\n");
+        return p.write_text(stdout, &format!("{markup}\n"));
     }
     write_result(p, stdout, res)
 }
@@ -252,38 +208,14 @@ fn text_of<'a>(entry: &'a gostd::json::Value, member: &str) -> &'a str {
     value.and_then(|v| v.as_str()).unwrap_or_default()
 }
 
-/// plainMatches are find's matches as --plain prints them: a line each, its
-/// address, a tab and its text, whose
-/// backslashes, tabs and line ends are written as in a JSON string.
-fn plain_matches(res: &docx_read::ReadResult) -> String {
-    let mut b = String::new();
-    let matches = res.value.get("matches").and_then(|m| m.as_array());
-    for entry in matches.into_iter().flatten() {
-        b.push_str(text_of(entry, "at"));
-        b.push('\t');
-        for c in text_of(entry, "text").chars() {
-            match c {
-                '\\' => b.push_str(r"\\"),
-                '\t' => b.push_str(r"\t"),
-                '\n' => b.push_str(r"\n"),
-                '\r' => b.push_str(r"\r"),
-                c => b.push(c),
-            }
-        }
-        b.push('\n');
-    }
-    b
-}
-
 /// runFind searches the named document for paragraphs containing the query
-/// and writes them as JSON, or as lines with --plain.
+/// and writes them as JSON, or as lines with --format text.
 pub(crate) fn run_find(
     p: &cli::Parsed,
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
-    check_plain(p)?;
-    let limit = limit(p, docx_read::DEFAULT_LIMIT)?;
+    let limit = p.limit()?;
     let input = Rc::new(read_file(&p.args[0])?);
     let req = docx_read::FindRequest {
         query: p.args[1].clone(),
@@ -291,8 +223,13 @@ pub(crate) fn run_find(
         limit,
     };
     let res = docx_read::find(&input, &req, opt)?;
-    if p.has("plain") {
-        return write_plain(stdout, &plain_matches(&res));
+    if p.is_text() {
+        let matches = res.value.get("matches").and_then(|m| m.as_array());
+        let lines = matches.into_iter().flatten();
+        let line = |m| (text_of(m, "at"), text_of(m, "text"));
+        let after = res.value.get("truncated").map(|t| text_of(t, "after"));
+        let cut = after.map(cli::Truncated::after);
+        return p.write_matches(stdout, lines.map(line), cut.as_ref());
     }
     write_result(p, stdout, res)
 }

@@ -174,12 +174,6 @@ impl Generator {
             doc: "The base hash of the document the plan was written for; the plan is refused on any other.".into(),
             ..Default::default()
         });
-        settings.push(FieldDoc {
-            name: "contract".into(),
-            type_: "integer".into(),
-            doc: "The contract version the plan is written to.".into(),
-            ..Default::default()
-        });
         let params = self.params("plan", &settings)?;
         let about = cli::OpDoc {
             name: format!("{} plan: operations applied in order, all or none.", f.name),
@@ -190,7 +184,7 @@ impl Generator {
         let mut b = String::from("class Plan(_Plan):\n") + &doc("    ", &cli::op_help(&about));
         b += &format!("\n    format = {}\n\n", quote(f.name));
         b += &pytext::wrap(LINE, "    def __init__(", &params, ") -> None:");
-        let mut args = vec!["base=base".to_string(), "contract=contract".to_string()];
+        let mut args = vec!["base=base".to_string()];
         if !f.settings.is_empty() {
             args.insert(
                 0,

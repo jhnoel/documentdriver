@@ -28,7 +28,7 @@ pub fn run(
     if p.as_ref().is_some_and(|p| !p.base.is_empty()) {
         return Err(cli::err!(CODE_INVALID_PLAN, "base", "a new workbook has no base").into());
     }
-    if opt.out.is_empty() {
+    if opt.out.is_empty() && !opt.dry_run {
         return Err(cli::err!(CODE_USAGE, "out", "an output path is required").into());
     }
     let template = template()?;

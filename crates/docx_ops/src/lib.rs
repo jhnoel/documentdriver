@@ -17,6 +17,7 @@
 
 mod addresses;
 mod adoption_sync;
+mod aliases;
 mod body_paragraph;
 mod build;
 mod canonical;
@@ -127,6 +128,7 @@ mod types;
 mod value;
 
 pub use addresses::*;
+pub use aliases::*;
 pub use build::*;
 pub(crate) use chrome::*;
 pub(crate) use chrome_set::*;

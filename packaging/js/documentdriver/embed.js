@@ -2,16 +2,20 @@
 // The package as one script, whose value is a function of its host: see embed.d.ts.
 (given) => {
 "use strict";
+function suggested({ suggestions = [] }) {
+  return suggestions.map((s) => `\n  ${[s.name, s.usage, s.caption].filter(Boolean).join(": ")}`).join("");
+}
 class EngineError extends Error {
   constructor(format, errors) {
     const first = errors[0];
-    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}`).join("; "));
+    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}${suggested(e)}`).join("; "));
     this.name = "EngineError";
     this.format = format;
     this.errors = errors;
     this.code = first.code;
     this.path = first.path;
     this.hint = first.hint;
+    this.suggestions = first.suggestions;
     this.detail = first.detail;
     this.matches = first.matches;
     this.span = first.span;
@@ -304,10 +308,9 @@ async function pages(topics, help) {
     } catch (e) {
       if (!(e instanceof EngineError)) throw e;
       refused.push(e);
-      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
     }
   }
-  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  if (refused.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
   return texts.join("\n");
 }
 function helpOf(formats) {
@@ -423,9 +426,16 @@ function checkFileName(name) {
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
 }
 function spoken(error) {
-  if (typeof error.hint !== "string") return error;
+  const said = { ...error };
+  if (typeof error.hint === "string") said.hint = inWords(error.hint);
+  if (Array.isArray(error.suggestions)) {
+    said.suggestions = error.suggestions.map((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, inWords(v)])));
+  }
+  return said;
+}
+function inWords(text) {
   const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
-  const hint = error.hint.replace(line, (...[, format, command, rest, topics]) => {
+  const said = text.replace(line, (...[, format, command, rest, topics]) => {
     const words = rest.split(" ").slice(1);
     const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
     const options = words.flatMap((w, i) => {
@@ -437,7 +447,7 @@ function spoken(error) {
     const on = command === "help" || command === "create" ? format : "doc";
     return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
   });
-  return { ...error, hint: hint.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName) };
+  return said.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName);
 }
 function optionName(flag) {
   return flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
@@ -1423,7 +1433,7 @@ The drawing's limits:
   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
   - dashes follow LibreOffice's LinePattern table, multiples of the line weight
   - arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note
-  - patterns 9 to 18, which the contract does not name, are drawn as dots
+  - patterns 9 to 18, which have no name in fill.pattern, are drawn as dots
   - PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points
   - a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied
   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
@@ -1814,9 +1824,9 @@ hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
 parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows), author
-(the name comments are by; required when the plan adds one) and contract. A
-plan that fails changes nothing.
+The plan envelope has ops, and optionally base (the hash read shows) and
+author (the name comments are by; required when the plan adds one). A plan
+that fails changes nothing.
 
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the

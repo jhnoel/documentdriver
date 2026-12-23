@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"invalid_plan","path":"ops[0].at","message":"unknown field \"at\"","hint":"fields: name, as, to, position, size, orientation, background, background_page","span":{"line":1,"column":44,"end_line":1,"end_column":51}}]}

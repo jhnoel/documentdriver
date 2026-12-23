@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"invalid_plan","path":"ops[0].op","message":"unknown operation \"group.create\"","hint":"did you mean object.group? run `documentdriver vsdx help ops` for the list","span":{"line":1,"column":15,"end_line":1,"end_column":29}}]}

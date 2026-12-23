@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::json::Number;
 use gostd::strings;
+use pptx_apply::Opened;
 use std::io::Write;
 
 /// renderCommand is the grammar and help of pptx render.
@@ -58,19 +59,26 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
         )
         .into());
     }
+    let ids: Vec<String> = (p.get("ids").split(',').map(strings::trim_space))
+        .filter(|id| !id.is_empty())
+        .map(String::from)
+        .collect();
+    let (pkg, d, _) = open_deck(deck)?;
+    let opened = Opened(pkg);
+    let s = read_slide(&d, slide, "--slide")?;
+    check_ids(&d, &s, &ids)?;
+    drop(s);
+    drop((d, opened));
+    let short = |id: String| {
+        id.split_once('/')
+            .map_or(id.clone(), |(_, short)| short.into())
+    };
+    let ids: Vec<String> = ids.into_iter().map(short).collect();
     let mut scale = pptx_render::DEFAULT_SCALE;
     if p.has("scale") {
         scale = render::parse_scale(p.get("scale"))
             .map_err(|err| cli::wrap(cli::CODE_USAGE, "--scale", err))?;
     }
-    let ids: Vec<String> = (p.get("ids").split(',').map(strings::trim_space))
-        .filter(|id| !id.is_empty())
-        .map(|id| {
-            id.split_once('/')
-                .map_or(id, |(_, short)| short)
-                .to_string()
-        })
-        .collect();
     let ov = render::parse_overlay(p.get("overlay"))
         .map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
     // The deck is opened first, so a file that is not one is

@@ -84,8 +84,7 @@ impl Decoder {
                 out = self.hex_color(&m.value, &at);
             } else {
                 known = false;
-                let hint = self.fields_hint(&m.key, &["hex"]);
-                self.unknown_field(m, &at, hint);
+                self.unknown_field(m, &at, &["hex"]);
             }
         }
         if v.get("hex").is_none() {

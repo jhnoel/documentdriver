@@ -65,10 +65,9 @@ when the input had it. read lists those marked (read) too, without new.
                               missing or wrong
 
 `documentdriver vsdx help ops` lists the operations; `documentdriver vsdx help <op>` gives one.
-See the contract: docs/contract.md, sections 3 and 4.
 
 flags:
   --dry-run                    do everything except write
-  -o <file>                    write to this file (-o)
+  -o <file>                    write to this file
   --changed ids|full           show changed units as addresses only, or as read shows them (default)
   --pretty                     indent the JSON

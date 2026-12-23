@@ -157,14 +157,12 @@ class Plan(_Plan):
     fields:
       author             string, optional. The name new comments are by; not empty. Needed when the plan has a comment.add.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "xlsx"
 
-    def __init__(self, *, author: Optional[str] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
-        super().__init__(settings=(("author", author),), base=base, contract=contract)
+    def __init__(self, *, author: Optional[str] = None, base: Optional[str] = None) -> None:
+        super().__init__(settings=(("author", author),), base=base)
 
     def cell_set(self, *, at: str, value: Json) -> "Plan":
         r"""cell.set

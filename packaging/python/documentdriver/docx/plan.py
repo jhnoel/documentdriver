@@ -560,17 +560,15 @@ class Plan(_Plan):
         styles[].based_on string, optional. Existing or earlier style id of the same type.
         styles[].css     string, required. Paragraph and run CSS declarations.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "docx"
 
     def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None,
                  redline: Optional[Literal["auto", "exact"]] = None,
-                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
+                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None) -> None:
         super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
-                         base=base, contract=contract)
+                         base=base)
 
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None,
@@ -1336,7 +1334,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
 
         example:
           plan.document_set_properties(title="Supply agreement", creator="Legal")

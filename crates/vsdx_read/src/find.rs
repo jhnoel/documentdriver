@@ -7,9 +7,6 @@ use std::rc::Rc;
 use vsdx_doc::{Document, PageEntry as DocPage};
 use vsdx_inherit::Resolver;
 
-/// DefaultLimit is find's default --limit.
-pub const DEFAULT_LIMIT: i64 = 10000;
-
 /// FindRequest is a find command.
 #[derive(Clone, Default)]
 pub struct FindRequest {
@@ -33,7 +30,7 @@ pub struct FindResult {
     #[tag(json = "matches")]
     pub matches: Vec<Match>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<FindCut>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "notes")]
     pub notes: Vec<Note>,
 }
@@ -55,13 +52,6 @@ pub struct Match {
     /// Why text.replace refuses the match, "" when it takes it.
     #[tag(json = "not_replaceable,omitempty")]
     pub not_replaceable: String,
-}
-
-/// FindCut names the last match returned when --limit cut the search.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub struct FindCut {
-    #[tag(json = "after")]
-    pub after: String,
 }
 
 /// Find searches the shapes' effective text and shape data values of
@@ -373,12 +363,10 @@ impl Finder {
             && let Some(last) = self.res.matches.last()
         {
             let after = last.at.clone();
-            self.res.truncated = Some(FindCut {
-                after: after.clone(),
-            });
+            self.res.truncated = Some(cli::Truncated::after(&after));
             self.res.notes.push(Note {
                 at: after,
-                reason: format!("search stopped after {n} matches at --limit"),
+                reason: cli::cut_note(n, cli::AT_LIMIT),
             });
             self.cut = true;
             return true;
@@ -473,12 +461,7 @@ mod tests {
         assert!(!f.add("page0/s1", "a", "") && !f.add("page0/s2", "a", "") && !f.cut);
         assert!(f.add("page0/s3", "a", "") && f.cut);
         assert_eq!(f.res.matches.len(), 2);
-        assert_eq!(
-            f.res.truncated,
-            Some(FindCut {
-                after: "page0/s2".into()
-            })
-        );
+        assert_eq!(f.res.truncated, Some(cli::Truncated::after("page0/s2")));
         assert_eq!(
             f.res.notes[0].reason,
             "search stopped after 2 matches at --limit"

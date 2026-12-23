@@ -93,9 +93,9 @@ export class Document extends Base {
    * parts that are as they were).
    *
    * plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-   * The plan envelope has ops, and optionally base (the hash read shows), author
-   * (the name comments are by; required when the plan adds one) and contract. A
-   * plan that fails changes nothing.
+   * The plan envelope has ops, and optionally base (the hash read shows) and
+   * author (the name comments are by; required when the plan adds one). A plan
+   * that fails changes nothing.
    *
    * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
    * still runs). `changed: "ids"` returns each changed unit's id only; full (the
@@ -226,8 +226,6 @@ export interface Plan {
   author?: string;
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 

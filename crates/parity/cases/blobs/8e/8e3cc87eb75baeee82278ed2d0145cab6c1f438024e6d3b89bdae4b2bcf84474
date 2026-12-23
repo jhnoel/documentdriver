@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--pretty","message":"docx find: --pretty does not go with --format text: its output is not JSON","hint":"run `documentdriver docx help find`"}]}

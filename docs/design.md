@@ -5961,3 +5961,43 @@ Agents kept calling `pptx find`; the contract section is in section 8.
   `speaker_notes`: only `slide.set_speaker_notes` writes them.
 - **Not searched**: names, alternative text, charts, SmartArt, layouts and
   masters. `read` shows none of them as text a plan can change in place.
+
+## Aliases of spelling (all formats)
+
+A name that agents write for something there is, with one certain meaning,
+is taken without a word: `cli::Alias` rows in `crates/<format>_ops/src/aliases.rs`
+(`ALIASES`), one per operation, field, value, flag or command. The shared
+plan decoder and command grammar replace each by the standard name before
+anything else reads it, so results, errors and paths know the standard name
+only. A field row has a scope, the operation or the object it is in
+(`line`); a flag row its command, and it may give the flag's value
+(`--plain` is `format=text`). Without rows, any name may be written in other
+case or with `-` for `_`. Two spellings of one field together are
+invalid_plan. `help aliases` lists the rows from the tables; no other page
+shows one. `crates/documentdriver/tests/aliases.rs` compares every row and
+every spelling with its standard form, so a row needs no test of its own.
+A form that needs code, another shape or another address grammar is no
+alias.
+
+## Names near a wrong one (all formats)
+
+An unknown operation, field, flag, command or help topic gets up to five
+`suggestions`, by default three (`crates/cli/src/near.rs`, `suggest.rs`).
+Names are compared word by word: a word ends at a dot, a line, a blank or
+before a capital, and loses the s of a plural. A word is the same as another
+(1000), its synonym or spelt almost the same (750), or one that may stand for
+it (500, such as add and set); a longer word that holds a word of a name
+counts for the part it holds. Words weigh more the fewer names have them, so
+`comment` says little about which comment operation was meant and `reply` says
+nearly all. A name's score is the weight that both names share over the
+weight of both; what it covers is the share of the name asked for. For a name
+of one word, every name that covers at least 85% of the best is given, when
+the best covers half. For longer names the best must score 300, and those
+within 85% of it are given, or within 70% when they cover as much. A name
+that is all of what follows the first noun comes first (`table.insert_row` is
+`row.insert`). The numbers and the synonyms were set by hand on the names
+agents wrote in the trials (`eval/surfaces/usage-errors.md`); the test
+`names_agents_wrote` holds the first suggestion for each. A synonym only
+chooses what is suggested: no name is taken for another. The hidden option
+`--suggestions N`, before the format, sets how many there are (0 to 5) for
+the trials.

@@ -645,7 +645,8 @@ fn test_help_of_every_topic() {
 /// One version, whichever format is named, with the formats.
 #[test]
 fn test_version() {
-    let want = r#"{"tool":"documentdriver","version":"0.0.0","contract":1,"formats":["docx","pptx","vsdx","xlsx"]}"#;
+    let want =
+        r#"{"tool":"documentdriver","version":"0.0.0","formats":["docx","pptx","vsdx","xlsx"]}"#;
     for args in [
         &["--version"][..],
         &["docx", "--version"],

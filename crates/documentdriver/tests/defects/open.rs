@@ -79,12 +79,12 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
         case(
             "relationships under another root",
             with(RELS, &rels.replace("Relationships", "Types")),
-            "_rels/.rels has the root Types, not Relationships",
+            "/_rels/.rels has the root Types, not Relationships",
         ),
         case(
             "relationships in another namespace",
             with(RELS, &rels.replace("package/2006/relationships\">", "x\">")),
-            "_rels/.rels has a root outside the namespace of package relationships",
+            "/_rels/.rels has a root outside the namespace of package relationships",
         ),
         case(
             "two main relationships",

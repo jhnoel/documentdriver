@@ -27,12 +27,8 @@ pub(crate) fn find_command() -> cli::Command {
                 &[],
                 "search one slide (default every slide, in presentation order)",
             ),
-            flag(
-                "limit",
-                "n",
-                &[],
-                "at most n matches (default 10000; 0 is no limit)",
-            ),
+            cli::limit_flag("matches"),
+            cli::find_format_flag(),
         ],
         help: r#"Prints {"base", "matches", "notes"}: one entry per text that contains the
 query, as {"at", "text"}. text.replace at that address takes the query, spelled
@@ -47,32 +43,10 @@ search has truncated.after, the last match returned."#
     }
 }
 
-/// findLimit reads --limit: model.DefaultLimit when absent, 0 for none; a
-/// usage error unless it is a decimal integer from 0 to 1<<31-1 without sign
-/// or spaces, as in the other formats.
-fn find_limit(p: &cli::Parsed) -> gostd::Result<i64> {
-    if !p.has("limit") {
-        return Ok(pptx_model::DEFAULT_LIMIT);
-    }
-    const MOST: u64 = (1 << 31) - 1;
-    let s = p.get("limit");
-    if ascii::digits(s)
-        && let Ok(n) = gostd::strconv::parse_uint(s, 10, 32)
-        && n <= MOST
-    {
-        return Ok(n as i64);
-    }
-    Err(cli::err!(
-        cli::CODE_USAGE,
-        "--limit",
-        "--limit must be a decimal integer from 0 to {MOST}"
-    )
-    .into())
-}
-
-/// runFind searches the deck, or the slide --slide names, and writes JSON.
+/// runFind searches the deck, or the slide --slide names, and writes JSON or
+/// text.
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
-    let limit = find_limit(p)?;
+    let limit = p.limit()?;
     let (pkg, d, base) = open_deck(&p.args[0])?;
     let _open = Opened(pkg);
     let req = pptx_model::FindRequest {
@@ -86,5 +60,9 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
     } else {
         d.find(&base, &req)
     };
+    if p.is_text() {
+        let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
+        return p.write_matches(stdout, lines, res.truncated.as_ref());
+    }
     p.write_result(stdout, &cli::marshal(&res)?)
 }

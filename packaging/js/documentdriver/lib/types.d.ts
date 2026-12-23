@@ -57,8 +57,8 @@ export interface EngineOptions {
 /** The settings calls run with. It holds nothing else: no process, file or connection is open between calls. */
 export class Engine {
   constructor(options?: EngineOptions);
-  /** The program's version, the contract's, and the formats. */
-  version(options?: CallOptions): Promise<{ tool: string; version: string; contract: number; formats: string[] }>;
+  /** The program's version and the formats. */
+  version(options?: CallOptions): Promise<{ tool: string; version: string; formats: string[] }>;
   /** The program's help: of itself, of a format, or of a command, a topic or an operation of one. */
   help(format?: string, topic?: string, options?: CallOptions): Promise<string>;
   help(format: string, ...topics: [...string[], CallOptions]): Promise<string>;
