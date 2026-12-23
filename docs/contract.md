@@ -55,7 +55,8 @@ here as its exception.
   not repair, normalise or tidy what no operation touched.
   Exceptions: what `create` puts in a new document, listed in `help
   create`; a default the file format defines; the name of a pptx object
-  added without one, and the colour of a pptx line given none (9.5).
+  added without one, the colour of a pptx line given none (9.5), and a built-in
+  Word style a docx plan uses that the document lacks (8.5).
 - **P3 Defects never block unrelated work.** A defect the input already
   had stops only an operation whose own target is unreadable, at that
   operation (`unreadable_target`). Checks stop the tool from adding a
@@ -724,7 +725,7 @@ paragraphs, by selection.
 ### 8.2 Commands
 
 ```
-documentdriver docx read     <file> [--kind document|comments|revisions|bookmarks|styles|assets] [--view markup|final|original] [--format json|text] [--limit n]
+documentdriver docx read     <file> [--kind document|sections|tables|comments|revisions|bookmarks|styles|assets] [--view markup|final|original] [--format json|text] [--limit n]
 documentdriver docx find     <file> <query> [--ignore-case] [--limit n] [--format json|text]
 documentdriver docx create   [<plan.json|->] [--html <doc.html|->] [--dry-run] -o <out>
 documentdriver docx diff     <file> <other> [--changed ids|full]
@@ -833,7 +834,10 @@ paragraph without an address is left out with a note at its part.
   `revision.accept` and `revision.reject`.
 - **Styles.** A direct plan may define new styles before its operations
   (`styles: [{id, css, type, based_on}]`); a paragraph or run names one
-  with `style` or `data-style`.
+  with `style` or `data-style`. A plan that uses one of Word's built-in
+  styles the document does not define (`<h1>` to `<h9>`, a list or note
+  style) gets Word's own definition of it added, in either mode; the
+  result's `changed` lists the style.
 - **Whole paragraphs.** One block element per `html` value is the
   paragraph. Content the html shows as `read` does is the content
   already there and keeps its bytes, so `read`'s markup sent back writes
