@@ -33,7 +33,7 @@ pub(crate) fn paragraph_entries(
         if let Some(l) = lists.get(&p.node) {
             let list = object! {
                 "num_id" => l.id.as_str(),
-                "level" => l.level,
+                "level" => l.level.saturating_add(1),
                 "format" => l.format.as_str(),
                 "start" => l.start,
                 "value" => l.value,

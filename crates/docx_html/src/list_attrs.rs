@@ -22,16 +22,17 @@ impl Lower<'_> {
             li.level = outer.level + 1;
         }
         if let Some(v) = n.attr("data-level") {
-            let Some(level) = parse_u32(v).filter(|lv| *lv <= MAX_LIST_LEVEL) else {
+            let Some(level) = parse_u32(v).filter(|lv| (1..=MAX_LIST_LEVEL + 1).contains(lv))
+            else {
                 return Err(attr_err(
                     "data-level",
                     format!(
-                        "{} is not a list level: data-level is a whole number from 0 to 8 (a list has nine levels)",
+                        "{} is not a list level: data-level is a whole number from 1 to 9",
                         quote(v)
                     ),
                 ));
             };
-            li.level = i64::from(level);
+            li.level = i64::from(level) - 1;
         }
         if let Some(v) = n.attr("data-format") {
             li.format = list_format(n, &li.format, v)?;

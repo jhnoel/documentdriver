@@ -260,7 +260,7 @@ Change mode: Exact.
 | `at` | list of ParagraphAddress | yes |  |  |
 | `num_id` | Whole | no |  |  |
 | `format` | string | no | `bullet`, `decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman` | w:ST_NumberFormat |
-| `level` | Whole | no (default `0`) |  |  |
+| `level` | Whole | no (default `1`) |  |  |
 | `start` | Whole | no |  |  |
 | `remove` | boolean | no (default `false`) |  |  |
 
@@ -268,7 +268,7 @@ Change mode: Exact.
 | --- | --- | --- |
 | 1 | levels requires a new list with 1..9 definitions covering the selected level | `levels` |
 | 2 | each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color | by value, e.g. `levels[0].marker_color` |
-| 3 | list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647 | by value, e.g. `num_id` |
+| 3 | list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647 | by value, e.g. `num_id` |
 | 4 | list.set remove cannot be combined with list settings | `remove` |
 | 5 | unsupported list.set format | `format` |
 | 6 | format cannot restyle an existing list; create a new list | `format` |
@@ -1009,7 +1009,7 @@ Change mode: Untracked.
 | `format` | string | yes | `bullet`, `decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman` | w:ST_NumberFormat |
 | `label` | string | yes |  |  |
 | `start` | Whole | no |  |  |
-| `restart_after` | Whole Restart after this zero-based ancestor level; omitted uses Word's default. | no |  |  |
+| `restart_after` | Whole Restart after an item of this level, one above its own; omitted uses Word's default. | no |  |  |
 | `indent_left` | SignedPoints | no |  |  |
 | `indent_right` | SignedPoints | no |  |  |
 | `first_line_indent` | SignedPoints | no |  |  |

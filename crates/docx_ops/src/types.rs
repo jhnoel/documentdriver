@@ -474,7 +474,7 @@ pub struct RowFormat {
 }
 
 /// ListLevel is one level of a new multilevel list; its array position is
-/// the level (0..8).
+/// the level (1 to 9).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ListLevel {
     #[tag(
@@ -486,14 +486,14 @@ pub struct ListLevel {
     pub format: String,
     #[tag(
         json = "label",
-        doc = "The marker's text: \"%1.\" is the level's own number at level 0, \"%1.%2\" with the one above at level 1; for a bullet the character."
+        doc = "The marker's text: \"%1.\" is the level's own number at level 1, \"%1.%2\" with the one above at level 2; for a bullet the character."
     )]
     pub label: String,
     #[tag(json = "start", default_ = "null", doc = "The level's first number.")]
     pub start: Option<Whole>,
     #[tag(
         json = "restart_after",
-        doc = "Restart after this zero-based ancestor level; omitted uses Word's default.",
+        doc = "Restart after an item of this level, one above its own; omitted uses Word's default.",
         default_ = "null"
     )]
     pub restart_after: Option<Whole>,

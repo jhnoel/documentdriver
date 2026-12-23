@@ -209,7 +209,7 @@
         },
         "restart_after": {
           "$ref": "#/$defs/Whole",
-          "description": "Restart after this zero-based ancestor level; omitted uses Word's default."
+          "description": "Restart after an item of this level, one above its own; omitted uses Word's default."
         },
         "start": {
           "$ref": "#/$defs/Whole"
@@ -895,7 +895,7 @@
                   "$ref": "#/$defs/Whole"
                 }
               ],
-              "default": 0
+              "default": 1
             },
             "levels": {
               "items": {

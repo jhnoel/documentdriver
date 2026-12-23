@@ -188,12 +188,12 @@ fn lists() {
     let m = round_trip(
         html,
         &[
-            r#"<ol data-list="1" data-level="0" start="3" type="1" data-level-text="%1."><li data-marker="3."><p id=""#,
-            r#"<ol data-list="2" data-level="1" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id=""#,
+            r#"<ol data-list="1" data-level="1" start="3" type="1" data-level-text="%1."><li data-marker="3."><p id=""#,
+            r#"<ol data-list="2" data-level="2" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id=""#,
             r#"<li data-marker="b."><h2 id=""#,
             r#"<li data-marker="4.">"#,
-            r#"<ul data-list="3" data-level="0" data-level-text="•"><li data-marker="•">"#,
-            r#"<ul data-list="4" data-level="1" data-level-text="•">"#,
+            r#"<ul data-list="3" data-level="1" data-level-text="•"><li data-marker="•">"#,
+            r#"<ul data-list="4" data-level="2" data-level-text="•">"#,
             r#"type="I" data-level-text="%3."><li data-marker="I.">"#,
             r#"start="2" type="A" data-level-text="%1."><li data-marker="B.">"#,
             r#"type="i" data-level-text="%1."><li data-marker="i.">"#,
