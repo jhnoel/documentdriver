@@ -702,6 +702,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "release"
+version = "0.0.0"
+dependencies = [
+ "gostd",
+]
+
+[[package]]
 name = "render"
 version = "0.0.0"
 dependencies = [

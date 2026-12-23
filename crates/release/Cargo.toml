@@ -1,0 +1,10 @@
+[package]
+name = "release"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gostd = { path = "../gostd" }
+
+[lints]
+workspace = true
