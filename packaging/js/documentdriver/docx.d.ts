@@ -106,19 +106,22 @@ export class Document extends Base {
    *                             occurrence as a plan takes them; start and end, for
    *                             reading only; marked_text, when the marked text
    *                             holds deleted text
-   *   revisions[]               in the order body, headers and footers, notes: id;
+   *   revisions[]               in document order (a change of a paragraph's mark
+   *                             or format before those of its text), the body's
+   *                             first, then headers and footers, then notes: id;
    *                             kind, the element's name (ins, del, move_from,
    *                             move_to, r_pr_change, p_pr_change, sect_pr_change,
    *                             tbl_pr_change, tr_pr_change, tc_pr_change,
-   *                             cell_ins, cell_del, cell_merge, ...); author; date;
-   *                             text; paragraph_index, from 0 in its part
-   *   revisions[].at            the table, row, cell or section a change of one is
-   *                             on
-   *   revisions[].paragraph     the id of the paragraph of a change in a text box,
-   *                             header, footer or note
+   *                             cell_ins, cell_del, cell_merge, ...); author; date
+   *   revisions[].at            the address of what it changes: a paragraph's id,
+   *                             or a table, row, cell or section; missing for what
+   *                             has no address
+   *   revisions[].target        what of it changed: text, paragraph_mark (its end:
+   *                             a paragraph split or joined), paragraph (its
+   *                             format), numbering, row, cell, table or section
+   *   revisions[].text          the text inserted, deleted, moved or reformatted;
+   *                             empty for another target
    *   revisions[].part          the part, when not the main one
-   *   revisions[].locator       where in the paragraph: p2:0-5, or what of it
-   *                             changed (numbering)
    *   bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
    *                             start and end, paragraph ids; text, at most 200
    *                             characters; part
@@ -242,11 +245,13 @@ export class Document extends Base {
    *   base, other               the two files' hashes
    *   changed[]                 every unit of other that is new or not as in the
    *                             first, as read shows it: a paragraph id and html,
-   *                             tables, sections and comments as in read
-   *   deleted[]                 the paragraphs and comment threads other lacks
+   *                             tables, sections, comments and bookmarks as in
+   *                             read; was, the old address of a renamed bookmark
+   *   deleted[]                 the paragraphs, comment threads and bookmarks other
+   *                             lacks
    *   parts[]                   the parts that differ, and those only one file has
-   *   unchanged                 how many paragraphs, tables, sections, comments and
-   *                             parts are the same
+   *   unchanged                 how many paragraphs, tables, sections, comments,
+   *                             bookmarks and parts are the same
    */
   diff(other: Document | Source, options?: DiffOptions): Promise<Result>;
 

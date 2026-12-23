@@ -1,0 +1,29 @@
+{
+  "format": "docx",
+  "base": "sha256:91bd28f2d5c73dc749318585072c7a98ef0db6b4692f017a9d1e351792a65a62",
+  "author": "Ann",
+  "change_mode": "track",
+  "new_base": "sha256:8d46f17611ea09a833684d3491c895b5f50630d6f2932fa153e382f82bdfb2ed",
+  "dry_run": false,
+  "saved": "out.docx",
+  "aliases": {},
+  "changed": [
+    {
+      "html": "<p id=\"0000000A\">The <del data-revision=\"1\" data-author=\"Ann\">rate is 4.5</del><ins data-revision=\"2\" data-author=\"Ann\">rate was 4.5</ins> today.</p>",
+      "id": "0000000A"
+    }
+  ],
+  "deleted": [],
+  "hazards": [],
+  "parts": [
+    "/word/document.xml"
+  ],
+  "unchanged": {
+    "paragraphs": 0,
+    "tables": 0,
+    "sections": 1,
+    "comments": 0,
+    "bookmarks": 0,
+    "parts": 2
+  }
+}
