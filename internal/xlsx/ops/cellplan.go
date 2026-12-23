@@ -32,7 +32,7 @@ type CellFacts struct {
 	// Date1904 is the workbook's date system.
 	Date1904 bool
 	// Anchors are the sheet's array and data-table anchors
-	// (sheet.Index.Anchors); Tables its tables.
+	// (edit.Sheet.Anchors); Tables its tables.
 	Anchors []sheet.Anchor
 	Tables  []edit.TableRef
 }

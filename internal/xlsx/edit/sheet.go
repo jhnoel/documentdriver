@@ -46,6 +46,10 @@ type Sheet struct {
 	added bool
 	ix    *sheet.Index
 	lay   *layout
+	// live is the anchors as the edits leave them (Anchors); liveOwn is
+	// set once it is no longer the index's own list.
+	live    []sheet.Anchor
+	liveOwn bool
 	// origStart and origEnd bound the original root's content. After the
 	// first SetText the original is not held (orig is ""; the part's
 	// cache is Forgotten): origHead and origTail keep the bytes before
@@ -82,9 +86,6 @@ type pendingCell struct {
 	// fills is set for a cell that is not empty: the dimension grows
 	// to cover it (grownDimension).
 	fills bool
-	// anchor is set for a cell with an array or data-table formula
-	// (Anchors).
-	anchor bool
 }
 
 type rowCache struct {
@@ -182,6 +183,7 @@ func (s *Sheet) index(text string) error {
 	s.base, s.ix, s.lay = text, ix, lay
 	s.cells, s.rows, s.elems = map[cellKey]pendingCell{}, map[int][]AttrEdit{}, map[string]string{}
 	s.cache, s.split = rowCache{}, nil
+	s.resetAnchors()
 	return nil
 }
 
@@ -196,7 +198,8 @@ func (s *Sheet) PartName() string { return s.ref.Part }
 
 // Index returns the index of the base. It does not see the overlay:
 // shared-formula masters, array anchors, merges and the used range are
-// those of the base text (the original, or the last SetText).
+// those of the base text (the original, or the last SetText). Anchors
+// gives the array anchors with the overlay's edits.
 func (s *Sheet) Index() *sheet.Index { return s.ix }
 
 // Prefix returns the prefix new elements of this sheet take, with its
@@ -475,11 +478,15 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 		if !old.Exists {
 			return nil
 		}
-		if restored, err := s.restores(k, ""); err != nil || restored {
+		if restored, err := s.restores(k, ""); err != nil {
 			return err
+		} else if restored {
+			s.anchorEdited(k, sheet.RawCell{})
+			return nil
 		}
 		s.noteSplit(row)
 		s.cells[k] = pendingCell{del: true}
+		s.anchorEdited(k, sheet.RawCell{})
 		if values {
 			s.mark(old.Raw.F.Present)
 		}
@@ -496,8 +503,9 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 		return err
 	} else if !restored {
 		s.noteSplit(row)
-		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty(), anchor: raw.F.Type == sheet.Array || raw.F.Type == sheet.DataTable}
+		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty()}
 	}
+	s.anchorEdited(k, raw)
 	if values {
 		s.mark(old.Raw.F.Present || raw.F.Present)
 	}

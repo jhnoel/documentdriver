@@ -139,7 +139,6 @@ func (o *TextReplace) Run(env *Env) error {
 		return FromEdit(err, "at")
 	}
 	selected, with := utf16Len(o.Select), utf16Len(o.With)
-	anchors := s.Anchors()
 	for _, c := range candidates {
 		was := c.text
 		first := 1
@@ -175,7 +174,7 @@ func (o *TextReplace) Run(env *Env) error {
 		if text == was {
 			continue
 		}
-		for _, a := range anchors {
+		for _, a := range s.Anchors() {
 			r1, c1, r2, c2 := a.Ref.Bounds()
 			if (r1 != r2 || c1 != c2) && a.Ref.Contains(c.cell.Row, c.cell.Col) {
 				return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "cannot replace inside an array or data table", Detail: "an array or data table at " + a.Ref.String()}
