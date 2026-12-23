@@ -107,6 +107,10 @@ from the system becomes a string through `gostd::os::text`.
 ## What only the Rust program has
 
 - `pptx create` (`crates/pptx_create`, `crates/pptx_cli/src/create.rs`; `docs/design.md`, "pptx create"). Its golden parts are in `testdata/pptx/create`, its recorded cases are this program's own (`crates/parity/README.md`).
+- The guide in `help <format>` and the text for every plan field in
+  `help <op>` (`crates/*_cli/src/guide.rs`; also `skills/` and the SDKs'
+  types), and the errors that quote those texts, such as the form of a
+  colour.
 
 ## Public repository
 

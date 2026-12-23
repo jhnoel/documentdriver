@@ -6,11 +6,14 @@ reference it is compared with. It is no longer shipped.
 
 ## For users
 
-Nothing in the contract changes: the same commands, plans, results,
-errors, exit codes and output bytes. `docs/rust-port.md` (Known
-differences) lists the three exceptions. The packages keep their names
-and what they need, and carry the licences of what they contain. Hashing
-large media is slower (about 0.35 s for each 100 MB).
+A plan that both programs take gives the same result, exit code and output
+bytes in both. `docs/rust-port.md` lists what only the Rust program has
+(`pptx create`, the guides in `help <format>`, more exact error texts) and
+the one known difference. Faults found while the two were compared are
+fixed in both, so some plans that wrote a wrong file before are now
+refused. The packages keep their names and what they need, and carry the
+licences of what they contain. Hashing large media is slower (about 0.35 s
+for each 100 MB).
 
 ## For the maintainer
 
@@ -24,8 +27,8 @@ rustup target add wasm32-wasip1 x86_64-unknown-linux-musl aarch64-unknown-linux-
 make hooks                 # the git hooks, once per clone
 ```
 
-Go, Node 20 or later and `uv` are needed as before: the release tool and
-the generators are still Go.
+Go, Node 20 or later and `uv` are needed as before: the release tool is
+still Go. `cargo run -p sdkgen` generates the SDKs' modules and the skills.
 
 | Command | What |
 | --- | --- |
@@ -46,6 +49,7 @@ git restore --source=aa121652 --staged --worktree -- Makefile .githooks AGENTS.m
 
 and commit. `aa121652` is the last commit before the Rust port. The
 Makefile, hooks, release tool and packages are then those of the Go
-program, whose sources have not changed; `crates/` stays, unused. Work
-done since in the named files is undone too, so look at the diff first. Releases
+program, whose sources stay with their fixes; `crates/` stays, unused.
+The Go generators of the SDKs come back with `tools`: run
+`make pysdk-gen jssdk-gen` after it. Work done since in the named files is undone too, so look at the diff first. Releases
 already published stay as they are; publish the next version from Go.
