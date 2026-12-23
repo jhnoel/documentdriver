@@ -1,1 +1,0 @@
-{"format":"xlsx","errors":[{"code":"invalid_operation","path":"--kind","message":"not yet supported: --kind tables (workbook and comments are)","hint":"without --kind, read lists the workbook's sheets, names and tables"}]}

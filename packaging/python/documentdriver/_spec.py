@@ -46,7 +46,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "kind": {"value": "kind", "enum": ("document", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "plain": {"value": "", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "find": {
@@ -57,7 +57,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "flags": {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "plain": {"value": "", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "apply": {
@@ -134,6 +134,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "slide": {"value": "slideN", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "apply": {
@@ -210,6 +211,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "page": {"value": "pageN", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "xml": {
@@ -280,7 +282,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "view": {"value": "view", "enum": ("cells", "values", "formulas"), "hidden": False, "required": False},
                 "group": {"value": "", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "kind": {"value": "kind", "enum": ("workbook", "names", "tables", "styles", "comments"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("workbook", "comments"), "hidden": False, "required": False},
                 "detail": {"value": "detail", "enum": ("styles",), "hidden": False, "required": False},
             },
         },
@@ -294,6 +296,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "sheet": {"value": "sheet:Name", "enum": (), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("values", "formulas"), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "apply": {

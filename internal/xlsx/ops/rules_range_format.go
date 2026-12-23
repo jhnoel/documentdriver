@@ -30,7 +30,7 @@ var rangeFormatRules = []Rule{
 		`{"op":"range.format","at":"Budget!A1","color":"red"}`),
 	rule("fill must be six hex digits, RRGGBB", "fill",
 		func(o *RangeFormat) bool { return o.Fill != nil && !isRGB(*o.Fill) },
-		`{"op":"range.format","at":"Budget!A1","fill":"#FF0000"}`),
+		`{"op":"range.format","at":"Budget!A1","fill":"red"}`),
 	rule("align must be general, left, center, right, fill, justify, centerContinuous or distributed", "align",
 		func(o *RangeFormat) bool { return o.Align != nil && !oneOf(*o.Align, alignValues) },
 		`{"op":"range.format","at":"Budget!A1","align":"middle"}`),
@@ -66,8 +66,19 @@ func oneOf(s string, vs []string) bool {
 	return false
 }
 
-// isRGB reports whether s is six hex digits, an RRGGBB color.
+// rgb is the RRGGBB of a colour that may start with #, nil for nil.
+func rgb(color *string) *string {
+	if color == nil {
+		return nil
+	}
+	hex := strings.TrimPrefix(*color, "#")
+	return &hex
+}
+
+// isRGB reports whether s is six hex digits, an RRGGBB color, or those
+// after a #, which rgb leaves out.
 func isRGB(s string) bool {
+	s = strings.TrimPrefix(s, "#")
 	if len(s) != 6 {
 		return false
 	}

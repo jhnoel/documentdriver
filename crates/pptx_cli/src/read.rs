@@ -27,12 +27,7 @@ pub(crate) fn read_command() -> cli::Command {
                 &[],
                 "show this slide's objects (a part name such as slide3)",
             ),
-            flag(
-                "format",
-                "json|svg",
-                &["json", "svg"],
-                "the view: JSON (default) or SVG",
-            ),
+            cli::format_flag(&["json", "svg"], "json (default), or svg: the slide drawn"),
             flag(
                 "detail",
                 "sites|full",
@@ -94,11 +89,71 @@ pub(crate) fn check_deck(path: &str) -> gostd::Result<()> {
         .map_err(|err| cli::err!(cli::CODE_IO, "", "close the deck: {err}"))?)
 }
 
-/// readSlide resolves and reads one slide of an open deck.
+/// Lists the slides of the deck, for an error of a command that names none,
+/// or none there is.
+pub(crate) fn slides_hint(d: &Deck) -> String {
+    let names: Vec<String> = d.slides.iter().map(|s| pptx_model::short_name(s)).collect();
+    cli::exist("slides", &names)
+}
+
+/// The hint of an address that names nothing in the deck: its slides, or
+/// the objects of the slide it names. None for an address of another kind.
+pub(crate) fn there(d: &Deck, address: &str) -> Option<String> {
+    let (slide, object) = match address.split_once('/') {
+        Some((slide, rest)) => (slide, Some(rest.split('/').next().unwrap_or(rest))),
+        None => (address, None),
+    };
+    if !is_slide_name(slide) {
+        return None;
+    }
+    let Ok(part) = d.resolve_slide(slide) else {
+        return Some(slides_hint(d));
+    };
+    let object = object?;
+    let s = d.read_slide(&part).ok()?;
+    if s.objects.borrow().iter().any(|o| o.id == object) {
+        return None;
+    }
+    let name = pptx_model::short_name(&part);
+    let ids: Vec<String> = s
+        .objects
+        .borrow()
+        .iter()
+        .map(|o| format!("{name}/{}", o.id))
+        .collect();
+    Some(cli::exist_in(&name, "objects", &ids))
+}
+
+/// Fails when one of the ids that --ids gave, as shown (slide3/s12) or
+/// short (s12), is no object of the slide s.
+pub(crate) fn check_ids(d: &Deck, s: &Slide, ids: &[String]) -> gostd::Result<()> {
+    let name = pptx_model::short_name(&s.name);
+    let objects = s.objects.borrow();
+    for id in ids {
+        let short = id.strip_prefix(&format!("{name}/")).unwrap_or(id);
+        if !objects.iter().any(|o| o.id == short) {
+            let mut err = cli::err!(cli::CODE_NOT_FOUND, "--ids", "no object {id} on {name}");
+            err.hint = there(d, &format!("{name}/")).unwrap_or_default();
+            return Err(err.into());
+        }
+    }
+    Ok(())
+}
+
+/// Reports whether s is slide and a number.
+fn is_slide_name(s: &str) -> bool {
+    s.strip_prefix("slide").is_some_and(ascii::digits)
+}
+
+/// readSlide resolves and reads one slide of an open deck. A value that is
+/// neither a slide's name nor its form is a wrong command line.
 pub(crate) fn read_slide(d: &Deck, slide: &str, flag: &str) -> gostd::Result<Rc<Slide>> {
     let part = d.resolve_slide(slide).map_err(|err| {
-        let names: Vec<String> = d.slides.iter().map(|s| pptx_model::short_name(s)).collect();
-        cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(cli::exist("slides", &names))
+        if is_slide_name(slide) {
+            return cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(slides_hint(d));
+        }
+        cli::err!(cli::CODE_USAGE, flag, "{} is not a slide address", q(slide))
+            .with_hint(format!("a slide is slide<n>; {}", slides_hint(d)))
     })?;
     d.read_slide(&part).map_err(|err| {
         cli::because(
@@ -141,6 +196,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
                     format!("--{f}"),
                     "--{f} goes with --slide"
                 )
+                .with_hint(slides_hint(&d))
                 .into());
             }
         }
@@ -152,6 +208,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
     }
     opt.base = base;
     let s = read_slide(&d, p.get("slide"), "--slide")?;
+    check_ids(&d, &s, &opt.ids)?;
     if p.get("format") == "svg" {
         stdout.write_all(&pptx_view::svg(&s, &opt)?)?;
         return Ok(());
@@ -165,6 +222,10 @@ pub(crate) fn xml_command() -> cli::Command {
         name: "xml".into(),
         xml: true,
         args: vec!["deck.pptx".into(), "address".into()],
+        arg_hint: format!(
+            "`{}` shows the address of each object of a slide",
+            cli::spell("pptx", "read <file> <slideN>")
+        ),
         summary: "print the source XML of one object".into(),
         help: format!(
             r#"Prints the exact source bytes of one object, addressed as {} shows
@@ -195,7 +256,9 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
     let s = read_slide(&d, slide, "")?;
     let found = s.objects.borrow().iter().find(|o| o.id == id).cloned();
     let Some(o) = found else {
-        return Err(cli::err!(cli::CODE_NOT_FOUND, "", "no object {id} on {}", s.name).into());
+        let mut err = cli::err!(cli::CODE_NOT_FOUND, "", "no object {id} on {}", s.name);
+        err.hint = there(&d, &p.args[1]).unwrap_or_default();
+        return Err(err.into());
     };
     let mut xml = p.xml(o.xml());
     xml.push(b'\n');

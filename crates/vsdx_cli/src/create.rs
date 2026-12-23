@@ -57,7 +57,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     }
     let src = cli::seed_clock(p)?;
     let plan = match p.args.first() {
-        Some(name) => parse_plan(name)?,
+        Some(name) => parse_plan(&cli::read_plan(name, &mut std::io::stdin())?)?,
         None => None,
     };
     let opt = vsdx_create::Options {

@@ -55,7 +55,7 @@ plan: {"author": "Ada", "change_mode": "track",
 base, optional, is the hash docx read shows: the plan is refused if the
 document has changed since. The other members:
 "#,
-            &cli::fields_help(&plan_settings()),
+            &cli::fields_help(&settings()),
             "\n",
             &docx_apply::hazards_help("docx"),
             r#"

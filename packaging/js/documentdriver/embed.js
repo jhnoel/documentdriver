@@ -2,16 +2,20 @@
 // The package as one script, whose value is a function of its host: see embed.d.ts.
 (given) => {
 "use strict";
+function suggested({ suggestions = [] }) {
+  return suggestions.map((s) => `\n  ${[s.name, s.usage, s.caption].filter(Boolean).join(": ")}`).join("");
+}
 class EngineError extends Error {
   constructor(format, errors) {
     const first = errors[0];
-    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}`).join("; "));
+    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}${suggested(e)}`).join("; "));
     this.name = "EngineError";
     this.format = format;
     this.errors = errors;
     this.code = first.code;
     this.path = first.path;
     this.hint = first.hint;
+    this.suggestions = first.suggestions;
     this.detail = first.detail;
     this.matches = first.matches;
     this.span = first.span;
@@ -1661,9 +1665,9 @@ options:
       filling a rectangle once, in groups (cells are then not in row order)
   limit: number - at most n cells, cut at a whole row (default 10000; 0 is
       no limit)
-  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
-      list (default workbook; comments: every cell comment, with \`sheet\` one
-      sheet's; names, tables and styles are not yet supported)
+  kind: "workbook" | "comments" - what to list (default workbook, with its
+      names and tables; comments: every cell comment, with \`sheet\` one
+      sheet's)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
       cells' formats in range.format's fields
 ` },

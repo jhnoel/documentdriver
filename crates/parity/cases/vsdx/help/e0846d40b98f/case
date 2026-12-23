@@ -1,0 +1,6 @@
+arg vsdx
+arg help
+arg glue
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 9b2f202c1e021c5f9438500efe7f5dfbbc59c7a91cc0eaa6e0298348078d19a2

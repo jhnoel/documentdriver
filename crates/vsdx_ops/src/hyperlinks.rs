@@ -154,13 +154,7 @@ pub(crate) fn decode_hyperlinks(
                 "new_window" => d.value(&m.value, &fp, &mut h.new_window),
                 "default" => d.value(&m.value, &fp, &mut h.default),
                 "invisible" => d.value(&m.value, &fp, &mut h.invisible),
-                _ => {
-                    let e = cli::err!(cli::CODE_INVALID_PLAN, &fp, "unknown field {}", q(&m.key));
-                    d.add(
-                        e.with_hint(d.fields_hint(&m.key, HYPERLINK_FIELDS)),
-                        &*m.value,
-                    );
-                }
+                _ => d.unknown_field(m, &fp, HYPERLINK_FIELDS),
             }
         }
         let name = hyperlink_row_name(&h, i as i64);

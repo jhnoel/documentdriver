@@ -134,11 +134,12 @@ func (d *Decoder) Struct(v *Value, path string, dst any, skip ...string) {
 
 // structValue decodes object v into rv, recording invalid_plan errors for bad members.
 func (d *Decoder) structValue(v *Value, path string, rv reflect.Value, skip []string) {
+	fields := Fields(rv.Type())
+	v = shortForm(v, fields)
 	if v.Kind != Object {
 		d.Fail(CodeInvalidPlan, path, v, "expected an object, found %s", v.Kind)
 		return
 	}
-	fields := Fields(rv.Type())
 	seen := make([]bool, len(fields))
 members:
 	for _, m := range v.Members {
@@ -172,6 +173,22 @@ members:
 			d.Fail(CodeInvalidPlan, Join(path, f.Name), v, "missing field %q", f.Name)
 		}
 	}
+}
+
+// ShortTag marks the one field of an object that a string in the object's
+// place stands for: any string (short:"any"), or one that starts as the tag
+// says (short:"#").
+const ShortTag = "short"
+
+// shortForm is v, or the object that v, a string, stands for.
+func shortForm(v *Value, fields []Field) *Value {
+	for _, f := range fields {
+		short := f.Tag.Get(ShortTag)
+		if v.Kind == String && short != "" && (short == "any" || strings.HasPrefix(v.Str, short)) {
+			return &Value{Kind: Object, Off: v.Off, End: v.End, Members: []Member{{Key: f.Name, KeyOff: v.Off, Value: v}}}
+		}
+	}
+	return v
 }
 
 // expected lists the field names valid in an object, or says it takes none.

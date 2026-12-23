@@ -51,7 +51,7 @@ pub(crate) fn range_format_rules() -> Vec<Rule> {
             "fill must be six hex digits, RRGGBB",
             "fill",
             |o: &RangeFormat| o.fill.as_ref().is_some_and(|c| !is_rgb(c)),
-            r##"{"op":"range.format","at":"Budget!A1","fill":"#FF0000"}"##,
+            r##"{"op":"range.format","at":"Budget!A1","fill":"red"}"##,
         ),
         rule(
             "align must be general, left, center, right, fill, justify, centerContinuous or distributed",
@@ -110,8 +110,15 @@ pub(crate) fn one_of(s: &str, vs: &[&str]) -> bool {
     vs.contains(&s)
 }
 
-/// isRGB reports whether s is six hex digits, an RRGGBB color.
+/// rgb is the RRGGBB of a colour that may start with #.
+pub(crate) fn rgb(color: &str) -> &str {
+    color.strip_prefix('#').unwrap_or(color)
+}
+
+/// isRGB reports whether s is six hex digits, an RRGGBB color, or those
+/// after a #, which rgb leaves out.
 pub(crate) fn is_rgb(s: &str) -> bool {
+    let s = rgb(s);
     s.len() == 6 && s.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
@@ -125,6 +132,7 @@ mod tests {
             is_rgb("FF00aa")
                 && !is_rgb("FF00a")
                 && !is_rgb("FF00aG")
+                && is_rgb("#FF00aa")
                 && !is_rgb("#FF00a")
                 && !is_rgb("ééé")
         );

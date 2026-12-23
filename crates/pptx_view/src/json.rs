@@ -188,37 +188,12 @@ pub fn object_json(ob: &Object, o: &Options) -> gostd::Result<Vec<u8>> {
     marshal(&json_object(ob, o)?.into())
 }
 
-/// layout writes the root object with one key per line and each element
-/// of the objects, hazards, notes, slides and layouts arrays on its own line,
-/// everything else compact.
+/// layout writes the root object on one line.
 pub(crate) fn layout(root: &Obj) -> gostd::Result<Vec<u8>> {
-    let mut out = b"{".to_vec();
-    for (i, (k, v)) in root.0.iter().enumerate() {
-        if i > 0 {
-            out.push(b',');
-        }
-        out.extend(b"\n ");
-        out.extend(gostd::json::marshal(k.as_str())?);
-        out.extend(b": ");
-        if let Val::List(arr) = v
-            && ["objects", "hazards", "notes", "slides", "layouts"].contains(&k.as_str())
-            && !arr.is_empty()
-        {
-            out.push(b'[');
-            for (j, x) in arr.iter().enumerate() {
-                if j > 0 {
-                    out.push(b',');
-                }
-                out.extend(b"\n  ");
-                x.marshal_json(&mut out)
-                    .map_err(|err| marshaler_error("obj", err))?;
-            }
-            out.extend(b"\n ]");
-            continue;
-        }
-        v.write(&mut out)?;
-    }
-    out.extend(b"\n}\n");
+    let mut out = Vec::new();
+    root.marshal_json(&mut out)
+        .map_err(|err| marshaler_error("obj", err))?;
+    out.push(b'\n');
     Ok(out)
 }
 

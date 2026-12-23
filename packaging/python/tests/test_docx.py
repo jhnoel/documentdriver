@@ -173,11 +173,14 @@ class DocxTest(unittest.TestCase):
         self.assertEqual(caught.exception.format, "docx")
 
     def test_help_on_several_topics(self):
-        """Each page is as it is alone; a topic there is no help on is a line, and an error when it is all."""
+        """Each page is as it is alone; one there is no help on refuses them all."""
         self.assertEqual(docx.help("find", "row.insert"), docx.help("find") + "\n" + docx.help("row.insert"))
-        text = documentdriver.help("docx", "rows.insert", "row.delete")
-        self.assertRegex(text, r'^no help for "rows\.insert": did you mean row\.insert')
-        self.assertTrue(text.endswith("\n" + docx.help("row.delete")))
+        with self.assertRaises(UsageError) as caught:
+            documentdriver.help("docx", "rows.insert", "row.delete")
+        self.assertEqual(len(caught.exception.errors), 1)
+        first = caught.exception.suggestions[0]
+        self.assertEqual((first["name"], sorted(first)), ("row.insert", ["caption", "name", "usage"]))
+        self.assertIn("\n  row.insert: %s: " % first["usage"], str(caught.exception))
         with self.assertRaises(UsageError) as caught:
             docx.help("nope", "neither")
         self.assertEqual(len(caught.exception.errors), 2)

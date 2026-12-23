@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -149,13 +150,37 @@ func rangeOf(s string, r model.Ref) RangeAddress {
 	return RangeAddress{Raw: s, Sheet: r.Sheet, Kind: r.Range.Kind, Single: r.Range.Single, R1: r1, C1: c1, R2: r2, C2: c2}
 }
 
+// oneLine is s, or for one row or column of a sheet given once (Budget!5),
+// the row or column as a range (Budget!5:5): digits are the characters of
+// its number or letters.
+func oneLine(s, digits string) string {
+	line := s[strings.LastIndexByte(s, '!')+1:]
+	if line == "" || line == s || strings.Trim(line, digits) != "" {
+		return s
+	}
+	return s + ":" + line
+}
+
+// cellsForLines records that v gives cells of sheet where whole rows or
+// columns are wanted: the hint is the address of those from first to last.
+func cellsForLines(d *cli.Decoder, v *cli.Value, path, want, sheet, first, last string) {
+	err := cli.Errorf(cli.CodeInvalidOperation, path, "expected sheet-qualified whole %s", want)
+	d.Add(err.WithHint("write "+formula.SheetPrefix(sheet, "")+first+":"+last), v)
+}
+
 // DecodePlan implements cli.PlanDecoder.
 func (a *RowsAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	s, ok := addressString(d, v, path)
 	if !ok {
 		return
 	}
+	s = oneLine(s, "0123456789")
 	r, err := parseRange(s)
+	if err == nil && r.Range.Kind == formula.Cells {
+		r1, _, r2, _ := r.Range.Bounds()
+		cellsForLines(d, v, path, "rows, such as Budget!5:7 (Budget!5:5 for one)", r.Sheet, strconv.Itoa(r1), strconv.Itoa(r2))
+		return
+	}
 	if err != nil || r.Range.Kind != formula.Rows {
 		badAddress(d, v, path, err, "sheet-qualified whole rows, such as Budget!5:7 (Budget!5:5 for one)")
 		return
@@ -170,7 +195,13 @@ func (a *ColsAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	if !ok {
 		return
 	}
+	s = oneLine(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 	r, err := parseRange(s)
+	if err == nil && r.Range.Kind == formula.Cells {
+		_, c1, _, c2 := r.Range.Bounds()
+		cellsForLines(d, v, path, "columns, such as Budget!C:E (Budget!C:C for one)", r.Sheet, formula.ColumnName(c1), formula.ColumnName(c2))
+		return
+	}
 	if err != nil || r.Range.Kind != formula.Cols {
 		badAddress(d, v, path, err, "sheet-qualified whole columns, such as Budget!C:E (Budget!C:C for one)")
 		return
@@ -209,6 +240,9 @@ func (a *SheetAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		}
 		*a = SheetAddress{Raw: s, Alias: name}
 		return
+	}
+	if s != "" && !strings.ContainsAny(s, ":!") {
+		s = model.SheetID(s)
 	}
 	r, err := model.ParseRef(s)
 	if err != nil || r.Kind != model.RefSheet {

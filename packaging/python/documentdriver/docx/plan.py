@@ -23,7 +23,7 @@ _PlanStylesRequired = TypedDict("_PlanStylesRequired", {
 class PlanStyles(_PlanStylesRequired, total=False):
     r"""One object of styles in a plan
 
-    New Word styles a direct plan defines before its operations.
+    New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
 
     fields:
       id                 string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
@@ -416,7 +416,7 @@ class Plan(_Plan):
       change_mode        track|direct, required. track records revisions; direct changes the document without them.
       author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
       redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
-      styles             list of object, optional. New Word styles a direct plan defines before its operations.
+      styles             list of object, optional. New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
         styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
         styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
         styles[].based_on string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.

@@ -1,0 +1,38 @@
+usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--limit <n>] [--format json|text] [--pretty]
+
+Prints {"base", "matches", "notes"}: one entry per paragraph whose text
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches a
+ruby, a field, a drawing, a note, a content_control or alternate_content
+(stored in several forms), crosses the edge of a comment or of a text
+direction, or is unreadable, in content no operation edits. With "change_mode": "direct" text in a tracked
+change or a comment is refused too.
+Matches in the body come first and have index, the paragraph's place in it;
+then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section
+order; notes those the text refers to, in that order. Comments are not
+searched. In text an equation, image or other object is one character,
+U+FFFC, and its own content is not searched; a text.replace across one keeps
+that character in with. The empty query matches every paragraph with text.
+
+result:
+  base                      the file's hash
+  matches[].at              the paragraph's address
+  matches[].text            its whole text
+  matches[].index           a body paragraph's place, from 1
+  matches[].story           of any other paragraph: text_box, header, footer,
+                            footnote or endnote
+  matches[].not_replaceable
+                            why text.replace would refuse the match
+  truncated.after           the last at, when --limit cut the search
+  notes[]                   at, reason: each thing not searched
+
+flags:
+  --ignore-case                match letters of either case (simple Unicode case folding)
+  --limit <n>                  at most n matches (default 10000; 0 is no limit)
+  --format json|text           json (default), or text: a line per match, its at, a tab and its text (\\, \t, \n and \r escaped)
+  --pretty                     indent the JSON

@@ -11,27 +11,22 @@ type Tables = (
 
 /// Each format's plan settings, operations and examples.
 fn formats() -> [Tables; 4] {
-    let units = |other: &str| {
-        let mut f = cli::field_doc("units", "string", "");
-        f.enum_ = vec!["pt".into(), other.into()];
-        vec![f]
-    };
     [
         (
             "docx",
-            docx_cli::plan_settings(),
+            docx_cli::settings(),
             docx_cli::op_docs(),
             docs::DOCX_EXAMPLES,
         ),
         (
             "pptx",
-            units("emu"),
+            pptx_cli::settings(),
             pptx_cli::op_docs(),
             docs::PPTX_EXAMPLES,
         ),
         (
             "vsdx",
-            units("in"),
+            vsdx_cli::settings(),
             vsdx_cli::op_docs(),
             docs::VSDX_EXAMPLES,
         ),

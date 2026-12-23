@@ -12,6 +12,7 @@ from typing import (
 
 from . import _help
 from ._engine import Engine, Snapshot
+from ._names import check_methods
 from ._plan import PlanInput, plan_bytes
 from ._results import Applied, Created, EditResult, Output, Result, write_atomically
 from ._run import EngineError, EngineFailure
@@ -141,6 +142,11 @@ class Document:
     """
 
     format: ClassVar[str] = ""
+
+    def __init_subclass__(cls) -> None:
+        """Have each method of a format's class say what to write for a keyword it has not."""
+        super().__init_subclass__()
+        check_methods(cls)
 
     def __init__(self) -> None:
         """Not a constructor for callers: use open() or the format's create()."""
@@ -336,7 +342,7 @@ class Document:
 
 
 def _pages(help: Callable[[str], str], topics: Sequence[str]) -> str:
-    """The texts of several help topics, in order; a line for each refused, and its refusal when all are."""
+    """The texts of several help topics, in order; when one is refused, only the refusal of each that is."""
     texts: List[str] = []
     refused: List[EngineError] = []
     for topic in topics:
@@ -344,9 +350,7 @@ def _pages(help: Callable[[str], str], topics: Sequence[str]) -> str:
             texts.append(help(topic))
         except EngineError as e:
             refused.append(e)
-            texts.append("".join("%s\n" % ": ".join(filter(None, (error.get("message"), error.get("hint"))))
-                                 for error in e.errors))
-    if len(refused) == len(topics):
+    if refused:
         first = refused[0]
         raise type(first)(first.tool, [error for e in refused for error in e.errors], first.exit_code)
     return "\n".join(texts)

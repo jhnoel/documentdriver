@@ -528,18 +528,19 @@ fn dispatches() {
     }
 }
 
-/// Help on several topics prints the pages there are, each as it is alone,
-/// and reports every other topic with exit code 2.
+/// Help on several topics prints their pages, each as it is alone, or, when
+/// one is unknown, only an error for each that is, with exit code 2.
 #[test]
 fn help_on_several_topics() {
     let help = |args: &str| run(|o, e| test_program(&Rc::default()).run(&strs(args), o, e));
     let pages = format!("{}\n{}", help("aa help ops").1, help("aa help read").1);
+    assert_eq!(help("aa help ops read"), (0, pages, String::new()));
     for args in [
         "aa help nope ops neither read",
         "help aa nope ops neither read",
     ] {
         let (code, stdout, stderr) = help(args);
-        assert_eq!((code, &stdout), (2, &pages), "{args}");
+        assert_eq!((code, stdout.as_str()), (2, ""), "{args}");
         assert_eq!(stderr.matches(r#""code":"usage""#).count(), 2, "{stderr}");
         assert!(stderr.contains("nope") && stderr.contains("neither"));
     }

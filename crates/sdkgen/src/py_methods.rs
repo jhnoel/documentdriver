@@ -205,7 +205,8 @@ pub fn has_flag(c: &cli::Command, name: &str) -> bool {
     c.flags.iter().any(|f| f.name == name)
 }
 
-/// Returns the views of c's --format flag that are not JSON.
+/// Returns the views of c's --format flag that are not JSON. Text is what the
+/// result has too, in lines for a shell: no method gives it.
 pub fn views(c: &cli::Command, f: &cli::Flag) -> Result<Vec<String>> {
     if !c.json || !f.enum_.iter().any(|v| v == "json") {
         return Err(format!(
@@ -213,7 +214,11 @@ pub fn views(c: &cli::Command, f: &cli::Flag) -> Result<Vec<String>> {
             f.enum_
         ));
     }
-    Ok(f.enum_.iter().filter(|v| *v != "json").cloned().collect())
+    Ok(f.enum_
+        .iter()
+        .filter(|v| !matches!(v.as_str(), "json" | "text"))
+        .cloned()
+        .collect())
 }
 
 /// Returns the ("--flag", value) pair of each parameter.
@@ -250,7 +255,7 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
     for f in c
         .flags
         .iter()
-        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run" | "plain"))
+        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run"))
     {
         if f.name == "format" {
             (other_views, at) = (views(c, f)?, flags.len());

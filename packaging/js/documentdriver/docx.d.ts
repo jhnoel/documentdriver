@@ -316,6 +316,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
 /** Several topics in one call. One there is no help on is then a line that names the nearest. */
 export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
 export function help(...topics: string[]): Promise<string>;
+/** This module, as the package's index has it. */
+export * as docx from "./docx.js";
 
 /**
  * Make a new document, optionally with a plan applied.
@@ -479,7 +481,7 @@ export interface Plan {
    * Default: diff.
    */
   redline?: "diff" | "exact";
-  /** New Word styles a direct plan defines before its operations. */
+  /** New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has. */
   styles?: readonly PlanStyles[];
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;

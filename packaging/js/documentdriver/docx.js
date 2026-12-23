@@ -498,3 +498,4 @@ method and its options.
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",
 }));
+export * as docx from "./docx.js";

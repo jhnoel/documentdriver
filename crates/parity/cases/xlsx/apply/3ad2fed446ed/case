@@ -1,0 +1,10 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg -
+arg --dry-run
+in d1bccc76b1976a1ffb69300fe6ac27d49da1a3919abe9a833f166989e6a767f8 in.xlsx
+stdin 301d299e03e823a553d5cd90a10ae3548b50019dce8c0e19ac9379e57ef2d356
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr ba3d3c256bf0d77aacde5527436524f0d6cb0b9b6bb2bfc8b79c9deb0321c314

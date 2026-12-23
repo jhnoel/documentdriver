@@ -21,64 +21,25 @@ pub fn formats() -> Vec<Format> {
             name: "docx",
             app: docx_cli::app(""),
             ops: docx_cli::op_docs(),
-            settings: docx_settings(),
+            settings: docx_cli::settings(),
         },
         Format {
             name: "pptx",
             app: pptx_cli::app(""),
             ops: pptx_cli::op_docs(),
-            settings: units_setting("emu"),
+            settings: pptx_cli::settings(),
         },
         Format {
             name: "vsdx",
             app: vsdx_cli::app(""),
             ops: vsdx_cli::op_docs(),
-            settings: units_setting("in"),
+            settings: vsdx_cli::settings(),
         },
         Format {
             name: "xlsx",
             app: xlsx_cli::app(""),
             ops: xlsx_cli::op_docs(),
             settings: xlsx_settings(),
-        },
-    ]
-}
-
-/// The settings of a docx plan, which no table of the program lists.
-fn docx_settings() -> Vec<cli::FieldDoc> {
-    let mut fields = cli::field_docs(&docx_ops::StyleDefinition::default(), None);
-    for f in &mut fields {
-        f.name = format!("styles[].{}", f.name);
-    }
-    vec![
-        cli::FieldDoc {
-            name: "change_mode".into(),
-            type_: "string".into(),
-            required: true,
-            enum_: vec!["track".into(), "direct".into()],
-            doc: "track records revisions; direct changes the document without them.".into(),
-            ..Default::default()
-        },
-        cli::FieldDoc {
-            name: "author".into(),
-            type_: "string".into(),
-            doc: "The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.".into(),
-            ..Default::default()
-        },
-        cli::FieldDoc {
-            name: "redline".into(),
-            type_: "string".into(),
-            default: "diff".into(),
-            enum_: vec!["diff".into(), "exact".into()],
-            doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.".into(),
-            ..Default::default()
-        },
-        cli::FieldDoc {
-            name: "styles".into(),
-            type_: "list of object".into(),
-            doc: "New Word styles a direct plan defines before its operations.".into(),
-            fields,
-            ..Default::default()
         },
     ]
 }
@@ -90,18 +51,6 @@ fn xlsx_settings() -> Vec<cli::FieldDoc> {
         type_: "string".into(),
         doc: "The name new comments are by; not empty. Needed when the plan has a comment.add."
             .into(),
-        ..Default::default()
-    }]
-}
-
-/// The units setting of a pptx or vsdx plan: pt, the default, or other.
-fn units_setting(other: &str) -> Vec<cli::FieldDoc> {
-    vec![cli::FieldDoc {
-        name: "units".into(),
-        type_: "string".into(),
-        default: "pt".into(),
-        enum_: vec!["pt".into(), other.into()],
-        doc: "The unit of lengths in the plan and in its result.".into(),
         ..Default::default()
     }]
 }

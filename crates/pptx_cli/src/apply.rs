@@ -144,7 +144,22 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resul
         ids: cli::seed_clock(p)?,
     };
     let text = cli::read_plan(&p.args[1], &mut std::io::stdin())?;
-    let res = pptx_apply::run(&p.args[0], &text, &opt)?;
+    let res = pptx_apply::run(&p.args[0], &text, &opt).map_err(|err| {
+        let value = |path: &str| cli::plan_text(&text, path);
+        cli::with_existing(err, value, |path, address| {
+            let (pkg, d, _) = crate::open_deck(&p.args[0]).ok()?;
+            let _open = pptx_apply::Opened(pkg);
+            if path.ends_with(".layout") {
+                let (all, _) = d.layouts();
+                let ids: Vec<String> = all
+                    .iter()
+                    .map(|l| pptx_model::short_name(&l.part))
+                    .collect();
+                return Some(cli::exist("layouts", &ids));
+            }
+            crate::there(&d, address)
+        })
+    })?;
     p.write_result(stdout, &res.json()?)
 }
 

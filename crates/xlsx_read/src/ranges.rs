@@ -12,7 +12,7 @@ use xlsx_sheet::SheetBox;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RangeRead {
     pub cells: Rc<CellMap>,
-    pub truncated: Option<Truncated>,
+    pub truncated: Option<cli::Truncated>,
     /// hyperlinks is empty unless asked for.
     pub hyperlinks: Vec<HyperlinkEntry>,
 }
@@ -304,9 +304,9 @@ impl SheetUnits {
         if cut.row > 0 {
             let reached = reach_of(self.meeting(rect).map(|(g, _)| g), cut.row);
             take_back(&rd.out, &marks, cut.row);
-            truncated = Some(Truncated {
-                next: rest_of(&t, &self.name, cut.row, self.used, reached, rect).1,
-            });
+            truncated = Some(cli::Truncated::next(
+                &rest_of(&t, &self.name, cut.row, self.used, reached, rect).1,
+            ));
             rect.r2 = rect.r2.min(cut.row - 1);
         }
         let mut links: Vec<usize> = Vec::new();

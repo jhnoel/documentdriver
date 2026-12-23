@@ -8,7 +8,7 @@ use std::rc::Rc;
 gostd::sentinel! {
     /// ErrNotFound is returned (wrapped, with what is missing) for a page
     /// or shape the drawing does not have: not_found.
-    pub fn err_not_found = "vsdx edit: not found"
+    pub fn err_not_found = "not in the drawing"
 }
 
 gostd::sentinel! {

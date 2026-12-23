@@ -1,6 +1,6 @@
-/// The members of a docx plan besides ops, base and contract, as help and
-/// the plan's schema list them.
-pub fn plan_settings() -> Vec<cli::FieldDoc> {
+/// The members of a docx plan besides those every plan has, as help and the
+/// plan's schema list them.
+pub fn settings() -> Vec<cli::FieldDoc> {
     let mut fields = cli::field_docs(&docx_ops::StyleDefinition::default(), None);
     for f in &mut fields {
         f.name = format!("styles[].{}", f.name);

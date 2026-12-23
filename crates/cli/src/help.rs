@@ -76,6 +76,20 @@ pub fn field_doc(name: &str, type_: &str, doc: &str) -> FieldDoc {
 }
 
 impl FieldDoc {
+    /// What the field takes: its values when they are enumerated, or its
+    /// type.
+    pub fn kind(&self) -> String {
+        if self.enum_.is_empty() {
+            return self.type_.clone();
+        }
+        let list = if self.type_.starts_with("list of ") {
+            "list of "
+        } else {
+            ""
+        };
+        format!("{list}{}", self.enum_.join("|"))
+    }
+
     /// The field with the object it holds: its kind's name, and its fields
     /// named from the object.
     pub fn holding(self, object: &'static str, fields: Vec<FieldDoc>) -> FieldDoc {
@@ -314,16 +328,7 @@ fn write_field_help(
     width: usize,
     seen: &mut HashMap<String, String>,
 ) {
-    let list = if f.type_.starts_with("list of ") {
-        "list of "
-    } else {
-        ""
-    };
-    let kind = if f.enum_.is_empty() {
-        f.type_.clone()
-    } else {
-        format!("{list}{}", f.enum_.join("|"))
-    };
+    let kind = f.kind();
     let need = if f.required {
         "required".to_string()
     } else if !f.default.is_empty() {

@@ -31,6 +31,6 @@ pub(crate) use create::*;
 pub(crate) use diff::*;
 pub(crate) use html_help::*;
 pub(crate) use read::*;
-pub use settings::*;
+pub use settings::settings;
 pub(crate) use validate::*;
 pub(crate) use xml::*;

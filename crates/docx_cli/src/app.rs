@@ -45,11 +45,13 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topics,
         topic: Some(Rc::new(op_help)),
         ops: Some(docx_ops::op_names),
+        op_docs: Some(crate::op_docs),
+        settings: Some(crate::settings),
         ..Default::default()
     })
 }
 
 /// The JSON Schema of a docx plan, `docx help schema`.
 pub(crate) fn schema_help() -> String {
-    cli::plan_schema("docx", &plan_settings(), &op_docs())
+    cli::plan_schema("docx", &settings(), &op_docs())
 }

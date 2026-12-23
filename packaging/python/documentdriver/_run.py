@@ -16,9 +16,10 @@ import threading
 import time
 import weakref
 from types import TracebackType
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Type, Union
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Type, Union
 
 from ._build import COMMANDS, TOOLS, format_name
+from ._speech import suggested
 
 __all__ = ["run", "Run", "EngineError", "EngineFailure", "EngineTimeout", "DEFAULT_TIMEOUT", "STDOUT_CAP",
            "STDERR_CAP"]
@@ -55,7 +56,7 @@ class EngineError(ValueError):
     tool: the format the call named, or, when run() was given None, the one
     the program recognised, or None when it recognised none.
     errors: the list from {"errors": [...]}, each with code and message and
-    optionally path, hint, span, matches, detail. exit_code is 1 (refused or
+    optionally path, hint, suggestions, span, matches, detail. exit_code is 1 (refused or
     failed) or 2 (wrong command line, code "usage"). It is a ValueError:
     the input was wrong, not the installation. Each code the contract
     lists has a subclass in documentdriver.errors, chosen by the first
@@ -100,6 +101,11 @@ class EngineError(ValueError):
         return self.errors[0].get("hint")
 
     @property
+    def suggestions(self) -> List[Dict[str, str]]:
+        """The names near the wrong one of the first error, nearest first: each has name, usage and caption."""
+        return self.errors[0].get("suggestions") or []
+
+    @property
     def detail(self) -> Any:
         """The first error's detail, or None when it has none."""
         return self.errors[0].get("detail")
@@ -129,6 +135,7 @@ def _error_text(tool: Optional[str], errors: List[Dict[str, Any]]) -> str:
             else "%s: %s" % (error.get("code", ""), error.get("message", ""))
         if error.get("hint"):
             text += " Hint: %s" % error["hint"]
+        text += suggested(error)
         parts.append(text)
     if len(errors) > 5:
         parts.append("and %d more" % (len(errors) - 5))
@@ -168,8 +175,12 @@ def _error_class(code: Any) -> Type[EngineError]:
     return errors.BY_CODE.get(code, EngineError) if isinstance(code, str) else EngineError
 
 
-def _failure(tool: Optional[str], code: int, stderr: bytes) -> Exception:
-    """The exception for a non-zero exit: an EngineError when stderr is the contract's errors object."""
+def _failure(tool: Optional[str], code: int, stderr: bytes,
+             say: Callable[[List[Dict[str, Any]]], List[Dict[str, Any]]] = list) -> Exception:
+    """The exception for a non-zero exit: an EngineError when stderr is the contract's errors object.
+
+    say gives the errors as the caller's API words them.
+    """
     snippet = stderr.decode("utf-8", "replace")[:300]
     if code in (1, 2):
         try:
@@ -179,7 +190,7 @@ def _failure(tool: Optional[str], code: int, stderr: bytes) -> Exception:
         errors = payload.get("errors") if isinstance(payload, dict) else None
         if (isinstance(errors, list) and errors
                 and isinstance(payload, dict) and all(isinstance(e, dict) and "code" in e and "message" in e for e in errors)):
-            return _error_class(errors[0]["code"])(tool or payload.get("format"), errors, code)
+            return _error_class(errors[0]["code"])(tool or payload.get("format"), say(errors), code)
     return EngineFailure("%s: exit %d: %s" % (_label(tool), code, snippet))
 
 

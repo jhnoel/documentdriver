@@ -283,3 +283,4 @@ method and its options.
   media: "a .pptx file is a zip: its images are under ppt/media",
   validate: "the notes of `read()` say what of the file cannot be read",
 }));
+export * as pptx from "./pptx.js";

@@ -805,7 +805,7 @@ mod tests {
                 &[
                     "invalid_plan ops[0].op",
                     "invalid_operation ops[1].select",
-                    "invalid_plan ops[2].position",
+                    "invalid_operation ops[2].position",
                     "invalid_operation ops[3].column_span",
                     "invalid_plan ops[4].colour",
                 ],
