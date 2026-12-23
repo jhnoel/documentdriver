@@ -41,12 +41,21 @@ export class Document extends Base {
    * List the paragraphs whose text contains the query.
    *
    * Returns {"base", "matches", "notes"}: one entry per paragraph whose text
-   * contains the query, with its address (id), its text in the view and, only when
-   * different, selectable_text. Use selectable_text when present (even if empty),
-   * otherwise text, for select. The empty query matches every paragraph. Body
-   * matches come first, then those of its text boxes, then headers and footers,
-   * then footnotes and endnotes; those have "story" (text_box, header, footer,
-   * footnote, endnote) and no index.
+   * contains the query, as {"at", "text"}: its address and its whole text as it
+   * stands, tracked changes accepted. text.replace at that address takes the
+   * query, spelled as text shows it, as select. After "30 days" is found at
+   * 0A1B2C3D:
+   *   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+   * A match with not_replaceable is one text.replace refuses, and why: it touches
+   * a ruby, a field, a drawing, a note, a content_control or alternate_content
+   * (stored in several forms), crosses the edge of a comment or of a text
+   * direction, or is unreadable, in content no operation edits. With
+   * "change_mode": "direct" text in a tracked change or a comment is refused too.
+   * Matches in the body come first and have index, the paragraph's place in it;
+   * then those of its text boxes, then headers and footers, then footnotes and
+   * endnotes, which have story (text_box, header, footer, footnote, endnote). The
+   * empty query matches every paragraph with text. A cut search has
+   * truncated.after, the last match returned.
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
@@ -212,7 +221,7 @@ export function help(...topics: string[]): Promise<string>;
  *   html@data-indent-chars  a value that is not left, right and
  *                            first-line in characters, or an indent CSS
  *                            also gives
- *   html@data-level          a level that is not 0 to 8
+ *   html@data-level          a level that is not 1 to 9
  *   html@data-list           a value that is not a decimal from 1 to
  *                            2147483647, or lists of one data-list with
  *                            different formats at one level
@@ -252,10 +261,10 @@ export interface ReadOptions extends CallOptions {
 }
 
 export interface FindOptions extends CallOptions {
-  /** match letters of either case */
+  /** match letters of either case (simple Unicode case folding) */
   ignoreCase?: boolean;
-  /** the text to search (default markup) */
-  view?: "markup" | "final" | "original";
+  /** at most n matches (default 10000; 0 is no limit) */
+  limit?: number;
 }
 
 export interface ApplyOptions extends CallOptions {
@@ -723,11 +732,11 @@ export interface LineSpacing {
  *   {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "levels": [{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}]}
  *
  * fields:
- *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
+ *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 1; in place of format.
  *     levels[].format  bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
- *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+ *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
  *     levels[].start   integer, optional. The level's first number.
- *     levels[].restart_after integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
+ *     levels[].restart_after integer, optional. Restart after an item of this level, one above its own; omitted uses Word's default.
  *     levels[].indent_left points, optional. From the left margin, -1584 to 1584.
  *     levels[].indent_right points, optional. From the right margin, -1584 to 1584.
  *     levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -738,14 +747,14 @@ export interface LineSpacing {
  *   at                 list of address, required. The body paragraphs that become list items, in order.
  *   num_id             integer, optional. An existing list to join: the number in read's data-list.
  *   format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, optional. A new list: bullets, or numbers of this kind.
- *   level              integer, default 0. The level of the items, counting from 0 (0 to 8).
+ *   level              integer, default 1. The level of the items, 1 to 9.
  *   start              integer, optional. The number the list starts at.
  *   remove             boolean, default false. Take the paragraphs out of their list; with at alone.
  *
  * rules:
  *   levels requires a new list with 1..9 definitions covering the selected level
  *   each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color
- *   list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
+ *   list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647
  *   list.set remove cannot be combined with list settings
  *   unsupported list.set format
  *   format cannot restyle an existing list; create a new list
@@ -754,15 +763,15 @@ export interface ListSet {
   op: "list.set";
   /** The body paragraphs that become list items, in order. */
   at: readonly string[];
-  /** A new list with a format of its own for each level, the first item for level 0; in place of format. */
+  /** A new list with a format of its own for each level, the first item for level 1; in place of format. */
   levels?: readonly ListSetLevels[];
   /** An existing list to join: the number in read's data-list. */
   num_id?: number;
   /** A new list: bullets, or numbers of this kind. */
   format?: "bullet" | "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
   /**
-   * The level of the items, counting from 0 (0 to 8).
-   * Default: 0.
+   * The level of the items, 1 to 9.
+   * Default: 1.
    */
   level?: number;
   /** The number the list starts at. */
@@ -778,11 +787,11 @@ export interface ListSet {
 export interface ListSetLevels {
   /** Bullets, or numbers of this kind. */
   format: "bullet" | "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
-  /** The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character. */
+  /** The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character. */
   label: string;
   /** The level's first number. */
   start?: number;
-  /** Restart after this zero-based ancestor level; omitted uses Word's default. */
+  /** Restart after an item of this level, one above its own; omitted uses Word's default. */
   restart_after?: number;
   /** From the left margin, -1584 to 1584. */
   indent_left?: number;

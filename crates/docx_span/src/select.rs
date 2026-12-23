@@ -83,7 +83,7 @@ impl Para {
     }
 
     /// shown_segs yields the segments view v shows, in order.
-    fn shown_segs(&self, v: View) -> impl Iterator<Item = &docx_model::Segment> {
+    pub(crate) fn shown_segs(&self, v: View) -> impl Iterator<Item = &docx_model::Segment> {
         self.segs
             .iter()
             .zip(&self.shown)

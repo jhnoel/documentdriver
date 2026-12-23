@@ -16,7 +16,7 @@ const { matches } = await doc.find("draft");
 const { document } = await doc.apply({
   change_mode: "track",
   author: "Ada",
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "draft", with: "final", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "draft", with: "final", all: true })),
 });
 await document.save("report-edited.docx"); // or document.toBytes(); doc never changes
 ```

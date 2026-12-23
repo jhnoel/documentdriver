@@ -175,7 +175,7 @@ fn above(n: Node, top: Node) -> impl Iterator<Item = Node> {
 
 /// inAlternate reports whether an mc:AlternateContent lies on the path
 /// from n up to (not including) top.
-pub(crate) fn in_alternate(n: Node, top: Node) -> bool {
+pub fn in_alternate(n: Node, top: Node) -> bool {
     above(n, top).any(|a| docx_model::is_local(a, "AlternateContent"))
 }
 

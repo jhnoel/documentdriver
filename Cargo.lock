@@ -126,6 +126,7 @@ dependencies = [
 name = "docx_cli"
 version = "0.0.0"
 dependencies = [
+ "ascii",
  "cli",
  "docs",
  "docx_apply",
@@ -268,6 +269,7 @@ dependencies = [
  "cli",
  "docx_model",
  "docx_revise",
+ "docx_span",
  "docx_view",
  "godrive",
  "gostd",

@@ -111,6 +111,26 @@ pub(crate) fn list_format(n: &htmlx::Node, format: &str, v: &str) -> gostd::Resu
 mod tests {
     use super::*;
 
+    /// Levels count from 1 to 9; nothing else is one.
+    #[test]
+    fn levels() {
+        for (level, good) in [
+            ("0", false),
+            ("1", true),
+            ("9", true),
+            ("10", false),
+            ("-1", false),
+            ("", false),
+        ] {
+            let html = format!(r#"<ol data-level="{level}"><li>x</li></ol>"#);
+            let got = crate::parse_document(&html, None);
+            assert_eq!(got.is_ok(), good, "{level}");
+            if let Err(e) = got {
+                assert!(e.to_string().contains("from 1 to 9"), "{e}");
+            }
+        }
+    }
+
     #[test]
     fn list_numbers() {
         for (s, want) in [

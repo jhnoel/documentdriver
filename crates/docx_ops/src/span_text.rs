@@ -437,6 +437,16 @@ impl Env {
                     ),
                 ));
             }
+            if alternate_text(&cut, s) {
+                return Err(reject(
+                    "operation_failed",
+                    field,
+                    format!(
+                        "blocked in paragraph {}: the replaced text is inside content stored in several forms for different programs (mc:AlternateContent), which a text operation leaves as it is — select text outside it",
+                        t.id
+                    ),
+                ));
+            }
             if !text.is_empty() && crosses_direction(&cut, s) {
                 return Err(refuse_direction(field, &t.id));
             }
@@ -491,6 +501,19 @@ pub(crate) fn text_under(para: &docx_span::Para, nodes: &[Node]) -> bool {
     para.segs
         .iter()
         .any(|s| s.start != s.end && nodes.iter().any(|n| docx_model::within(s.leaf, *n)))
+}
+
+/// alternate_text reports whether current text of para in all-view span s,
+/// isolated there, lies in an mc:AlternateContent, whose text a deletion
+/// leaves as it is.
+fn alternate_text(para: &docx_span::Para, s: docx_span::Span) -> bool {
+    para.segs.iter().any(|g| {
+        g.start != g.end
+            && g.start >= s.start
+            && g.end <= s.end
+            && g.wrap != docx_model::RevWrap::WrapDel
+            && docx_span::in_alternate(g.leaf, para.node)
+    })
 }
 
 /// ownChars counts the all-view characters of s inside the author's own

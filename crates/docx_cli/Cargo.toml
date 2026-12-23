@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+ascii = { path = "../ascii" }
 cli = { path = "../cli" }
 docs = { path = "../docs" }
 docx_apply = { path = "../docx_apply" }
