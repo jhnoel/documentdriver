@@ -1,0 +1,1 @@
+{"author": "A", "change_mode": "track", "ops": [{"op": "paragraph.insert", "at": "0000000A", "position": "after", "html": "<h1>New</h1>"}, {"op": "text.format", "at": "0000000A", "select": "two", "style": "Emphasis"}]}

@@ -43,7 +43,8 @@ the edit result: base and new_base (the file's hash before and after), the
 addresses given to aliases, every thing that is new or changed, once, as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
-paragraph as its id and html, a table, section, comment or bookmark, and
+paragraph as its id and html, a table, section, comment or bookmark, a new
+style as style: and its id, and
 id document with the properties that changed; was is the old address of a
 renamed bookmark), the addresses that are gone (a row, column or table
 stands for what it held), hazards, the parts changed and unchanged (how many
@@ -137,8 +138,7 @@ pub(crate) fn type_name(t: &cli::Type) -> String {
     match t.name() {
         "Points" | "SignedPoints" => "points".into(),
         "ParagraphAddress" | "InsertAnchor" | "SectionAddress" | "CommentAddress"
-        | "BookmarkAddress" | "EquationAddress" => "address".into(),
-        "TextPlace" => "address or \"document\"".into(),
+        | "BookmarkAddress" | "EquationAddress" | "TextPlace" => "address".into(),
         "RevisionScope" | "ParagraphTargets" => "address or list of addresses".into(),
         "ParagraphContent" => "html, or a list of html".into(),
         "InsertPosition" => "before|after".into(),

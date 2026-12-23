@@ -14,7 +14,7 @@ pub struct FormatParagraph {
     #[tag(
         json = "style",
         default_ = "null",
-        doc = "The id of a paragraph style of the document."
+        doc = "The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it."
     )]
     pub style: Option<String>,
     #[tag(
@@ -393,27 +393,6 @@ impl FormatParagraph {
     }
 }
 
-impl Env {
-    /// paragraphStyleExists reports whether the styles part declares a
-    /// paragraph style with id (layout.rs paragraph_style_exists).
-    pub(crate) fn paragraph_style_exists(&self, snap: &docx_model::Package, id: &str) -> bool {
-        let Some(root) = self.part(&snap.styles_part_name()).and_then(|x| x.root()) else {
-            return false;
-        };
-        let mut found = false;
-        root.walk(&mut |n| {
-            if found {
-                return false;
-            }
-            if docx_model::is_w(n, "style") && docx_model::attr_or(n, "styleId") == id {
-                found = docx_model::attr(n, "type").is_none_or(|t| t == "paragraph");
-            }
-            true
-        });
-        found
-    }
-}
-
 impl FormatParagraph {
     /// Run formats the addressed paragraphs (typed.rs format_paragraph_typed): its style,
     /// alignment, indentation and spacing, recorded as a w:pPrChange with the
@@ -427,15 +406,8 @@ impl FormatParagraph {
             if !fault.is_empty() {
                 return Err(style_unreadable("style", style, &fault));
             }
-            if !env.paragraph_style_exists(&env.read_model(), style) {
-                return Err(reject(
-                    "not_found",
-                    "style",
-                    format!(
-                        "style {} is not a declared paragraph style — paragraph.format requires an existing paragraph style",
-                        gostd::fmt::q(style)
-                    ),
-                ));
+            if !env.provide_style("style", style, "paragraph")? {
+                return Err(env.undeclared("style", style, ""));
             }
         }
         let mut seen = HashSet::with_capacity(self.at.items.len());

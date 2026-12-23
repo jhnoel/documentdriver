@@ -224,12 +224,13 @@ class Document(_Document):
         Applies a plan to the document and returns the edit result: base and new_base
         (the file's hash before and after), the addresses given to aliases, every
         thing that is new or changed, once, as `read()` shows it (a paragraph as its
-        id and html, a table, section, comment or bookmark, and id document with the
-        properties that changed; was is the old address of a renamed bookmark), the
-        addresses that are gone (a row, column or table stands for what it held),
-        hazards, the parts changed and unchanged (how many paragraphs, tables,
-        sections, comments and parts are as they were). `apply_dry_run()` checks a
-        plan and makes no document. A plan that fails changes nothing.
+        id and html, a table, section, comment or bookmark, a new style as style: and
+        its id, and id document with the properties that changed; was is the old
+        address of a renamed bookmark), the addresses that are gone (a row, column or
+        table stands for what it held), hazards, the parts changed and unchanged (how
+        many paragraphs, tables, sections, comments and parts are as they were).
+        `apply_dry_run()` checks a plan and makes no document. A plan that fails
+        changes nothing.
 
         plan: {"author": "Ada", "change_mode": "track",
                "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -307,9 +308,11 @@ class Document(_Document):
           changed[]                 every thing with an address that is new or not as
                                     in the first, once, as read shows it: a paragraph's
                                     id and html; tables, sections, comments and
-                                    bookmarks as in read; id document, with what
-                                    changed of the properties; was, the old address of
-                                    a renamed bookmark
+                                    bookmarks as in read; a style the first does not
+                                    define, id style: and its id, with type, name,
+                                    based_on, next, default and css; id document, with
+                                    what changed of the properties; was, the old
+                                    address of a renamed bookmark
           deleted[]                 the addresses only the first has; a row, column or
                                     table stands for what it held
           parts[]                   the parts that differ, and those only one file has
@@ -444,7 +447,7 @@ class Document(_Document):
           {"op": "paragraph.insert", "at": "00000001", "position": "after",
            "html": ["First.", "Second."], "as": "text"},
           {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
-           "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+           "cells": [["Rent", "1200"]]}
         ]}
 
         `html` takes the dialect `read()` shows (`docx.help("html")`).

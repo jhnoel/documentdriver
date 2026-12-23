@@ -182,12 +182,13 @@ export class Document extends Base {
    * Applies a plan to the document and returns the edit result: base and new_base
    * (the file's hash before and after), the addresses given to aliases, every
    * thing that is new or changed, once, as `read()` shows it (a paragraph as its
-   * id and html, a table, section, comment or bookmark, and id document with the
-   * properties that changed; was is the old address of a renamed bookmark), the
-   * addresses that are gone (a row, column or table stands for what it held),
-   * hazards, the parts changed and unchanged (how many paragraphs, tables,
-   * sections, comments and parts are as they were). `applyDryRun()` checks a plan
-   * and makes no document. A plan that fails changes nothing.
+   * id and html, a table, section, comment or bookmark, a new style as style: and
+   * its id, and id document with the properties that changed; was is the old
+   * address of a renamed bookmark), the addresses that are gone (a row, column or
+   * table stands for what it held), hazards, the parts changed and unchanged (how
+   * many paragraphs, tables, sections, comments and parts are as they were).
+   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
+   * nothing.
    *
    * plan: {"author": "Ada", "change_mode": "track",
    *        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -248,9 +249,11 @@ export class Document extends Base {
    *   changed[]                 every thing with an address that is new or not as
    *                             in the first, once, as read shows it: a paragraph's
    *                             id and html; tables, sections, comments and
-   *                             bookmarks as in read; id document, with what
-   *                             changed of the properties; was, the old address of
-   *                             a renamed bookmark
+   *                             bookmarks as in read; a style the first does not
+   *                             define, id style: and its id, with type, name,
+   *                             based_on, next, default and css; id document, with
+   *                             what changed of the properties; was, the old
+   *                             address of a renamed bookmark
    *   deleted[]                 the addresses only the first has; a row, column or
    *                             table stands for what it held
    *   parts[]                   the parts that differ, and those only one file has
@@ -353,7 +356,7 @@ export * as docx from "./docx.js";
  *   {"op": "paragraph.insert", "at": "00000001", "position": "after",
  *    "html": ["First.", "Second."], "as": "text"},
  *   {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
- *    "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+ *    "cells": [["Rent", "1200"]]}
  * ]}
  *
  * `html` takes the dialect `read()` shows (`docx.help("html")`).
@@ -573,11 +576,11 @@ export interface PlanStyles {
  *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is every paragraph of the document: its body, tables, text boxes, headers, footers and notes, not its comments.
  *   select             string, required. The exact text, as read shows it.
  *   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
- *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
- *   all                boolean, default false. Replace every match of `select` in the paragraph. Not with `occurrence`.
+ *   occurrence         integer, optional. Which match of select in at, counting from 1; needed when select is there more than once.
+ *   all                boolean, default false. Replace every match of `select` in `at`. Not with `occurrence`.
  *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
  *
  * rules:
@@ -590,16 +593,16 @@ export interface PlanStyles {
  */
 export interface TextReplace {
   op: "text.replace";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is every paragraph of the document: its body, tables, text boxes, headers, footers and notes, not its comments. */
   at: string;
   /** The exact text, as read shows it. */
   select: string;
   /** Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here. */
   with: string;
-  /** Which match of select, counting from 1; needed when select is there more than once. */
+  /** Which match of select in at, counting from 1; needed when select is there more than once. */
   occurrence?: number;
   /**
-   * Replace every match of `select` in the paragraph. Not with `occurrence`.
+   * Replace every match of `select` in `at`. Not with `occurrence`.
    * Default: false.
    */
   all?: boolean;
@@ -727,7 +730,7 @@ export interface TextInsert {
  *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, required. The exact text, as read shows it.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
- *   style              string, optional. The id of a character style of the document.
+ *   style              string, optional. The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it.
  *   bold               boolean, optional. true sets it, false turns it off, also where the style has it.
  *   italic             boolean, optional. true sets it, false turns it off, also where the style has it.
  *   underline          boolean, optional. true sets it, false turns it off, also where the style has it.
@@ -758,7 +761,7 @@ export interface TextFormat {
   select: string;
   /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
-  /** The id of a character style of the document. */
+  /** The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it. */
   style?: string;
   /** true sets it, false turns it off, also where the style has it. */
   bold?: boolean;
@@ -788,7 +791,7 @@ export interface TextFormat {
 /**
  * paragraph.insert
  *
- * Insert one paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. A new equation is LaTeX in an element of its own: `html` `Let <equation display="inline">x^2</equation> be the area.` With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
+ * Insert one paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`; a built-in one of Word the document lacks is added) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. A new equation is LaTeX in an element of its own: `html` `Let <equation display="inline">x^2</equation> be the area.` With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
@@ -797,7 +800,7 @@ export interface TextFormat {
  *   at                 address, required. A paragraph (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1) or a table that is not inside another (table:1) to insert beside, as read shows it, or $name.
  *   position           before|after, required. Before or after at.
  *   html               html, or a list of html, default "". The paragraph as read shows one, or its content alone; a list gives one paragraph per item.
- *   style              string, optional. The id of a paragraph style of the document. Left out: that of the paragraph beside it.
+ *   style              string, optional. The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it. Left out: that of the paragraph beside it.
  *   as                 string, optional. A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second.
  *
  * rules:
@@ -817,7 +820,7 @@ export interface ParagraphInsert {
    * Default: "".
    */
   html?: string | readonly string[];
-  /** The id of a paragraph style of the document. Left out: that of the paragraph beside it. */
+  /** The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it. Left out: that of the paragraph beside it. */
   style?: string;
   /** A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second. */
   as?: string;
@@ -894,7 +897,7 @@ export interface ParagraphDelete {
  *
  * fields:
  *   at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
- *   style              string, optional. The id of a paragraph style of the document.
+ *   style              string, optional. The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it.
  *   alignment          left|center|right|justify, optional. Where the lines stand.
  *   indent_left        points, optional. From the left margin, -1584 to 1584.
  *   indent_right       points, optional. From the right margin, -1584 to 1584.
@@ -923,7 +926,7 @@ export interface ParagraphFormat {
   op: "paragraph.format";
   /** One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs. */
   at: string | readonly string[];
-  /** The id of a paragraph style of the document. */
+  /** The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it. */
   style?: string;
   /** Where the lines stand. */
   alignment?: "left" | "center" | "right" | "justify";
@@ -1093,24 +1096,27 @@ export interface EquationDelete {
 /**
  * table.insert
  *
- * Insert a table: a `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. The table has no borders: table.format `borders` gives it some.
+ * Insert a table. `cells` gives its rows, each a list of cells with the inline content `paragraph.insert`'s `html` accepts, and the table has as many rows and columns as they need. For an empty table give `rows` and `columns` instead. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. Without `column_widths` each column is 120 points wide and Word fits it to its content. The table has no borders: table.format `borders` gives it some.
  *
  * example:
- *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
+ *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "cells": [["Item", "Cost"], ["Rent", "1200"]], "header": true}
  *
  * fields:
  *   at                 address, required. The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   position           before|after, required. Before or after at.
- *   rows               integer, required. 1 to 100.
- *   columns            integer, required. 1 to 100.
- *   cells              list of list of string, optional. The cells' content, a list for each row: inline HTML. Cells left out are empty.
+ *   cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
+ *   rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
+ *   columns            integer, optional. The number of columns of an empty table, 1 to 100. Leave it out with cells.
+ *   column_widths      list of points, optional. One width for each column, above 0, at most 1584.
+ *   header             boolean, optional. Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header).
  *   as                 string, optional. A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph.
  *
  * rules:
- *   table.insert dimensions must be 1..100
+ *   table.insert needs cells, or rows and columns for an empty table: 1 to 100 of each
  *   as must be a name of ASCII letters, digits, _ and -
- *   cells has at most rows rows
- *   each row of cells has at most columns cells
+ *   rows and columns, when given with cells, are the numbers of rows and columns cells has
+ *   column_widths has one width, above 0 and at most 1584 points, for each column
+ *   a length is a multiple of 0.05
  *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  *   a new <footnote> or <endnote> in it is invalid_operation
  *   refused when change_mode is track: inserting after the last block of a table cell
@@ -1121,12 +1127,16 @@ export interface TableInsert {
   at: string;
   /** Before or after at. */
   position: "before" | "after";
-  /** 1 to 100. */
-  rows: number;
-  /** 1 to 100. */
-  columns: number;
-  /** The cells' content, a list for each row: inline HTML. Cells left out are empty. */
+  /** The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty. */
   cells?: readonly (readonly string[])[];
+  /** The number of rows of an empty table, 1 to 100. Leave it out with cells. */
+  rows?: number;
+  /** The number of columns of an empty table, 1 to 100. Leave it out with cells. */
+  columns?: number;
+  /** One width for each column, above 0, at most 1584. */
+  column_widths?: readonly number[];
+  /** Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header). */
+  header?: boolean;
   /** A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph. */
   as?: string;
 }

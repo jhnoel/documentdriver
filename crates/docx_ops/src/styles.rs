@@ -105,114 +105,18 @@ impl Plan {
     /// DefineStyles installs all definitions in the same transaction as their uses.
     /// Refuse ambiguous or misplaced parts rather than adding a second styles part.
     pub fn define_styles(&self, ws: &Rc<docx_edit::Workspace>) -> gostd::Result<()> {
-        /// cannot refuses the definitions: what is wrong, and its detail.
-        fn cannot(what: &str, detail: &str) -> gostd::Error {
+        let cannot = |what: &str, detail: &str| {
             unreadable(
                 "styles",
                 format!("the plan's styles cannot be defined: {what}"),
                 detail,
             )
-        }
-        let env = Env {
-            ws: Some(ws.clone()),
-            ..Default::default()
         };
-        let name = format!("/{}", env.styles_part());
-        let pkg = ws.package();
-        let rels = pkg.rels(ws.document_part()).map_err(|err| {
-            cannot(
-                "the document's relationships cannot be read",
-                &fault_text(&err),
-            )
-        })?;
-        let mut found = false;
-        for r in rels.all() {
-            if !ctypes::is(&r.type_, ctypes::REL_STYLES) {
-                continue;
-            }
-            let target = rels.target_part(&r).ok();
-            if r.external() || found || target.as_ref() != Some(&name) || !pkg.has(&name) {
-                return Err(cannot(
-                    "the document has no single styles part",
-                    &format!("the main document's styles relationships do not name exactly {name}"),
-                ));
-            }
-            found = true;
-        }
-        if !found {
-            if pkg.has(&name) {
-                return Err(cannot(
-                    "the document's styles part is not related to it",
-                    &format!("{name} exists without a styles relationship"),
-                ));
-            }
-            // AddPart writes it in the main document's conformance class.
-            ws.add_part(
-                ctypes::REL_STYLES,
-                ctypes::CT_WORDPROCESSINGML_STYLES,
-                &name,
-                &format!(r#"<w:styles xmlns:w="{}"/>"#, model::NSW),
-            )
-            .map_err(|err| cannot("a styles part cannot be added", &fault_text(&err)))?;
-        }
-        let unread = |err: Option<&gostd::Error>| {
-            cannot(
-                "the document's styles cannot be read",
-                &root_fault(&name, err, "w:styles"),
-            )
-        };
-        let h = ws.core().part(&name).map_err(|err| unread(Some(&err)))?;
+        let (h, name) = open_styles_part(ws, &cannot)?;
         let root = h.elem(0);
-        if !docx_edit::wml().is(root, "styles") {
-            return Err(unread(None));
-        }
-        ws.core()
-            .ensure_root_namespace(&name, "w", root.space(), false)
-            .map_err(|err| {
-                cannot(
-                    "the styles part cannot declare the WordprocessingML namespace",
-                    &fault_text(&err),
-                )
-            })?;
-        let mut taken = HashSet::new();
         // A new definition must not silently activate an unresolved reference in
         // an unrelated paragraph, numbering level, or another style.
-        let mut parts = ws
-            .story_parts()
-            .map_err(|err| cannot("the document's parts cannot be listed", &fault_text(&err)))?;
-        let numbering = ws.numbering_part().map_err(|err| {
-            cannot(
-                "the document's list definitions (numbering) cannot be read",
-                &fault_text(&err),
-            )
-        })?;
-        parts.extend(numbering);
-        parts.push(name.clone());
-        let wml = docx_edit::wml();
-        for part in &parts {
-            let Ok(doc) = ws.tree(part) else {
-                continue; // A damaged story cannot contribute readable styles.
-            };
-            doc.node().walk(&mut |n| {
-                if model::is_element(n)
-                    && matches!(
-                        n.local(),
-                        "pStyle"
-                            | "rStyle"
-                            | "tblStyle"
-                            | "basedOn"
-                            | "next"
-                            | "link"
-                            | "styleLink"
-                            | "numStyleLink"
-                    )
-                    && wml.has(n)
-                {
-                    taken.insert(casefold::simple(&model::attr_or(n, "val")));
-                }
-                true
-            });
-        }
+        let mut taken = referenced_styles(ws, &name, &cannot)?;
         let mut kinds: BTreeMap<String, String> = BTreeMap::new();
         for n in root.children_seq() {
             if !model::is_w(n, "style") {
@@ -276,8 +180,132 @@ impl Plan {
     }
 }
 
+/// Cannot makes the refusal of a style definition: what is wrong, and its
+/// detail.
+pub(crate) type Cannot<'a> = &'a dyn Fn(&str, &str) -> gostd::Error;
+
+/// open_styles_part opens the styles part beside the main document part for
+/// new definitions, and names it. A document without one gets it; one whose
+/// styles part is ambiguous, misplaced or unreadable is refused.
+pub(crate) fn open_styles_part(
+    ws: &Rc<docx_edit::Workspace>,
+    cannot: Cannot<'_>,
+) -> gostd::Result<(Rc<ooxml_edit::Handle>, String)> {
+    let env = Env {
+        ws: Some(ws.clone()),
+        ..Default::default()
+    };
+    let name = format!("/{}", env.styles_part());
+    let pkg = ws.package();
+    let rels = pkg.rels(ws.document_part()).map_err(|err| {
+        cannot(
+            "the document's relationships cannot be read",
+            &fault_text(&err),
+        )
+    })?;
+    let mut found = false;
+    for r in rels.all() {
+        if !ctypes::is(&r.type_, ctypes::REL_STYLES) {
+            continue;
+        }
+        let target = rels.target_part(&r).ok();
+        if r.external() || found || target.as_ref() != Some(&name) || !pkg.has(&name) {
+            return Err(cannot(
+                "the document has no single styles part",
+                &format!("the main document's styles relationships do not name exactly {name}"),
+            ));
+        }
+        found = true;
+    }
+    if !found {
+        if pkg.has(&name) {
+            return Err(cannot(
+                "the document's styles part is not related to it",
+                &format!("{name} exists without a styles relationship"),
+            ));
+        }
+        // AddPart writes it in the main document's conformance class.
+        ws.add_part(
+            ctypes::REL_STYLES,
+            ctypes::CT_WORDPROCESSINGML_STYLES,
+            &name,
+            &format!(r#"<w:styles xmlns:w="{}"/>"#, model::NSW),
+        )
+        .map_err(|err| cannot("a styles part cannot be added", &fault_text(&err)))?;
+    }
+    let unread = |err: Option<&gostd::Error>| {
+        cannot(
+            "the document's styles cannot be read",
+            &root_fault(&name, err, "w:styles"),
+        )
+    };
+    let h = ws.core().part(&name).map_err(|err| unread(Some(&err)))?;
+    let root = h.elem(0);
+    if !docx_edit::wml().is(root, "styles") {
+        return Err(unread(None));
+    }
+    ws.core()
+        .ensure_root_namespace(&name, "w", root.space(), false)
+        .map_err(|err| {
+            cannot(
+                "the styles part cannot declare the WordprocessingML namespace",
+                &fault_text(&err),
+            )
+        })?;
+    Ok((h, name))
+}
+
+/// referenced_styles are the ids the document's paragraphs, text, tables,
+/// lists and styles name, defined or not, in one case.
+pub(crate) fn referenced_styles(
+    ws: &Rc<docx_edit::Workspace>,
+    name: &str,
+    cannot: Cannot<'_>,
+) -> gostd::Result<HashSet<String>> {
+    let mut taken = HashSet::new();
+    let mut parts = ws
+        .story_parts()
+        .map_err(|err| cannot("the document's parts cannot be listed", &fault_text(&err)))?;
+    let numbering = ws.numbering_part().map_err(|err| {
+        cannot(
+            "the document's list definitions (numbering) cannot be read",
+            &fault_text(&err),
+        )
+    })?;
+    parts.extend(numbering);
+    parts.push(name.to_string());
+    let wml = docx_edit::wml();
+    for part in &parts {
+        let Ok(doc) = ws.tree(part) else {
+            continue; // A damaged story cannot contribute readable styles.
+        };
+        doc.node().walk(&mut |n| {
+            if model::is_element(n)
+                && matches!(
+                    n.local(),
+                    "pStyle"
+                        | "rStyle"
+                        | "tblStyle"
+                        | "basedOn"
+                        | "next"
+                        | "link"
+                        | "styleLink"
+                        | "numStyleLink"
+                )
+                && wml.has(n)
+            {
+                taken.insert(casefold::simple(&model::attr_or(n, "val")));
+            }
+            true
+        });
+    }
+    Ok(taken)
+}
+
 impl Env {
-    /// characterStyle looks up declared character styles once per operation.
+    /// characterStyle reports whether the document has character style id,
+    /// looked up once per operation; it gets a built-in one of Word it lacks
+    /// (provide_style).
     pub(crate) fn character_style(&self, id: &str) -> bool {
         if self.character_styles.borrow().is_empty() {
             // The empty id, never a style, marks the styles as looked up.
@@ -291,13 +319,9 @@ impl Env {
             }
             self.character_styles.replace(found);
         }
+        let found = self.character_styles.borrow().get(id).copied();
         !id.is_empty()
-            && self
-                .character_styles
-                .borrow()
-                .get(id)
-                .copied()
-                .unwrap_or(false)
+            && found.unwrap_or_else(|| self.provide_style("html", id, "character").unwrap_or(false))
     }
 }
 

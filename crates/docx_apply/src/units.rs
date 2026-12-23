@@ -58,6 +58,7 @@ impl Changes<'_> {
     /// differently, in read's shape, under its final address:
     ///
     ///   - the document, for its properties and settings that changed;
+    ///   - a style that is new, under "style:" and its id;
     ///   - a section, for its own properties, or for the content of its
     ///     headers and footers that has no address (ruling B38);
     ///   - a table, for its structure or format;
@@ -86,6 +87,9 @@ impl Changes<'_> {
         let mut changed = Vec::new();
         if let Some(document) = document_changes(was, read) {
             changed.push((DOCUMENT.to_string(), 0, document));
+        }
+        for (id, unit) in new_styles(was, read) {
+            changed.push((id, 0, unit));
         }
         let deleted = removals_of(self.gone);
         let tables = tables_of(before, now);
@@ -366,6 +370,21 @@ pub(crate) fn address(unit: &Object) -> Option<String> {
         Some(Value::String(id)) => Some(id.clone()),
         _ => None,
     }
+}
+
+/// new_styles are the styles of now that was does not define, each under
+/// "style:" and its id.
+fn new_styles(was: &Object, now: &Object) -> Vec<(String, Object)> {
+    let old = by_id(was, "styles");
+    addressed(now, "styles")
+        .filter(|(id, _)| !old.contains_key(id))
+        .map(|(id, unit)| {
+            let id = format!("style:{id}");
+            let mut unit = unit.clone();
+            unit.insert("id".into(), id.as_str().into());
+            (id, unit)
+        })
+        .collect()
 }
 
 /// addressed are the entries of the list o holds under kind that have an

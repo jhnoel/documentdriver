@@ -127,6 +127,7 @@ mod table_structure;
 mod targets;
 mod tokens;
 mod types;
+mod word_styles;
 
 pub use addresses::*;
 pub use build::*;

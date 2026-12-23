@@ -212,6 +212,7 @@ impl Env {
             return self.on_own_story(c, sect, ref_, part, || self.set_story(c, at, k, src, given));
         }
 
+        self.story_styles(&paras, part.as_deref())?;
         let sh = self.section_handle(sect)?;
         if kind == "first" {
             self.title_page(&sh, sect)?;
@@ -239,6 +240,33 @@ impl Env {
             &tables,
         )?;
         self.deleted.borrow_mut().extend(del);
+        Ok(())
+    }
+
+    /// story_styles gives the document the built-in styles paras names and it
+    /// lacks (provide_style). Another style it does not define is refused,
+    /// unless a paragraph of the story in part names it already.
+    fn story_styles(&self, paras: &[Para], part: Option<&str>) -> gostd::Result<()> {
+        for p in paras {
+            let id = build::style_of(&p.attrs);
+            if id.is_empty() || self.provide_style("html", &id, "paragraph")? {
+                continue;
+            }
+            let named = match part {
+                Some(part) => {
+                    let mut named = false;
+                    self.story_root(part)?.walk(&mut |n| {
+                        named |= model::is_w(n, "pStyle") && model::attr_or(n, "val") == id;
+                        !named
+                    });
+                    named
+                }
+                None => false,
+            };
+            if !named {
+                return Err(self.undeclared("html", &id, &format!(" (from <{}>)", p.attrs.tag)));
+            }
+        }
         Ok(())
     }
 

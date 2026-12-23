@@ -23,7 +23,7 @@ pub struct InsertParagraph {
     #[tag(
         json = "style",
         default_ = "null",
-        doc = "The id of a paragraph style of the document. Left out: that of the paragraph beside it."
+        doc = "The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it. Left out: that of the paragraph beside it."
     )]
     pub style: Option<String>,
     #[tag(
@@ -116,15 +116,8 @@ impl InsertParagraph {
             if !fault.is_empty() {
                 return Err(style_unreadable("style", style, &fault));
             }
-            if !paragraph_style_declared(styles, style) {
-                return Err(reject(
-                    "not_found",
-                    "style",
-                    format!(
-                        "style {} is not a declared paragraph style — paragraph.insert requires an existing paragraph style",
-                        gostd::fmt::q(style)
-                    ),
-                ));
+            if !env.provide_style("style", style, "paragraph")? {
+                return Err(env.undeclared("style", style, ""));
             }
         } else {
             for (c, field) in contents.iter().zip(&fields) {
@@ -138,16 +131,8 @@ impl InsertParagraph {
                 if !fault.is_empty() {
                     return Err(style_unreadable(field, &id, &fault));
                 }
-                if !paragraph_style_declared(styles, &id) {
-                    return Err(reject(
-                        "not_found",
-                        field,
-                        format!(
-                            "style {} (from <{}>) is not a declared paragraph style of the document",
-                            gostd::fmt::q(&id),
-                            attrs.tag
-                        ),
-                    ));
+                if !env.provide_style(field, &id, "paragraph")? {
+                    return Err(env.undeclared(field, &id, &format!(" (from <{}>)", attrs.tag)));
                 }
             }
         }

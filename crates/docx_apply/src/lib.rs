@@ -114,3 +114,5 @@ mod table_addresses_test;
 mod table_structure_test;
 #[cfg(test)]
 mod track_sequence_test;
+#[cfg(test)]
+mod word_styles_test;

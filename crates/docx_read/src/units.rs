@@ -3,7 +3,7 @@ use crate::*;
 /// Units returns the units of a document read with --kind document in
 /// the markup view lists besides paragraphs, with cell properties inline: "tables",
 /// "sections" and, when there are threads, "comments"; then the "bookmarks"
-/// of --kind bookmarks, the "properties", and "even_and_odd", whether even
+/// of --kind bookmarks, the "styles" of --kind styles, the "properties", and "even_and_odd", whether even
 /// pages have headers and footers of their own. The edit result
 /// reads its changed units with it from the models apply already holds,
 /// rather than reading the whole document twice.
@@ -18,6 +18,8 @@ pub fn units(st: &docx_model::Document) -> Object {
         value.insert("comments".into(), threads.into());
     }
     value.extend(list_bookmarks(st));
+    // Styles that cannot be read are none here; the read's note says so.
+    value.extend(list_styles(&st.pkg).unwrap_or_default());
     value.insert("properties".into(), properties(&st.pkg).into());
     value.insert("even_and_odd".into(), even_and_odd(st).into());
     drop_null_members(&mut value);

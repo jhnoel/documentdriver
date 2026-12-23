@@ -1,7 +1,6 @@
 use crate::*;
 use docx_html::{Atom, AtomKind};
 use docx_model::{LeafKind, attr, child_w, classify, is_element, is_local, is_w};
-use gostd::fmt::q;
 use ooxml_tree::Node;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
@@ -442,7 +441,7 @@ impl ReplaceParagraph {
         }
 
         // New paragraph properties, checked before anything changes.
-        let (styles, fault) = env.read_styles();
+        let (_, fault) = env.read_styles();
         let mut style = String::new();
         if let Some(attrs) = &c.attrs {
             style = docx_build::style_of(attrs);
@@ -453,16 +452,8 @@ impl ReplaceParagraph {
             if changes && !fault.is_empty() {
                 return Err(style_unreadable("html", &style, &fault));
             }
-            if changes && !paragraph_style_declared(styles.as_deref(), &style) {
-                return Err(reject(
-                    "not_found",
-                    "html",
-                    format!(
-                        "style {} (from <{}>) is not a declared paragraph style of the document",
-                        q(&style),
-                        attrs.tag
-                    ),
-                ));
+            if changes && !env.provide_style("html", &style, "paragraph")? {
+                return Err(env.undeclared("html", &style, &format!(" (from <{}>)", attrs.tag)));
             }
             if attrs.css.ok
                 && let Err(err) = docx_html::paragraph_properties(&attrs.css.v)

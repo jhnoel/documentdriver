@@ -14,7 +14,7 @@ fn open(path: &str) -> std::rc::Rc<opc::Package> {
 }
 
 /// with is the package at path with the part name set to body.
-fn with(path: &str, name: &str, body: &[u8]) -> (TempDir, String) {
+pub(crate) fn with(path: &str, name: &str, body: &[u8]) -> (TempDir, String) {
     let p = open(path);
     let mut members: std::collections::BTreeMap<String, Vec<u8>> = p
         .names()
@@ -192,4 +192,43 @@ fn header_root() {
     }
     let delete = r#"[{"op":"header.delete","at":"section:1"}]"#;
     assert_eq!(outcome(&src, DIRECT, delete), [""; 3]);
+}
+
+/// A section property the schema does not have stays where it is, and what
+/// an operation adds goes to its own place among the known ones.
+#[test]
+fn unknown_section_property() {
+    let (_dir, src) = write_docx(BODY);
+    let odd = r#"<w:sectPr><w:zzz w:val="1"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>"#;
+    let xml = main_xml(&src).replace("<w:sectPr/>", odd);
+    let (_dir, src) = with(&src, "word/document.xml", xml.as_bytes());
+    for mode in [DIRECT, TRACK] {
+        let dir = TempDir::new();
+        let out = dir.file("out.docx");
+        run_plan(&src, &out, mode, HEADER).unwrap();
+        let xml = main_xml(&out);
+        let at = |s: &str| xml.find(s).unwrap_or_else(|| panic!("{mode} {s}: {xml}"));
+        assert!(at("<w:headerReference") < at("<w:pgSz"), "{xml}");
+        assert_eq!(xml.matches(r#"<w:zzz w:val="1"/>"#).count(), 1, "{xml}");
+    }
+}
+
+/// A paragraph beside the body is shown, and nothing can be put next to it:
+/// the document element holds one body.
+#[test]
+fn paragraph_outside_the_body() {
+    let (_dir, src) = write_docx(BODY);
+    let outside = r#"<w:p w14:paraId="0000000F"><w:r><w:t>out</w:t></w:r></w:p></w:document>"#;
+    let xml = main_xml(&src).replace("</w:document>", outside);
+    let (_dir, src) = with(&src, "word/document.xml", xml.as_bytes());
+    let op = r#"[{"op":"paragraph.insert","at":"0000000F","position":"after","html":"x"}]"#;
+    for mode in [DIRECT, TRACK] {
+        let [code, path, why] = outcome(&src, mode, op);
+        assert_eq!(
+            (&*code, &*path),
+            ("unreadable_target", "ops[0].at"),
+            "{why}"
+        );
+        assert!(why.contains("w:document"), "{why}");
+    }
 }
