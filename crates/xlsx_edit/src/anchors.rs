@@ -27,9 +27,13 @@ impl Sheet {
         let (row, col) = (i64::from(k.row), i64::from(k.col));
         let mut live = self.live.borrow_mut();
         let at = live.binary_search_by_key(&(row, col), |a| (a.row, a.col));
-        match (at, anchor_of(row, col, raw)) {
+        let (was, now) = (at.ok().map(|i| live[i]), anchor_of(row, col, raw));
+        if was == now {
+            return;
+        }
+        self.arrays_edited(was, now);
+        match (at, now) {
             (Err(_), None) => {}
-            (Ok(i), Some(now)) if live[i] == now => {}
             (Ok(i), Some(now)) => Rc::make_mut(&mut live)[i] = now,
             (Err(i), Some(now)) => Rc::make_mut(&mut live).insert(i, now),
             (Ok(i), None) => {
@@ -93,7 +97,8 @@ mod tests {
     /// After every edit of a random sequence (cells written, deleted,
     /// cleared and given back their first bytes, refused writes, and the
     /// text rewritten) Anchors is what a scan of the sheet's current text
-    /// finds.
+    /// finds, and array_at the first of them that holds a cell. The refs
+    /// overlap.
     #[test]
     fn anchors_follow_edits() {
         const ROWS: i64 = 12;
@@ -146,6 +151,17 @@ mod tests {
                     fresh_anchors(&s),
                     "seed {seed} step {step}: {what} at {row},{col}"
                 );
+                for (row, col) in (1..=ROWS + 3).flat_map(|r| (1..=COLS + 2).map(move |c| (r, c))) {
+                    let holds = |a: &&xlsx_sheet::Anchor| {
+                        let (r1, c1, r2, c2) = a.ref_.bounds();
+                        (r1, c1) != (r2, c2) && a.ref_.contains(row, col)
+                    };
+                    assert_eq!(
+                        s.array_at(row, col),
+                        got.iter().find(holds).copied(),
+                        "seed {seed} step {step}: the array at {row},{col}"
+                    );
+                }
             }
             assert_eq!(ix.anchors(), first, "seed {seed}: the index's own list");
         }

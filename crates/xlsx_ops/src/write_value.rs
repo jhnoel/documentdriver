@@ -55,7 +55,7 @@ impl Env {
             raw: c.raw,
             style: style.max(0),
             date1904: self.ws.date1904(),
-            anchors: s.anchors(),
+            array: s.array_at(row, col),
             tables,
             ..CellFacts::default()
         })
@@ -89,8 +89,6 @@ impl Env {
             }
             _ => self.qualify(e, &s.name(), field),
         })?;
-        // The edit below changes the sheet's anchors: do not hold them.
-        drop(f);
         if w.unshare {
             self.unshare(s, row, col).map_err(edit)?;
         }
