@@ -844,7 +844,10 @@ paragraph without an address is left out with a note at its part.
 - **Insertion points and ranges.** Text inserted after a selection goes
   after the comment and bookmark ranges that end there, and text
   inserted before one goes before those that start there; the end of a
-  paragraph is after every marker.
+  paragraph is after every marker. A direct replacement of text wholly
+  inside a comment's range stays inside it, and one that holds the whole
+  range keeps the comment on the new text; a selection that crosses one
+  edge of a range is `operation_failed`.
 - **Direct edits and pending revisions.** A direct operation that
   replaces the whole of some content (a header, a paragraph) removes it
   with the revisions it held and leaves no empty mark; one that would
