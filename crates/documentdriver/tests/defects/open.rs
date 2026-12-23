@@ -64,6 +64,7 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
     let (part, kind, root) = f.main;
     let with = |name: &str, body: &str| changed(&src, &[(name, Some(body))]);
     let (two, rel) = two_main_rels(&src, part);
+    let rels = String::from_utf8(parts(&src).remove(RELS).unwrap()).unwrap();
     vec![
         case(
             "no main relationship",
@@ -74,6 +75,16 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
             "relationships not well formed",
             with(RELS, "<Relationships"),
             "/_rels/.rels is not well-formed XML (line ",
+        ),
+        case(
+            "relationships under another root",
+            with(RELS, &rels.replace("Relationships", "Types")),
+            "_rels/.rels has the root Types, not Relationships",
+        ),
+        case(
+            "relationships in another namespace",
+            with(RELS, &rels.replace("package/2006/relationships\">", "x\">")),
+            "_rels/.rels has a root outside the namespace of package relationships",
         ),
         case(
             "two main relationships",
@@ -286,6 +297,50 @@ fn content_types_defects() {
                     "{what}: {e:?}"
                 );
             }
+        }
+    }
+}
+
+/// The main part's relationships under another root are as unreadable as
+/// ones that are not well formed: every command ends alike, and what the
+/// tool says names the part.
+#[test]
+fn main_part_relationships_under_another_root() {
+    for f in &FORMATS {
+        let src = (f.base)();
+        let (dir, file) = f.main.0.rsplit_once('/').unwrap();
+        let name = format!("{dir}/_rels/{file}.rels");
+        let body = String::from_utf8(parts(&src).remove(&name).unwrap()).unwrap();
+        let other = changed(
+            &src,
+            &[(&name, Some(&body.replace("Relationships", "Types")))],
+        );
+        let broken = changed(&src, &[(&name, Some("<Relationships"))]);
+        let edit = f.plan(&(f.edit)(&src));
+        let register = f.plan(f.other);
+        for args in [
+            &["read"][..],
+            &["apply", &edit, "--dry-run"],
+            &["apply", &register, "--dry-run"],
+        ] {
+            let run = |doc: &str| {
+                let mut all = vec![f.name, args[0], doc];
+                all.extend(&args[1..]);
+                run_in("", &all)
+            };
+            let (got, want) = (run(&other), run(&broken));
+            let what = format!("{}: {args:?}: {}{}", f.name, got.stdout, got.stderr);
+            assert_eq!(got.code, want.code, "{what}\nnot as {}", want.stderr);
+            if got.code == 0 {
+                continue;
+            }
+            let code = |d: &Done| {
+                let v = gostd::json::parse(d.stderr.as_bytes()).unwrap();
+                let errors = v.get("errors").and_then(|e| e.as_array()).unwrap().to_vec();
+                (field(&errors[0], "code"), field(&errors[0], "path"))
+            };
+            assert_eq!(code(&got), code(&want), "{what}");
+            assert!(!got.stderr.contains("zip member is damaged"), "{what}");
         }
     }
 }
