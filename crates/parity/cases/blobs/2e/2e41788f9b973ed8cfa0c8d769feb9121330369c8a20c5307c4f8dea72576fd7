@@ -19,11 +19,13 @@
   ],
   "names": [
     {
+      "id": "name:Rate",
       "name": "Rate",
       "scope": "workbook",
       "refers_to": "=0.2"
     },
     {
+      "id": "name:Costs",
       "name": "Costs",
       "scope": "workbook",
       "refers_to": "=Budget!$B$2:$B$3"

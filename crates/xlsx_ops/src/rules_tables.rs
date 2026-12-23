@@ -1,4 +1,5 @@
 use crate::*;
+use gostd::strings::equal_fold;
 use xlsx_formula::RangeKind;
 
 /// table.add's rules. A table's name follows the
@@ -28,6 +29,14 @@ pub(crate) fn table_add_rules() -> Vec<Rule> {
             "style",
             |o: &TableAdd| o.style.as_ref().is_some_and(|s| !link_text(s)),
             r#"{"op":"table.add","at":"Budget!A1:C10","name":"Sales","style":""}"#,
+        ),
+        rule(
+            "id is table: and the name",
+            "id",
+            |o: &TableAdd| {
+                (o.id.as_ref()).is_some_and(|id| !equal_fold(id, &xlsx_model::table_id(&o.name)))
+            },
+            r#"{"op":"table.add","at":"Budget!A1:C10","name":"Sales","id":"table:Costs"}"#,
         ),
     ]
 }

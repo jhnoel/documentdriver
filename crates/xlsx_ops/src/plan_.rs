@@ -89,18 +89,22 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         });
     }
     if comments && author.is_none() {
-        d.fail(
+        let err = cli::err!(
             cli::CODE_INVALID_PLAN,
             "author",
-            &*env.root,
-            "missing field \"author\": a plan that adds a comment names who made it",
+            "missing field \"author\": a plan that adds a comment names who made it"
         );
+        d.add(err.with_hint(AUTHOR_HINT), Some(&*env.root));
     }
     if !d.errs().is_empty() {
         return (None, d.errs().clone());
     }
     (Some(p), cli::Errors::default())
 }
+
+/// AUTHOR_HINT is the line a plan without an author needs.
+const AUTHOR_HINT: &str =
+    r#"beside "ops", add "author": "Your Name" (the name to show on the comment)"#;
 
 /// NewPlan builds a plan from Go values, for tests and create: each spec
 /// is a pointer to an op struct of the table. The rules are not checked

@@ -25,7 +25,8 @@ class Document(_Document):
 
     def read(self, sheet_or_range: Optional[str] = None, *, sheet: Optional[str] = None, range: Optional[str] = None,
              view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False,
-             limit: Optional[int] = None, kind: Optional[Literal["workbook", "comments"]] = None,
+             limit: Optional[int] = None,
+             kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None,
              detail: Optional[Literal["styles"]] = None) -> Result:
         r"""Show the workbook, or the cells of a sheet or range.
 
@@ -33,10 +34,10 @@ class Document(_Document):
         document never changes. A refused call raises EngineError.
 
         Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
-        (id, name, state, stored dimension, freeze, tables), names (name, scope,
-        refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
-        and notes. freeze is the first cell that scrolls, left out when nothing is
-        frozen; comments is how many a sheet has, left out when none. With
+        (id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+        refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+        hazards and notes. freeze is the first cell that scrolls, left out when
+        nothing is frozen; comments is how many a sheet has, left out when none. With
         `sheet="Budget"` (its used range) or `range`: the cells, keyed by address
         ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
         rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
@@ -61,8 +62,13 @@ class Document(_Document):
         own cell included, also have "array":"cse", and those of a data table
         "array":"data_table".
 
-        `kind="comments"` returns {"comments"}: at, author and text of each, with
-        threaded and replies for a threaded comment.
+        `kind="names"` and `kind="tables"` print {"names"} and {"tables"} alone, as
+        the summary has them; with `sheet`, the names scoped to the sheet. A table's
+        entry, with op, is the table.add that makes it. `kind="styles"` returns
+        {"styles","columns","rows"}, what `detail="styles"` adds, for every worksheet;
+        a sheet that cannot be read is left out with a note. `kind="comments"` returns
+        {"comments"}: at, author and text of each, with threaded and replies for a
+        threaded comment.
 
         At most `limit` cells (default 10000; 0 is no limit), cut at a whole row, and
         at most 64 MiB: a cut read has truncated.next, the range to read next, and a
@@ -93,9 +99,9 @@ class Document(_Document):
               rectangle once, in groups (cells are then not in row order)
           limit: int - at most n cells, cut at a whole row (default 10000; 0 is no
               limit)
-          kind: "workbook" | "comments" - what to list (default workbook, with its
-              names and tables; comments: every cell comment, with `sheet` one
-              sheet's)
+          kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
+              list: workbook (default), with its names and tables, or names, tables,
+              styles or comments alone, with `sheet` one sheet's
           detail: "styles" - with `sheet` or `range`: add styles, the stored
               cells' formats in range.format's fields, and columns and rows, the
               widths and heights set by hand
@@ -141,6 +147,43 @@ class Document(_Document):
         return self._json("find", (("--ignore-case", ignore_case), ("--sheet", sheet), ("--view", view),
                           ("--limit", limit)), (query,))
 
+    def find_text(self, query: str, *, ignore_case: bool = False, sheet: Optional[str] = None,
+                  view: Optional[Literal["values", "formulas"]] = None, limit: Optional[int] = None) -> str:
+        r"""The same as find, as TEXT text.
+
+        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
+        replaced. This document never changes. A refused call raises EngineError.
+
+        Returns {"base", "matches", "notes"}: one entry per cell whose value
+        (`view="values"`, the default) or formula (`view="formulas"`) contains the
+        query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
+        was found in, and the value as read shows it (a formula as "=..."). A match
+        with not_replaceable is one text.replace refuses, and why:
+          formula       a formula's result, or with `view="formulas"` the formula
+          not_text      a number, boolean, date, time or error
+          table_header  in the header row of a table
+          rich_text     a cell whose text has parts with formats of their own
+
+        Values match as read returns them: numbers in their shortest form (1200, 0.5),
+        dates and times as their ISO text (2024-03-01), booleans as true and false,
+        errors as #N/A. The empty query matches every cell with a value (or formula).
+        At most `limit` matches (default 10000; 0 is no limit); a cut search has
+        truncated.after, the last cell matched, and a note. Exactly `limit` matches
+        are not cut. A search also stops at 64 MiB of output. Hidden sheets are
+        searched.
+
+        Keyword arguments:
+          ignore_case: bool - match letters of either case (simple Unicode case
+              folding)
+          sheet: str - search one sheet, Budget or sheet:Budget (default every
+              worksheet, in tab order)
+          view: "values" | "formulas" - search the values (default) or the
+              formulas
+          limit: int - at most n matches (default 10000; 0 is no limit)
+        """
+        return self._text("find", (("--ignore-case", ignore_case), ("--sheet", sheet), ("--view", view),
+                          ("--limit", limit), ("--format", "text")), (query,))
+
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None, recalc: bool = False,
               files: Optional[Files] = None) -> "Applied[Document]":
         r"""Apply a plan of operations, all or nothing.
@@ -165,8 +208,9 @@ class Document(_Document):
         LibreOffice still runs). `changed="ids"` returns each changed unit's id only;
         full (the default) returns each unit as read shows it. `recalc` computes
         formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores
-        them; without it a call with `recalc` is refused (operation_failed), and
-        fullCalcOnLoad and the stale_values hazard still apply.
+        them; when every formula got one, the workbook does not ask Excel to
+        recalculate and there is no stale_values hazard; without LibreOffice a call
+        with `recalc` is refused (operation_failed).
 
         changed has one unit for each thing the plan changed, at its address in the
         saved file: a cell or range {"id","cells"} (at most 10,000 cells, then

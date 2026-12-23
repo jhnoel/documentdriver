@@ -159,6 +159,7 @@ OVERVIEWS: Dict[str, str] = {
         "Methods:\n"
         "  doc.read(sheet_or_range=None, *, sheet, range, view, group, limit, kind, detail) - Show the workbook, or the cells of a sheet or range\n"
         "  doc.find(query, *, ignore_case, sheet, view, limit) - List the cells whose value or formula contains the query\n"
+        "  doc.find_text(query, *, ignore_case, sheet, view, limit) - The same as find, as TEXT text\n"
         "  doc.apply(plan, *, changed, recalc, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, recalc, files) - Check what apply would do, without making a document\n"
         "  xlsx.create(plan=None, *, recalc, files, engine) - Make a new workbook, optionally with a plan applied\n"

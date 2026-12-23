@@ -114,11 +114,8 @@ pub(crate) fn finish_units(
                 let Some(e) = find_name(names, &u.id) else {
                     continue;
                 };
-                cli::marshal(&NameUnit {
-                    was: org.was(&id).unwrap_or_default(),
-                    id,
-                    name_entry: e.clone(),
-                })?
+                let was = org.was(&id).unwrap_or_default();
+                cli::marshal(&NameUnit::new(e.clone(), was))?
             }
             UnitKind::UnitDocument => {
                 let was = xlsx_read::workbook(input, &opt)?.properties;
@@ -133,10 +130,7 @@ pub(crate) fn finish_units(
                 let Some(t) = find_table(&book()?.tables, &u.id) else {
                     continue;
                 };
-                cli::marshal(&TableUnit {
-                    id,
-                    table_entry: t.clone(),
-                })?
+                cli::marshal(t)?
             }
         };
         res.changed.push(RawMessage(shown));
@@ -301,14 +295,6 @@ pub(crate) struct SheetUnit {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub(crate) struct TableUnit {
-    #[tag(json = "id")]
-    pub id: String,
-    #[tag(embed)]
-    pub table_entry: xlsx_read::TableEntry,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct NameUnit {
     #[tag(json = "id")]
     pub id: String,
@@ -316,8 +302,20 @@ pub(crate) struct NameUnit {
     /// changed it.
     #[tag(json = "was,omitempty")]
     pub was: String,
+    /// The entry, whose id is ID.
     #[tag(embed)]
     pub name_entry: xlsx_read::NameEntry,
+}
+
+impl NameUnit {
+    /// new is the unit of e, which had the address was ("" for the same).
+    fn new(mut e: xlsx_read::NameEntry, was: String) -> NameUnit {
+        NameUnit {
+            id: std::mem::take(&mut e.id),
+            was,
+            name_entry: e,
+        }
+    }
 }
 
 /// DocumentUnit is the entry of the workbook's own settings: those that
@@ -427,19 +425,9 @@ pub(crate) fn drop_unread(
     let names = name_index(&wb.names);
     keep_changed(res, |id, shown| {
         let was = match key(id) {
-            Some(r) if r.kind == REF_TABLE => find_table(&wb.tables, id).map(|t| {
-                cli::marshal(&TableUnit {
-                    id: id.into(),
-                    table_entry: t.clone(),
-                })
-            }),
-            Some(_) => find_name(&names, id).map(|e| {
-                cli::marshal(&NameUnit {
-                    id: id.into(),
-                    name_entry: e.clone(),
-                    ..NameUnit::default()
-                })
-            }),
+            Some(r) if r.kind == REF_TABLE => find_table(&wb.tables, id).map(cli::marshal),
+            Some(_) => find_name(&names, id)
+                .map(|e| cli::marshal(&NameUnit::new(e.clone(), String::new()))),
             None => None,
         };
         Ok(was.transpose()?.is_none_or(|was| was != shown))
@@ -709,26 +697,25 @@ mod tests {
 
     #[test]
     fn units_are_encoded_flat() {
-        let table = TableEntry {
+        let entry = TableEntry {
+            id: "table:T1".into(),
+            at: "A!A1:A2".into(),
             name: "T1".into(),
-            sheet: "sheet:A".into(),
-            ref_: "A1:A2".into(),
+            header: true,
+            style: String::new(),
             columns: vec!["a".into()],
         };
-        let got = cli::marshal(&TableUnit {
-            id: "table:T1".into(),
-            table_entry: table,
-        })
-        .unwrap();
         assert_eq!(
-            String::from_utf8(got).unwrap(),
-            r#"{"id":"table:T1","name":"T1","sheet":"sheet:A","ref":"A1:A2","columns":["a"]}"#
+            String::from_utf8(cli::marshal(&entry).unwrap()).unwrap(),
+            r#"{"id":"table:T1","at":"A!A1:A2","name":"T1","header":true,"columns":["a"]}"#
         );
-        let got = cli::marshal(&NameUnit {
-            id: "name:Tax".into(),
-            name_entry: name("Tax", "workbook", "=1"),
-            ..NameUnit::default()
-        })
+        let got = cli::marshal(&NameUnit::new(
+            NameEntry {
+                id: "name:Tax".into(),
+                ..name("Tax", "workbook", "=1")
+            },
+            String::new(),
+        ))
         .unwrap();
         assert_eq!(
             String::from_utf8(got).unwrap(),

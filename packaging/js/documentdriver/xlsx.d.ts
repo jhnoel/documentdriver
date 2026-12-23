@@ -13,10 +13,10 @@ export class Document extends Base {
    * Show the workbook, or the cells of a sheet or range.
    *
    * Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
-   * (id, name, state, stored dimension, freeze, tables), names (name, scope,
-   * refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
-   * and notes. freeze is the first cell that scrolls, left out when nothing is
-   * frozen; comments is how many a sheet has, left out when none. With
+   * (id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+   * refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+   * hazards and notes. freeze is the first cell that scrolls, left out when
+   * nothing is frozen; comments is how many a sheet has, left out when none. With
    * `sheet: "Budget"` (its used range) or `range`: the cells, keyed by address
    * ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
    * rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
@@ -41,6 +41,11 @@ export class Document extends Base {
    * own cell included, also have "array":"cse", and those of a data table
    * "array":"data_table".
    *
+   * `kind: "names"` and `kind: "tables"` print {"names"} and {"tables"} alone, as
+   * the summary has them; with `sheet`, the names scoped to the sheet. A table's
+   * entry, with op, is the table.add that makes it. `kind: "styles"` returns
+   * {"styles","columns","rows"}, what `detail: "styles"` adds, for every
+   * worksheet; a sheet that cannot be read is left out with a note.
    * `kind: "comments"` returns {"comments"}: at, author and text of each, with
    * threaded and replies for a threaded comment.
    *
@@ -88,6 +93,9 @@ export class Document extends Base {
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
+  /** The same as find, as TEXT text. See {@link find}. */
+  findText(query: string, options?: FindOptions): Promise<string>;
+
   /**
    * Apply a plan of operations, all or nothing.
    *
@@ -106,9 +114,10 @@ export class Document extends Base {
    * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
    * still runs). `changed: "ids"` returns each changed unit's id only; full (the
    * default) returns each unit as read shows it. `recalc` computes formula values
-   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
-   * a call with `recalc` is refused (operation_failed), and fullCalcOnLoad and the
-   * stale_values hazard still apply.
+   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; when every
+   * formula got one, the workbook does not ask Excel to recalculate and there is
+   * no stale_values hazard; without LibreOffice a call with `recalc` is refused
+   * (operation_failed).
    *
    * changed has one unit for each thing the plan changed, at its address in the
    * saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
@@ -204,8 +213,8 @@ export interface ReadOptions extends CallOptions {
   group?: boolean;
   /** at most n cells, cut at a whole row (default 10000; 0 is no limit) */
   limit?: number;
-  /** what to list (default workbook, with its names and tables; comments: every cell comment, with `sheet` one sheet's) */
-  kind?: "workbook" | "comments";
+  /** what to list: workbook (default), with its names and tables, or names, tables, styles or comments alone, with `sheet` one sheet's */
+  kind?: "workbook" | "names" | "tables" | "styles" | "comments";
   /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand */
   detail?: "styles";
 }
@@ -354,16 +363,16 @@ export interface RangeClear {
 /**
  * text.replace
  *
- * Replaces exact text inside text cells of a range or a whole sheet. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
+ * Replaces exact text inside text cells of a range, a whole sheet or the whole workbook. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
  *
  * example:
  *   {"op": "text.replace", "at": "Budget!A2", "select": "2024", "with": "2025"}
  *
  * fields:
- *   at                 address, required. A range (Budget!A1:D10) or a sheet (sheet:Budget).
+ *   at                 address, required. A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet.
  *   select             string, required. Exact text to find: case-sensitive, no normalisation.
  *   with               string, required. The replacement text.
- *   occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order.
+ *   occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order.
  *   all                boolean, default false. Replace every match. Not with `occurrence`.
  *
  * rules:
@@ -373,13 +382,13 @@ export interface RangeClear {
  */
 export interface TextReplace {
   op: "text.replace";
-  /** A range (Budget!A1:D10) or a sheet (sheet:Budget). */
+  /** A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet. */
   at: string;
   /** Exact text to find: case-sensitive, no normalisation. */
   select: string;
   /** The replacement text. */
   with: string;
-  /** 1-based: which match, counting every match of every cell in row-major order. */
+  /** 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order. */
   occurrence?: number;
   /**
    * Replace every match. Not with `occurrence`.
@@ -1285,12 +1294,15 @@ export interface CommentDelete {
  *   name               string, required. The table's name, unique in the workbook among tables and defined names (ignoring case): starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference; at most 255 characters.
  *   header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and no filter, and its columns are named Column1, Column2, ...
  *   style              string, optional. The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none.
+ *   columns            list of string, optional. The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ...
+ *   id                 string, optional. The table's address, as read lists it: table: and the name. It adds nothing.
  *
  * rules:
  *   at must be a cell or an area, not whole rows or columns
  *   a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
  *   a table with a header row has at least two rows: the header and a data row
  *   style must be a non-empty text without control characters
+ *   id is table: and the name
  */
 export interface TableAdd {
   op: "table.add";
@@ -1302,6 +1314,10 @@ export interface TableAdd {
   header?: boolean;
   /** The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none. */
   style?: string;
+  /** The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ... */
+  columns?: readonly string[];
+  /** The table's address, as read lists it: table: and the name. It adds nothing. */
+  id?: string;
 }
 
 /**

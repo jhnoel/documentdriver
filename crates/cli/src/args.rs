@@ -211,6 +211,10 @@ impl Command {
             }
             p.values.insert(f.name, val);
         }
+        if p.is_text() && p.has("pretty") {
+            let message = "--pretty does not go with --format text: its output is not JSON";
+            return Err(self.usage_err(tool, "--pretty", message.into()));
+        }
         let n = self.args.len() + self.optional.len();
         if let Some(place) = self.place.as_ref().filter(|_| p.args.len() > n) {
             let arg = p.args.remove(n);

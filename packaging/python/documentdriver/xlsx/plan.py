@@ -216,16 +216,16 @@ class Plan(_Plan):
                      all: Optional[bool] = None) -> "Plan":
         r"""text.replace
 
-        Replaces exact text inside text cells of a range or a whole sheet. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
+        Replaces exact text inside text cells of a range, a whole sheet or the whole workbook. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
 
         example:
           plan.text_replace(at="Budget!A2", select="2024", with_="2025")
 
         fields:
-          at                 address, required. A range (Budget!A1:D10) or a sheet (sheet:Budget).
+          at                 address, required. A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet.
           select             string, required. Exact text to find: case-sensitive, no normalisation.
           with               string, required. The replacement text.
-          occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order.
+          occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order.
           all                boolean, default false. Replace every match. Not with `occurrence`.
 
         rules:
@@ -847,7 +847,9 @@ class Plan(_Plan):
         return self._op("comment.delete", ("at", at))
 
     def table_add(self, *, at: str, name: str, header: Optional[bool] = None,
-                  style: Optional[str] = None) -> "Plan":
+                  style: Optional[str] = None,
+                  columns: Optional[Union[List[str], Tuple[str, ...]]] = None,
+                  id: Optional[str] = None) -> "Plan":
         r"""table.add
 
         Makes a range an Excel table (a ListObject) with a header row of column names and a filter on it, as Excel's Format as Table does. The cells' values and formats are not changed. The table has no totals row. A table of that name at that range, with the same header and style, writes nothing.
@@ -860,15 +862,18 @@ class Plan(_Plan):
           name               string, required. The table's name, unique in the workbook among tables and defined names (ignoring case): starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference; at most 255 characters.
           header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and no filter, and its columns are named Column1, Column2, ...
           style              string, optional. The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none.
+          columns            list of string, optional. The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ...
+          id                 string, optional. The table's address, as read lists it: table: and the name. It adds nothing.
 
         rules:
           at must be a cell or an area, not whole rows or columns
           a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
           a table with a header row has at least two rows: the header and a data row
           style must be a non-empty text without control characters
+          id is table: and the name
         """
         return self._op("table.add", ("at", at), ("name", name), ("header", header),
-                        ("style", style))
+                        ("style", style), ("columns", columns), ("id", id))
 
     def table_delete(self, *, at: str) -> "Plan":
         r"""table.delete

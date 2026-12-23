@@ -4423,6 +4423,14 @@ save that changes a value, a formula or the structure:
 A no-op plan writes nothing. This is the second stated exception to the
 contract's byte-for-byte rule (draft §9).
 
+With `--recalc` (Rust, 2026-12-23), when LibreOffice gave every formula
+of the workbook a value, `fullCalcOnLoad` is not set, one the input had
+goes, and `stale_values` is not reported. Not every formula counts as
+given: a `#NAME?` (LibreOffice's answer to a function it does not have),
+a formula it left out, a sheet that cannot be read, and an array formula
+or data table of more than one cell, of which only the first is written.
+Then the flag and the hazard stay.
+
 ### Integrity
 
 - **Schema.** `internal/ooxml/schema` tabulates sml (`sml.xsd`, prefix
@@ -4594,7 +4602,7 @@ then a verification pass that owns the design. What it settled:
   34 before the 11 workbooks with no styles part got one, see Styles
   above); `row.insert` at row 1, 962 ok, 469
   `operation_failed`, nearly all v1's closed list (drawings, VML and
-  comments, pivots, external links, x14 and protected ranges);
+  comments, which move since 2026-12-23, pivots, external links, x14 and protected ranges);
   `column.delete` with `sheet.rename`, 887 ok. Nothing internal or
   `invalid_output`. Before V's fixes it found new rows of an empty
   sheetData written in map order (166 files, all refused by the gate),
@@ -5228,6 +5236,11 @@ placeholder note and a persons part), closedxml CommentAndButton.xlsx
   the drawing and `legacyDrawing`, and the note type with the last
   note shape, so an add and a delete in one plan write nothing. An
   emptied relationships part stays (the package keeps it cached).
+- **Rows and columns** (Rust, 2026-12-23; `commentmove.rs`): on an insert
+  or delete a comment, its box and its thread move with their cell, and
+  go with a cell that is deleted. The box moves as far as its cell, keeps
+  its size and stays on the grid. Unconfirmed: what Excel does with a box
+  that only spans the point of the edit; here it stays.
 - **Shifts.** Row and column inserts and deletes refuse comments and
   VML anchors at or after the point (`shift/guard.go`, existing); they
   are not moved.
