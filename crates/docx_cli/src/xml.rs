@@ -60,7 +60,7 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
     let Some(target) = p.args.get(1) else {
         return list_parts(p, &pkg, &input, stdout);
     };
-    if target.starts_with('/') && pkg.has(target) {
+    if let Some(target) = &pkg.named(target) {
         if !pkg.is_xml(target) {
             return Err(cli::err!(cli::CODE_USAGE, "", "{target} is not an XML part").into());
         }
@@ -78,15 +78,6 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
     }
     if let Some(para) = found {
         return Ok(stdout.write_all(&p.xml(para.bytes()))?);
-    }
-    if pkg.has(target) {
-        return Err(cli::err!(
-            cli::CODE_NOT_FOUND,
-            "",
-            "{target} is not a part name: a part name starts with a slash"
-        )
-        .with_hint(format!("give /{target}"))
-        .into());
     }
     let hint = format!(
         "run {} for the parts; {} gives each paragraph's address as its id",

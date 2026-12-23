@@ -1,0 +1,8 @@
+arg docx
+arg xml
+arg in.docx
+arg word/Document.xml
+in 6dac5b95b1a1977b858fe3a6f5eb621a1bad38f9291112eaa7a9ae881b3851dd in.docx
+exit 0
+stdout 82d597ae3f081740499eb0115143c64d1081585b053f1df97eb7af440d88c2a6
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
