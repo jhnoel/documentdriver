@@ -149,3 +149,29 @@ fn section_settings_in_a_run() {
         }
     }
 }
+
+/// Content beside a block that stands where the format has none is refused at
+/// the block, and a tracked change of properties that hold a paragraph at the
+/// operation.
+#[test]
+fn misplaced_blocks() {
+    let p = |id: &str| format!(r#"<w:p w14:paraId="{id}"/>"#);
+    let (_dir, src) = write_docx(&format!(
+        r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid><w:customXml w:element="e">{}</w:customXml><w:tr><w:tc><w:tcPr>{}</w:tcPr>{}</w:tc></w:tr></w:tbl>{}"#,
+        p("0000000A"),
+        p("0000000B"),
+        p("0000000C"),
+        p("0000000D"),
+    ));
+    let insert = r#"[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"x"}]"#;
+    let [code, path, why] = outcome(&src, DIRECT, insert);
+    assert_eq!(
+        (&*code, &*path),
+        ("unreadable_target", "ops[0].at"),
+        "{why}"
+    );
+    let fill = r##"[{"op":"cell.format","at":"table:1/row:1/cell:1","fill":"#ABCDEF"}]"##;
+    let [code, path, why] = outcome(&src, TRACK, fill);
+    assert_eq!((&*code, &*path), ("unreadable_target", "ops[0]"), "{why}");
+    assert!(why.contains("w:p in w:tcPr"), "{why}");
+}

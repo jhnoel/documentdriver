@@ -32,6 +32,23 @@ pub(crate) fn root_fault(part: &str, err: Option<&gostd::Error>, root: &str) -> 
     format!("{} has no {root} root", docx_model::rooted(part))
 }
 
+/// misplaced is the refusal of new content beside the block at, in container
+/// c, where the format has no such content (a paragraph beside the body or
+/// between a table's rows): the document's fault. Another err stays.
+pub(crate) fn misplaced(err: gostd::Error, at: &str, c: ooxml_tree::Node) -> gostd::Error {
+    if !err.is(&ooxml_edit::err_not_a_child()) {
+        return err;
+    }
+    unreadable(
+        "at",
+        format!("nothing can be inserted beside {at}"),
+        format!(
+            "it stands in {}, where the format has no such content",
+            c.name()
+        ),
+    )
+}
+
 /// anchorField is the field a refusal about where a selection or
 /// insertion point falls is at: select when the operation has one (it
 /// places the point), else at (the whole paragraph, or its start or end).

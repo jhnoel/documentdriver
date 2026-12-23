@@ -176,10 +176,7 @@ impl Workspace {
             if slot.is_empty() {
                 let name = path::join(&[&dir, k.file]);
                 if self.pkg.has(&name) {
-                    gostd::bail!(
-                        "edit: {name} exists but the document does not relate to it as {}",
-                        ooxml_ctypes::last(k.rel)
-                    );
+                    return Err(unrelated(&name, ooxml_ctypes::last(k.rel)));
                 }
                 self.add_part(k.rel, k.ct, &name, k.empty)?;
                 *slot = name;

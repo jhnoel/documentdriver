@@ -282,7 +282,13 @@ impl Env {
                 h.workspace().parse(root, b"<w:p/>", &ns),
                 "ops: a new paragraph did not parse",
             )?;
-            h.place_at(root, p, before)?;
+            h.place_at(root, p, before).map_err(|err| {
+                if !err.is(&ooxml_edit::err_not_a_child()) {
+                    return err;
+                }
+                let msg = format!("{} cannot write the story", tables.name());
+                unreadable("", msg, root_fault(part, None, "root element"))
+            })?;
             let refused = |err: gostd::Error| build_rejection(&err, "html");
             build::properties(h, p, &para.attrs).map_err(refused)?;
             lists.apply(h, p, &para.attrs).map_err(refused)?;

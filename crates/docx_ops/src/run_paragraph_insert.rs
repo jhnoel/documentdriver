@@ -204,7 +204,8 @@ impl InsertParagraph {
             } else {
                 docx_model::next_element(reg.insert_after(anchor))
             };
-            h.place_at(c, p, next)?;
+            h.place_at(c, p, next)
+                .map_err(|err| misplaced(err, &address, c))?;
             if !before {
                 reg.note_inserted_after(anchor, p);
             }

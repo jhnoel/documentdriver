@@ -120,7 +120,9 @@ impl InsertTable {
         let label = format!("table.insert at {id}");
         let anchor = core.range(&part, &label, p, p)?;
         let (tbl, paras) = docx_build::new_table(&anchor, c, rows, cols)?;
-        anchor.place_at(c, tbl, ref_)?;
+        anchor
+            .place_at(c, tbl, ref_)
+            .map_err(|err| misplaced(err, &id, c))?;
         if !before {
             reg.note_inserted_after(p, tbl);
         }

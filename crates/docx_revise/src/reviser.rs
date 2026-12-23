@@ -529,6 +529,25 @@ impl Reviser {
             drop_reverted(h, bag, rec, keep)?;
             return Ok(true);
         }
+        // A paragraph or table among them, which no container of properties
+        // has, would be there twice.
+        let block = |&n: &Node| std::iter::once(n).chain(docx_model::descendants(n, &mut |_| true));
+        if let Some(n) = originals
+            .iter()
+            .flat_map(block)
+            .find(|&n| docx_edit::is_unit(n))
+        {
+            let why = format!(
+                "has {} in {}, where the format has none",
+                n.name(),
+                bag.name()
+            );
+            let part = h.part().to_string();
+            return Err(gostd::Error::of(docx_edit::UnreadablePartError {
+                part,
+                why,
+            }));
+        }
         // The record is parsed whole, its snapshot the base properties'
         // bytes before the change, and placed last: every container's record
         // ends it, after the extensions the schema does not name too.

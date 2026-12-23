@@ -211,7 +211,7 @@ impl Workspace {
         self.missing_part(kind.rel)?;
         let name = path::join(&[&path::dir(&self.doc), kind.file]);
         if self.pkg.has(&name) {
-            gostd::bail!("edit: {name} exists but the document does not relate to it");
+            return Err(unrelated(&name, ooxml_ctypes::last(kind.rel)));
         }
         self.add_sibling(&name, kind.ct, kind.empty, kind.rel)?;
         Ok(name)
