@@ -249,16 +249,22 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 	return done, nil
 }
 
-// wrapperText is the text of n's live and deleted text leaves.
-func wrapperText(n *tree.Node) []rune {
-	var out []rune
+// wrapperText is the text of n's live and deleted text leaves, and its
+// runs, without what is in the elements removed.
+func wrapperText(n *tree.Node, removed map[*tree.Node]bool) (text []rune, runs []*tree.Node) {
 	n.Walk(func(d *tree.Node) bool {
+		if removed[d] {
+			return false
+		}
 		if model.IsW(d, "t") || model.IsW(d, "delText") {
-			out = append(out, []rune(d.Text())...)
+			text = append(text, []rune(d.Text())...)
+		}
+		if model.IsW(d, "r") {
+			runs = append(runs, d)
 		}
 		return true
 	})
-	return out
+	return text, runs
 }
 
 // replacementGaps are the places where a converted deletion and a
@@ -266,7 +272,8 @@ func wrapperText(n *tree.Node) []rune {
 // (revisions.rs replacement_gaps): the redline of a replaced word shares
 // one surrounding space between them, so converted they would run
 // together. Each is the last run of the first and the first run of the
-// second; a plain space goes between them.
+// second; a plain space goes between them. What is in the elements removed
+// is not converted but goes, so it counts for neither.
 func replacementGaps(entries []convEntry, removed map[*tree.Node]bool) [][2]*tree.Node {
 	content := map[*tree.Node]bool{}
 	var order []*tree.Node
@@ -292,11 +299,11 @@ func replacementGaps(entries []convEntry, removed map[*tree.Node]bool) [][2]*tre
 		if right == nil || !content[right] || model.IsRevIns(left) == model.IsRevIns(right) {
 			continue
 		}
-		if !word(wrapperText(left), true) || !word(wrapperText(right), false) {
+		lt, lr := wrapperText(left, removed)
+		rt, rr := wrapperText(right, removed)
+		if !word(lt, true) || !word(rt, false) {
 			continue
 		}
-		isRun := func(n *tree.Node) bool { return model.IsW(n, "r") }
-		lr, rr := model.Descendants(left, isRun), model.Descendants(right, isRun)
 		if len(lr) > 0 && len(rr) > 0 {
 			gaps = append(gaps, [2]*tree.Node{lr[len(lr)-1], rr[0]})
 		}
