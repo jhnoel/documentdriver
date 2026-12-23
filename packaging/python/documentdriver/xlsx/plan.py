@@ -250,6 +250,18 @@ class Plan(_Plan):
         rules:
           at must be one row (Budget!5:5)
           count must be from 1 to 1048576
+
+        refuses (operation_failed at at, unless said):
+          a multi-cell array formula or a dynamic-array spill the shift cuts
+          a data table the shift cuts, or whose input cell a delete removes
+          a pivot table or pivot cache source on the sheet
+          a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
+          x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
+          a reference to the sheet from another workbook (external link)
+          drawing anchors and chart ranges at or after the shift (charts, images, shapes)
+          comments and threaded comments at or after the shift
+          a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
+          a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
         """
         return self._op("row.insert", ("at", at), ("position", position), ("count", count))
 
@@ -263,6 +275,18 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The rows: Budget!5:7.
+
+        refuses (operation_failed at at, unless said):
+          a multi-cell array formula or a dynamic-array spill the shift cuts
+          a data table the shift cuts, or whose input cell a delete removes
+          a pivot table or pivot cache source on the sheet
+          a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
+          x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
+          a reference to the sheet from another workbook (external link)
+          drawing anchors and chart ranges at or after the shift (charts, images, shapes)
+          comments and threaded comments at or after the shift
+          a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
+          a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
         """
         return self._op("row.delete", ("at", at))
 
@@ -283,6 +307,18 @@ class Plan(_Plan):
         rules:
           at must be one column (Budget!C:C)
           count must be from 1 to 16384
+
+        refuses (operation_failed at at, unless said):
+          a multi-cell array formula or a dynamic-array spill the shift cuts
+          a data table the shift cuts, or whose input cell a delete removes
+          a pivot table or pivot cache source on the sheet
+          a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
+          x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
+          a reference to the sheet from another workbook (external link)
+          drawing anchors and chart ranges at or after the shift (charts, images, shapes)
+          comments and threaded comments at or after the shift
+          a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
+          a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
         """
         return self._op("column.insert", ("at", at), ("position", position), ("count", count))
 
@@ -296,6 +332,18 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The columns: Budget!C:E.
+
+        refuses (operation_failed at at, unless said):
+          a multi-cell array formula or a dynamic-array spill the shift cuts
+          a data table the shift cuts, or whose input cell a delete removes
+          a pivot table or pivot cache source on the sheet
+          a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
+          x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
+          a reference to the sheet from another workbook (external link)
+          drawing anchors and chart ranges at or after the shift (charts, images, shapes)
+          comments and threaded comments at or after the shift
+          a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
+          a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
         """
         return self._op("column.delete", ("at", at))
 
@@ -409,6 +457,11 @@ class Plan(_Plan):
           location must be a non-empty text without control characters
           display must be a non-empty text without control characters; leave it out for none
           tooltip must be a non-empty text without control characters; leave it out for none
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts a hyperlink (one that covers cells inside and outside it)
+          a url on a Strict workbook
+          a location naming a sheet or defined name the workbook does not have
         """
         return self._op("range.set_hyperlink", ("at", at), ("url", url), ("location", location),
                         ("display", display), ("tooltip", tooltip))
@@ -426,6 +479,9 @@ class Plan(_Plan):
 
         rules:
           at must be a cell or an area, not whole rows or columns
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts a hyperlink (one that covers cells inside and outside it)
         """
         return self._op("range.delete_hyperlink", ("at", at))
 
@@ -480,6 +536,11 @@ class Plan(_Plan):
           between and not_between (the default operator) take formula2, the upper bound, for whole, decimal, date, time and text_length
           prompt.title and prompt.text must be non-empty texts without control characters other than tab and line breaks; leave them out for none
           error.title and error.text must be non-empty texts without control characters other than tab and line breaks; leave them out for none
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts a data validation (one that covers cells inside and outside it)
+          a range with cells of an extension-list (x14) data validation, which is read-only
+          replacing a data validation that holds markup the tool does not model
         """
         return self._op("range.set_validation", ("at", at), ("type", type), ("operator", operator),
                         ("formula1", formula1), ("formula2", formula2), ("items", items),
@@ -501,6 +562,10 @@ class Plan(_Plan):
 
         rules:
           at's areas must not overlap
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts a data validation (one that covers cells inside and outside it)
+          a range with cells of an extension-list (x14) data validation, which is read-only
         """
         return self._op("range.delete_validation", ("at", at))
 
@@ -549,6 +614,13 @@ class Plan(_Plan):
           above_average, equal_average and std_dev (1 to 3) go with above_average only
           a priority must be 1 to 2147483647 and given to one rule only
           a dxf sets bold, italic, underline, color, fill or border; colours are six hex digits, RRGGBB; border is a line style other than none (thin, medium, dashed, dotted, thick, double, hair, mediumDashed, dashDot, mediumDashDot, dashDotDot, mediumDashDotDot, slantDashDot), and border_color comes with it
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts a conditional format (one that covers cells inside and outside it)
+          a range with cells of an extension-list (x14) conditional format, which is read-only
+          replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format
+          a priority another rule on the sheet has
+          priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is
         """
         return self._op("range.set_conditional_format", ("at", at), ("rules", rules))
 
@@ -565,6 +637,11 @@ class Plan(_Plan):
 
         rules:
           at's areas must not overlap
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts a conditional format (one that covers cells inside and outside it)
+          a range with cells of an extension-list (x14) conditional format, which is read-only
+          a pivot table's conditional format
         """
         return self._op("range.delete_conditional_format", ("at", at))
 
@@ -595,6 +672,11 @@ class Plan(_Plan):
           a column has values (with blank) or custom (with and), not both, and at least one of them
           custom has one or two conditions
           a condition's operator must be one of equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal, greater_than
+
+        refuses (operation_failed at at, unless said):
+          criteria other than those read shows for the filter at the same range
+          moving a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)
+          a range that overlaps a table (a table has a filter of its own)
         """
         return self._op("range.set_auto_filter", ("at", at), ("columns", columns))
 
@@ -608,6 +690,10 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The sheet whose filter goes, sheet:Budget, or a range that holds the filter's: Budget!A1:D20.
+
+        refuses (operation_failed at at, unless said):
+          a range that cuts the filter (holds some of its cells but not all)
+          a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)
         """
         return self._op("range.delete_auto_filter", ("at", at))
 
@@ -682,6 +768,14 @@ class Plan(_Plan):
           a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
           as must match [A-Za-z_][A-Za-z0-9_]*
           to and position go together
+
+        refuses (operation_failed at at, unless said):
+          a sheet that is not a worksheet (chartsheet, dialog or macro sheet)
+          a workbook with a VBA project
+          a sheet holding any part but printer settings (a table, drawing or chart, comments or VML drawing, pivot table or control)
+          a hyperlink stored as a relationship to a part of the package
+          a sheet-scoped name whose formula names the sheet but does not lex cleanly
+          a relationships part that cannot be read (unreadable_target)
         """
         return self._op("sheet.duplicate", ("at", at), ("name", name), ("as", as_), ("to", to),
                         ("position", position))
@@ -700,6 +794,16 @@ class Plan(_Plan):
 
         rules:
           a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
+
+        refuses (operation_failed at at, unless said):
+          a chart or chartEx whose series reference the sheet (c:f, cx:f)
+          a pivot cache whose worksheet source names the sheet
+          a reference to the sheet from another workbook (external link)
+          a formula naming the sheet that does not lex cleanly
+          a drawing shape whose text link names the sheet
+          a form control (ctrlProp or legacy VML) whose formulas name the sheet
+          a relationships part that cannot be read (what names the sheet could go unseen)
+          a table that cannot be read (unreadable_target)
         """
         return self._op("sheet.rename", ("at", at), ("name", name))
 
@@ -750,6 +854,20 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The sheet to delete: sheet:Budget, or $name.
+
+        refuses (operation_failed at at, unless said):
+          the only sheet, or the last visible sheet
+          a workbook with a VBA project
+          a sheet holding a pivot table, slicer, timeline or other unmodelled part
+          a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f)
+          another table's calculated-column or totals-row formula that reads the sheet or its tables
+          a relationships part that cannot be read (what reads the sheet could go unseen)
+          a table of the sheet that cannot be read (unreadable_target)
+          a pivot cache whose source is the sheet or one of its tables
+          slicer or timeline caches, when the sheet has tables
+          an extension list on another sheet that names the sheet (x14 formats, sparklines)
+          a function qualified by the sheet's name
+          a reference whose rewrite would not be a valid formula (an intersection with the sheet's range)
         """
         return self._op("sheet.delete", ("at", at))
 
@@ -817,6 +935,12 @@ class Plan(_Plan):
 
         rules:
           author must be a non-empty text without control characters
+
+        refuses (operation_failed at at, unless said):
+          a cell that already has a comment (use comment.set)
+          a cell with a threaded comment
+          a new comments part on a Strict workbook
+          a VML drawing the tool cannot edit safely (not well-formed, no free shape id in its id blocks, or a note shape already on the cell)
         """
         return self._op("comment.add", ("at", at), ("text", text), ("author", author))
 
@@ -831,6 +955,9 @@ class Plan(_Plan):
         fields:
           at                 address, required. The cell whose comment changes: Budget!B2.
           text               string, required. The comment's new text, as `read(kind="comments")` shows it.
+
+        refuses (operation_failed at at, unless said):
+          a cell with a threaded comment
         """
         return self._op("comment.set", ("at", at), ("text", text))
 
@@ -844,6 +971,10 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The cell whose comment goes: Budget!B2.
+
+        refuses (operation_failed at at, unless said):
+          a cell with a threaded comment
+          a VML drawing the tool cannot edit safely
         """
         return self._op("comment.delete", ("at", at))
 
@@ -867,6 +998,13 @@ class Plan(_Plan):
           a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
           a table with a header row has at least two rows: the header and a data row
           style must be a non-empty text without control characters
+
+        refuses (operation_failed at at, unless said):
+          a name another table or a defined name has (ignoring case)
+          a range that overlaps a table, merged cells, the sheet's filter, an array formula, a data table or a pivot table
+          a header cell that is empty, holds a number, a boolean, an error, a date or a formula, or repeats another's name (ignoring case)
+          a style the workbook does not name (its default table style, its own table styles and those its tables use)
+          a sheet other than a worksheet, and a Strict workbook
         """
         return self._op("table.add", ("at", at), ("name", name), ("header", header),
                         ("style", style))
@@ -881,6 +1019,12 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The table, by the name read shows: table:Sales.
+
+        refuses (operation_failed at at, unless said):
+          a table a formula, a defined name, a conditional format, a data validation, another table's column formula or an extension list refers to (structured references such as Sales[Amount] are not rewritten)
+          a table a pivot cache reads, and any table of a workbook with slicer or timeline caches
+          a table whose filter has criteria (they hide rows)
+          a table linked to a query (a table part with relationships of its own)
         """
         return self._op("table.delete", ("at", at))
 

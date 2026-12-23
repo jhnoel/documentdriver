@@ -69,10 +69,7 @@ pub struct Refusal {
 impl Refusal {
     /// Help is the refusal as one line of the operation's help.
     pub fn help(&self) -> String {
-        format!(
-            "refused ({} at {}) when the target contains {}: {}",
-            self.code, self.path, self.gist, self.note
-        )
+        format!("a target that contains {}: {}", self.gist, self.note)
     }
 }
 

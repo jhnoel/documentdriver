@@ -112,12 +112,12 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
                 rules.push(r.msg.clone());
             }
         }
-        rules.extend(d.refuses.iter().map(|r| r.help()));
         cli::OpDoc {
             name: d.name.clone(),
             summary: d.description(),
             fields: cli::field_docs(&*d.new_spec(), Some(&type_name)),
             rules,
+            refuses: d.refuses.iter().map(|r| r.help()).collect(),
             example: cli::example(docs::DOCX_EXAMPLES, &d.name),
         }
     };

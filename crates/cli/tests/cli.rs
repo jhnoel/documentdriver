@@ -768,6 +768,7 @@ fn op_help_lists_nested_fields() {
     let op = OpDoc {
         name: "t.op".into(),
         fields: field_docs(&NestedSpec::default(), None),
+        refuses: vec![no("a cut").help(), no("a name").at("name").help()],
         ..OpDoc::default()
     };
     let want = "t.op
@@ -783,6 +784,10 @@ fields:
   loop               list of object, optional
     loop[].next      list of object, required
   name               string, required
+
+refuses (operation_failed at at, unless said):
+  a cut
+  a name (at name)
 ";
     assert_eq!(op_help(&op), want);
     assert_eq!(

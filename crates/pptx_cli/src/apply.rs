@@ -119,6 +119,7 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
         summary: d.summary.to_string(),
         fields: cli::field_docs(&*(d.new)(), None),
         rules: Vec::new(),
+        refuses: Vec::new(),
         example: cli::example(docs::PPTX_EXAMPLES, d.name),
     };
     OPS.iter().filter(|d| !d.pending).map(doc).collect()

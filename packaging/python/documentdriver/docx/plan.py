@@ -747,9 +747,11 @@ class Plan(_Plan):
 
         rules:
           delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
-          refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
-          refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
-          refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
+
+        refuses (operation_failed at at, unless said):
+          a target that contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
+          a target that contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
+          a target that contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
         """
         return self._op("paragraph.replace", ("at", at), ("html", html), ("delete", delete),
                         ("redline", redline))

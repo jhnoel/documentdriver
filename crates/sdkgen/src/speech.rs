@@ -192,6 +192,7 @@ impl Words<'_> {
             summary: say(&op.summary)?,
             fields: self.fields(&op.fields).map_err(named)?,
             rules: op.rules.iter().map(say).collect::<Result<_>>()?,
+            refuses: op.refuses.iter().map(say).collect::<Result<_>>()?,
             example: op.example.clone(),
         })
     }

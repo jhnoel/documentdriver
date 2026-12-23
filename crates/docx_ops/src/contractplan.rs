@@ -783,7 +783,7 @@ mod tests {
     #[test]
     fn nesting_limit() {
         for (depth, want) in [
-            (128, "invalid_plan "),
+            (128, "invalid_plan ops[0]"),
             (129, "invalid_json "),
             (100_000, "invalid_json "),
         ] {

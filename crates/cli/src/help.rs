@@ -13,6 +13,8 @@ pub struct OpDoc {
     pub fields: Vec<FieldDoc>,
     /// Its validation rules, as sentences.
     pub rules: Vec<String>,
+    /// What of a document it refuses, as [`Refusal::help`] says it.
+    pub refuses: Vec<String>,
     /// The operation as a plan holds it, or "".
     pub example: String,
 }
@@ -291,6 +293,12 @@ pub fn op_help(op: &OpDoc) -> String {
     if !op.rules.is_empty() {
         b += "\nrules:\n";
         for r in &op.rules {
+            b += &format!("  {r}\n");
+        }
+    }
+    if !op.refuses.is_empty() {
+        b += "\nrefuses (operation_failed at at, unless said):\n";
+        for r in &op.refuses {
             b += &format!("  {r}\n");
         }
     }

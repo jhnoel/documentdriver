@@ -390,6 +390,18 @@ export type Op =
  *   from_glue must be s12:3, s12:top, s12 or $name:3
  *   to_glue must be s12:3, s12:top, s12 or $name:3
  *   html must be in the text grammar (help html)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   masters and stencils: at names a master shape; masters are read only, and stencils cannot be edited
+ *   containers/lists/callouts: at is a container, list or callout (User.msvStructureType)
+ *   scaled-page geometry: geometry is not edited on a page with a drawing scale
+ *   a master name several masters have (ambiguous; the hint gives their addresses)
+ *   a 1-D master given box or pin, or a 2-D master given from, to, from_glue or to_glue
+ *   a connector whose ends coincide
+ *   whole-shape glue on a connector without the dynamic glue cells
+ *   hyperlinks on an instance of a master that stores Hyperlink rows (only the master's list, a no-op, is taken)
+ *   layers naming a layer of another page (layers[i]); a layer the page lacks is not_found
+ *   a page with no free shape ID: the highest ID it holds or names (a Connect row, a Sheet.N! formula reference) is 4294967295, and new IDs are above every ID the page holds or names
  */
 export interface ObjectAdd {
   op: "object.add";
@@ -627,6 +639,21 @@ export interface Hyperlink {
  *   from_glue must be s12:3, s12:top, s12, $name:3 or none
  *   to_glue must be s12:3, s12:top, s12, $name:3 or none
  *   object.set needs a field to set
+ *
+ * refuses (operation_failed at at, unless said):
+ *   formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)
+ *   box or text_block box with a width or height that is not positive, unless it is the box read shows (a no-op): invalid_operation
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   a member of a container or list (Relationships DEPENDSON): its geometry is not edited in v1
+ *   scaled-page geometry: geometry is not edited on a page with a drawing scale
+ *   masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)
+ *   both-ends-glued move: a connector glued at both ends cannot be moved (set from_glue or to_glue to none first)
+ *   whole-shape glue on a connector without the dynamic glue cells
+ *   from/to or glue on a 2-D shape, or box, rot or flips on a 1-D connector
+ *   fill and line on a picture or other read-only kind (Foreign or guide shape)
+ *   hyperlinks on an instance whose master stores Hyperlink rows (only the list read shows, a no-op, is taken)
+ *   hyperlinks on a shape whose own Hyperlink cells are bound to formulas, or on a guide shape
+ *   layers naming a layer of another page (layers[i]), or on a shape whose own LayerMember is bound to a formula; a layer the page lacks is not_found
  */
 export interface ObjectSet {
   op: "object.set";
@@ -685,6 +712,11 @@ export interface ObjectSet {
  *   at must be a shape address or $name
  *   delete must list field addresses or $name
  *   html must be in the text grammar (help html)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)
+ *   text on a picture or other read-only kind (Foreign or guide shape)
  */
 export interface TextSet {
   op: "text.set";
@@ -717,6 +749,11 @@ export interface TextSet {
  *   name must not be empty
  *   name must be ASCII letters, digits and _, not starting with a digit
  *   date value must be YYYY-MM-DDThh:mm:ss
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   masters and stencils: at must name a page shape, not a master shape, and stencils cannot be edited
+ *   a duplicate shape data row (a row named name already exists on the shape)
  */
 export interface PropAdd {
   op: "prop.add";
@@ -749,6 +786,12 @@ export interface PropAdd {
  * rules:
  *   at must name a shape data row or $name
  *   date value must be YYYY-MM-DDThh:mm:ss
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   masters and stencils: at must name a page shape data row, not a master shape, and stencils cannot be edited
+ *   formula-bound cells: a Prop Value cell bound to a formula vsdx does not evaluate
+ *   a data-linked shape data row
  */
 export interface PropSet {
   op: "prop.set";
@@ -783,6 +826,9 @@ export interface PropSet {
  *   orientation must be portrait or landscape
  *   size must be two positive numbers
  *   to and position go together: the page the new one goes next to, and before or after
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a duplicate page name (page name is already used)
  */
 export interface PageAdd {
   op: "page.add";
@@ -819,6 +865,9 @@ export interface PageAdd {
  * rules:
  *   at must be a page address or $name
  *   name must not be empty
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a duplicate page name (page name is already used)
  */
 export interface PageRename {
   op: "page.rename";
@@ -858,6 +907,13 @@ export interface PageRename {
  *   orientation must be portrait or landscape
  *   size must be two positive numbers
  *   page.set needs orientation, size, background, background_page or layers
+ *
+ * refuses (operation_failed at at, unless said):
+ *   scaled-page geometry: geometry is not edited on a page with a drawing scale (size)
+ *   formula-bound cells: PageWidth, PageHeight or PrintPageOrientation bound to a formula vsdx does not evaluate
+ *   layers in a new order or deleting a layer, when an object whose membership it rewrites takes it from its master, binds it to a formula, or is a container, list or callout, or when renumbering, an object names an index with no layer row (layers); an index the page lacks is not_found
+ *   layers renaming or adding a layer to a name another layer of the page has, ignoring case (layers[i].name)
+ *   layers on a page whose Layer section has rows read does not show, or whose layer cells to write are bound to formulas
  */
 export interface PageSet {
   op: "page.set";
@@ -908,6 +964,15 @@ export interface Layer {
  *
  * rules:
  *   at must be a shape address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   a member of a container or list (Relationships DEPENDSON): its geometry and membership are not edited in v1
+ *   scaled-page geometry: geometry is not edited on a page with a drawing scale
+ *   masters and stencils: a master shape or a shape in a stencil cannot be edited
+ *   both-ends-glued move: a connector glued at both ends cannot be moved (set from_glue or to_glue to none first)
+ *   a connector whose ends coincide
  */
 export interface ObjectMove {
   op: "object.move";
@@ -938,6 +1003,12 @@ export interface ObjectMove {
  *
  * rules:
  *   at must be a shape address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   a member of a container or list (Relationships DEPENDSON): its geometry and membership are not edited in v1
+ *   masters and stencils: a master shape or a shape in a stencil cannot be edited
+ *   a sub-shape a master instance inherits
  */
 export interface ObjectDelete {
   op: "object.delete";
@@ -962,6 +1033,17 @@ export interface ObjectDelete {
  * rules:
  *   at must be a shape address or $name
  *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *
+ * refuses (operation_failed at at, unless said):
+ *   masters and stencils: a master shape or a shape in a stencil cannot be edited
+ *   containers/lists/callouts and their members (User.msvStructureType, Relationships), the copied shape or any shape inside it
+ *   a sub-shape a master instance inherits: duplicate the instance
+ *   an OLE object or ink (a Foreign shape that is not a picture), the copied shape or any shape inside it
+ *   a copied shape whose ID another shape on the page shares: references to it are ambiguous
+ *   a formula in the copy that names another shape by its name, not Sheet.N!: it cannot follow the copy
+ *   glue from a copied shape to a shape outside the copy by a cell other than a connector's begin or end (a control handle)
+ *   a page whose highest shape ID, held or named, leaves too few above it for the copy and everything inside it (new IDs are above every ID the page holds or names, to 4294967295)
+ *   with dx or dy, the refusals of object.move on the copy (scaled-page geometry, formula-bound cells)
  */
 export interface ObjectDuplicate {
   op: "object.duplicate";
@@ -999,6 +1081,12 @@ export interface ObjectDuplicate {
  *   to must be front, back or a shape address
  *   position goes with a shape in to, not front or back
  *   position (before or after) is needed with a shape in to
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil cannot be edited
+ *   reorder relative to an object of another parent
+ *   reorder relative to itself
  */
 export interface ObjectReorder {
   op: "object.reorder";
@@ -1027,6 +1115,15 @@ export interface ObjectReorder {
  *   at must list two or more shapes
  *   at must not name a shape twice
  *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *
+ * refuses (operation_failed at at, unless said):
+ *   shapes of different containers: group shapes of one container (the page or one group)
+ *   masters and stencils: a master shape or a shape in a stencil cannot be edited
+ *   containers/lists/callouts and their members (User.msvStructureType, Relationships)
+ *   a sub-shape a master instance inherits
+ *   scaled-page geometry: a page with a drawing scale
+ *   a shape whose transform is not derived (its box cannot be found)
+ *   a page with no free shape ID: the highest ID it holds or names (a Connect row, a Sheet.N! formula reference) is 4294967295, and new IDs are above every ID the page holds or names
  */
 export interface ObjectGroup {
   op: "object.group";
@@ -1051,6 +1148,12 @@ export interface ObjectGroup {
  *
  * rules:
  *   at must be a shape address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a shape that is not a group, or a master instance (its sub-shapes come from the master)
+ *   a group that holds text, shape data or a comment, which ungrouping would delete
+ *   a group a Connect row names (glued to or from): the glue would point at nothing
+ *   masters and stencils, containers/lists/callouts, a scaled page, as object.group
  */
 export interface ObjectUngroup {
   op: "object.ungroup";
@@ -1078,6 +1181,13 @@ export interface ObjectUngroup {
  *   select must not be empty
  *   occurrence is 1 or more
  *   occurrence and all exclude each other
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers, lists and callouts are skipped by a page-wide replace
+ *   containers/lists/callouts: a container, list or callout named directly at at (User.msvStructureType) is not edited in v1
+ *   masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)
+ *   text on a picture or other read-only kind (Foreign or guide shape)
+ *   a match crossing a paragraph or line break or touching a field
  */
 export interface TextReplace {
   op: "text.replace";
@@ -1106,6 +1216,11 @@ export interface TextReplace {
  *
  * rules:
  *   at must be a shape data row address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1
+ *   masters and stencils: at must name a page shape data row, not a master shape
+ *   a data-linked shape data row
  */
 export interface PropDelete {
   op: "prop.delete";
@@ -1126,6 +1241,10 @@ export interface PropDelete {
  *
  * rules:
  *   at must be a page address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   deleting the last foreground page
+ *   deleting a page another page uses as its background or its associated page
  */
 export interface PageDelete {
   op: "page.delete";
@@ -1149,6 +1268,9 @@ export interface PageDelete {
  * rules:
  *   at must be a page address or $name
  *   to must be a page address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   masters and stencils: at or to names a master, not a page
  */
 export interface PageReorder {
   op: "page.reorder";
@@ -1186,6 +1308,11 @@ export interface PageReorder {
  *   description holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
  *   category holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
  *   content_status holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the drawing lacks): unreadable_target
+ *   a property stored twice or holding elements: unreadable_target at the field
+ *   a drawing without core properties whose /docProps/core.xml exists unrelated: operation_failed
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";
