@@ -53,10 +53,16 @@ pub struct FormatParagraph {
     )]
     pub line_spacing: Option<LineSpacing>,
     #[tag(
+        json = "page_break_before",
+        default_ = "null",
+        doc = "Whether the paragraph starts a new page; false also where its style says so."
+    )]
+    pub page_break_before: Option<bool>,
+    #[tag(
         json = "clear",
         default_ = "[]",
         doc = "Properties to remove from the paragraph, so that it has its style's.",
-        enum_ = "style,alignment,indent_left,indent_right,first_line_indent,space_before,space_after,line_spacing"
+        enum_ = "style,alignment,indent_left,indent_right,first_line_indent,space_before,space_after,line_spacing,page_break_before"
     )]
     pub clear: Vec<String>,
 }
@@ -139,6 +145,8 @@ pub(crate) struct PprState {
     pub(crate) space_after: Option<i64>,
     pub(crate) line: Option<i64>,
     pub(crate) line_rule: Option<String>,
+    /// page_break_before is w:pageBreakBefore, absent when not stored.
+    pub(crate) page_break_before: Option<bool>,
 }
 
 /// attrInt returns node n's attribute local as an integer pointer, or nil.
@@ -179,6 +187,8 @@ pub(crate) fn read_p_pr(p: impl Into<Option<Node>>) -> PprState {
         space_after: attr_twips(sp, "after"),
         line: attr_twips(sp, "line"),
         line_rule: attr_str(sp, "lineRule"),
+        page_break_before: docx_model::child_w(ppr, "pageBreakBefore")
+            .map(|n| !matches!(&*docx_model::attr_or(n, "val"), "0" | "false" | "off")),
     }
 }
 
@@ -314,8 +324,12 @@ impl FormatParagraph {
                 _ => {}
             }
         }
+        if self.page_break_before.is_some() {
+            t.page_break_before = self.page_break_before;
+        }
         for c in &self.clear {
             match c.as_str() {
+                "page_break_before" => t.page_break_before = None,
                 "style" => t.style = None,
                 "alignment" => t.jc = None,
                 "indent_left" => (t.left, t.left_forms) = (None, String::new()),
@@ -587,6 +601,21 @@ pub(crate) fn apply_p_pr(
                 ),
             ],
         )?;
+    }
+    if cur.page_break_before != want.page_break_before {
+        let stored = docx_model::child_w(ppr, "pageBreakBefore");
+        match (want.page_break_before, stored) {
+            (None, Some(c)) => h.remove_node(c)?,
+            (None, None) => {}
+            (Some(true), Some(c)) => remove_w(h, c, "val")?,
+            (Some(true), None) => {
+                h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
+            }
+            (Some(false), _) => {
+                let c = h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
+                h.set_node_attr(c, &qname(ppr, "val"), "0")?;
+            }
+        }
     }
     Ok(())
 }

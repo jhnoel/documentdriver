@@ -359,6 +359,7 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
                     && f.line_spacing.is_none()
                     && f.style.is_none()
                     && f.alignment.is_none()
+                    && f.page_break_before.is_none()
                     && f.clear.is_empty()
             },
             r#"{"op":"paragraph.format","at":"0000000A"}"#,
