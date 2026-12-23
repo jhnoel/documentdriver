@@ -87,6 +87,9 @@ func TestDropSheetNoCells(t *testing.T) {
 		{"SUM(Jan:Feb!A1)", "Feb", "SUM(Jan!A1)", false},
 		{"SUM(Jan:Plot!A1)", "Jan", "SUM(#REF!)", true},
 		{"SUM(Jan:Chart!A1)", "Jan", "SUM(Feb:Chart!A1)", false},
+		{"SUM(Plot:Chart!A1)", "Feb", "SUM(#REF!)", true},
+		{"SUM(Chart:Plot!A1)", "Feb", "SUM(#REF!)", true},
+		{"SUM(Jan:Chart!A1)", "Feb", "SUM(Jan:Chart!A1)", false},
 		{"SUM(Jan:Chart!A1)", "Chart", "SUM(Jan:Feb!A1)", false},
 	} {
 		d, err := DropSheet(c.src, tabs, c.name, nil)

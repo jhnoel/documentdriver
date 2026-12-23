@@ -32,6 +32,21 @@ func (t Tabs) noCells(i int) bool {
 	return i < len(t.NoCells) && t.NoCells[i]
 }
 
+// left reports whether a sheet with cells is left at the places from lo
+// to hi without the one at gone; also when gone had none, so that the
+// span loses nothing.
+func (t Tabs) left(lo, hi, gone int) bool {
+	if t.noCells(gone) {
+		return true
+	}
+	for i := lo; i <= hi; i++ {
+		if i != gone && !t.noCells(i) {
+			return true
+		}
+	}
+	return false
+}
+
 // inward returns the place of the first sheet with cells after from on
 // the way to to, both ends of a 3-D span; false when none is left.
 func (t Tabs) inward(from, to int) (int, bool) {
@@ -167,6 +182,9 @@ func dropToken(t Token, tabs Tabs, name string, tables []string, afterColon, apa
 	lo, hi, at := sh.index(first), sh.index(last), sh.index(name)
 	if !firstHit && !lastHit {
 		if lo >= 0 && hi >= 0 && at >= min(lo, hi) && at <= max(lo, hi) {
+			if !tabs.left(min(lo, hi), max(lo, hi), at) {
+				return refErrorFor(t, name, d)
+			}
 			d.Depends = true
 		}
 		return t.Text, nil
