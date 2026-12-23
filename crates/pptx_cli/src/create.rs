@@ -13,7 +13,10 @@ pub(crate) fn create_command() -> cli::Command {
         optional: vec!["plan.json|-".into()],
         flags: vec![
             flag("dry-run", "", &[], "check and write nothing"),
-            cli::required_out_flag(),
+            cli::Flag {
+                help: "write to this file (-o); it may be left out with --dry-run".into(),
+                ..cli::out_flag()
+            },
             flag(
                 "size",
                 "16:9|4:3",
@@ -123,7 +126,7 @@ A complete plan, which `{create}` takes as it is:
 /// result.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let out = p.get("out");
-    if out.is_empty() {
+    if out.is_empty() && !p.has("dry-run") {
         return Err(cli::err!(cli::CODE_USAGE, "-o", "create needs -o, the deck to write").into());
     }
     let mut look = Look {
@@ -261,6 +264,10 @@ mod tests {
         }
         let (code, out, _) = run(&["create", "--dry-run", "-o", &deck]);
         assert_eq!(code, 0);
+        assert_eq!(
+            run(&["create", "--dry-run"]),
+            (0, out.clone(), String::new())
+        );
         for key in [
             r#""units": "pt""#,
             r#""dry_run": true"#,

@@ -153,7 +153,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": True,
             "flags": {
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
-                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "size": {"value": "16:9|4:3", "enum": ("16:9", "4:3"), "hidden": False, "required": False},
                 "accents": {"value": "colours", "enum": (), "hidden": False, "required": False},
                 "fonts": {"value": "names", "enum": (), "hidden": False, "required": False},
