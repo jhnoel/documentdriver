@@ -33,7 +33,7 @@ type FormatText struct {
 // opTextFormat is text.format's entry in the operation table.
 var opTextFormat = OpDef{
 	Name: "text.format", New: func() Spec { return &FormatText{} },
-	Rules: formatTextRules,
+	Rules: formatTextRules, Normalize: normalizeFormatText,
 }
 
 // runProp is one requested direct run property: its w:rPr child and its

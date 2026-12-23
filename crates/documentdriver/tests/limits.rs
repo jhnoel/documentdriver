@@ -48,6 +48,7 @@ const FORMATS: [Format; 4] = [
         commands: &[
             &["read", "in"],
             &["read", "in", "--slide", "slide1"],
+            &["find", "in", "a"],
             &["xml", "in", "slide1/s2"],
             &["render", "in", "--slide", "slide1", "-o", "out"],
             &["apply", "in", "plan.json", "-o", "out"],

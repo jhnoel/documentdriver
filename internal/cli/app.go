@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +17,12 @@ type Handler func(p *Parsed, stdout io.Writer) error
 type App struct {
 	// Tool is the format's name ("docx"); Version the program's release.
 	Tool, Version string
+	// Alias is the name of the program its documents are made with
+	// ("word"), taken for Tool on a command line and shown nowhere.
+	Alias string
+	// Instead says what to use in place of a command the format has not, by
+	// the name of that command: the hint of its error.
+	Instead map[string]string
 	// Summary is one line about the tool.
 	Summary string
 	// Commands are the commands, in help order, each with its handler.
@@ -57,7 +65,7 @@ func (a *App) Usage() string {
 		topics = append(topics, name)
 	}
 	sortStrings(topics)
-	fmt.Fprintf(&b, "  %-8s help [<command>%s]\n", "help", prefixedBar(topics))
+	fmt.Fprintf(&b, "  %-8s help [<command>%s]...\n", "help", prefixedBar(topics))
 	fmt.Fprintf(&b, "\n%s prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n", Spell(a.Tool, "--version"))
 	return b.String()
 }
@@ -99,9 +107,31 @@ func (a *App) help(topic string) (string, *Error) {
 	if a.Ops != nil {
 		if names := a.Ops(); len(Near(topic, names)) != 0 {
 			e.Hint = opsHint(a.Tool, topic, names)
+			return "", e
 		}
 	}
+	names := slices.Collect(maps.Keys(a.Topics))
+	for _, c := range a.Commands {
+		names = append(names, c.Name)
+	}
+	e.Hint = didYouMean(topic, names) + e.Hint
 	return "", e
+}
+
+// helpOn answers `help` with topics: the pages of those there are, in
+// order with an empty line between two, and an error for each other one.
+func (a *App) helpOn(topics []string) (string, Errors) {
+	var pages []string
+	var missing Errors
+	for _, topic := range topics {
+		page, err := a.help(topic)
+		if err != nil {
+			missing = append(missing, err)
+			continue
+		}
+		pages = append(pages, page)
+	}
+	return strings.Join(pages, "\n"), missing
 }
 
 // Run runs a format's command line: it parses it, runs the command and
@@ -113,24 +143,26 @@ func (a *App) Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return fail(Errorf(CodeUsage, "", "no command").WithHint(hint))
 	}
-	help := func(topic string) int {
-		s, err := a.help(topic)
-		if err != nil {
-			return fail(err)
+	help := func(topics ...string) int {
+		s, missing := a.helpOn(topics)
+		if s != "" {
+			if code := writeText(stdout, stderr, a.Tool, s); code != ExitOK {
+				return code
+			}
 		}
-		return writeText(stdout, stderr, a.Tool, s)
+		if len(missing) != 0 {
+			return fail(missing)
+		}
+		return ExitOK
 	}
 	switch args[0] {
 	case "-h", "--help":
 		return help("")
 	case "help":
-		switch len(args) {
-		case 1:
+		if len(args) == 1 {
 			return help("")
-		case 2:
-			return help(args[1])
 		}
-		return fail(Errorf(CodeUsage, "", "help takes one topic"))
+		return help(args[1:]...)
 	case "debug":
 		if a.Debug != nil {
 			return a.Debug(args[1:], stdout, stderr)
@@ -138,6 +170,9 @@ func (a *App) Run(args []string, stdout, stderr io.Writer) int {
 	}
 	c := a.command(args[0])
 	if c == nil {
+		if use, ok := a.Instead[args[0]]; ok {
+			hint = use
+		}
 		return fail(Errorf(CodeUsage, "", "%s has no command %s", a.Tool, args[0]).WithHint(hint))
 	}
 	p, perr := c.Parse(a.Tool, args[1:])

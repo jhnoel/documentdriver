@@ -64,6 +64,9 @@ pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
                 flag.help = words.line(Some(&own), &flag.help).map_err(named)?;
             }
         }
+        for (name, text) in &mut app.instead {
+            *text = (words.line(None, text)).map_err(|e| format!("{} {name}: {e}", f.name))?;
+        }
         let ops = f.ops.iter().map(|o| words.op(o)).collect::<Result<_>>()?;
         Ok(Format {
             name: f.name,
@@ -75,9 +78,10 @@ pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
     formats.iter().map(one).collect()
 }
 
-/// Reports whether a flag is one a method supplies or that is a method.
+/// Reports whether a flag is one a method supplies, that is a method, or
+/// that no method takes (--plain: a method returns the result itself).
 fn supplied(flag: &str) -> bool {
-    matches!(flag, "out" | "dry-run" | "format")
+    matches!(flag, "out" | "dry-run" | "format" | "plain")
 }
 
 /// Returns the command lines and flags in the format's help topics and in
@@ -165,6 +169,7 @@ impl Words<'_> {
             summary: say(&op.summary)?,
             fields: self.fields(&op.fields).map_err(named)?,
             rules: op.rules.iter().map(say).collect::<Result<_>>()?,
+            example: op.example.clone(),
         })
     }
 

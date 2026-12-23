@@ -83,7 +83,7 @@ func TestPlaceTableSpansAndStyle(t *testing.T) {
 	}
 	got := string(tbl.Bytes())
 	for _, want := range []string{
-		`<w:tblPr><w:tblW w:w="2500" w:type="pct"/><w:jc w:val="right"/><w:tblCellSpacing w:w="20" w:type="dxa"/><w:tblBorders><w:top w:val="dashed" w:sz="8" w:space="0" w:color="auto"/></w:tblBorders><w:shd w:val="clear" w:color="auto" w:fill="00FF00"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>`,
+		`<w:tblPr><w:tblW w:w="2500" w:type="pct"/><w:jc w:val="right"/><w:tblCellSpacing w:w="20" w:type="dxa"/><w:tblBorders><w:top w:val="dashed" w:color="auto" w:sz="8"/></w:tblBorders><w:shd w:val="clear" w:color="auto" w:fill="00FF00"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>`,
 		`<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>`,
 		`<w:trPr><w:cantSplit/><w:trHeight w:val="400"/></w:trPr>`,
 		`<w:tcPr><w:tcW w:w="1440" w:type="dxa"/><w:gridSpan w:val="2"/><w:vAlign w:val="center"/></w:tcPr>`,
@@ -106,7 +106,7 @@ func TestTableRefusals(t *testing.T) {
 		{`<table style="vertical-align:top"><tr><td>a</td></tr></table>`, "style"},
 		{`<table><tr><td style="height:3pt">a</td></tr></table>`, "style"},
 		{`<table><tr style="width:3pt"><td>a</td></tr></table>`, "style"},
-		{`<table style="width:12px"><tr><td>a</td></tr></table>`, "style"},
+		{`<table style="width:12em"><tr><td>a</td></tr></table>`, "style"},
 		{`<table style="margin-left:3pt;margin-right:auto"><tr><td>a</td></tr></table>`, "style"},
 		{`<table><tr><td style="background-color:red">a</td></tr></table>`, "style"},
 		{`<table><tr><td style="border-top:1pt groove #000000">a</td></tr></table>`, "style"},

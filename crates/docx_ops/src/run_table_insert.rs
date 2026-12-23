@@ -98,32 +98,7 @@ impl InsertTable {
         let mut contents = vec![ParagraphHTML::default(); (rows * cols) as usize];
         for (r, row) in self.cells.iter().flatten().enumerate() {
             for (k, s) in row.iter().enumerate() {
-                if s.is_empty() {
-                    continue;
-                }
-                let mut h = match parse_paragraph_html(s) {
-                    Ok(h) => h,
-                    Err(err) => {
-                        let mut field = cell_field(r as i64, k as i64);
-                        if let Some(attr) =
-                            err.with_as::<docx_html::AttrError, _>(|at| at.attr.clone())
-                        {
-                            field = format!("{field}@{attr}");
-                        }
-                        return Err(reject("invalid_operation", &field, err.to_string()));
-                    }
-                };
-                for a in &mut h.atoms {
-                    if a.kind != docx_html::AtomKind::AtomEquation {
-                        continue;
-                    }
-                    if let Some(o) = a.atom_object.as_ref().filter(|o| !o.ref_.is_empty()) {
-                        let mut obj = (**o).clone();
-                        obj.ref_ = String::new();
-                        a.atom_object = Some(Rc::new(obj));
-                    }
-                }
-                contents[r * cols as usize + k] = h;
+                contents[r * cols as usize + k] = cell_html(s, &cell_field(r as i64, k as i64))?;
             }
         }
         let ws = env.work();
@@ -143,22 +118,7 @@ impl InsertTable {
             ));
         }
         if let Some(alias) = &self.alias {
-            for r in 1..=rows {
-                for k in 1..=cols {
-                    let name = format!("{alias}_r{r}c{k}");
-                    if reg.taken(&name) {
-                        return Err(reject(
-                            "invalid_operation",
-                            "as",
-                            format!(
-                                "cell alias {} of table alias {} is already defined",
-                                gostd::fmt::q(&name),
-                                gostd::fmt::q(alias)
-                            ),
-                        ));
-                    }
-                }
-            }
+            env.cell_aliases_free("table", alias, rows, cols)?;
         }
         let core = ws.core();
         let label = format!("table.insert at {id}");
@@ -172,35 +132,17 @@ impl InsertTable {
         if ends_cell {
             append_paragraph(env, &anchor, c)?;
         }
-        let w14 = docx_edit::w14();
-        core.ensure_root_namespace(&part, w14.prefix, w14.uris[0], true)?;
-        let ids = ws.para_ids(&part, env.index, 1, paras.len() as i64)?;
-        let (style_env, link_env) = (env.clone(), env.clone());
-        let opt = docx_build::Options {
-            character_style: Some(Rc::new(move |id: &str| style_env.character_style(id))),
-            link: Some(Rc::new(move |target: &str| link_env.hyperlink(target))),
-            link_anchor: Some(docx_build::link_splitter(ws, ws.document_part())),
-            ..Default::default()
-        };
+        let ids = env.cell_ids(&h, &part, &paras)?;
+        let opt = env.cell_options();
         let mut groups: Vec<Vec<Node>> = Vec::new();
-        let para_id = format!("{}:paraId", w14.prefix);
-        for (i, &cp) in paras.iter().enumerate() {
-            h.set_node_attr(cp, &para_id, &ids[i])?;
-            reg.bind_paragraph(&ids[i], cp);
-            let ct = &contents[i];
-            let field = || cell_field(i as i64 / cols, i as i64 % cols);
-            if let Some(attrs) = &ct.attrs
-                && let Err(err) = docx_build::properties(&h, cp, attrs)
-            {
-                return Err(build_rejection(&err, &field()));
-            }
-            if ct.atoms.is_empty() && ct.attrs.is_none() {
-                continue;
-            }
-            match docx_build::inline(&h, cp, None::<Node>, &ct.atoms, &opt) {
-                Ok(content) => groups.extend(content.groups),
-                Err(err) => return Err(build_rejection(&err, &field())),
-            }
+        for (i, (&cp, ct)) in (0..).zip(paras.iter().zip(&contents)) {
+            groups.extend(fill_cell(
+                &h,
+                cp,
+                ct,
+                &opt,
+                &cell_field(i / cols, i % cols),
+            )?);
         }
         if env.mode.0 == MODE_TRACK {
             for tr in table_rows(tbl) {
@@ -215,12 +157,7 @@ impl InsertTable {
             if let Err(err) = reg.bind_table(alias, tbl) {
                 return Err(reject("invalid_operation", "as", err.to_string()));
             }
-            for (i, cid) in ids.iter().enumerate() {
-                let name = format!("{alias}_r{}c{}", i as i64 / cols + 1, i as i64 % cols + 1);
-                if let Err(err) = reg.define_alias(&name, cid) {
-                    return Err(reject("invalid_operation", "as", err.to_string()));
-                }
-            }
+            env.name_cells(alias, &ids, cols)?;
         }
         Ok(())
     }

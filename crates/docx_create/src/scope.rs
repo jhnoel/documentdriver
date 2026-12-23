@@ -30,7 +30,7 @@ from the level text and ignored), sections
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
 the style read writes on a table, row or cell: width, table-layout,
 margin-left/right as alignment, background-color, vertical-align,
-height, break-inside, border-spacing, padding-*, border-*), and images
+height, break-inside, border-spacing, padding, border), and images
 (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
 CSS pixels; with neither size the image's own, with one its aspect), and
 footnotes and endnotes (<footnote>, <endnote>, inline in a body
@@ -59,7 +59,7 @@ refused):
                            style of the new document
   html@class               a class that names no style of the new document
   html@data-style          likewise a data-style (read's form of class)
-  html@style               a table, row or cell style read does not write;
+  html@style               a table, row or cell style Word does not store;
                            run CSS on a paragraph with no content
   html@{INDENT_CHARS_ATTR}  a value that is not left, right and
                            first-line in characters, or an indent CSS

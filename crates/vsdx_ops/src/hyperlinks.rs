@@ -163,7 +163,7 @@ pub(crate) fn decode_hyperlinks(
                 _ => {
                     let e = cli::err!(cli::CODE_INVALID_PLAN, &fp, "unknown field {}", q(&m.key));
                     d.add(
-                        e.with_hint(format!("fields: {}", HYPERLINK_FIELDS.join(", "))),
+                        e.with_hint(d.fields_hint(&m.key, HYPERLINK_FIELDS)),
                         &*m.value,
                     );
                 }

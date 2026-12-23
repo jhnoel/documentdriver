@@ -42,7 +42,7 @@ func Locate(input []byte, address string) (PageInfo, error) {
 	defer pkg.Close()
 	e, ok := pageEntry(d, a.Container, a.PageDup)
 	if !ok {
-		return PageInfo{}, cli.Errorf(cli.CodeNotFound, "--page", "no page %s: not found", address)
+		return PageInfo{}, cli.Errorf(cli.CodeNotFound, "--page", "no page %s: not found", address).WithHint(exist(d, a.Kind))
 	}
 	p := model.PageSheet(d, r, e)
 	if !p.HasSize {
@@ -85,7 +85,7 @@ func PageModel(input []byte, address string, o Options) (*model.Page, error) {
 	if a.Kind == vsd.KindMaster {
 		m, ok := d.Master(a.Container)
 		if !ok {
-			return nil, cli.Errorf(cli.CodeNotFound, "--master", "no master %s: not found", address)
+			return nil, cli.Errorf(cli.CodeNotFound, "--master", "no master %s: not found", address).WithHint(exist(d, a.Kind))
 		}
 		p, err = model.BuildMaster(d, r, m, mo)
 		if err != nil {

@@ -194,10 +194,12 @@ class Engine {
     checkOptions(options, ["signal"], "version");
     return parse((await this._run({ args: ["--version"], signal: options.signal })).stdout);
   }
-  async help(format, topic, options = {}) {
+  async help(...given) {
+    const options = isOptions(given.at(-1)) ? given.pop() : {};
     checkOptions(options, ["signal"], "help");
-    if (topic !== undefined && format === undefined) throw new TypeError("a help topic needs a format");
-    const args = ["help", format, topic].filter((a) => a !== undefined);
+    const [format, ...topics] = given;
+    if (format === undefined && topics.some((t) => t !== undefined)) throw new TypeError("a help topic needs a format");
+    const args = ["help", ...given.filter((a) => a !== undefined)];
     return text((await this._run({ args: (args), signal: options.signal })).stdout);
   }
   async recognise(source, options = {}) {
@@ -241,7 +243,7 @@ class BaseDocument {
     return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
   }
 }
-function defineFormat(format, methods, overview, words) {
+function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
     save(path) { return super.save(path); }
@@ -257,6 +259,11 @@ function defineFormat(format, methods, overview, words) {
     if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
     else made[spec.name] = method;
   }
+  for (const [name, use] of Object.entries(instead)) {
+    if (name in Document.prototype) continue;
+    const missing = async () => { throw new TypeError(`a ${format} document has no ${name}(): ${use}`); };
+    Object.defineProperty(Document.prototype, name, { value: missing, configurable: true, writable: true });
+  }
   return {
     Document,
     ...made,
@@ -268,19 +275,42 @@ function defineFormat(format, methods, overview, words) {
         return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
       });
     },
-    async help(topic, options = {}) {
-      const { engine = defaultEngine(), ...rest } = options;
-      if (topic === undefined) return overview;
-      const method = methods.find(({ name, command }) => topic === name || topic === command);
-      if (method) return method.help;
-      const text = await engine.help(format, topic, rest);
-      return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
-    },
+    help,
   };
+  async function help(...given) {
+    const options = isOptions(given.at(-1)) ? given.pop() : {};
+    const { engine = defaultEngine(), ...rest } = options;
+    const topics = given.filter((t) => t !== undefined);
+    if (topics.length > 1) return pages(topics, (topic) => help(topic, options));
+    const [topic] = topics;
+    if (topic === undefined) return overview;
+    const method = methods.find(({ name, command }) => topic === name || topic === command);
+    if (method) return method.help;
+    const text = await engine.help(format, topic, rest);
+    return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
+  }
+}
+async function pages(topics, help) {
+  const refused = ([]);
+  const texts = [];
+  for (const topic of topics) {
+    try {
+      texts.push(await help(topic));
+    } catch (e) {
+      if (!(e instanceof EngineError)) throw e;
+      refused.push(e);
+      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
+    }
+  }
+  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  return texts.join("\n");
 }
 function helpOf(formats) {
   const ofProgram = shortcut("help");
-  return async (...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...(isOptions(given[1]) ? [undefined, given[1]] : given.slice(1))) : ofProgram(...given));
+  return async (...given) => {
+    const format = ({ excel: "xlsx", powerpoint: "pptx", visio: "vsdx", word: "docx" })[given[0]] ?? given[0];
+    return Object.hasOwn(formats, format) ? formats[format].help(...given.slice(1)) : ofProgram(...given);
+  };
 }
 async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");
@@ -297,7 +327,7 @@ function shortcut(name) {
   return async (...given) => {
     const options = given.length > (name === "recognise" ? 1 : 0) && isOptions(given.at(-1)) ? given.pop() : {};
     const { engine = defaultEngine(), ...rest } = options;
-    while (given.length < { version: 0, help: 2, recognise: 1 }[name]) given.push(undefined);
+    while (given.length < { version: 0, help: 0, recognise: 1 }[name]) given.push(undefined);
     return (engine)[name](...given, rest);
   };
 }
@@ -306,6 +336,8 @@ async function baseOf(bytes) {
 }
 async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
+  const last = spec.args.length - 1;
+  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
@@ -329,7 +361,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
     const value = given[i];
     if ((value === undefined || value === null) && optional) continue;
     if (kind === "document") operands.push(await other(value));
-    else if (kind === "string") operands.push(string(name, value));
+    else if (kind === "string" || kind === "place") operands.push(string(name, value));
     else {
       stdin = kind === "plan" ? planText(value, format) : textOrBytes(name, value);
       operands.push("-");
@@ -689,7 +721,8 @@ The result's document is the new one.
 
 Makes a new Word document whose body is the HTML. The HTML is the dialect
 \`read()\` shows (\`docx.help("html")\`). The result holds the document and its
-hash, new_base; use it as the base of a plan on the new document.
+hash, new_base, the base of a plan on the new document, and counts its body:
+{"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
 Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
 document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -710,7 +743,7 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding-*, border-*), and images (<img
+border-spacing, padding, border), and images (<img
 src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
 with neither size the image's own, with one its aspect), and footnotes and
 endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
@@ -737,7 +770,7 @@ refused):
                            style of the new document
   html@class               a class that names no style of the new document
   html@data-style          likewise a data-style (read's form of class)
-  html@style               a table, row or cell style read does not write;
+  html@style               a table, row or cell style Word does not store;
                            run CSS on a paragraph with no content
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
@@ -824,10 +857,13 @@ method and its options.
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
-]));
+], {
+  media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+}));
 const pptx = Object.freeze(defineFormat("pptx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
-    help: `doc.read({ slide?, detail?, ids?, region?, units? })
+  { name: "read", command: "read", shape: "json", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read(slide?, { detail?, ids?, region?, units? })
 
 List the slides, or show one slide's objects.
 
@@ -850,10 +886,31 @@ options:
       objects whose box intersects this one
   units: "pt" | "emu" - units of lengths (default pt)
 ` },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
-    help: `doc.readSvg({ slide?, detail?, ids?, region?, units? })
+  { name: "readSvg", command: "read", shape: "text", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg(slide?, { detail?, ids?, region?, units? })
 
 The same as read, as SVG text. See help("read").
+` },
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["slide", "slide", "string"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, slide?, limit? })
+
+List the shapes, table cells and speaker notes whose text contains the query.
+
+Returns {"base", "matches", "notes"}: one entry per text that contains the
+query, as {"at", "text"}. text.replace at that address takes the query,
+spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
+  {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a field, an equation, a line_break, a paragraph_break or alternate_content, or
+is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
+cut search has truncated.after, the last match returned.
+
+options:
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  slide: string - search one slide (default every slide, in presentation
+      order)
+  limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -995,8 +1052,8 @@ output is XML, not JSON.
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
-    help: `doc.render({ slide?, overlay?, ids?, scale? })
+  { name: "render", command: "render", shape: "file", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
+    help: `doc.render(slide?, { overlay?, ids?, scale? })
 
 Rasterise a slide to a PNG, with optional overlays.
 
@@ -1023,7 +1080,7 @@ look at hazards, save.
 
 const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
 const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
-const { objects } = await doc.read({ slide: slides[0].slide });
+const { objects } = await doc.read(slides[0].slide);
 const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
 const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
 await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong
@@ -1034,14 +1091,15 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ slide?, detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
-  doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.read(slide?, { detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
+  doc.readSvg(slide?, { detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.find(query, { ignoreCase?, slide?, limit? }) - List the shapes, table cells and speaker notes whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   pptx.create(plan?, { size?, accents?, fonts? }) - Make a new deck, optionally with a plan applied
   pptx.createDryRun(plan?, { size?, accents?, fonts? }) - Checks what create would do and makes no document
   doc.xml(address) - Get the source XML of one object
-  doc.render({ slide?, overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
+  doc.render(slide?, { overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
 
 Common operations:
   change text: text.replace, text.set (html)
@@ -1063,10 +1121,14 @@ method and its options.
   ["documentdriver pptx read", "`read()`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  media: "a .pptx file is a zip: its images are under ppt/media",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));
 const vsdx = Object.freeze(defineFormat("vsdx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
-    help: `doc.read({ page?, master?, detail?, ids?, region?, units? })
+  { name: "read", command: "read", shape: "json", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
 
 List the pages and masters, or show one page's objects.
 
@@ -1115,8 +1177,8 @@ options:
       objects whose box intersects this one
   units: "pt" | "in" - units of lengths (default pt)
 ` },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
-    help: `doc.readSvg({ page?, master?, detail?, ids?, region?, units? })
+  { name: "readSvg", command: "read", shape: "text", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
 
 The same as read, as SVG text. See help("read").
 ` },
@@ -1215,8 +1277,8 @@ options:
 
 Checks what create would do and makes no document. See help("create").
 ` },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
-    help: `doc.render({ page?, overlay?, ids?, scale?, renderer? })
+  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render(page?, { overlay?, ids?, scale?, renderer? })
 
 Rasterise a page to a PNG, with optional overlays.
 
@@ -1266,7 +1328,7 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await vsdx.open("drawing.vsdx");         // or (await vsdx.create(plan)).document
-const { objects } = await doc.read({ page: "page0" });
+const { objects } = await doc.read("page0");
 const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
 const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
 await r.document.save("out.vsdx");                    // r.hazards lists what the edit left wrong
@@ -1277,8 +1339,8 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
-  doc.readSvg({ page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
+  doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
   doc.xml(address) - Get the source XML of one shape
   doc.media(address) - Get the bytes of one image
@@ -1286,7 +1348,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
-  doc.render({ page?, overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+  doc.render(page?, { overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
 Common operations:
   change text: text.set (html), text.replace
@@ -1304,10 +1366,13 @@ method and its options.
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
   ["documentdriver vsdx read", "`read()`"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));
 const xlsx = Object.freeze(defineFormat("xlsx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
-    help: `doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? })
+  { name: "read", command: "read", shape: "json", args: [["sheetOrRange", "place", true]], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
+    help: `doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? })
 
 Show the workbook, or the cells of a sheet or range.
 
@@ -1455,7 +1520,7 @@ edit, look at hazards, save.
 
 const doc = await xlsx.open("book.xlsx");             // or (await xlsx.create(plan)).document
 const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
-const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
+const { cells } = await doc.read("Budget"); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
 const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });
 await r.document.save("out.xlsx");                    // r.hazards lists what the edit left wrong
 
@@ -1465,7 +1530,7 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
+  doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
   doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
   doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document
@@ -1487,7 +1552,13 @@ method and its options.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  media: "an .xlsx file is a zip: its images are under xl/media",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+  validate: "the notes of `read()` say what of the file cannot be read",
+  xml: "`read(sheet, { detail: \"styles\" })` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
+}));
 return Object.freeze({ docx, pptx, vsdx, xlsx,
 open: (source, options) => openAny({ docx: docx.Document, pptx: pptx.Document, vsdx: vsdx.Document, xlsx: xlsx.Document }, source, options),
 recognise: shortcut("recognise"), version: shortcut("version"), help: helpOf({ docx, pptx, vsdx, xlsx }),

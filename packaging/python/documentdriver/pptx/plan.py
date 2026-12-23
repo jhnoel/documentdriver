@@ -393,6 +393,9 @@ class Plan(_Plan):
 
         Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue ("s12:3", "$name:1" or "none"); a picture takes image and box. name is required ("" allowed).
 
+        example:
+          plan.object_add(at="slide3", kind="shape", name="Note", geom="roundRect", box=[72, 72, 200, 60], fill={"scheme": "accent1"}, html="<p>Next steps</p>")
+
         fields:
           at                 string, required. The slide (slide3) or the group (slide3/s40, $name) to add into.
           as                 string, optional. A name for the new object; later operations write $name for it.
@@ -426,17 +429,7 @@ class Plan(_Plan):
             fill.xml         string, optional. That fill's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
             line.w           number, optional. The width, in the plan's units.
-            line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
-              line.color.scheme bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
-              line.color.rgb string, optional. RRGGBB without #: the form that takes mods.
-              line.color.sys string, optional. A system colour by its OOXML name, such as windowText.
-              line.color.preset string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
-              line.color.hsl list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
-              line.color.scrgb list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
-              line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-              line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
-              line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-              line.color.xml string, optional. That fill's XML, as `read(detail="full")` shows it.
+            line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
             line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
             line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
@@ -515,6 +508,9 @@ class Plan(_Plan):
 
         Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `read()` shows.
 
+        example:
+          plan.object_set(at="slide3/s17", box=[72, 72, 200, 60], fill={"hex": "#1F4E79"}, line="none")
+
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
           name               string, optional. The object's name.
@@ -547,17 +543,7 @@ class Plan(_Plan):
             fill.xml         string, optional. That fill's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
             line.w           number, optional. The width, in the plan's units.
-            line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
-              line.color.scheme bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
-              line.color.rgb string, optional. RRGGBB without #: the form that takes mods.
-              line.color.sys string, optional. A system colour by its OOXML name, such as windowText.
-              line.color.preset string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
-              line.color.hsl list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
-              line.color.scrgb list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
-              line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-              line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
-              line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-              line.color.xml string, optional. That fill's XML, as `read(detail="full")` shows it.
+            line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
             line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
             line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
@@ -619,6 +605,9 @@ class Plan(_Plan):
 
         Translate the object by dx, dy, applied to the exact stored position.
 
+        example:
+          plan.object_move(at="slide3/s17", dx=36, dy=0)
+
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
           dx                 number, optional. In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate).
@@ -631,6 +620,9 @@ class Plan(_Plan):
 
         Delete the object.
 
+        example:
+          plan.object_delete(at="slide3/s17")
+
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
         """
@@ -641,6 +633,9 @@ class Plan(_Plan):
         r"""object.duplicate
 
         Copy the object in front of the original, offset by dx, dy.
+
+        example:
+          plan.object_duplicate(at="slide3/s17", dx=0, dy=72, as_="copy")
 
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
@@ -656,6 +651,9 @@ class Plan(_Plan):
 
         Change the paint order: to is front or back, or the address of another object with position before or after.
 
+        example:
+          plan.object_reorder(at="slide3/s17", to="front")
+
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
           to                 string, required. front, back, or the address of another object on the slide.
@@ -669,6 +667,9 @@ class Plan(_Plan):
 
         Make the object's text body show html ("" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque> and a field (a slide number, a date) as <opaque data-ref="slide3/s17/field:1" data-kind="field" data-text="3"></opaque>: sent back it stays what it is, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names none of the text, or one twice, is not_found. A shape PowerPoint keeps a picture of, for programs that cannot show its equations, takes text edits and keeps the picture as it was (hazard stale-picture), but refuses (operation_failed) an equation's deletion or reordering.
 
+        example:
+          plan.text_set(at="slide3/s17", html="<p><b>Next steps</b></p><p>Hire two people</p>")
+
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
           html               string, required. The whole text, as read shows html (see help html).
@@ -681,6 +682,9 @@ class Plan(_Plan):
         r"""text.replace
 
         Replace select (not empty) by with ("" deletes) in the object's text, keeping the formatting of the run where each match starts. One match needs nothing more; several need occurrence (1-based) or all. at may be a table cell, slide3/s17/row:2/cell:1.
+
+        example:
+          plan.text_replace(at="slide3/s17", select="2024", with_="2025", all=True)
 
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
@@ -698,6 +702,9 @@ class Plan(_Plan):
 
         Group the objects `at` (a list, all in one container). name is required ("" allowed).
 
+        example:
+          plan.group_create(at=["slide3/s17", "slide3/s18"], name="Legend")
+
         fields:
           at                 list of string, required. The objects to group, all of one slide or one group.
           as                 string, optional. A name for the new group; later operations write $name for it.
@@ -710,6 +717,9 @@ class Plan(_Plan):
 
         Dissolve the group, keeping its children where they are.
 
+        example:
+          plan.group_ungroup(at="slide3/s20")
+
         fields:
           at                 string, required. The group (slide3/s40), or $name.
         """
@@ -719,6 +729,9 @@ class Plan(_Plan):
         r"""group.fit
 
         Fit the group's frame to its children.
+
+        example:
+          plan.group_fit(at="slide3/s20")
 
         fields:
           at                 string, required. The group (slide3/s40), or $name.
@@ -730,6 +743,9 @@ class Plan(_Plan):
         r"""row.insert
 
         Insert count (default 1) empty rows before or after the row at of a table, slide3/s17/row:2 (1-based, as read lists the table's cells). Each new row copies that row's height and every cell's properties (a:tcPr) and paragraph and end-of-paragraph formatting, with no text; spans and merges are not copied, except that rows inserted strictly inside a cell merged down across rows join it (its row_span grows by count). The frame grows by the new rows' height. changed lists the table as read lists it. not_found: a row outside the table, or an object that is not a table. unreadable_target: a table whose cols, rows, cells or frame size read leaves out.
+
+        example:
+          plan.row_insert(at="slide3/s9/row:2", position="after")
 
         fields:
           at                 string, required. A table row, such as slide3/s17/row:2 (1-based, as read lists the table's cells).
@@ -743,6 +759,9 @@ class Plan(_Plan):
 
         Delete count (default 1) rows of a table from the row at, slide3/s17/row:2, with their cells and text. A cell merged down across deleted and kept rows loses the deleted ones from its row_span. The frame shrinks by the deleted rows' height. Refused (operation_failed): deleting every row (delete the table instead); deleting the row of a cell merged down past the rows deleted (its text would have no cell; delete those rows too, or the others first). not_found: rows outside the table. unreadable_target as row.insert.
 
+        example:
+          plan.row_delete(at="slide3/s9/row:2")
+
         fields:
           at                 string, required. A table row, such as slide3/s17/row:2: the first row deleted.
           count              integer, optional. How many rows, 1 to 1000; default 1.
@@ -754,6 +773,9 @@ class Plan(_Plan):
         r"""column.insert
 
         Insert count (default 1) empty grid columns before or after the column at of a table, slide3/s17/column:2 (1-based; cell:C of a row is column C). Each new column copies that column's width and, in every row, its cell's properties and paragraph formatting, with no text; columns inserted strictly inside a cell merged across columns join it (its column_span grows by count). The other columns keep their widths and the frame grows by the new columns' width. changed lists the table. not_found and unreadable_target as row.insert.
+
+        example:
+          plan.column_insert(at="slide3/s9/column:2", position="after")
 
         fields:
           at                 string, required. A table's grid column, such as slide3/s17/column:2 (1-based; cell:C of a row is column C).
@@ -767,6 +789,9 @@ class Plan(_Plan):
 
         Delete count (default 1) grid columns of a table from the column at, slide3/s17/column:2, with their cells and text. A cell merged across deleted and kept columns loses the deleted ones from its column_span. The other columns keep their widths and the frame shrinks by the deleted columns' width. Refused (operation_failed): deleting every column; deleting the column of a cell merged across past the columns deleted. not_found: columns outside the table. unreadable_target as row.insert.
 
+        example:
+          plan.column_delete(at="slide3/s9/column:2")
+
         fields:
           at                 string, required. A table's grid column, such as slide3/s17/column:2: the first column deleted.
           count              integer, optional. How many columns, 1 to 1000; default 1.
@@ -778,6 +803,9 @@ class Plan(_Plan):
         r"""slide.add
 
         Add a new slide made from the slide layout `layout` (slideLayout2, as read lists the deck's layouts), slideN with the next free N, at the end of the deck and in its last section, or immediately before or after the slide to (with position) in to's section. The slide holds the layout's placeholders, empty, in the layout's order with ids s2, s3, ... (read lists them as the layout's placeholders), and no date, footer or slide number placeholder; they take their position and formatting from the layout. changed lists the slide as read lists it; with as, a later operation reaches it as $name ($name/s2 for its first placeholder) and aliases gives its address, slideN. not_found at layout: a layout read does not list. Refused (operation_failed): no slide id left below 2147483648; at to: a to the sections do not list exactly once. unreadable_target at layout: the layout cannot be read.
+
+        example:
+          plan.slide_add(layout="slideLayout2", to="slide3", position="after", as_="new")
 
         fields:
           layout             string, required. A slide layout as read lists it, such as slideLayout2.
@@ -793,6 +821,9 @@ class Plan(_Plan):
 
         Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows, its section (a section left empty stays) and the list of slides folded in outline view; its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read.
 
+        example:
+          plan.slide_delete(at="slide3")
+
         fields:
           at                 string, required. A slide, such as slide3.
         """
@@ -802,6 +833,9 @@ class Plan(_Plan):
         r"""slide.reorder
 
         Move the slide `at` immediately before or after the slide to. With sections it joins to's section, beside it; a section left empty stays. Slide addresses are part names, so no address changes; only the index read lists does. A move that leaves the order as it is writes nothing. Refused (operation_failed): to equal to at (at to); a slide the sections do not list exactly once, or the slide list names more than once.
+
+        example:
+          plan.slide_reorder(at="slide3", to="slide1", position="after")
 
         fields:
           at                 string, required. A slide, such as slide3.
@@ -815,6 +849,9 @@ class Plan(_Plan):
         r"""slide.duplicate
 
         Copy the slide `at` to a new slide, slideN with the next free N, placed right after it in its section, or immediately before or after the slide to (with position) in to's section. The copy shares the layout and media and gets its own copy of every other part only the slide holds: its notes slide (pointing at the copy), comments (renumbered, the comment authors' lastIdx raised), tags, charts with their embedded workbooks, embedded objects and diagrams. Object ids stay; each a16:creationId and the slide's p14:creationId are new. Links and actions on the copy that jump to a slide, the slide itself included, still jump there; custom shows do not list the copy. changed lists the copy as read lists it; with as, a later operation reaches it as $name ($name/s2 for its object s2) and aliases gives its address, slideN. Refused (operation_failed at at): a slide with modern comments; comments whose author the comment authors do not list, or no comment authors; no slide id left below 2147483648; a deck with a relationships part that cannot be read; at to: a to the sections do not list exactly once. unreadable_target when the slide, its relationships or an XML part it holds (its notes slide, ...) cannot be read.
+
+        example:
+          plan.slide_duplicate(at="slide3", as_="copy")
 
         fields:
           at                 string, required. A slide, such as slide3.
@@ -830,6 +867,9 @@ class Plan(_Plan):
 
         Make the speaker notes of the slide `at` show html, in text.set's grammar ("" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's speaker_notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master; "" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a deck without a notes master (none is invented), a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read.
 
+        example:
+          plan.slide_set_speaker_notes(at="slide3", html="<p>Pause for questions.</p>")
+
         fields:
           at                 string, required. A slide, such as slide3.
           html               string, required. The notes in text.set's grammar; "" is one empty paragraph.
@@ -843,6 +883,9 @@ class Plan(_Plan):
         r"""document.set_properties
 
         Set the deck's core properties (docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed is empty; parts lists what was written. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
+
+        example:
+          plan.document_set_properties(title="Third quarter review", creator="Operations")
 
         fields:
           title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.

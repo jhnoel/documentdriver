@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/model"
@@ -150,6 +152,64 @@ func FuzzReadEdits(f *testing.F) {
 		}
 	})
 }
+
+// FuzzFind runs what `pptx find` runs on the diagram fixture with an
+// arbitrary slide, for an arbitrary query: it never panics, its result
+// encodes, every match's text holds the query, and a search ignoring case
+// finds at least what an exact one finds.
+func FuzzFind(f *testing.F) {
+	base, err := os.ReadFile(testdeck.Diagram(f))
+	if err != nil {
+		f.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(base), int64(len(base)))
+	if err != nil {
+		f.Fatal(err)
+	}
+	diagram, err := os.ReadFile(filepath.Join(testdeck.Root(), "testdata", "decks", "diagram", "ppt", "slides", "slide1.xml"))
+	if err != nil {
+		f.Fatal(err)
+	}
+	for _, q := range []string{"", "a", "\n", "\ufffc", "\u03a3", "\xff"} {
+		f.Add(diagram, q)
+	}
+	f.Add(pptxtest.MergedTableSlide(), "r1")
+	f.Add(pptxtest.Slide(pptxtest.Shape(2, "Page 1")), "PAGE")
+	deck := filepath.Join(f.TempDir(), "fuzz.pptx")
+	f.Fuzz(func(t *testing.T, slide []byte, q string) {
+		if err := os.WriteFile(deck, withSlide(t, zr, slide), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p, d, err := model.Open(deck)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		exact := d.Find("", model.FindRequest{Query: q, Limit: 100})
+		folded := d.Find("", model.FindRequest{Query: q, IgnoreCase: true, Limit: 100})
+		for _, res := range []*model.FindResult{exact, folded} {
+			if _, err := cli.Marshal(res); err != nil {
+				t.Fatalf("does not encode: %v", err)
+			}
+		}
+		// Whole characters only: a part of one can match the bytes of a
+		// character that folding changes.
+		if !utf8.ValidString(q) || !utf8.Valid(slide) {
+			return
+		}
+		if len(folded.Matches) < len(exact.Matches) {
+			t.Fatalf("%q: %d matches ignoring case, %d exact", q, len(folded.Matches), len(exact.Matches))
+		}
+		for _, m := range exact.Matches {
+			if tree.Check([]byte("<a>"+xmlText(q)+"</a>")) == nil && !strings.ContainsAny(q, "\v\r") && !strings.Contains(m.Text, q) {
+				t.Fatalf("%q matches %s, whose text is %q", q, m.At, m.Text)
+			}
+		}
+	})
+}
+
+// xmlText returns s escaped for XML text.
+func xmlText(s string) string { return string(xmlEscape(s)) }
 
 // editSlide applies one structural edit to well-formed slide bytes by
 // splicing element spans (the tree's mutation API is reserved for the

@@ -1,0 +1,7 @@
+arg docx
+arg read
+arg in.docx
+in 0361b94ed8f4ec75b658095983672cfeaa6bfbef67dc0e1bb771010bb5a1d2f3 in.docx
+exit 0
+stdout d3b676e8e6d6a1ecfff9670bdc4618a07d84bed02ac1e1bab8956ab17855f851
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

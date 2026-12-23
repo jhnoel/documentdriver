@@ -230,10 +230,10 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
             r#"{"op":"text.format","at":"0000000A","select":"x","superscript":true,"subscript":true}"#,
         ),
         rule(
-            "color must be #RRGGBB with A to F in upper case",
+            "color must be #RRGGBB",
             "color",
-            |f: &FormatText| f.color.as_ref().is_some_and(|c| !text_color(c)),
-            r##"{"op":"text.format","at":"0000000A","select":"x","color":"#abcdef"}"##,
+            |f: &FormatText| f.color.as_ref().is_some_and(|c| !is_color(c)),
+            r##"{"op":"text.format","at":"0000000A","select":"x","color":"red"}"##,
         ),
         rule(
             "text.format requires a property",
@@ -273,12 +273,6 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
 /// isTrue reports whether an optional boolean is present and true.
 pub(crate) fn is_true(b: Option<&bool>) -> bool {
     b == Some(&true)
-}
-
-/// textColor is format_text's color check: "#" and six uppercase hex
-/// digits.
-pub(crate) fn text_color(c: &str) -> bool {
-    c.strip_prefix('#').is_some_and(|x| hex_digits(x, 6)) && c == c.to_ascii_uppercase()
 }
 
 /// overIndent reports whether an indentation is present and longer, in
@@ -476,7 +470,7 @@ pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
     if l.marker_font.as_deref() == Some("") {
         return marker("marker_font");
     }
-    if l.marker_color.as_ref().is_some_and(|c| !hex_digits(c, 6)) {
+    if l.marker_color.as_ref().is_some_and(|c| !is_color(c)) {
         return marker("marker_color");
     }
     None

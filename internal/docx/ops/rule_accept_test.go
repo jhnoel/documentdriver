@@ -28,7 +28,7 @@ var ruleFixes = map[string][]ruleFix{
 	"with and html exclude each other; choose one":                                     {{`"with":"y",`, ``}},
 	"occurrence requires select":                                                       {{`"occurrence"`, `"select":"x","occurrence"`}},
 	"superscript and subscript cannot both be enabled":                                 {{`"subscript":true`, `"subscript":false`}},
-	"color must be #RRGGBB":                                                            {{`#abcdef`, `#ABCDEF`}},
+	"color must be #RRGGBB":                                                            {{`"red"`, `"abcdef"`}},
 	"text.format requires a property":                                                  {{`"select":"x"`, `"select":"x","bold":true`}},
 	"text.format clear contains an unknown property":                                   {{`shadow`, `italic`}},
 	"font_size must be a multiple of 0.5 between 1 and 1638 points":                    {{`10.25`, `1638`}},
@@ -58,6 +58,7 @@ var ruleFixes = map[string][]ruleFix{
 	"equation must be positive (1-based)":                                                    {{`equation:0`, `equation:1`}},
 
 	// Tables.
+	"cells needs count 1":                         {{`"count":2`, `"count":1`}},
 	"table.insert dimensions must be 1..100":      {{`"rows":0,"columns":2`, `"rows":100,"columns":100`}},
 	"cells has at most rows rows":                 {{`"rows":1`, `"rows":3`}},
 	"each row of cells has at most columns cells": {{`"columns":1`, `"columns":2`}},

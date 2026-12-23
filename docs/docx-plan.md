@@ -34,10 +34,10 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | [`table.insert`](#tableinsert) | Exact | 4 |
 | [`table.delete`](#tabledelete) | Exact | 1 |
 | [`table.format`](#tableformat) | Exact | 33 |
-| [`row.insert`](#rowinsert) | Exact | 3 |
+| [`row.insert`](#rowinsert) | Exact | 4 |
 | [`row.delete`](#rowdelete) | Exact | 2 |
 | [`row.format`](#rowformat) | Exact | 5 |
-| [`column.insert`](#columninsert) | DirectOnly | 3 |
+| [`column.insert`](#columninsert) | DirectOnly | 4 |
 | [`column.delete`](#columndelete) | DirectOnly | 2 |
 | [`cell.merge`](#cellmerge) | DirectOnly | 2 |
 | [`cell.split`](#cellsplit) | DirectOnly | 1 |
@@ -389,7 +389,7 @@ Change mode: Exact.
 
 ### row.insert
 
-Insert `count` rows before or after the row `at`. With `as`, the rows are the group `$<as>`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
+Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, the rows are the group `$<as>`, and cell M of new row N is the paragraph alias `$<as>_rNcM`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
 
 Change mode: Exact.
 
@@ -398,6 +398,7 @@ Change mode: Exact.
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
 | `count` | Whole | yes |  |  |
+| `cells` | list of string | no |  |  |
 | `as` | string | no |  |  |
 
 | # | Rule message | Path |
@@ -405,6 +406,7 @@ Change mode: Exact.
 | 1 | at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
 | 3 | count must be 1..100 | `count` |
+| 4 | cells needs count 1 | `count` |
 
 ### row.delete
 
@@ -443,7 +445,7 @@ Change mode: Exact.
 
 ### column.insert
 
-Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.
+Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.
 
 Change mode: DirectOnly.
 
@@ -452,6 +454,7 @@ Change mode: DirectOnly.
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
 | `count` | Whole | yes |  |  |
+| `cells` | list of string | no |  |  |
 | `as` | string | no |  |  |
 
 | # | Rule message | Path |
@@ -459,6 +462,7 @@ Change mode: DirectOnly.
 | 1 | at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
 | 3 | count must be 1..100 | `count` |
+| 4 | cells needs count 1 | `count` |
 
 ### column.delete
 

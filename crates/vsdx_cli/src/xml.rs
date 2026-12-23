@@ -10,11 +10,13 @@ pub(crate) fn xml_command() -> cli::Command {
         &cli::spell("vsdx", "read"),
         " shows
 it (page0/s17, master2/s5), its nested shapes included. The output is
-XML, not JSON.",
+XML, not JSON; --pretty sets each element that holds no text on a line
+of its own.",
     ]
     .concat();
     cli::Command {
         name: "xml".into(),
+        xml: true,
         args: vec!["drawing.vsdx".into(), "address".into()],
         summary: "print the source XML of one shape".into(),
         help,
@@ -38,7 +40,7 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         return Err(cli::Error::new(cli::CODE_USAGE, "", message).into());
     }
     let input = read_input(&p.args[0])?;
-    let mut out = vsdx_read::xml(&input, &p.args[1]).map_err(invalid_document)?;
+    let mut out = p.xml(vsdx_read::xml(&input, &p.args[1]).map_err(invalid_document)?);
     out.push(b'\n');
     stdout.write_all(&out).map_err(|err| {
         cli::err!(

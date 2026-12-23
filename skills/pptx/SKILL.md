@@ -11,11 +11,12 @@ usage: documentdriver pptx <command> [arguments]
 
 commands:
   read     list the slides, or show one slide's objects
+  find     list the shapes, table cells and speaker notes whose text contains the query
   apply    apply a plan of operations, all or nothing
   create   write a new deck, optionally with a plan applied
   xml      print the source XML of one object
   render   rasterise a slide to a PNG, with optional overlays
-  help     help [<command>|html|ops|<op>]
+  help     help [<command>|html|ops|<op>]...
 
 How to work:
   1. documentdriver pptx read in.pptx

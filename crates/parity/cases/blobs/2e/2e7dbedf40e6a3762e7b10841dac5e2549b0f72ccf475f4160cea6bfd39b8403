@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","path":"--seed","message":"pptx find: unknown flag --seed","hint":"run `documentdriver pptx help find`"}]}

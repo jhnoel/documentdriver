@@ -6,6 +6,7 @@ use std::rc::Rc;
 pub(crate) fn xml_command() -> cli::Command {
     cli::Command {
         name: "xml".into(),
+        xml: true,
         args: vec!["file.docx".into()],
         optional: vec!["part|address".into()],
         summary: "list the parts, or print the XML of a part or a paragraph".into(),
@@ -24,7 +25,8 @@ yet prints without w14:paraId; the tool writes it on the first save.
             &cli::spell("docx", "read"),
             " is a projection of this XML: each id in its markup is a
 paragraph here, so a fact read leaves out can be looked up in the XML
-without unzipping the file. The output is the XML itself, not JSON.",
+without unzipping the file. The output is the XML itself, not JSON;
+--pretty sets each element that holds no text on a line of its own.",
         ]
         .concat(),
         ..Default::default()
@@ -62,7 +64,7 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
         if !pkg.is_xml(target) {
             return Err(cli::err!(cli::CODE_USAGE, "", "{target} is not an XML part").into());
         }
-        return Ok(stdout.write_all(&part_bytes(&pkg, target).map_err(invalid_document)?)?);
+        return Ok(stdout.write_all(&p.xml(part_bytes(&pkg, target).map_err(invalid_document)?))?);
     }
     let d = docx_model::open_document(&input).map_err(invalid_document)?;
     let index = d.para_ids();
@@ -75,7 +77,7 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
             .map(|sp| sp.node);
     }
     if let Some(para) = found {
-        return Ok(stdout.write_all(&para.bytes())?);
+        return Ok(stdout.write_all(&p.xml(para.bytes()))?);
     }
     let hint = format!(
         "run {} for the parts; {} gives each paragraph's address as its id",

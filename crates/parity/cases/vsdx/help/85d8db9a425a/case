@@ -2,5 +2,5 @@ arg vsdx
 arg help
 arg group.ungroup
 exit 0
-stdout abd916afcac0487c8b0e4a348bdeedecf5d31cdc820cf718738f43cedd38fca9
+stdout 2cf08fd717426721ea782d5c7dc4eefcc8b92a0edc4e4d7b633d3993291b4a62
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -16,6 +16,32 @@ import (
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
+// finding searches the deck at path for every text, ignoring case, and
+// wants the number of matches there are.
+func finding(path string, want int) func() error {
+	return func() error {
+		p, d, err := model.Open(path)
+		if err != nil {
+			return err
+		}
+		defer p.Close()
+		res := d.Find("", model.FindRequest{Query: "E", IgnoreCase: true})
+		if all := d.Find("", model.FindRequest{}); len(all.Matches) != want || len(res.Matches) > want {
+			return fmt.Errorf("%d and %d matches, want %d", len(all.Matches), len(res.Matches), want)
+		}
+		return nil
+	}
+}
+
+// longText is a slide with one shape of n paragraphs that each match and end
+// in a line break.
+func longText(n int) []byte {
+	para := `<a:p><a:r><a:t>one text</a:t></a:r><a:br/><a:r><a:t>more</a:t></a:r></a:p>`
+	shape := pptxtest.Shape(2, "@")
+	i, j := strings.Index(shape, "<a:p>"), strings.Index(shape, "</p:txBody>")
+	return pptxtest.Slide(shape[:i] + strings.Repeat(para, n) + shape[j:])
+}
+
 // TestScaling is the pptx half of the scaling gate (laws.Scales): read
 // and apply cost at most linearly more on a slide of four times the
 // shapes.
@@ -42,6 +68,9 @@ func TestScaling(t *testing.T) {
 			_, err = view.JSON(s, view.Options{})
 			return err
 		}, nil
+	})
+	laws.Scales(t, "pptx find", func(n int) (func() error, error) {
+		return finding(deck(n), n), nil
 	})
 	laws.Scales(t, "pptx apply object.set", func(n int) (func() error, error) {
 		path := deck(n)
@@ -74,6 +103,12 @@ func TestScaling(t *testing.T) {
 			_, err = view.JSON(s, view.Options{})
 			return err
 		}, nil
+	})
+	laws.Scales(t, "pptx find table", func(n int) (func() error, error) {
+		return finding(table(n), n/10*10+1), nil
+	})
+	laws.Scales(t, "pptx find in one text", func(n int) (func() error, error) {
+		return finding(pptxtest.Deck(t, longText(n)), 1), nil
 	})
 	laws.Scales(t, "pptx apply text.set table cell", func(n int) (func() error, error) {
 		path := table(n)

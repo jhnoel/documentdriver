@@ -462,6 +462,16 @@ fn table_structure_mode_laws() {
                 )],
             ),
             (
+                "row.insert with cells",
+                ModeClass::AcceptAuthored,
+                vec![
+                    format!(
+                        r#"{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"}}"#
+                    ),
+                    r#"{"op":"text.replace","at":"$r_r1c1","select":"text","with":"word"}"#.into(),
+                ],
+            ),
+            (
                 "row.delete",
                 ModeClass::AcceptAuthored,
                 vec![format!(
@@ -489,6 +499,16 @@ fn table_structure_mode_laws() {
                 vec![format!(
                     r#"{{"op":"column.insert","at":"{tb}/column:1","position":"after","count":1,"as":"c"}}"#
                 )],
+            ),
+            (
+                "column.insert with cells",
+                ModeClass::OnlyDirect,
+                vec![
+                    format!(
+                        r#"{{"op":"column.insert","at":"{tb}/column:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"c"}}"#
+                    ),
+                    r#"{"op":"text.replace","at":"$c_r1c1","select":"text","with":"word"}"#.into(),
+                ],
             ),
             (
                 "column.delete",

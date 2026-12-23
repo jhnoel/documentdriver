@@ -1148,6 +1148,11 @@ func synth(docs map[string]map[string][]string, carrier map[string][]string) {
 					do(f, "read", file, "--slide", s, "--region", "0,0,200.5,150")
 					do(f, "read", file, "--slide", s, "--region", "100,100,300,300", "--format", "svg", "--units", "emu")
 				}
+				for _, q := range queries {
+					do(f, "find", file, q)
+				}
+				do(f, "find", file, strings.ToUpper(pick(queries)), "--ignore-case", "--limit", "2")
+				do(f, "find", file, pick(queries), "--slide", pick(uniq(pptxS, r, 3)))
 				if i%8 == 0 {
 					do(f, "xml", file, "slide1/s99999")
 					do(f, "xml", file, "nonsense")

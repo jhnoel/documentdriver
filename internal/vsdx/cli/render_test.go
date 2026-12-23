@@ -331,14 +331,14 @@ func TestRenderUsage(t *testing.T) {
 }
 
 // TestRenderPageUsage checks the CC10 row: render --page slide1
-// is usage at --page with the want hint.
+// is usage at --page with the pages as hint.
 func TestRenderPageUsage(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	args := []string{"render", vsdxtest.Fixture(t, "v1-minimal"), "--page", "slide1", "-o", filepath.Join(t.TempDir(), "x.png")}
 	if code := run(args, &stdout, &stderr); code != 2 {
 		t.Fatalf("render slide1: exit %d, want 2: %s", code, stderr.String())
 	}
-	for _, want := range []string{`"code":"usage"`, `"path":"--page"`, `want page<id>, as read lists them`} {
+	for _, want := range []string{`"code":"usage"`, `"path":"--page"`, `pages of the file: page0`} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("stderr = %q, want it to contain %s", stderr.String(), want)
 		}

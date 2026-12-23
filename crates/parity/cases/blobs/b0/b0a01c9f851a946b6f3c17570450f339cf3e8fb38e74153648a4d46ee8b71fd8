@@ -1,0 +1,8 @@
+0A000001	Acme one
+0D000001~2	Fallback Acme ins1
+0D000005~2	Fallback Acme cell
+0A000002	Para Fallback AcmeB end
+0A000003	Boxes ￼
+0A000004	numbered
+0A000005	commented
+0E000001~2	Fallback box Acme

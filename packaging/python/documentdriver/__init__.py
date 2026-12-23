@@ -47,7 +47,7 @@ import sysconfig
 from typing import Any, Dict, List, Optional, Set
 
 from . import errors as errors
-from ._build import DIGESTS, TOOLS, VERSION
+from ._build import DIGESTS, TOOLS, VERSION, format_name
 from ._document import Document as _Document
 from ._engine import Engine, Snapshot as _Snapshot
 from ._results import Applied, Created, EditResult, Output, Result
@@ -75,6 +75,7 @@ def names() -> List[str]:
 
 def command(tool: str) -> List[str]:
     """Return [path, tool], the argv prefix of one format's commands ("docx", "pptx", "vsdx", "xlsx")."""
+    tool = format_name(tool)
     if tool not in TOOLS:
         raise ValueError("documentdriver has no format %r (it has: %s)" % (tool, ", ".join(TOOLS)))
     return [binary(), tool]
@@ -191,10 +192,12 @@ def version(*, engine: Optional[Engine] = None) -> Dict[str, Any]:
     return (engine or Engine()).version()
 
 
-def help(format: Optional[str] = None, topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
+def help(format: Optional[str] = None, topic: Optional[str] = None, *more: str,
+         engine: Optional[Engine] = None) -> str:
     """Return the help of a format's Document class (see docx.Document.help), or without a format the program's own."""
     from ._formats import DOCUMENTS  # late: it imports every format's module
 
+    format = None if format is None else format_name(format)
     if format in DOCUMENTS:
-        return DOCUMENTS[format].help(topic, engine=engine)
-    return (engine or Engine()).help(format, topic)
+        return DOCUMENTS[format].help(topic, *more, engine=engine)
+    return (engine or Engine()).help(format, topic, *more)

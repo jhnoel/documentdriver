@@ -29,7 +29,12 @@ func TestRefusedHTMLDocuments(t *testing.T) {
 		run++
 		_, err := Build(r.Input)
 		var e *Error
-		if !errors.As(err, &e) || e.Code != "invalid_operation" || !strings.HasPrefix(e.Path, "html") {
+		if es, ok := errors.AsType[Errors](err); ok {
+			e = es[0]
+		} else if !errors.As(err, &e) {
+			e = &Error{}
+		}
+		if e.Code != "invalid_operation" || !strings.HasPrefix(e.Path, "html") {
 			t.Errorf("%s: %v, want invalid_operation at html: %s", r.Sentence, err, r.Input)
 		}
 	}

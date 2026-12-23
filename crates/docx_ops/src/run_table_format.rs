@@ -27,6 +27,7 @@ pub(crate) fn op_table_format() -> OpDef {
         name: "table.format".into(),
         new: Some(Rc::new(|| Box::new(FormatTable::default()))),
         rules: format_table_rules(),
+        normalize: Some(Rc::new(normalize_format_table)),
         ..Default::default()
     }
 }

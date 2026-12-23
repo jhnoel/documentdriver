@@ -91,7 +91,7 @@ func decodeLayers(v *cli.Value, path string, d *cli.Decoder) *[]LayerSpec {
 				l.Color = decodeLayerColor(m.Value, fp, d)
 			default:
 				e := cli.Errorf(cli.CodeInvalidPlan, fp, "unknown field %q", m.Key)
-				e.Hint = "fields: " + strings.Join(layerFields, ", ")
+				e.Hint = d.FieldsHint(m.Key, layerFields...)
 				d.Add(e, m.Value)
 			}
 		}
@@ -150,7 +150,7 @@ func decodeLayerColor(v *cli.Value, path string, d *cli.Decoder) *LayerColorSpec
 			}
 		default:
 			e := cli.Errorf(cli.CodeInvalidPlan, mp, "unknown field %q", m.Key)
-			e.Hint = "fields: hex, transparency"
+			e.Hint = d.FieldsHint(m.Key, "hex", "transparency")
 			d.Add(e, m.Value)
 		}
 	}

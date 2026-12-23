@@ -169,6 +169,9 @@ class Plan(_Plan):
 
         Sets one cell to a value: a number, text, a boolean, an error, a date or time, or a formula (a string starting with =). The cell keeps its format; a date written into a cell whose format shows no date gets the built-in format 14 (date), 22 (date and time) or 21 (time). A formula is written without a cached value, and the saved workbook asks Excel to recalculate on open.
 
+        example:
+          plan.cell_set(at="Budget!C5", value="=SUM(C2:C4)")
+
         fields:
           at                 address, required. The cell, sheet-qualified: Budget!B2.
           value              value, required. The value, in the form read shows (help values).
@@ -179,6 +182,9 @@ class Plan(_Plan):
         r"""range.set
 
         Sets a rectangle of cells to rows of values, top row first. at is the range, which values must fill exactly, or its top-left cell, from which values extend. null leaves a cell empty, and "" writes an empty string.
+
+        example:
+          plan.range_set(at="Budget!A2:B3", values=[["Rent", 1200], ["Power", 90]])
 
         fields:
           at                 address, required. The range (Budget!A1:C3) or its top-left cell (Budget!A1).
@@ -196,6 +202,9 @@ class Plan(_Plan):
 
         Empties the content of every cell in a range (values and formulas), keeping each cell's format.
 
+        example:
+          plan.range_clear(at="Budget!A2:B3")
+
         fields:
           at                 address, required. The range: Budget!A1:D10, whole rows Budget!5:7 or columns Budget!C:E.
         """
@@ -206,6 +215,9 @@ class Plan(_Plan):
         r"""text.replace
 
         Replaces exact text inside text cells of a range or a whole sheet. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
+
+        example:
+          plan.text_replace(at="Budget!A2", select="2024", with_="2025")
 
         fields:
           at                 address, required. A range (Budget!A1:D10) or a sheet (sheet:Budget).
@@ -228,6 +240,9 @@ class Plan(_Plan):
 
         Inserts count empty rows before or after a row; the rows below move down and every reference to them is adjusted.
 
+        example:
+          plan.row_insert(at="Budget!5:5", position="before")
+
         fields:
           at                 address, required. One row: Budget!5:5.
           position           before|after, required. Insert before or after at.
@@ -244,6 +259,9 @@ class Plan(_Plan):
 
         Deletes rows; the rows below move up, references into the deleted rows become #REF!, and ranges across them shrink.
 
+        example:
+          plan.row_delete(at="Budget!5:6")
+
         fields:
           at                 address, required. The rows: Budget!5:7.
         """
@@ -254,6 +272,9 @@ class Plan(_Plan):
         r"""column.insert
 
         Inserts count empty columns before or after a column; the columns to the right move and every reference to them is adjusted.
+
+        example:
+          plan.column_insert(at="Budget!C:C", position="before")
 
         fields:
           at                 address, required. One column: Budget!C:C.
@@ -271,6 +292,9 @@ class Plan(_Plan):
 
         Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink.
 
+        example:
+          plan.column_delete(at="Budget!C:C")
+
         fields:
           at                 address, required. The columns: Budget!C:E.
         """
@@ -281,6 +305,9 @@ class Plan(_Plan):
         r"""row.format
 
         Sets the height of rows (points) or hides or shows them.
+
+        example:
+          plan.row_format(at="Budget!1:1", height=24)
 
         fields:
           at                 address, required. The rows: Budget!5:7.
@@ -298,6 +325,9 @@ class Plan(_Plan):
         r"""column.format
 
         Sets the width of columns (Excel character widths, as read shows them) or hides or shows them.
+
+        example:
+          plan.column_format(at="Budget!B:C", width=14)
 
         fields:
           at                 address, required. The columns: Budget!C:E.
@@ -322,6 +352,9 @@ class Plan(_Plan):
         r"""range.format
 
         Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.
+
+        example:
+          plan.range_format(at="Budget!A1:C1", bold=True, fill="DDEBF7", number_format="#,##0.00")
 
         fields:
           at                 address, required. The range: Budget!A1:D10 (whole rows or columns format their row or column style).
@@ -360,6 +393,9 @@ class Plan(_Plan):
 
         Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed.
 
+        example:
+          plan.range_set_hyperlink(at="Budget!A2", url="https://example.com/lease", display="Lease")
+
         fields:
           at                 address, required. The cell or area the link covers: Budget!A1, Budget!B2:C3 (as read lists it in hyperlinks).
           url                string, optional. An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme.
@@ -383,6 +419,9 @@ class Plan(_Plan):
 
         Removes the hyperlinks of a cell or area. The cells' values and formats are not changed; a range without hyperlinks is left as it is.
 
+        example:
+          plan.range_delete_hyperlink(at="Budget!A2")
+
         fields:
           at                 address, required. The cell or area whose hyperlinks go: Budget!A1:D10.
 
@@ -405,6 +444,9 @@ class Plan(_Plan):
         r"""range.set_validation
 
         Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked.
+
+        example:
+          plan.range_set_validation(at="Budget!D2:D20", type="list", items=["Open", "Paid"])
 
         fields:
           at                 address, required. The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations).
@@ -452,6 +494,9 @@ class Plan(_Plan):
 
         Removes the data validations of one or more areas of a sheet. The cells' values are not changed; a range without validations is left as it is.
 
+        example:
+          plan.range_delete_validation(at="Budget!D2:D20")
+
         fields:
           at                 address, required. The cells whose data validations go: Budget!A1:D10, or several areas with the sheet once, Budget!A2:A10 C2.
 
@@ -465,6 +510,9 @@ class Plan(_Plan):
         r"""range.set_conditional_format
 
         Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed.
+
+        example:
+          plan.range_set_conditional_format(at="Budget!C2:C20", rules=[{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "FFC7CE"}}])
 
         fields:
           at                 address, required. The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats).
@@ -510,6 +558,9 @@ class Plan(_Plan):
 
         Removes the conditional formats of one or more areas of a sheet. Cell values and cell formats are not changed; a range without conditional formats is left as it is.
 
+        example:
+          plan.range_delete_conditional_format(at="Budget!C2:C20")
+
         fields:
           at                 address, required. The cells whose conditional formats go: Budget!A1:D10, or several areas with the sheet once, Budget!B2:B20 D2.
 
@@ -523,6 +574,9 @@ class Plan(_Plan):
         r"""range.set_auto_filter
 
         Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row.
+
+        example:
+          plan.range_set_auto_filter(at="Budget!A1:C20")
 
         fields:
           at                 address, required. The filter's range, its header row first: Budget!A1:D20 (as read shows it in auto_filter).
@@ -550,6 +604,9 @@ class Plan(_Plan):
 
         Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is.
 
+        example:
+          plan.range_delete_auto_filter(at="sheet:Budget")
+
         fields:
           at                 address, required. The sheet whose filter goes, sheet:Budget, or a range that holds the filter's: Budget!A1:D20.
         """
@@ -559,6 +616,9 @@ class Plan(_Plan):
         r"""cell.merge
 
         Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden.
+
+        example:
+          plan.cell_merge(at="Budget!A1:C1")
 
         fields:
           at                 address, required. The range to merge: Budget!A1:C1.
@@ -573,6 +633,9 @@ class Plan(_Plan):
 
         Splits a merged range back into its cells.
 
+        example:
+          plan.cell_split(at="Budget!A1:C1")
+
         fields:
           at                 address, required. The merged range, exactly as read lists it in merges: Budget!A1:C1.
 
@@ -585,6 +648,9 @@ class Plan(_Plan):
         r"""sheet.add
 
         Adds an empty worksheet after the last sheet.
+
+        example:
+          plan.sheet_add(name="Notes")
 
         fields:
           name               string, required. The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
@@ -602,6 +668,9 @@ class Plan(_Plan):
         r"""sheet.duplicate
 
         Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to.
+
+        example:
+          plan.sheet_duplicate(at="sheet:Budget", name="Budget 2025")
 
         fields:
           at                 address, required. The worksheet to copy: sheet:Budget, or $name.
@@ -623,6 +692,9 @@ class Plan(_Plan):
 
         Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists.
 
+        example:
+          plan.sheet_rename(at="sheet:Budget", name="Plan")
+
         fields:
           at                 address, required. The sheet: sheet:Budget, or $name.
           name               string, required. The new name (rules as for sheet.add).
@@ -638,6 +710,9 @@ class Plan(_Plan):
         r"""sheet.set
 
         Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does.
+
+        example:
+          plan.sheet_set(at="sheet:Budget", freeze="A2")
 
         fields:
           at                 address, required. The sheet: sheet:Budget, or $name.
@@ -656,6 +731,9 @@ class Plan(_Plan):
 
         Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale.
 
+        example:
+          plan.sheet_reorder(at="sheet:Notes", to="sheet:Budget", position="after")
+
         fields:
           at                 address, required. The sheet to move: sheet:Budget, or $name.
           to                 address, required. The sheet it goes next to.
@@ -668,6 +746,9 @@ class Plan(_Plan):
 
         Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.
 
+        example:
+          plan.sheet_delete(at="sheet:Notes")
+
         fields:
           at                 address, required. The sheet to delete: sheet:Budget, or $name.
         """
@@ -677,6 +758,9 @@ class Plan(_Plan):
         r"""name.add
 
         Adds a defined name that refers to a range, a constant or a formula.
+
+        example:
+          plan.name_add(name="TaxRate", refers_to="=Budget!$F$1")
 
         fields:
           name               string, required. The name: starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference such as A1 or R1C1; at most 255 characters.
@@ -694,6 +778,9 @@ class Plan(_Plan):
 
         Changes what a defined name refers to.
 
+        example:
+          plan.name_set(at="name:TaxRate", refers_to="=0.2")
+
         fields:
           at                 address, required. The name: name:Tax_Rate or name:Budget!Local.
           refers_to          string, required. What it refers to, as a formula.
@@ -708,6 +795,9 @@ class Plan(_Plan):
 
         Deletes a defined name. Formulas that use it then show #NAME?.
 
+        example:
+          plan.name_delete(at="name:TaxRate")
+
         fields:
           at                 address, required. The name: name:Tax_Rate or name:Budget!Local.
         """
@@ -717,6 +807,9 @@ class Plan(_Plan):
         r"""comment.add
 
         Adds a comment (a note, Excel's legacy comment) to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+
+        example:
+          plan.comment_add(at="Budget!C5", text="Check the total", author="Ann")
 
         fields:
           at                 address, required. The cell the comment is on: Budget!B2.
@@ -733,6 +826,9 @@ class Plan(_Plan):
 
         Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text `read(kind="comments")` shows writes nothing.
 
+        example:
+          plan.comment_set(at="Budget!C5", text="Checked")
+
         fields:
           at                 address, required. The cell whose comment changes: Budget!B2.
           text               string, required. The comment's new text, as `read(kind="comments")` shows it.
@@ -744,6 +840,9 @@ class Plan(_Plan):
 
         Deletes a cell's comment (a note) and its shape. The sheet's last comment takes the comments part with it, and the VML drawing too when nothing else (a form control) is left in it.
 
+        example:
+          plan.comment_delete(at="Budget!C5")
+
         fields:
           at                 address, required. The cell whose comment goes: Budget!B2.
         """
@@ -754,6 +853,9 @@ class Plan(_Plan):
         r"""table.add
 
         Makes a range an Excel table (a ListObject) with a header row of column names and a filter on it, as Excel's Format as Table does. The cells' values and formats are not changed.
+
+        example:
+          plan.table_add(at="Budget!A1:C20", name="Costs")
 
         fields:
           at                 address, required. The table's range, its header row first: Budget!A1:D10.
@@ -775,6 +877,9 @@ class Plan(_Plan):
 
         Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats.
 
+        example:
+          plan.table_delete(at="table:Costs")
+
         fields:
           at                 address, required. The table, by the name read shows: table:Sales.
         """
@@ -787,6 +892,9 @@ class Plan(_Plan):
         r"""document.set_properties
 
         Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+
+        example:
+          plan.document_set_properties(title="Budget 2025", creator="Finance")
 
         fields:
           title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
