@@ -24,6 +24,7 @@ pub struct Suggestion {
 }
 
 impl Suggestion {
+    /// A suggestion whose caption is about, made a sentence.
     fn new(name: &str, usage: String, about: &str) -> Suggestion {
         Suggestion {
             name: name.into(),

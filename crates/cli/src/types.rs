@@ -241,15 +241,19 @@ pub mod hooks {
 
     /// The fallbacks, on every type.
     pub trait Hooks {
+        /// Decodes nothing: the type has no decoder of its own.
         fn decode_plan(&mut self, _v: &Value, _path: &str, _d: &mut Decoder) -> Fallback {
             Fallback
         }
+        /// No type word of the type's own.
         fn help_type(&self) -> Option<String> {
             None
         }
+        /// No fields of the type's own.
         fn help_object(&self) -> Option<ObjectHelp> {
             None
         }
+        /// No encoding of the type's own.
         fn encode_plan(&self) -> Option<Encoded> {
             None
         }
