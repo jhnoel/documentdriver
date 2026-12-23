@@ -149,7 +149,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `object.add` | implemented | implemented | refused-by-design (groups come from object.group) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | | 
 | `object.add` path | implemented (a freeform: box plus path; open paths with fill none and arrows on the line) | refused-by-design (a connector is drawn by its preset) | | | | | | 
-| `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)) | implemented | | implemented | | | | 
+| `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group_frame hazard)) | implemented | | implemented | | | | 
 | `object.set` name | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.set` geom, adj | implemented | implemented | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
@@ -187,7 +187,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | | 
 | `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | | 
 | `slide.set_speaker_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder) | | 
-| `document.set_properties` | | | | | | | implemented (run on the probe deck, which has no core properties: docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change) | 
+| `document.set_properties` | | | | | | | implemented (run on the probe deck, which has no core properties: /docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change) | 
 
 ## Gaps: the 50 paths with overall status unknown or omitted most frequent in objects
 

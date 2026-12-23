@@ -30,7 +30,7 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
     let stories = |s: Option<&docx_view::ChromeSection>, implicit: bool| -> Vec<Object> {
         let slot = |s: &docx_view::ChromeSlot| {
             object! {
-                "scope" => s.scope.as_str(), "kind" => s.kind.as_str(), "part" => s.part.as_str(),
+                "scope" => s.scope.as_str(), "kind" => s.kind.as_str(), "part" => docx_model::rooted(&s.part),
                 "explicit" => s.explicit && !implicit,
             }
         };

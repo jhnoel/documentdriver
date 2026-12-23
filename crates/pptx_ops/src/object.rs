@@ -1152,7 +1152,7 @@ impl Op for Move {
 
 /// Delete is object.delete: remove an object (a group with its children).
 /// Connectors glued to it are left as they are; the edit result reports
-/// them as dangling-glue. Media its pictures used and nothing else refers
+/// them as dangling_glue. Media its pictures used and nothing else refers
 /// to is removed with their relationships.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Delete {

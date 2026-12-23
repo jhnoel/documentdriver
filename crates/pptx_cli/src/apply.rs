@@ -37,9 +37,10 @@ fn apply_help() -> String {
 edit result: base and new_base (the deck's hash before and after), the
 addresses given to aliases, every changed object as {} shows it,
 deleted addresses, the hazards on the slides after the plan (new marks
-those the plan introduced) and the parts touched. Without -o the deck is
-replaced in place, atomically; --dry-run prints the result and writes
-nothing. A plan that fails changes no file.
+those the plan introduced), the parts touched and unchanged ({{"parts": n}},
+the parts that are as they were). Without -o the deck is replaced in place,
+atomically; --dry-run prints the result and writes nothing. A plan that
+fails changes no file.
 
 plan: {{"ops": [{{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}}]}}
 optional plan fields: base (the hash {} shows: the plan is refused
@@ -53,19 +54,14 @@ empty and new_base is base.
 result: format, base, units, new_base (not on a dry run), dry_run, saved
 (when a file was written), aliases (of what still exists), changed (objects;
 slides added, copied or moved, or whose notes or tables changed), deleted
-(objects, then slides), hazards and parts. A hazard is {{kind, id, detail,
-new}}:
-  stale-connector  a glued end that is not at its site
-  dangling-glue    a connector glued to an object that is gone
-  group-frame      a group whose frame does not fit its children
-  inset-overflow   insets that leave no room for text, on objects the plan
-                   changed; only apply reports it
-  stale-picture    a text change in an object whose picture, kept for other
-                   programs, still shows the old text; only apply reports it
+(objects, then slides), hazards, parts and unchanged (how many parts are as
+they were).
 
+{}
 `{}` lists the operations; `{}` gives one."#,
         cli::spell("pptx", "read"),
         cli::spell("pptx", "read"),
+        pptx_apply::hazards_help("pptx"),
         cli::spell("pptx", "help ops"),
         cli::spell("pptx", "help <op>")
     )
@@ -126,7 +122,7 @@ Fields of object.add and object.set, as {} shows them:
   the text's frame {} shows (valign, wrap, insets,
   autofit, vert, num_col, ...). Insets that leave no room for text
   (left+right >= width or top+bottom >= height) apply but report the
-  inset-overflow hazard.
+  inset_overflow hazard.
   Four-sided values (insets, crop, fill_rect) are one number for all four
   sides or {{"left", "top", "right", "bottom"}}; sides left out keep their
   value.

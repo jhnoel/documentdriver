@@ -24,7 +24,7 @@ pub struct Bounds {
 /// their (common) parent's coordinate space: the union of each box with
 /// width and height exchanged about its centre when its rotation is within
 /// 45 degrees of 90 or 270 (derive.BoundsBox, the rule PowerPoint's saved
-/// groups follow and the group-frame hazard checks), widened to whole EMU.
+/// groups follow and the group_frame hazard checks), widened to whole EMU.
 pub fn frame_bounds(hs: &[Rc<Handle>]) -> Result<Bounds> {
     let mut xs = Vec::new();
     for h in hs {

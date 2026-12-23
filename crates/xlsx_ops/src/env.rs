@@ -9,6 +9,8 @@ pub struct Env {
     pub ws: Rc<xlsx_edit::Workspace>,
     /// Index is the operation's position in the plan.
     pub index: i64,
+    /// Author is the plan's author, whom new comments are by.
+    pub author: Rc<str>,
     /// IDs is the transaction's source of fresh GUIDs (plan.Tx.IDs); nil
     /// means ids.Default(). Operations use nothing else for new ids.
     pub ids: Rc<dyn ids::Source>,
@@ -18,7 +20,7 @@ pub struct Env {
     /// Changed are the result's changed units, in the order reported;
     /// Deleted the addresses that no longer exist (rows "Budget!5:7",
     /// columns "Budget!C:E", names "name:Tax"); RefErrors the cells or
-    /// names a delete turned into #REF! (the ref-error hazard).
+    /// names a delete turned into #REF! (the ref_error hazard).
     pub changed: RefCell<Vec<Unit>>,
     pub deleted: RefCell<Vec<String>>,
     pub ref_errors: RefCell<Vec<String>>,
@@ -72,10 +74,16 @@ pub struct Unit {
 impl Env {
     /// new is the Env of the plan's operation index on ws, with nothing
     /// reported yet.
-    pub fn new(ws: Rc<xlsx_edit::Workspace>, index: i64, ids: Rc<dyn ids::Source>) -> Env {
+    pub fn new(
+        ws: Rc<xlsx_edit::Workspace>,
+        index: i64,
+        author: Rc<str>,
+        ids: Rc<dyn ids::Source>,
+    ) -> Env {
         Env {
             ws,
             index,
+            author,
             ids,
             created: RefCell::default(),
             changed: RefCell::default(),

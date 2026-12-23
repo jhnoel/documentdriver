@@ -32,7 +32,7 @@ impl Spec for SheetReorder {
     /// the entry and renumbers what names a sheet by index. If any cell
     /// formula on a worksheet or defined name has a 3-D span whose sheets
     /// change (SpanMoved), the save asks for recalculation (MarkValues: the
-    /// stale-values hazard). Changed: the moved sheet.
+    /// stale_values hazard). Changed: the moved sheet.
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         let ws = &env.ws;
         let Some(ref_) = ws.sheet_ref(&self.at.name) else {

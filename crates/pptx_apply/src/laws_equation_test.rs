@@ -298,8 +298,8 @@ fn stale_picture_copies() {
         let done = run_ops(&src, &out, &ops, &Options::default()).unwrap();
         let stale = done.result.hazards.iter();
         let ids: Vec<&str> = stale
-            .filter(|h| h.kind == "stale-picture")
-            .map(|h| &*h.id)
+            .filter(|h| h.kind == "stale_picture")
+            .map(|h| &*h.at)
             .collect();
         assert_eq!(ids.join(" "), want, "{ops:?}");
     }

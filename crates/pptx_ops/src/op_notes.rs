@@ -27,7 +27,7 @@ pub fn op_notes(op: &str) -> Notes {
                 "invalid_operation (from_glue, to_glue): a glued end without a point on an object whose sites are not known, such as a placeholder without a geometry; give the end's point",
                 "invalid_operation (image): a path that names both a part of the deck and a file",
                 "image and svg are paths, absolute or from the working directory (not from the plan file), of files up to 256 MiB, read when the operation runs",
-                "a hazard, not refused: inset-overflow, insets that leave no room for text",
+                "a hazard, not refused: inset_overflow, insets that leave no room for text",
             ],
         ),
         "object.set" => (
@@ -54,7 +54,7 @@ pub fn op_notes(op: &str) -> Notes {
             &[],
             &[
                 "operation_failed (at): an object of kind other (a table, a chart, SmartArt), which is read only",
-                "a hazard, not refused: dangling-glue, a connector glued to the deleted object",
+                "a hazard, not refused: dangling_glue, a connector glued to the deleted object",
             ],
         ),
         "object.group" => (
@@ -94,7 +94,7 @@ pub fn op_notes(op: &str) -> Notes {
                 "not_found (select): no match; not_found (occurrence): one past the last match; not_found (at): a cell the table lacks",
                 "ambiguous (select): several matches with neither occurrence nor all",
                 "operation_failed (select): a match that touches an equation (U+FFFC in the text), a field, or a paragraph or line break; find marks it not_replaceable",
-                "a match in an object PowerPoint keeps a picture of is replaced, and the picture stays as it was (hazard stale-picture)",
+                "a match in an object PowerPoint keeps a picture of is replaced, and the picture stays as it was (hazard stale_picture)",
             ],
         ),
         "row.insert" | "column.insert" => (

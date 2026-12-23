@@ -1,0 +1,15 @@
+{"format":"pptx",
+ "base": "sha256:1549d435b3d86f331b0d67167ef439b28486140b1b7838fdf66a6bb632e6a9aa",
+ "units": "pt",
+ "new_base": "sha256:8f5d0481c7ef3b48beef42640207abd3d313cd60368962186794fc62f93cb2aa",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s14","kind":"shape","name":"T14","geom":"rect","box":[44.09,33.07,236.22,31.5],"fill":"none","html":"<p lang=\"en-US\"><i>one two,</i><br/><i>then</i><br/><i> three</i></p>","text":"one two,\nthen\n three"}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":34}
+}

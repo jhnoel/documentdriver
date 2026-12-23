@@ -8,7 +8,7 @@ pub struct DocumentSetPropertiesSpec {
     #[tag(
         json = "title,omitempty",
         plan = "optional",
-        doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one."
+        doc = "The title (dc:title in /docProps/core.xml), as read's properties show it; \"\" writes an empty one."
     )]
     pub title: Option<String>,
     #[tag(

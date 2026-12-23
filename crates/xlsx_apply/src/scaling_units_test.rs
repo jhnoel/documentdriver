@@ -190,7 +190,6 @@ fn scaling_comments() {
             vec![Box::new(xlsx_ops::CommentAdd {
                 at: at_cell("Budget!B2"),
                 text: "new".into(),
-                author: "Bob".into(),
             })],
         )
     });

@@ -54,6 +54,7 @@ mod namedsources_test;
 #[cfg(test)]
 mod newnames_test;
 mod opdef;
+mod placesheet;
 mod plan_;
 mod renameelement;
 mod renameguard;
@@ -138,6 +139,7 @@ pub use hyperlinkkernel::*;
 pub(crate) use mention::*;
 pub use mergekernel::*;
 pub use opdef::*;
+pub(crate) use placesheet::*;
 pub use plan_::*;
 pub use renameelement::*;
 pub use renameguard::*;

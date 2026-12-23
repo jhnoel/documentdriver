@@ -5,8 +5,8 @@
 //! through internal/pptx/ops only; this package reads the result back through
 //! the read model, which internal/pptx/ops never sees. The transaction,
 //! dry run and result envelope are internal/plan's; this package adds the
-//! slide, the units and the read-model hazards (stale-connector,
-//! dangling-glue, group-frame), and inset-overflow and stale-picture on the
+//! slide, the units and the read-model hazards (stale_connector,
+//! dangling_glue, group_frame), and inset_overflow and stale_picture on the
 //! objects it changed.
 #![forbid(unsafe_code)]
 
@@ -16,6 +16,7 @@ mod table_equations;
 
 pub use apply::*;
 pub(crate) use copies::*;
+pub use plan::hazards_help;
 pub(crate) use table_equations::*;
 
 #[cfg(test)]

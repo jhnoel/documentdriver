@@ -22,7 +22,7 @@ impl ObjectMoveSpec {
     /// formula is CC1-evaluable and a group member's cell bound to its
     /// group's size (groupSizeBound), which gets the value with the
     /// formula replaced. A dynamic connector move reports
-    /// stale-values "<address> route". Connector ends point-glued to the
+    /// stale_values "<address> route". Connector ends point-glued to the
     /// moved shape (or, for a group, to a shape inside it) follow it onto
     /// their sites' new positions (followGlue), and the connectors appear
     /// in changed; an end followGlue cannot move is left where it was and

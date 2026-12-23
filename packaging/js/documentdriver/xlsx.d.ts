@@ -34,10 +34,10 @@ export class Document extends Base {
    * "array":"data_table".
    *
    * At most `limit` cells (default 10000; 0 is no limit), cut at a whole row: a
-   * cut read has truncated.next, the range to read next. values_stale says the
-   * workbook asks Excel to recalculate when it opens, so stored values may be out
-   * of date; read never calculates. `detail: "styles"` adds styles: rectangles of
-   * stored cells that share a format, each
+   * cut read has truncated.next, the range to read next. hazards has stale_values
+   * when the workbook asks Excel to recalculate when it opens, so stored values
+   * may be out of date; read never calculates. `detail: "styles"` adds styles:
+   * rectangles of stored cells that share a format, each
    * {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
    * sending one back as range.format changes nothing. Default fields are left out;
    * a format these fields cannot show (a theme colour, a pattern fill, edges that
@@ -53,12 +53,19 @@ export class Document extends Base {
    *
    * Returns {"base", "matches", "notes"}: one entry per cell whose value
    * (`view: "values"`, the default) or formula (`view: "formulas"`) contains the
-   * query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
-   * formula as "=..."). Values match as read returns them: numbers in their
-   * shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
-   * booleans as true and false, errors as #N/A. The empty query matches every cell
-   * with a value (or formula). At most `limit` matches (default 10000; 0 is no
-   * limit); a cut search has truncated.after, the last cell matched.
+   * query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
+   * was found in, and the value as read shows it (a formula as "=...").
+   * not_replaceable says why text.replace would not change the text:
+   *   formula       its text is a formula's result, or the formula
+   *   not_text      a number, boolean, date, time or error
+   *   table_header  in the header row of a table
+   *   rich_text     text in parts with formats of their own
+   *
+   * Values match as read returns them: numbers in their shortest form (1200, 0.5),
+   * dates and times as their ISO text (2024-03-01), booleans as true and false,
+   * errors as #N/A. The empty query matches every cell with a value (or formula).
+   * At most `limit` matches (default 10000; 0 is no limit); a cut search has
+   * truncated.after, the last cell matched.
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
@@ -69,23 +76,40 @@ export class Document extends Base {
    *
    * Applies a plan to the workbook and returns the edit result: base and new_base
    * (the file's hash before and after), dry_run, aliases, changed, deleted,
-   * hazards and parts.
+   * hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
+   * parts that are as they were).
    *
    * plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-   * The plan envelope has ops, and optionally base (the hash read shows) and
-   * contract. A plan that fails changes nothing.
+   * The plan envelope has ops, and optionally base (the hash read shows), author
+   * (the name comments are by; required when the plan adds one) and contract. A
+   * plan that fails changes nothing.
    *
    * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
    * still runs). `changed: "ids"` returns each changed unit's id only; full (the
    * default) returns each unit as read shows it. `recalc` computes formula values
    * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
    * a call with `recalc` is refused (operation_failed), and fullCalcOnLoad and the
-   * stale-values hazard still apply.
+   * stale_values hazard still apply.
    *
-   * Hazards are stale-values (the save asks Excel to recalculate), ref-error (a
-   * delete turned a reference into #REF!), and the findings of the integrity check
-   * on the parts the plan touched. Parts are package part names, as docx and pptx
-   * list them (/xl/worksheets/sheet1.xml).
+   * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+   * causes and a "detail" to read, whose wording may change. at is an address, a
+   * part name or "document"; new is true when the plan made the hazard, false when
+   * the input had it. read lists those marked (read) too, without new.
+   *   stale_values   (read) at "document": stored results of formulas may be out
+   *                  of date until Office opens the file and recalculates
+   *   ref_error      at the cell or name: a delete turned a reference in its
+   *                  formula into #REF!
+   *   dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
+   *                  control: its link still names a sheet the plan deleted
+   *   defect         a fault the input already had in a part the plan touched; a
+   *                  plan that would add one is refused (invalid_output)
+   *                  schema     an element or value the format's schema does not
+   *                             allow there
+   *                  xml        a part that is not well-formed XML
+   *                  integrity  an id, name, count or reference that does not
+   *                             agree with the rest
+   *                  package    a part, content type or relationship that is
+   *                             missing or wrong
    *
    * `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
    * value forms.
@@ -166,6 +190,8 @@ export interface CreateOptions extends CallOptions {
 
 /** A plan: operations that apply together or not at all, in order. Its keys are the program's own. */
 export interface Plan {
+  /** The name new comments are by; not empty. Needed when the plan has a comment.add. */
+  author?: string;
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
   /** The version of the contract the plan follows. */
@@ -923,7 +949,7 @@ export interface CellSplit {
 /**
  * sheet.add
  *
- * Adds an empty worksheet after the last sheet.
+ * Adds an empty worksheet after the last sheet, or before or after to.
  *
  * example:
  *   {"op": "sheet.add", "name": "Notes"}
@@ -931,10 +957,13 @@ export interface CellSplit {
  * fields:
  *   name               string, required. The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
  *   as                 string, optional. A name for the new sheet; later operations write $name for it.
+ *   to                 address, optional. The sheet the new one goes next to, with position; left out, the new sheet is the last.
+ *   position           before|after, optional. Before or after to; given with to only.
  *
  * rules:
  *   a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
  *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   to and position go together
  */
 export interface SheetAdd {
   op: "sheet.add";
@@ -942,6 +971,10 @@ export interface SheetAdd {
   name: string;
   /** A name for the new sheet; later operations write $name for it. */
   as?: string;
+  /** The sheet the new one goes next to, with position; left out, the new sheet is the last. */
+  to?: string;
+  /** Before or after to; given with to only. */
+  position?: "before" | "after";
 }
 
 /**
@@ -1055,7 +1088,7 @@ export interface SheetReorder {
 /**
  * sheet.delete
  *
- * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.
+ * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
  *
  * example:
  *   {"op": "sheet.delete", "at": "sheet:Notes"}
@@ -1139,18 +1172,14 @@ export interface NameDelete {
 /**
  * comment.add
  *
- * Adds a comment (a note, Excel's legacy comment) to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+ * Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
  *
  * example:
- *   {"op": "comment.add", "at": "Budget!C5", "text": "Check the total", "author": "Ann"}
+ *   {"op": "comment.add", "at": "Budget!C5", "text": "Check the total"}
  *
  * fields:
  *   at                 address, required. The cell the comment is on: Budget!B2.
  *   text               string, required. The comment's text, as `read({ kind: "comments" })` shows it; new lines are kept.
- *   author             string, required. The name the comment is by, as `read({ kind: "comments" })` shows it.
- *
- * rules:
- *   author must be a non-empty text without control characters
  */
 export interface CommentAdd {
   op: "comment.add";
@@ -1158,8 +1187,6 @@ export interface CommentAdd {
   at: string;
   /** The comment's text, as `read({ kind: "comments" })` shows it; new lines are kept. */
   text: string;
-  /** The name the comment is by, as `read({ kind: "comments" })` shows it. */
-  author: string;
 }
 
 /**
@@ -1251,13 +1278,13 @@ export interface TableDelete {
 /**
  * document.set_properties
  *
- * Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+ * Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Budget 2025", "creator": "Finance"}
  *
  * fields:
- *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+ *   title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
  *   subject            string, optional. The subject (dc:subject).
  *   creator            string, optional. The author (dc:creator).
  *   keywords           string, optional. The keywords (cp:keywords), one string as read shows it.
@@ -1277,7 +1304,7 @@ export interface TableDelete {
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";
-  /** The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one. */
+  /** The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one. */
   title?: string;
   /** The subject (dc:subject). */
   subject?: string;

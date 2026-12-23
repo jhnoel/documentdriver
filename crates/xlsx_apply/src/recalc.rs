@@ -41,7 +41,7 @@ pub(crate) fn recalc_commit(
     target: &str,
     mut scope: Scope,
     opt: &Options,
-) -> Result<(Rc<Vec<u8>>, Vec<String>)> {
+) -> Result<(Rc<Vec<u8>>, Vec<String>, plan::Unchanged)> {
     let asked = opt.recalc.as_deref().cloned().unwrap_or_default();
     let ropts = xlsx_recalc::Options {
         soffice: asked.soffice,
@@ -90,6 +90,7 @@ pub(crate) fn recalc_commit(
         }
     }
     scope.parts.sort();
+    let unchanged = plan::Unchanged::of(&ws.package(), &scope.parts);
     let mut second = Rc::default();
     let popts = plan::Options {
         dry_run: opt.dry_run,
@@ -120,7 +121,7 @@ pub(crate) fn recalc_commit(
     // An open sheet and its workspace hold each other: release both.
     xlsx_edit::Workspace::drop(&ws);
     finished.map_err(commit_error)?;
-    Ok((second, scope.parts))
+    Ok((second, scope.parts, unchanged))
 }
 
 /// TempWorkbook is a temporary workbook file, removed when it is dropped.

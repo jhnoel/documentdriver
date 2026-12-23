@@ -72,7 +72,9 @@ fn running(
 ) -> Run {
     let path = dir.file("in.xlsx");
     std::fs::write(&path, built(book))?;
-    let plan = RefCell::new(xlsx_ops::new_plan(specs));
+    let mut plan = xlsx_ops::new_plan(specs);
+    plan.author = "Bob".into();
+    let plan = RefCell::new(plan);
     Ok(Box::new(move || {
         let _keep = &dir;
         run(&path, &mut plan.borrow_mut(), &opt).map(drop)
@@ -523,7 +525,7 @@ fn scaling_changed_links() {
 fn scaling_writes_among_ref_errors() {
     let (test, name) = (
         "scaling_test::scaling_writes_among_ref_errors",
-        "cell.set, many ref-errors",
+        "cell.set, many ref_errors",
     );
     let setup: Setup = &|n| {
         let rows = (1..=n)

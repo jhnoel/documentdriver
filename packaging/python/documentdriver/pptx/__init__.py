@@ -162,9 +162,9 @@ class Document(_Document):
         Applies a plan to the deck and returns the edit result: base and new_base (the
         deck's hash before and after), the addresses given to aliases, every changed
         object as `read()` shows it, deleted addresses, the hazards on the slides
-        after the plan (new marks those the plan introduced) and the parts touched.
-        `apply_dry_run()` checks a plan and makes no document. A plan that fails
-        changes nothing.
+        after the plan (new marks those the plan introduced), the parts touched and
+        unchanged ({"parts": n}, the parts that are as they were). `apply_dry_run()`
+        checks a plan and makes no document. A plan that fails changes nothing.
 
         plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
         optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -177,15 +177,24 @@ class Document(_Document):
 
         result: format, base, units, new_base (not on a dry run), dry_run, aliases (of
         what still exists), changed (objects; slides added, copied or moved, or whose
-        notes or tables changed), deleted (objects, then slides), hazards and parts. A
-        hazard is {kind, id, detail, new}:
-          stale-connector  a glued end that is not at its site
-          dangling-glue    a connector glued to an object that is gone
-          group-frame      a group whose frame does not fit its children
-          inset-overflow   insets that leave no room for text, on objects the plan
-                           changed; only apply reports it
-          stale-picture    a text change in an object whose picture, kept for other
-                           programs, still shows the old text; only apply reports it
+        notes or tables changed), deleted (objects, then slides), hazards, parts and
+        unchanged (how many parts are as they were).
+
+        A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+        causes and a "detail" to read, whose wording may change. at is an address, a
+        part name or "document"; new is true when the plan made the hazard, false when
+        the input had it. read lists those marked (read) too, without new.
+          stale_connector  (read) a connector's end is glued to an object but is not
+                           at the place it is glued to
+                           off_site          the end is away from its connection site
+                           site_not_derived  it is glued to a site the object does not
+                                             have
+          dangling_glue    (read) a connector is glued to an object that is not there
+          group_frame      (read) an object extends outside the frame of its group
+          inset_overflow   the text insets of an object the plan changed leave no room
+                           for its text
+          stale_picture    the picture that programs without equation support show
+                           instead of the text still shows the old text
 
         `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
 

@@ -79,7 +79,7 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
             op: "object.add",
             field: "at (a group)",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "picture": IMPLEMENTED],
-            notes: notes!["shape": "into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)"],
+            notes: notes!["shape": "into a group (its front); the box is in slide space; the frame is not refitted (group_frame hazard)"],
         },
         OpRow {
             op: "object.set",
@@ -304,7 +304,7 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "document.set_properties",
             cells: cells!["document": IMPLEMENTED],
-            notes: notes!["document": "run on the probe deck, which has no core properties: docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change"],
+            notes: notes!["document": "run on the probe deck, which has no core properties: /docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change"],
             ..OpRow::default()
         },
     ]

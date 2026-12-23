@@ -81,6 +81,6 @@ read --sheet sheet:Budget shows the cells of one.",
         "Numbers are JSON numbers, not \"12\", which stays text; a date is\n{\"date\": \"2024-03-01\"}; text that starts with = is a formula.",
         "values has a list for every row of the range, each as long as it is wide;\nnull empties a cell.",
         "Colours are RRGGBB without #.",
-        "Formulas have no value until Excel opens the file (the hazard\nstale-values says so); --recalc computes them when LibreOffice is there.\nA name or a sheet that does not exist in a formula is not reported.",
+        "Formulas have no value until Excel opens the file (the hazard\nstale_values says so); --recalc computes them when LibreOffice is there.\nA name or a sheet that does not exist in a formula is not reported.",
     ],
 };

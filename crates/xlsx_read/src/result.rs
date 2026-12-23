@@ -8,10 +8,6 @@ use std::rc::Rc;
 pub struct WorkbookResult {
     #[tag(json = "base")]
     pub base: String,
-    /// ValuesStale is calcPr@fullCalcOnLoad (decision 7); left out when
-    /// false.
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     #[tag(json = "sheets")]
     pub sheets: Vec<SheetEntry>,
     #[tag(json = "names")]
@@ -22,8 +18,24 @@ pub struct WorkbookResult {
     /// key (coreprops.Fields; only those present, {} when none).
     #[tag(json = "properties")]
     pub properties: std::collections::BTreeMap<&'static str, String>,
+    /// Hazards are what the read shows wrong with the workbook (Hazard).
+    #[tag(json = "hazards")]
+    pub hazards: Vec<Hazard>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
+}
+
+/// Hazard is a hazard of the workbook as it is, as an edit result lists
+/// one, without new: stale_values at the document, when calcPr@fullCalcOnLoad
+/// asks Excel to recalculate on open (decision 7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+pub struct Hazard {
+    #[tag(json = "kind")]
+    pub kind: &'static str,
+    #[tag(json = "at")]
+    pub at: &'static str,
+    #[tag(json = "detail")]
+    pub detail: &'static str,
 }
 
 /// SheetEntry is one sheet of the summary, in tab order.
@@ -112,9 +124,6 @@ pub struct CellsResult {
     /// View is "cells", "values" or "formulas".
     #[tag(json = "view")]
     pub view: String,
-    /// ValuesStale as in WorkbookResult.
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     /// Cells are the cells read, keyed by bare A1 address, in row-major
     /// order.
     #[tag(json = "cells")]
@@ -163,6 +172,9 @@ pub struct CellsResult {
     /// Truncated is set when --limit cut the read (decision 6).
     #[tag(json = "truncated,omitempty")]
     pub truncated: Option<Truncated>,
+    /// Hazards are what the read shows wrong with the workbook (Hazard).
+    #[tag(json = "hazards")]
+    pub hazards: Vec<Hazard>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
 }
@@ -398,8 +410,6 @@ impl CellMap {
 pub struct FindResult {
     #[tag(json = "base")]
     pub base: String,
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     #[tag(json = "matches")]
     pub matches: Vec<Match>,
     #[tag(json = "truncated,omitempty")]
@@ -408,18 +418,40 @@ pub struct FindResult {
     pub notes: Vec<xlsx_model::Note>,
 }
 
-/// Match is one matching cell (approved shape {"cell","value"}).
+/// Match is one matching cell.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Match {
-    /// Cell is the sheet-qualified address ("Budget!A1").
-    #[tag(json = "cell")]
-    pub cell: String,
+    /// At is the sheet-qualified address ("Budget!A1").
+    #[tag(json = "at")]
+    pub at: String,
+    /// Text is the whole text the query was found in: the value's
+    /// (model.Value.MatchText) or, with --view formulas, the formula.
+    #[tag(json = "text")]
+    pub text: String,
     /// Value is the cell in the searched view: the value form for
     /// --view values (model.Value.AppendJSON), the formula string
     /// "=..." for --view formulas.
     #[tag(json = "value")]
     pub value: RawJSON,
+    /// NotReplaceable is why text.replace would not change the text: one of
+    /// NOT_REPLACEABLE; left out when it would.
+    #[tag(json = "not_replaceable,omitempty")]
+    pub not_replaceable: &'static str,
 }
+
+/// NOT_REPLACEABLE are the reasons of a match's not_replaceable, with what
+/// each says of the cell.
+pub const NOT_REPLACEABLE: [(&str, &str); 4] = [
+    (FORMULA, "its text is a formula's result, or the formula"),
+    (NOT_TEXT, "a number, boolean, date, time or error"),
+    (TABLE_HEADER, "in the header row of a table"),
+    (RICH_TEXT, "text in parts with formats of their own"),
+];
+
+pub(crate) const FORMULA: &str = "formula";
+pub(crate) const NOT_TEXT: &str = "not_text";
+pub(crate) const TABLE_HEADER: &str = "table_header";
+pub(crate) const RICH_TEXT: &str = "rich_text";
 
 /// FindCut is where a cut find stopped (approved shape: find
 /// has no --range to resume with): the last cell matched.

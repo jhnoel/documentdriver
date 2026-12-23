@@ -274,7 +274,7 @@ pub(crate) fn list_revisions(
                 o.insert("at".into(), at.into());
             }
         } else {
-            o.insert("part".into(), part.into());
+            o.insert("part".into(), docx_model::rooted(part).into());
         }
         if !at.is_empty() {
             o.insert("paragraph".into(), at.into());

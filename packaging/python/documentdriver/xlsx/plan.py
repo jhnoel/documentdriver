@@ -155,14 +155,16 @@ class Plan(_Plan):
     Each method appends one operation and returns the plan.
 
     fields:
+      author             string, optional. The name new comments are by; not empty. Needed when the plan has a comment.add.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
       contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "xlsx"
 
-    def __init__(self, *, base: Optional[str] = None, contract: Optional[int] = None) -> None:
-        super().__init__(base=base, contract=contract)
+    def __init__(self, *, author: Optional[str] = None, base: Optional[str] = None,
+                 contract: Optional[int] = None) -> None:
+        super().__init__(settings=(("author", author),), base=base, contract=contract)
 
     def cell_set(self, *, at: str, value: Json) -> "Plan":
         r"""cell.set
@@ -644,10 +646,11 @@ class Plan(_Plan):
         """
         return self._op("cell.split", ("at", at))
 
-    def sheet_add(self, *, name: str, as_: Optional[str] = None) -> "Plan":
+    def sheet_add(self, *, name: str, as_: Optional[str] = None, to: Optional[str] = None,
+                  position: Optional[Literal["before", "after"]] = None) -> "Plan":
         r"""sheet.add
 
-        Adds an empty worksheet after the last sheet.
+        Adds an empty worksheet after the last sheet, or before or after to.
 
         example:
           plan.sheet_add(name="Notes")
@@ -655,12 +658,16 @@ class Plan(_Plan):
         fields:
           name               string, required. The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
           as                 string, optional. A name for the new sheet; later operations write $name for it.
+          to                 address, optional. The sheet the new one goes next to, with position; left out, the new sheet is the last.
+          position           before|after, optional. Before or after to; given with to only.
 
         rules:
           a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
           as must match [A-Za-z_][A-Za-z0-9_]*
+          to and position go together
         """
-        return self._op("sheet.add", ("name", name), ("as", as_))
+        return self._op("sheet.add", ("name", name), ("as", as_), ("to", to),
+                        ("position", position))
 
     def sheet_duplicate(self, *, at: str, name: str, as_: Optional[str] = None,
                         to: Optional[str] = None,
@@ -744,7 +751,7 @@ class Plan(_Plan):
     def sheet_delete(self, *, at: str) -> "Plan":
         r"""sheet.delete
 
-        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.
+        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
 
         example:
           plan.sheet_delete(at="sheet:Notes")
@@ -803,23 +810,19 @@ class Plan(_Plan):
         """
         return self._op("name.delete", ("at", at))
 
-    def comment_add(self, *, at: str, text: str, author: str) -> "Plan":
+    def comment_add(self, *, at: str, text: str) -> "Plan":
         r"""comment.add
 
-        Adds a comment (a note, Excel's legacy comment) to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+        Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
 
         example:
-          plan.comment_add(at="Budget!C5", text="Check the total", author="Ann")
+          plan.comment_add(at="Budget!C5", text="Check the total")
 
         fields:
           at                 address, required. The cell the comment is on: Budget!B2.
           text               string, required. The comment's text, as `read(kind="comments")` shows it; new lines are kept.
-          author             string, required. The name the comment is by, as `read(kind="comments")` shows it.
-
-        rules:
-          author must be a non-empty text without control characters
         """
-        return self._op("comment.add", ("at", at), ("text", text), ("author", author))
+        return self._op("comment.add", ("at", at), ("text", text))
 
     def comment_set(self, *, at: str, text: str) -> "Plan":
         r"""comment.set
@@ -891,13 +894,13 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+        Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
 
         example:
           plan.document_set_properties(title="Budget 2025", creator="Finance")
 
         fields:
-          title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+          title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
           subject            string, optional. The subject (dc:subject).
           creator            string, optional. The author (dc:creator).
           keywords           string, optional. The keywords (cp:keywords), one string as read shows it.

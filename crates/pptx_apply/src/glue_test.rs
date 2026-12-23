@@ -29,7 +29,7 @@ fn last(ops: &[&str]) -> Result<(RawObj, String), String> {
     let (_p, d) = open_read(&path).unwrap();
     let s = d.read_slide(&d.slides[0]).unwrap();
     let list = s.hazards.borrow();
-    let own = list.iter().filter(|h| text(&o, "id").ends_with(&h.id));
+    let own = list.iter().filter(|h| text(&o, "id").ends_with(&h.at));
     let hazards: Vec<String> = own.map(|h| h.detail.clone()).collect();
     Ok((o, hazards.join("; ")))
 }

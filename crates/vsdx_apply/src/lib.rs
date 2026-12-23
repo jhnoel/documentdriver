@@ -13,6 +13,7 @@ mod deleted;
 pub use apply::*;
 pub(crate) use copies::*;
 pub(crate) use deleted::*;
+pub use plan::hazards_help;
 
 #[cfg(test)]
 mod index_test;

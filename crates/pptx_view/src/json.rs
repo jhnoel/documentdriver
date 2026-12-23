@@ -228,10 +228,13 @@ pub(crate) fn hazards(s: &pptx_model::Slide, o: &Options) -> Vec<Obj> {
     hazards
         .iter()
         .map(|h| {
-            Obj::default()
+            let mut out = Obj::default()
                 .with("kind", h.kind.as_str())
-                .with("id", o.addr(&h.id))
-                .with("detail", h.detail.as_str())
+                .with("at", o.addr(&h.at));
+            if !h.reason.is_empty() {
+                out.set("reason", h.reason.as_str());
+            }
+            out.with("detail", h.detail.as_str())
         })
         .collect()
 }

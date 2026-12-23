@@ -793,17 +793,18 @@ impl Reader<'_> {
         }
     }
 
-    /// hazards detects stale, dangling, and group-frame hazards.
+    /// hazards detects stale, dangling, and group_frame hazards.
     pub(crate) fn hazards(&mut self) {
         let objects = self.s.objects.get_mut();
         let by_id: HashMap<&str, &Rc<Object>> =
             objects.iter().map(|o| (o.id.as_str(), o)).collect();
         let mut found = Vec::new();
         for o in objects.iter() {
-            let mut hazard = |kind: &str, detail: String| {
+            let mut hazard = |kind: &str, reason: &str, detail: String| {
                 found.push(Hazard {
                     kind: kind.to_string(),
-                    id: o.id.clone(),
+                    at: o.id.clone(),
+                    reason: reason.to_string(),
                     detail,
                 })
             };
@@ -822,7 +823,8 @@ impl Reader<'_> {
                     let id = get(&g.id);
                     let Some(t) = by_id.get(id.as_str()).filter(|_| !id.is_empty()) else {
                         hazard(
-                            "dangling-glue",
+                            "dangling_glue",
+                            "",
                             format!(
                                 "{which} glued to id {}, which is not on the slide",
                                 g.raw_id
@@ -850,7 +852,8 @@ impl Reader<'_> {
                     }
                     let Some(site) = site else {
                         hazard(
-                            "stale-connector",
+                            "stale_connector",
+                            "site_not_derived",
                             format!(
                                 "{which} glued to {} site {}, which has only {} sites",
                                 t.id, g.site, count
@@ -860,7 +863,8 @@ impl Reader<'_> {
                     };
                     if let Some(d) = pptx_derive::stale_glue(end, site.pt) {
                         hazard(
-                            "stale-connector",
+                            "stale_connector",
+                            "off_site",
                             format!("{which} is {} pt from {}:{}", points(d), t.id, g.site),
                         );
                     }
@@ -875,7 +879,8 @@ impl Reader<'_> {
                 let d = pptx_derive::outside_frame(**stored, *group);
                 if d > pptx_derive::GROUP_FRAME_TOLERANCE {
                     hazard(
-                        "group-frame",
+                        "group_frame",
+                        "",
                         format!(
                             "extends {} pt outside the frame of group {}",
                             points(d),

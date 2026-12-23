@@ -1,12 +1,14 @@
 use crate::*;
 
-/// Plan is a decoded xlsx plan: ops, and the shared base (contract is
-/// checked by the envelope and not kept). xlsx plans have no format
-/// settings (docs/xlsx-contract-draft.md, §3).
+/// Plan is a decoded xlsx plan: ops, the shared base (contract is checked
+/// by the envelope and not kept) and the author.
 #[derive(Default)]
 pub struct Plan {
     /// Base is the plan's base hash ("" when it has none).
     pub base: String,
+    /// Author is the name new comments are by ("" when the plan has none:
+    /// then it adds no comment).
+    pub author: String,
     pub ops: Vec<Op>,
 }
 
@@ -33,14 +35,28 @@ impl Op {
 /// document-independent faults come back together, in plan order, as
 /// cli.Errors; nil errors means the plan is valid.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &[]);
+    let (env, mut d) = cli::parse_plan(text, &["author"]);
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
     let mut p = Plan {
         base: env.base,
-        ops: Vec::new(),
+        ..Plan::default()
     };
+    let author = env.settings.get("author");
+    if let Some(v) = author {
+        let n = d.errs().len();
+        d.value(v, "author", &mut p.author);
+        if d.errs().len() == n && !link_text(&p.author) {
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                "author",
+                &**v,
+                "author must be a non-empty text without control characters",
+            );
+        }
+    }
+    let mut comments = false;
     for (i, (v, name)) in env.ops.iter().zip(&env.names).enumerate() {
         if name.is_empty() {
             continue; // the envelope reported it
@@ -50,6 +66,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             d.unknown_op(i as i64, v, "xlsx", &op_names());
             continue;
         };
+        comments = comments || name == "comment.add";
         let mut spec = def.zero();
         let n = d.errs().len();
         d.struct_(v, &path, &mut *spec, &["op"]);
@@ -69,6 +86,14 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             name: name.clone(),
             spec,
         });
+    }
+    if comments && author.is_none() {
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            "author",
+            &*env.root,
+            "missing field \"author\": a plan that adds a comment names who made it",
+        );
     }
     if !d.errs().is_empty() {
         return (None, d.errs().clone());

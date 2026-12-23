@@ -235,12 +235,12 @@ fn deleted_object_releases_its_document() {
     in_package(&d, &[OBJECT], &[]);
 }
 
-/// dead_refs returns the dead-reference hazards of a result.
+/// dead_refs returns the dead_reference hazards of a result.
 fn dead_refs(res: &PlanResult) -> Vec<String> {
-    let dead = res.hazards.iter().filter(|h| h.kind == "dead-reference");
+    let dead = res.hazards.iter().filter(|h| h.kind == "dead_reference");
     dead.map(|h| {
-        assert!(h.new, "{}: not new", h.id);
-        format!("{}: {}", h.id, h.detail)
+        assert!(h.new, "{}: not new", h.at);
+        format!("{}: {}", h.at, h.detail)
     })
     .collect()
 }
