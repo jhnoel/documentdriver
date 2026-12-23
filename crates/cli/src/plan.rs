@@ -20,6 +20,40 @@ pub struct Envelope {
     pub root: Rc<Value>,
 }
 
+/// The fields every plan has, for the reference.
+pub fn plan_fields() -> Vec<FieldDoc> {
+    vec![
+        field_doc(
+            "ops",
+            "!list of object",
+            "The operations, in order: at least one.",
+        ),
+        field_doc(
+            "base",
+            "string",
+            "The base read printed: the plan is refused when the document has changed since.",
+        ),
+        field_doc(
+            "contract",
+            "integer",
+            "The version of the contract the plan is written for.",
+        ),
+    ]
+}
+
+/// The units setting of a plan: pt, the default, or other.
+pub fn units_setting(other: &str) -> Vec<FieldDoc> {
+    vec![FieldDoc {
+        default: "pt".into(),
+        enum_: vec!["pt".into(), other.into()],
+        ..field_doc(
+            "units",
+            "string",
+            "The unit of lengths in the plan and in its result.",
+        )
+    }]
+}
+
 /// Reads the plan text from a file, or from stdin when name is "-".
 pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
     if name == "-" {
@@ -108,8 +142,7 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
             }
             key => {
                 let known = [&["ops", "base", "contract"], settings].concat();
-                let hint = format!("{}plan fields: {}", d.near(key, &known), known.join(", "));
-                d.unknown_field(m, key, hint)
+                d.unknown_field(m, key, &known)
             }
         }
     }
@@ -160,6 +193,7 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
                 Some(t) => name = t.str.clone(),
             }
         }
+        d.ops.push(name.clone());
         env.ops.push(op.clone());
         env.names.push(name);
     }
@@ -184,7 +218,8 @@ impl Decoder {
             "unknown operation {}",
             q(name)
         )
-        .with_hint(self.near(name, names) + &list_hint(tool));
+        .with_hint(list_hint(tool))
+        .with_suggestions(self.near(name, names));
         self.add(e, v.map(|v| &**v));
     }
 }

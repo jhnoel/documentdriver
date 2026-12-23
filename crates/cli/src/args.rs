@@ -151,6 +151,16 @@ impl Command {
         ))
     }
 
+    /// The error for a flag the command has not, with those near to it.
+    fn unknown_flag(&self, tool: &str, flag: &str) -> Error {
+        let shown = self.shown_flags();
+        let names: Vec<&str> = shown.iter().map(|f| f.name.as_str()).collect();
+        let near = near(flag, &names);
+        let found = near.iter().filter_map(|n| self.flag(n));
+        self.usage_err(tool, flag, format!("unknown flag {flag}"))
+            .with_suggestions(found.map(|f| Suggestion::flag(&f)).collect())
+    }
+
     /// Parses the arguments after the command name: --name value or
     /// --name=value anywhere, -o as --out, -h as --help, "--" ending flags,
     /// and "-" as a positional. Anything else is a usage error.
@@ -180,12 +190,12 @@ impl Command {
                     None => (rest, None),
                 },
                 None if a == "-o" => ("out", None),
-                None => return Err(self.usage_err(tool, a, format!("unknown flag {a}"))),
+                None => return Err(self.unknown_flag(tool, a)),
             };
             let at = format!("--{name}");
             let bad = |msg: String| Err(self.usage_err(tool, &at, msg));
             let Some(f) = self.flag(name) else {
-                return bad(format!("unknown flag --{name}"));
+                return Err(self.unknown_flag(tool, &at));
             };
             if p.has(&f.name) {
                 return bad(format!("--{name} is given twice"));
@@ -210,6 +220,10 @@ impl Command {
                 });
             }
             p.values.insert(f.name, val);
+        }
+        if p.is_text() && p.has("pretty") {
+            let message = "--pretty does not go with --format text: its output is not JSON";
+            return Err(self.usage_err(tool, "--pretty", message.into()));
         }
         let n = self.args.len() + self.optional.len();
         if let Some(place) = self.place.as_ref().filter(|_| p.args.len() > n) {
@@ -313,7 +327,7 @@ impl Command {
 }
 
 /// Formats one flag for the usage line.
-fn flag_spec(f: &Flag) -> String {
+pub(crate) fn flag_spec(f: &Flag) -> String {
     let name = if f.name == "out" {
         "-o".to_string()
     } else {

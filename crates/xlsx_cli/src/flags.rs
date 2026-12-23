@@ -38,6 +38,26 @@ pub(crate) fn sheets_hint(p: &cli::Parsed, err: cli::Error) -> gostd::Error {
     }
 }
 
+/// Gives err, the error of a command on the workbook p names, a hint that
+/// says what there is in place of what is not found. value returns what
+/// the command line or the plan has at a path.
+pub(crate) fn with_there(
+    p: &cli::Parsed,
+    err: gostd::Error,
+    value: impl Fn(&str) -> Option<String>,
+) -> gostd::Error {
+    cli::with_existing(err, value, |_, address| {
+        let input = read_input(p).ok().map(Rc::new)?;
+        xlsx_read::there(&input, address)
+    })
+}
+
+/// with_there for an error at a flag.
+pub(crate) fn with_there_at_flag(p: &cli::Parsed, err: gostd::Error) -> gostd::Error {
+    let value = |path: &str| path.strip_prefix("--").map(|flag| p.get(flag).to_string());
+    with_there(p, err, value)
+}
+
 /// sheetFlag checks --sheet for read, find and read --kind comments: the
 /// sheet name of a sheet:Name address or of the bare name, or "" when
 /// --sheet is absent. A value with ":" or "!" that is no sheet address (a

@@ -342,7 +342,7 @@ class Document:
 
 
 def _pages(help: Callable[[str], str], topics: Sequence[str]) -> str:
-    """The texts of several help topics, in order; a line for each refused, and its refusal when all are."""
+    """The texts of several help topics, in order; when one is refused, only the refusal of each that is."""
     texts: List[str] = []
     refused: List[EngineError] = []
     for topic in topics:
@@ -350,9 +350,7 @@ def _pages(help: Callable[[str], str], topics: Sequence[str]) -> str:
             texts.append(help(topic))
         except EngineError as e:
             refused.append(e)
-            texts.append("".join("%s\n" % ": ".join(filter(None, (error.get("message"), error.get("hint"))))
-                                 for error in e.errors))
-    if len(refused) == len(topics):
+    if refused:
         first = refused[0]
         raise type(first)(first.tool, [error for e in refused for error in e.errors], first.exit_code)
     return "\n".join(texts)

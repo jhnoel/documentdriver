@@ -1,0 +1,17 @@
+usage: documentdriver pptx find <deck.pptx> <query> [--ignore-case] [--slide <slideN>] [--limit <n>] [--format json|text] [--pretty]
+
+Prints {"base", "matches", "notes"}: one entry per text that contains the
+query, as {"at", "text"}. text.replace at that address takes the query, spelled
+as text shows it, as select. After "Q3 plan" is found at slide3/s17:
+  {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches a
+field, an equation, a line_break, a paragraph_break or alternate_content, or is
+in speaker_notes, at the slide (slide.set_speaker_notes writes those). A cut
+search has truncated.after, the last match returned.
+
+flags:
+  --ignore-case                match letters of either case (simple Unicode case folding)
+  --slide <slideN>             search one slide (default every slide, in presentation order)
+  --limit <n>                  at most n matches (default 10000; 0 is no limit)
+  --format json|text           json (default), or text: a line per match, its at, a tab and its text (\\, \t, \n and \r escaped)
+  --pretty                     indent the JSON

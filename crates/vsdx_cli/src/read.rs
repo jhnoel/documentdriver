@@ -61,13 +61,7 @@ The drawing's limits:
                 help: "show this master's objects (read only)".into(),
                 ..Default::default()
             },
-            cli::Flag {
-                name: "format".into(),
-                value: "json|svg".into(),
-                enum_: vec!["json".into(), "svg".into()],
-                help: "the view: JSON (default) or a drawing of the page as SVG".into(),
-                ..Default::default()
-            },
+            cli::format_flag(&["json", "svg"], "json (default), or svg: the page drawn"),
             cli::Flag {
                 name: "detail".into(),
                 value: "sites|full".into(),
@@ -156,9 +150,9 @@ pub(crate) fn check_page_value(
         return Ok(());
     }
     let hint = if want == vsdx_vsd::KIND_MASTER {
-        "want master<id>, as read lists them"
+        "a master is master<id>"
     } else {
-        "want page<id>, as read lists them"
+        "a page is page<id>"
     };
     let have = read_input(file)
         .ok()
@@ -170,7 +164,7 @@ pub(crate) fn check_page_value(
         "{} is not a {name} address",
         q(value)
     )
-    .with_hint(have.unwrap_or_else(|| hint.into()))
+    .with_hint(have.map_or(hint.into(), |have| format!("{hint}; {have}")))
     .into())
 }
 

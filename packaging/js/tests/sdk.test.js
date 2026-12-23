@@ -233,7 +233,10 @@ for (const [name, engine] of Object.entries(engines)) {
       const both = `${await docx.help("find", { engine })}\n${await docx.help("row.insert", { engine })}`;
       assert.equal(await docx.help("find", "row.insert", { engine }), both);
       assert.equal(await help("docx", "find", "row.insert", { engine }), both);
-      assert.match(await docx.help("rows.insert", "row.delete", { engine }), /^no help for "rows\.insert": did you mean row\.insert[^]*\n\nrow\.delete\n/);
+      await assert.rejects(docx.help("rows.insert", "row.delete", { engine }), (/** @type {any} */ e) => {
+        const [{ name, usage, caption }] = e.suggestions;
+        return e.errors.length === 1 && name === "row.insert" && caption && e.message.includes(`\n  row.insert: ${usage}: `);
+      });
       await assert.rejects(docx.help("nope", "neither", { engine }), (/** @type {any} */ e) => e.errors.length === 2);
     });
 

@@ -53,7 +53,11 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         )
         .into());
     }
-    let mut plan = p.args.first().map(|name| plan_arg(name)).transpose()?;
+    let mut plan = p
+        .args
+        .first()
+        .map(|name| plan_arg(&cli::read_plan(name, &mut std::io::stdin().lock())?))
+        .transpose()?;
     let recalc = p.has("recalc").then(|| {
         Rc::new(xlsx_apply::RecalcOptions {
             soffice: soffice_env(),

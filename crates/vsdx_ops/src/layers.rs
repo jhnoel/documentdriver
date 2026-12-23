@@ -166,11 +166,7 @@ pub(crate) fn decode_layers(
                 "print" => d.value(value, &fp, &mut l.print),
                 "lock" => d.value(value, &fp, &mut l.lock),
                 "color" => l.color = decode_layer_color(Some(value), &fp, d),
-                _ => d.add(
-                    cli::err!(cli::CODE_INVALID_PLAN, fp, "unknown field {}", q(&m.key))
-                        .with_hint(d.fields_hint(&m.key, LAYER_FIELDS)),
-                    value,
-                ),
+                _ => d.unknown_field(m, &fp, LAYER_FIELDS),
             }
         }
         if l.index.is_some() {
@@ -271,11 +267,7 @@ pub(crate) fn decode_layer_color(
                     );
                 }
             }
-            _ => d.add(
-                cli::err!(cli::CODE_INVALID_PLAN, mp, "unknown field {}", q(&m.key))
-                    .with_hint(d.fields_hint(&m.key, &["hex", "transparency"])),
-                value,
-            ),
+            _ => d.unknown_field(m, &mp, &["hex", "transparency"]),
         }
     }
     if !seen_hex {

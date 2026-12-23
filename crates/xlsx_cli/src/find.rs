@@ -33,12 +33,8 @@ pub(crate) fn find_command() -> cli::Command {
                 &["values", "formulas"],
                 "search the values (default) or the formulas",
             ),
-            flag(
-                "limit",
-                "n",
-                &[],
-                "at most n matches (default 10000; 0 is no limit)",
-            ),
+            cli::limit_flag("matches"),
+            cli::find_format_flag(),
         ],
         help: r##"Prints {"base", "matches", "notes"}: one entry per cell whose value
 (--view values, the default) or formula (--view formulas) contains the
@@ -55,11 +51,10 @@ truncated.after, the last cell matched."##
 }
 
 /// runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage
-/// unless sheet:Name or Name); the input read once; --limit as
-/// parseLimit; read.Find with --view values (default) or formulas; the
+/// unless sheet:Name or Name); the input read once; --limit; read.Find with --view values (default) or formulas; the
 /// result printed as runRead prints.
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let limit = parse_limit(p)?;
+    let limit = p.limit()?;
     let sheet = sheet_flag(p)?;
     let input = Rc::new(read_input(p)?);
     let req = xlsx_read::FindRequest {
@@ -69,9 +64,22 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         view: view_flag(p, xlsx_model::VIEW_VALUES),
         limit,
     };
-    print(
-        p,
-        stdout,
-        &xlsx_read::find(&input, &req, &Default::default())?,
-    )
+    let res = xlsx_read::find(&input, &req, &Default::default())
+        .map_err(|err| with_there_at_flag(p, err))?;
+    if p.is_text() {
+        let texts: Vec<String> = res.matches.iter().map(|m| text_of(&m.value)).collect();
+        let cells = res.matches.iter().map(|m| m.cell.as_str());
+        let cut = res.truncated.as_ref().map(|c| c.after.as_str());
+        return p.write_matches(stdout, cells.zip(texts.iter().map(String::as_str)), cut);
+    }
+    print(p, stdout, &res)
+}
+
+/// The text of a cell's value as find's lines show it: a string without its
+/// quotes, anything else as its JSON.
+fn text_of(value: &xlsx_read::RawJSON) -> String {
+    match gostd::json::parse(&value.0) {
+        Ok(gostd::json::Value::String(s)) => s,
+        _ => String::from_utf8_lossy(&value.0).into_owned(),
+    }
 }

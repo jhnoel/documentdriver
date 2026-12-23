@@ -28,12 +28,8 @@ truncated.after, the last match returned."#
                 help: "search one page (default every page, in stored order)".into(),
                 ..Default::default()
             },
-            cli::Flag {
-                name: "limit".into(),
-                value: "n".into(),
-                help: "at most n matches (default 10000; 0 is no limit)".into(),
-                ..Default::default()
-            },
+            cli::limit_flag("matches"),
+            cli::find_format_flag(),
         ],
         json: true,
         summary: "list the shapes and shape data whose text contains the query".into(),
@@ -42,35 +38,11 @@ truncated.after, the last match returned."#
     }
 }
 
-/// parseLimit reads --limit: read.DefaultLimit when absent; a usage error
-/// (path --limit) unless it is a decimal integer from 0 to 1<<31-1 without
-/// sign or spaces, as xlsx parses it (through ascii.Digits and strconv,
-/// not a copy of xlsx's loop).
-pub(crate) fn parse_limit(p: &cli::Parsed) -> Result<i64> {
-    if !p.has("limit") {
-        return Ok(vsdx_read::DEFAULT_LIMIT);
-    }
-    const MAX_LIMIT: u64 = (1 << 31) - 1;
-    let s = p.get("limit");
-    if ascii::digits(s)
-        && let Ok(n) = gostd::strconv::parse_uint(s, 10, 32)
-        && n <= MAX_LIMIT
-    {
-        return Ok(n as i64);
-    }
-    Err(cli::err!(
-        cli::CODE_USAGE,
-        "--limit",
-        "--limit must be a decimal integer from 0 to {MAX_LIMIT}"
-    )
-    .into())
-}
-
-/// runFind is the find handler (chunk C1): --limit as xlsx parses it,
+/// runFind is the find handler (chunk C1):
 /// --page checked as read checks it (checkPageValue: a value that is not a
 /// page address is usage), read.Find, the result through cli.Marshal.
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let limit = parse_limit(p)?;
+    let limit = p.limit()?;
     if p.has("page") {
         check_page_value(&p.args[0], p.get("page"), "--page", vsdx_vsd::KIND_PAGE)?;
     }
@@ -83,5 +55,10 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         ..Default::default()
     };
     let res = vsdx_read::find(&input, &cli::hash(&input), &req).map_err(invalid_document)?;
+    if p.is_text() {
+        let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
+        let cut = res.truncated.as_ref().map(|c| c.after.as_str());
+        return p.write_matches(stdout, lines, cut);
+    }
     p.write_result(stdout, &cli::marshal(&res)?)
 }

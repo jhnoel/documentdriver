@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(got("page7", "before"), after("page5~2"));
         assert_eq!(
             got("page9", "before"),
-            Err("vsdx edit: not found: page9".to_string())
+            Err("not in the drawing: page9".to_string())
         );
     }
 }

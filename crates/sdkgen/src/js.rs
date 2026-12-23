@@ -257,14 +257,14 @@ fn argument(format: &str, arg: &str, optional: bool) -> Result<Param> {
 }
 
 /// Returns c's flags as options, without the hidden ones and those a shape
-/// supplies or that asks for text instead of the result (--plain), and the
+/// supplies, and the
 /// views of --format that are methods of their own.
 fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> {
     let (mut out, mut other_views) = (Vec::new(), Vec::new());
     for f in c
         .flags
         .iter()
-        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run" | "plain"))
+        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run"))
     {
         if f.name == "format" {
             other_views = views(c, f)?;

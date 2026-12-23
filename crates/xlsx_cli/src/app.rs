@@ -121,6 +121,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topic: Some(Rc::new(op_help)),
         ops: Some(xlsx_ops::op_names),
         op_docs: Some(crate::op_docs),
+        settings: None,
         debug: None,
     })
 }

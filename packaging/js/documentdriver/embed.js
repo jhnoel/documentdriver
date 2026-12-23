@@ -2,16 +2,20 @@
 // The package as one script, whose value is a function of its host: see embed.d.ts.
 (given) => {
 "use strict";
+function suggested({ suggestions = [] }) {
+  return suggestions.map((s) => `\n  ${[s.name, s.usage, s.caption].filter(Boolean).join(": ")}`).join("");
+}
 class EngineError extends Error {
   constructor(format, errors) {
     const first = errors[0];
-    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}`).join("; "));
+    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}${suggested(e)}`).join("; "));
     this.name = "EngineError";
     this.format = format;
     this.errors = errors;
     this.code = first.code;
     this.path = first.path;
     this.hint = first.hint;
+    this.suggestions = first.suggestions;
     this.detail = first.detail;
     this.matches = first.matches;
     this.span = first.span;
@@ -304,10 +308,9 @@ async function pages(topics, help) {
     } catch (e) {
       if (!(e instanceof EngineError)) throw e;
       refused.push(e);
-      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
     }
   }
-  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  if (refused.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
   return texts.join("\n");
 }
 function helpOf(formats) {
@@ -423,9 +426,16 @@ function checkFileName(name) {
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
 }
 function spoken(error) {
-  if (typeof error.hint !== "string") return error;
+  const said = { ...error };
+  if (typeof error.hint === "string") said.hint = inWords(error.hint);
+  if (Array.isArray(error.suggestions)) {
+    said.suggestions = error.suggestions.map((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, inWords(v)])));
+  }
+  return said;
+}
+function inWords(text) {
   const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
-  const hint = error.hint.replace(line, (...[, format, command, rest, topics]) => {
+  const said = text.replace(line, (...[, format, command, rest, topics]) => {
     const words = rest.split(" ").slice(1);
     const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
     const options = words.flatMap((w, i) => {
@@ -437,7 +447,7 @@ function spoken(error) {
     const on = command === "help" || command === "create" ? format : "doc";
     return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
   });
-  return { ...error, hint: hint.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName) };
+  return said.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName);
 }
 function optionName(flag) {
   return flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());

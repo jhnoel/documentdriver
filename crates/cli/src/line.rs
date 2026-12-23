@@ -79,10 +79,7 @@ impl Decoder {
                 "begin" => out.begin = self.line_end(&m.value, &at),
                 "end" => out.end = self.line_end(&m.value, &at),
                 k if more.contains(&k) => out.more.push(m),
-                _ => {
-                    let hint = self.fields_hint(&m.key, &[&LINE_FIELDS[..], more].concat());
-                    self.unknown_field(m, &at, hint);
-                }
+                _ => self.unknown_field(m, &at, &[&LINE_FIELDS[..], more].concat()),
             }
         }
         Some(PlanLine::Parts(out))
@@ -115,10 +112,7 @@ impl Decoder {
                     arrow = Some(&*m.value);
                 }
                 "size" => size = Some(&*m.value),
-                _ => {
-                    let hint = self.fields_hint(&m.key, &["arrow", "size"]);
-                    self.unknown_field(m, &at, hint);
-                }
+                _ => self.unknown_field(m, &at, &["arrow", "size"]),
             }
         }
         let Some(arrow) = arrow else {

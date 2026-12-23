@@ -2,8 +2,8 @@ use crate::*;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-/// How many names a hint suggests.
-const NEAR_MOST: usize = 6;
+/// How many names near gives.
+pub(crate) const NEAR_MOST: usize = 5;
 /// The longest name a near one is looked for.
 const NEAR_LONGEST: usize = 64;
 
@@ -28,7 +28,7 @@ const SYNONYMS: &[&[&str]] = &[
     &["style", "format"],
     &["move", "reorder", "order"],
     &["change", "replace"],
-    &["cf", "cond", "conditional"],
+    &["cf", "cond", "condformat", "conditional"],
     &["note", "speaker"],
     &["view", "show", "open", "read", "render"],
 ];
@@ -94,7 +94,15 @@ pub fn near<'a>(name: &str, names: &[&'a str]) -> Vec<&'a str> {
             score >= 300 && (c.0 * 100 >= score * 85 || c.0 * 100 >= score * 70 && c.1 >= covered)
         });
     }
-    all.sort_by_cached_key(|&(score, _, n)| (Reverse(score), distance(name, n), n));
+    // What comes after a first noun may be a whole name: table.insert_row
+    // is row.insert.
+    let sorted = |mut words: Vec<String>| {
+        words.sort_unstable();
+        words
+    };
+    let rest = name.split_once('.').map(|(_, rest)| sorted(words(rest)));
+    let whole = |n: &str| rest.as_ref().is_some_and(|rest| *rest == sorted(words(n)));
+    all.sort_by_cached_key(|&(score, _, n)| (!whole(n), Reverse(score), distance(name, n), n));
     all.into_iter().take(NEAR_MOST).map(|c| c.2).collect()
 }
 
@@ -162,37 +170,33 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// Asks about the names near to name, "" when there are none.
-pub(crate) fn did_you_mean(name: &str, names: &[&str]) -> String {
-    match near(name, names).as_slice() {
-        [] => String::new(),
-        [one] => format!("did you mean {one}? "),
-        [rest @ .., last] => format!("did you mean {} or {last}? ", rest.join(", ")),
-    }
-}
-
-/// The hint for a name that is no operation of the format tool: the near
-/// ones, and where all are listed.
-pub(crate) fn ops_hint(tool: &str, name: &str, names: &[&str]) -> String {
-    did_you_mean(name, names) + &list_hint(tool)
-}
-
 /// Says where the operations of the format tool are listed.
 pub(crate) fn list_hint(tool: &str) -> String {
     format!("run `{}` for the list", spell(tool, "help ops"))
 }
 
-/// The hint for a help topic that is a field of a plan: the first
-/// operations that have it and how many more, None when none has.
-pub(crate) fn field_hint(tool: &str, name: &str, docs: &[OpDoc]) -> Option<String> {
-    let with = docs.iter().filter(|d| has_field(&d.fields, name));
-    let with: Vec<&str> = with.map(|d| d.name.as_str()).collect();
-    let mut of = with[..with.len().min(3)].join(", ");
+/// Answers a help topic that is a field of a plan: its operations as
+/// suggestions, and a hint that names the first and how many more; None
+/// when none has it.
+pub(crate) fn field_hint(e: &Error, tool: &str, name: &str, docs: &[OpDoc]) -> Option<Error> {
+    let with: Vec<&OpDoc> = docs.iter().filter(|d| has_field(&d.fields, name)).collect();
+    let names: Vec<&str> = with.iter().take(3).map(|d| d.name.as_str()).collect();
+    let mut of = names.join(", ");
     if with.len() > 3 {
         of += &format!(" and {} more", with.len() - 3);
     }
     let run = spell(tool, "help <operation>");
-    (!with.is_empty()).then(|| format!("{name} is a field of {of}: run `{run}`"))
+    let mut e = e
+        .clone()
+        .with_hint(format!("{name} is a field of {of}: run `{run}`"))
+        .with_suggestions(
+            with.iter()
+                .take(NEAR_MOST)
+                .map(|d| Suggestion::op(d))
+                .collect(),
+        );
+    e.told = true;
+    (!with.is_empty()).then_some(e)
 }
 
 /// The first field of an operation whose name has the words of name
@@ -210,27 +214,10 @@ pub(crate) fn near_field<'a>(name: &str, docs: &'a [OpDoc]) -> Option<&'a str> {
 
 /// Reports whether name is one of the fields or a field of their objects,
 /// by its path (`line.color`) or by its own name (`color`).
-fn has_field(fields: &[FieldDoc], name: &str) -> bool {
+pub(crate) fn has_field(fields: &[FieldDoc], name: &str) -> bool {
     fields.iter().any(|f| {
         f.name == name || f.name.rsplit('.').next() == Some(name) || has_field(&f.fields, name)
     })
-}
-
-impl Decoder {
-    /// did_you_mean for a fault of a plan. Only the first ones ask: a plan
-    /// may have any number of them.
-    pub(crate) fn near(&self, name: &str, names: &[&str]) -> String {
-        if self.errs.len() >= 100 {
-            return String::new();
-        }
-        did_you_mean(name, names)
-    }
-
-    /// The hint for a name that is no field of an object: the near ones,
-    /// and all that the object has.
-    pub fn fields_hint(&self, name: &str, fields: &[&str]) -> String {
-        format!("{}fields: {}", self.near(name, fields), fields.join(", "))
-    }
 }
 
 #[cfg(test)]
@@ -263,7 +250,8 @@ mod tests {
             ("comments", "comment.add comment.reply comment.set_status"),
             ("rows.insert", "row.insert"),
             ("insertRow", "row.insert"),
-            ("table.insert_row", "table.insert row.insert"),
+            ("table.insert_row", "row.insert table.insert"),
+            ("table.row.insert", "row.insert table.insert"),
             ("txt.replace", "text.replace paragraph.replace"),
             ("shape.add", "object.add"),
             (
@@ -287,10 +275,6 @@ mod tests {
         ] {
             assert_eq!(near(name, &names).join(" "), want, "{name}");
         }
-        assert_eq!(
-            Decoder::new(b"").fields_hint("colour", &["w", "color"]),
-            "did you mean color? fields: w, color"
-        );
         assert!(near(&format!("comment.{}", "x".repeat(99)), &names).is_empty());
         assert_eq!(distance("kitten", "sitting"), 3);
     }

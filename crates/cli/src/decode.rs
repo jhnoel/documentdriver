@@ -11,6 +11,8 @@ pub struct Decoder {
     text: Rc<[u8]>,
     pub(crate) errs: Errors,
     places: Places,
+    /// The names of the plan's operations.
+    pub(crate) ops: Vec<String>,
 }
 
 impl Decoder {
@@ -20,6 +22,7 @@ impl Decoder {
             text: text.into(),
             errs: Errors::default(),
             places: Places::default(),
+            ops: Vec::new(),
         }
     }
 
@@ -56,7 +59,7 @@ impl Decoder {
     ) {
         let mut e = Error::new(code, path, message);
         e.span = v.into().map(|v| self.span(v));
-        self.errs.push(e);
+        self.push(e);
     }
 
     /// Records e, giving it v's span when it has none.
@@ -64,21 +67,25 @@ impl Decoder {
         if e.span.is_none() {
             e.span = v.into().map(|v| self.span(v));
         }
-        self.errs.push(e);
+        self.push(e);
     }
 
-    /// Records that the member m at path is not a field, hinting at hint.
-    pub(crate) fn unknown_field(&mut self, m: &Member, path: &str, hint: String) {
-        let mut e = Error::new(
-            CODE_INVALID_PLAN,
-            path,
-            format!("unknown field {}", q(&m.key)),
-        )
-        .with_hint(hint);
-        e.span = Some(
-            self.places
-                .span(&self.text, m.key_off, m.key_off + m.key.len() as i64 + 2),
-        );
+    /// Records e, which is about the key of the member m.
+    pub(crate) fn add_key(&mut self, mut e: Error, m: &Member) {
+        let end = m.key_off + m.key.len() as i64 + 2;
+        e.span = Some(self.places.span(&self.text, m.key_off, end));
+        self.push(e);
+    }
+
+    /// Records e. What its suggestions say depends on the operation it is
+    /// about, by its path.
+    fn push(&mut self, mut e: Error) {
+        if !e.suggestions.is_empty()
+            && let Some((i, _)) = e.path.strip_prefix("ops[").and_then(|p| p.split_once(']'))
+            && let Some(op) = i.parse().ok().and_then(|i: usize| self.ops.get(i))
+        {
+            e.op = op.clone();
+        }
         self.errs.push(e);
     }
 
@@ -105,8 +112,8 @@ impl Decoder {
             }
             let at = join(path, &m.key);
             let Some(k) = fields.iter().position(|f| f.name == m.key) else {
-                let hint = expected(self, &m.key, &fields);
-                self.unknown_field(m, &at, hint);
+                let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
+                self.unknown_field(m, &at, &names);
                 continue;
             };
             seen[k] = true;
@@ -225,13 +232,4 @@ fn short_form(v: &Value, fields: &[Field]) -> Option<Value> {
         }],
         ..Value::default()
     })
-}
-
-/// The field names valid in an object, or that it takes none.
-fn expected(d: &Decoder, name: &str, fields: &[Field]) -> String {
-    if fields.is_empty() {
-        return "this object takes no fields".to_string();
-    }
-    let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
-    d.fields_hint(name, &names)
 }

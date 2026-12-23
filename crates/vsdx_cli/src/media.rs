@@ -38,7 +38,8 @@ pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     }
     let input = read_input(&p.args[0])?;
     let extract = |w: &mut dyn Write| {
-        vsdx_read::media(&input, &cli::hash(&input), &p.args[1], w).map_err(invalid_document)
+        vsdx_read::media(&input, &cli::hash(&input), &p.args[1], w)
+            .map_err(|err| with_there(invalid_document(err), &input, &p.args[1]))
     };
     let res = if opc::writes_into(out) {
         let mut data = Vec::new();

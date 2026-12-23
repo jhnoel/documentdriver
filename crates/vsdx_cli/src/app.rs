@@ -44,7 +44,13 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topic: Some(Rc::new(op_help)),
         ops: Some(vsdx_ops::op_names),
         op_docs: Some(crate::op_docs),
+        settings: Some(settings),
         handlers: handlers.map(|(name, f)| (name.to_string(), Rc::new(f) as cli::Handler)).into(),
         ..Default::default()
     })
+}
+
+/// The fields of a vsdx plan besides those every plan has.
+pub fn settings() -> Vec<cli::FieldDoc> {
+    cli::units_setting("in")
 }

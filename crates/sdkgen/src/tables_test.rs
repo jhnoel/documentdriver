@@ -61,7 +61,7 @@ fn test_settings() {
         let unknown = errors(f.name, &with(required(""), r#""zz":1"#.into()), Some("zz"));
         assert_eq!(unknown.len(), 1, "{}: errors at zz: {unknown:?}", f.name);
         let mut got: Vec<&str> = unknown[0].hint.split(", ").collect();
-        let mut want = vec!["plan fields: ops", "base", "contract"];
+        let mut want = vec!["fields: ops", "base", "contract"];
         want.extend(f.settings.iter().map(|s| s.name.as_str()));
         got.sort_unstable();
         want.sort_unstable();

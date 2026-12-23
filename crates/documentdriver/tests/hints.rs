@@ -1,5 +1,5 @@
 //! What an error of the command line says of the document it was about, or
-//! of the word that was not known. The Go program has the same tests.
+//! of the word that was not known.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -133,15 +133,39 @@ fn hints_say_what_there_is() {
 fn help_on_a_field() {
     let field = |f: &str, text: &str| format!("{text}: run `documentdriver {f} help <operation>`");
     for (line, want) in [
-        ("pptx help kind", field("pptx", "kind is a field of object.add")),
-        ("pptx help line.color", field("pptx", "line.color is a field of object.add, object.set")),
-        ("vsdx help line", field("vsdx", "line is a field of object.add, object.set")),
-        ("vsdx help fromGlue", field("vsdx", "from_glue is a field of object.add, object.set")),
-        ("pptx help glue", field("pptx", "from_glue is a field of object.add, object.set")),
-        ("docx help kind", field("docx", "kind is a field of header.set, header.delete, footer.set and 1 more")),
+        (
+            "pptx help kind",
+            field("pptx", "kind is a field of object.add"),
+        ),
+        (
+            "pptx help line.color",
+            field("pptx", "line.color is a field of object.add, object.set"),
+        ),
+        (
+            "vsdx help line",
+            field("vsdx", "line is a field of object.add, object.set"),
+        ),
+        (
+            "vsdx help fromGlue",
+            field("vsdx", "from_glue is a field of object.add, object.set"),
+        ),
+        (
+            "pptx help glue",
+            field("pptx", "from_glue is a field of object.add, object.set"),
+        ),
+        (
+            "docx help kind",
+            field(
+                "docx",
+                "kind is a field of header.set, header.delete, footer.set and 1 more",
+            ),
+        ),
         ("xlsx help kind", "run `documentdriver xlsx help`".into()),
         ("pptx help widths", "run `documentdriver pptx help`".into()),
-        ("docx help row", "did you mean row.delete, row.format or row.insert? run `documentdriver docx help ops` for the list".into()),
+        (
+            "docx help row",
+            "did you mean row.delete? run `documentdriver docx help ops` for the list".into(),
+        ),
     ] {
         let (code, _, err) = run(Path::new("."), line);
         assert_eq!((code, hint(&err)), (2, want), "{line}");
@@ -154,7 +178,7 @@ fn near_commands() {
     for (line, want) in [
         (
             "view in.docx",
-            "did you mean read or render? run `documentdriver help`",
+            "did you mean read? run `documentdriver help`",
         ),
         (
             "docx view in.docx",
@@ -162,11 +186,11 @@ fn near_commands() {
         ),
         (
             "pptx show in.pptx",
-            "did you mean read or render? run `documentdriver pptx help`",
+            "did you mean read? run `documentdriver pptx help`",
         ),
         (
             "vsdx help view",
-            "did you mean read or render? run `documentdriver vsdx help`",
+            "did you mean read? run `documentdriver vsdx help`",
         ),
         ("docx export in.docx", "run `documentdriver docx help`"),
         (
@@ -194,5 +218,405 @@ fn cell_paragraph() {
         std::fs::write(files.0.join("plan.json"), plan).unwrap();
         let (code, _, err) = files.run("docx apply in.docx plan.json --dry-run");
         assert_eq!((code, hint(&err).as_str()), (1, want), "{at}: {err}");
+    }
+}
+
+/// The names of the suggestions of an errors object, in order.
+fn suggested(err: &str) -> Vec<&str> {
+    let list = err.split_once("\"suggestions\":[").map_or("", |(_, l)| l);
+    let list = list.split("}]").next().unwrap_or("");
+    let names = list.split("{\"name\":\"").skip(1);
+    names.map(|n| n.split('"').next().unwrap_or("")).collect()
+}
+
+/// The names agents wrote in trials (eval/surfaces/usage-errors.md) and the
+/// first name suggested for each.
+#[test]
+fn names_agents_wrote() {
+    for (format, names, want) in [
+        ("docx", "comment.resolve", "comment.set_status"),
+        ("docx", "accept accept_change", "revision.accept"),
+        ("docx", "reject reject_change", "revision.reject"),
+        ("docx", "table.row.insert table.insert_row", "row.insert"),
+        ("docx", "footer set_footer", "footer.set"),
+        ("docx", "headers", "header.set"),
+        ("docx", "replace_text", "text.replace"),
+        ("docx", "comment.reply.add", "comment.reply"),
+        (
+            "xlsx",
+            "rows.insert row.add insertRow insertRows",
+            "row.insert",
+        ),
+        ("xlsx", "rows.delete", "row.delete"),
+        ("xlsx", "cell.format format.set", "range.format"),
+        ("xlsx", "cells.set", "cell.set"),
+        (
+            "xlsx",
+            "cf.add cond.add condformat.add conditional.add conditionalformatting",
+            "range.set_conditional_format",
+        ),
+        ("xlsx", "validation set_validation", "range.set_validation"),
+        (
+            "vsdx",
+            "connector.add connector.create add_connector shape.add add_shape",
+            "object.add",
+        ),
+        (
+            "vsdx",
+            "object.style object.format connector.set",
+            "object.set",
+        ),
+        ("vsdx", "data.set shape_data.set", "prop.set"),
+        ("vsdx", "data.add", "prop.add"),
+        (
+            "vsdx",
+            "page.resize page.orientation page.set_size page.setup",
+            "page.set",
+        ),
+        ("vsdx", "line glue from_glue kind text_block", "object.add"),
+        ("pptx", "slide.copy", "slide.duplicate"),
+        ("pptx", "object_delete", "object.delete"),
+        ("pptx", "line from_glue kind", "object.add"),
+    ] {
+        for name in names.split(' ') {
+            let (code, _, err) = run(Path::new("."), &format!("{format} help {name}"));
+            let first = suggested(&err).first().copied().unwrap_or("");
+            assert_eq!((code, first), (2, want), "{format} {name}: {err}");
+            assert!(err.contains(want), "{err}");
+        }
+    }
+}
+
+/// A suggestion says how its name is used and what it is, for a name on the
+/// command line and in a plan.
+#[test]
+fn suggestions_say_how() {
+    let files = Files::new("how");
+    for (line, plan, want) in [
+        (
+            "xlsx help rows.delete",
+            "",
+            r#"{"name":"row.delete","usage":"at""#,
+        ),
+        (
+            "xlsx read in.xlsx --sheets x",
+            "",
+            r#"{"name":"--sheet","usage":"--sheet <sheet:Name>","caption":"read"#,
+        ),
+        (
+            "vsdx show in.vsdx",
+            "",
+            r#"{"name":"read","usage":"documentdriver vsdx read <drawing.vsdx>"#,
+        ),
+        (
+            "show in.vsdx",
+            "",
+            r#"{"name":"read","usage":"documentdriver docx|pptx|xlsx|vsdx read""#,
+        ),
+        (
+            "docx help htm",
+            "",
+            r#"{"name":"html","usage":"documentdriver docx help html""#,
+        ),
+        (
+            "pptx apply in.pptx plan.json",
+            r##"{"ops":[{"op":"slide.add"},{"op":"object.set","at":"slide1/s2","line":{"colour":"#000000"}}]}"##,
+            r#"{"name":"color","usage":"#,
+        ),
+        (
+            "xlsx apply in.xlsx plan.json",
+            r#"{"ops":[{"op":"rows.insert"}]}"#,
+            r#"{"name":"row.insert","usage":"at, position [count]","caption":"Inserts"#,
+        ),
+        (
+            "vsdx apply in.vsdx plan.json",
+            r#"{"unit":"in","ops":[{"op":"page.add"}]}"#,
+            r#"{"name":"units","usage":"pt|in","caption":"The unit"#,
+        ),
+    ] {
+        std::fs::write(files.0.join("plan.json"), plan).unwrap();
+        let (_, _, err) = files.run(line);
+        assert!(err.contains(want), "{line}: {err}");
+    }
+}
+
+/// The hidden option before the format says how many suggestions there are.
+#[test]
+fn how_many_suggestions() {
+    let line = "docx help comments";
+    for (option, want) in [
+        ("--suggestions 0 ", 0),
+        ("--suggestions 1 ", 1),
+        ("", 3),
+        ("--suggestions 5 ", 4),
+    ] {
+        let (code, _, err) = run(Path::new("."), &format!("{option}{line}"));
+        assert_eq!((code, suggested(&err).len()), (2, want), "{option}: {err}");
+        assert_eq!(hint(&err).starts_with("did you mean"), want > 0, "{err}");
+    }
+    let (code, _, err) = run(Path::new("."), "--suggestions 6 docx help comments");
+    assert_eq!(code, 2, "{err}");
+    let (_, help, _) = run(Path::new("."), "help");
+    assert!(!help.contains("--suggestions"));
+}
+
+/// The same mistake has the same code in every format: a value that is not
+/// of its flag's form, an address that names nothing, at a flag and in a
+/// plan, and a value that breaks its field's rule.
+#[test]
+fn one_mistake_one_code() {
+    let files = Files::new("codes");
+    let slides = "slides of the file: slide1";
+    let pages = "pages of the file: page0";
+    let sheets = "sheets of the file: sheet:Sheet1";
+    let slide = format!("a slide is slide<n>; {slides}");
+    let page = format!("a page is page<id>; {pages}");
+    for (line, plan, exit, code, want) in [
+        (
+            "pptx read in.pptx --slide 1",
+            "",
+            2,
+            "usage",
+            slide.as_str(),
+        ),
+        ("pptx find in.pptx a --slide 1", "", 2, "usage", &slide),
+        (
+            "pptx render in.pptx --slide 1 -o x.png",
+            "",
+            2,
+            "usage",
+            &slide,
+        ),
+        ("vsdx read in.vsdx --page 0", "", 2, "usage", &page),
+        ("vsdx find in.vsdx a --page 0", "", 2, "usage", &page),
+        (
+            "vsdx render in.vsdx --page 0 -o x.png",
+            "",
+            2,
+            "usage",
+            &page,
+        ),
+        ("xlsx read in.xlsx --sheet a:b", "", 2, "usage", sheets),
+        (
+            "pptx read in.pptx --slide slide9",
+            "",
+            1,
+            "not_found",
+            slides,
+        ),
+        (
+            "pptx render in.pptx --slide slide9 -o x.png",
+            "",
+            1,
+            "not_found",
+            slides,
+        ),
+        ("vsdx read in.vsdx --page page9", "", 1, "not_found", pages),
+        (
+            "vsdx find in.vsdx a --page page9",
+            "",
+            1,
+            "not_found",
+            pages,
+        ),
+        ("xlsx read in.xlsx --sheet Nope", "", 1, "not_found", sheets),
+        (
+            "xlsx find in.xlsx a --sheet Nope",
+            "",
+            1,
+            "not_found",
+            sheets,
+        ),
+        (
+            "xlsx read in.xlsx --range name:Nope",
+            "",
+            1,
+            "not_found",
+            "the file has no names",
+        ),
+        (
+            "pptx read in.pptx slide1 --ids s99",
+            "",
+            1,
+            "not_found",
+            "objects of slide1: slide1/s2",
+        ),
+        (
+            "vsdx read in.vsdx page0 --ids s99",
+            "",
+            1,
+            "not_found",
+            "page0 has no objects",
+        ),
+        (
+            "vsdx xml in.vsdx page0/s9",
+            "",
+            1,
+            "not_found",
+            "page0 has no objects",
+        ),
+        (
+            "vsdx media in.vsdx page0/s9 -o x.png",
+            "",
+            1,
+            "not_found",
+            "page0 has no objects",
+        ),
+        (
+            "pptx xml in.pptx slide1/s99",
+            "",
+            1,
+            "not_found",
+            "objects of slide1: slide1/s2",
+        ),
+        (
+            "pptx",
+            r#"{"op":"slide.delete","at":"slide9"}"#,
+            1,
+            "not_found",
+            slides,
+        ),
+        (
+            "pptx",
+            r#"{"op":"object.delete","at":"slide1/s99"}"#,
+            1,
+            "not_found",
+            "objects of slide1: slide1/s2",
+        ),
+        (
+            "pptx",
+            r#"{"op":"slide.add","layout":"slideLayout99"}"#,
+            1,
+            "not_found",
+            "layouts of the file: slideLayout1",
+        ),
+        (
+            "vsdx",
+            r#"{"op":"page.delete","at":"page9"}"#,
+            1,
+            "not_found",
+            pages,
+        ),
+        (
+            "vsdx",
+            r#"{"op":"object.delete","at":"page0/s9"}"#,
+            1,
+            "not_found",
+            "page0 has no objects",
+        ),
+        (
+            "xlsx",
+            r#"{"op":"sheet.delete","at":"sheet:Nope"}"#,
+            1,
+            "not_found",
+            sheets,
+        ),
+        (
+            "xlsx",
+            r#"{"op":"cell.set","at":"Nope!A1","value":1}"#,
+            1,
+            "not_found",
+            sheets,
+        ),
+        (
+            "xlsx",
+            r#"{"op":"row.insert","at":"Sheet1!4:4","position":"over"}"#,
+            1,
+            "invalid_operation",
+            "",
+        ),
+        (
+            "vsdx",
+            r#"{"op":"page.reorder","at":"page0","to":"page0","position":"over"}"#,
+            1,
+            "invalid_operation",
+            "",
+        ),
+        (
+            "docx",
+            r#"{"op":"paragraph.insert","at":"0000000A","position":"over","html":"<p>a</p>"}"#,
+            1,
+            "invalid_operation",
+            "",
+        ),
+    ] {
+        let mut line = line.to_string();
+        if !plan.is_empty() {
+            let mode = if line == "docx" {
+                r#""change_mode":"direct","#
+            } else {
+                ""
+            };
+            std::fs::write(
+                files.0.join("plan.json"),
+                format!(r#"{{{mode}"ops":[{plan}]}}"#),
+            )
+            .unwrap();
+            line = format!("{line} apply in.{line} plan.json --dry-run");
+        }
+        let (got, _, err) = files.run(&line);
+        assert_eq!(got, exit, "{line} {plan}: {err}");
+        assert!(
+            err.contains(&format!("\"code\":\"{code}\"")),
+            "{line} {plan}: {err}"
+        );
+        assert!(hint(&err).starts_with(want), "{line} {plan}: {err}");
+    }
+}
+
+/// find prints its matches as lines of text in every format, and results
+/// are one line of JSON unless --pretty asks for more.
+#[test]
+fn forms_of_the_output() {
+    let files = Files::new("forms");
+    std::fs::write(files.0.join("plan.json"), r#"{"ops":[{"op":"cell.set","at":"Sheet1!A1","value":"a\tb"},{"op":"cell.set","at":"Sheet1!A2","value":"a2"},{"op":"cell.set","at":"Sheet1!A3","value":3}]}"#).unwrap();
+    let (code, _, err) = files.run("xlsx apply in.xlsx plan.json");
+    assert_eq!(code, 0, "{err}");
+    for (line, want) in [
+        (
+            "xlsx find in.xlsx a --format text",
+            "Sheet1!A1\ta\\tb\nSheet1!A2\ta2\n",
+        ),
+        ("xlsx find in.xlsx 3 --format text", "Sheet1!A3\t3\n"),
+        (
+            "xlsx find in.xlsx a --format text --limit 1",
+            "Sheet1!A1\ta\\tb\n\t(more after Sheet1!A1: --limit cut the search)\n",
+        ),
+        ("pptx find in.pptx zz --format text", ""),
+        ("vsdx find in.vsdx zz --format text", ""),
+    ] {
+        let (code, out, err) = files.run(line);
+        assert_eq!((code, out.as_str()), (0, want), "{line}: {err}");
+    }
+    let (_, out, _) = files.run("docx find in.docx One --format text");
+    assert!(
+        out.ends_with("\tOne\n") && out.lines().count() == 1,
+        "{out}"
+    );
+    let (_, out, _) = files.run("docx read in.docx --format text");
+    assert!(out.starts_with("<") && out.contains("One"), "{out}");
+    for line in [
+        "docx read in.docx",
+        "pptx read in.pptx",
+        "pptx read in.pptx slide1",
+        "vsdx read in.vsdx page0",
+        "xlsx read in.xlsx Sheet1",
+        "pptx find in.pptx a",
+    ] {
+        let (_, out, err) = files.run(line);
+        let start = format!("{{\"format\":\"{}\",\"base\":", &line[..4]);
+        assert!(out.starts_with(&start), "{line}: {out}{err}");
+        assert_eq!(out.lines().count(), 1, "{line}");
+        let (_, out, _) = files.run(&format!("{line} --pretty"));
+        assert!(out.starts_with("{\n  \"format\": "), "{line}: {out}");
+    }
+    for line in [
+        "docx read in.docx --plain",
+        "docx read in.docx --format text --pretty",
+        "xlsx find in.xlsx a --format text --pretty",
+        "xlsx find in.xlsx a --limit +1",
+        "pptx find in.pptx a --limit x",
+    ] {
+        assert_eq!(files.run(line).0, 2, "{line}");
     }
 }
