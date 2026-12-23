@@ -22,7 +22,7 @@ func SharedSize(g Group, sh Sheets, e Edit, room int64) int64 {
 	if kept, known := a.reads(members, g.Master); kept || !known {
 		return 0
 	}
-	written := members
+	var written []Cell
 	if onSheet {
 		var sides [2][]Cell
 		for _, c := range members {
