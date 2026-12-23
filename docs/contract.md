@@ -210,7 +210,10 @@ field `@name` is an attribute and `<name>` an element:
 (JSON, shape, every operation's rules, HTML, the files a plan names) is
 checked for the whole plan, and all those errors come back together, in
 plan order. Once the document is open the tool fails fast: the first
-operation that does not apply is the only error.
+operation that does not apply is the only error. A fault of the plan
+that only its target explains (markup `read` wrote for a paragraph the
+operation cannot replace) is reported there, by the operation, in the
+target's terms.
 
 | Code | When | Exit |
 | --- | --- | --- |
