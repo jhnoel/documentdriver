@@ -76,7 +76,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             continue; // the envelope reported it
         }
         let Some(def) = lookup(&name) else {
-            d.unknown_op(i as i64, op, "docx");
+            d.unknown_op(i as i64, op, "docx", &op_names());
             continue;
         };
         comments = comments || name.starts_with("comment.");

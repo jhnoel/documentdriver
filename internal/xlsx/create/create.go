@@ -57,6 +57,11 @@ func Run(p *ops.Plan, opt Options) (*apply.Result, error) {
 	if err := f.Close(); err != nil {
 		return nil, cli.Errorf(cli.CodeIO, "", "close temporary workbook: %v", err)
 	}
+	// The saves below give the output its source's mode, as apply does, and
+	// os.CreateTemp's 0600 is not the mode of a new workbook.
+	if err := os.Chmod(f.Name(), 0o644); err != nil { //nolint:gosec // G302: a workbook for the caller, as any tool would write it
+		return nil, cli.Errorf(cli.CodeIO, "", "set temporary workbook mode: %v", err)
+	}
 	if p == nil {
 		p = &ops.Plan{}
 	}

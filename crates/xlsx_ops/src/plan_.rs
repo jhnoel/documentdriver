@@ -47,7 +47,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         }
         let path = cli::index("ops", i as i64);
         let Some(def) = lookup(name) else {
-            d.unknown_op(i as i64, v, "xlsx");
+            d.unknown_op(i as i64, v, "xlsx", &op_names());
             continue;
         };
         let mut spec = def.zero();

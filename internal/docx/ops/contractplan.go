@@ -66,7 +66,7 @@ func ParsePlan(text []byte) (*Plan, cli.Errors) {
 		}
 		def, ok := Lookup(name)
 		if !ok {
-			d.UnknownOp(i, op, "docx")
+			d.UnknownOp(i, op, "docx", OpNames())
 			continue
 		}
 		comments = comments || strings.HasPrefix(name, "comment.")

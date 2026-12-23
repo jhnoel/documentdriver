@@ -98,16 +98,17 @@ def _arguments(engine: Engine, flags: Sequence[Flag],
 
 
 def _object(response: Response) -> Dict[str, Any]:
-    """The JSON object of a response to a request for one."""
-    return dict(response.result or {})
+    """The JSON object of a response to a request for one, without saved, the path of a private file."""
+    return {key: value for key, value in (response.result or {}).items() if key != "saved"}
 
 
-def _written(result: Dict[str, Any], response: Response, snapshot: Snapshot) -> bool:
+def _written(response: Response, snapshot: Snapshot) -> bool:
     """Whether the program wrote the snapshot's file, which is then hashed and held to the result.
 
     EngineFailure when the file and the result disagree, so that a
     Document never stands for other bytes than the result describes.
     """
+    result = response.result or {}
     if response.wrote_output != ("saved" in result):
         raise EngineFailure("documentdriver: the result and the file written disagree on whether there is one")
     if not response.wrote_output:
@@ -272,10 +273,10 @@ class Document:
         content = plan_bytes(plan, self.format)
         with self._held() as snapshot, Snapshot(self._engine.scratch, "document." + self.format).held() as made:
             response = self._send("apply", flags, ("-",), stdin=content, files=files, output=made.path)
-            result = _object(response)
+            written = _written(response, made)
             # A no-op gets a Document of its own on this snapshot, so that
             # closing either one never closes the other.
-            return Applied(result, self._of(made if _written(result, response, made) else snapshot, self._engine))
+            return Applied(_object(response), self._of(made if written else snapshot, self._engine), written)
 
     def _dry_run(self, plan: PlanInput, flags: Sequence[Flag] = (), *, files: Optional[Files] = None) -> EditResult:
         """Run apply as a dry run with the plan."""
@@ -290,10 +291,9 @@ class Document:
         engine = engine or Engine()
         with Snapshot(engine.scratch, "document." + cls.format).held() as made:
             response = cls._send_create(engine, content, flags, files, made.path)
-            result = _object(response)
-            if not _written(result, response, made):
+            if not _written(response, made):
                 raise EngineFailure("documentdriver: the program reported success but wrote no document")
-            return Created(result, cls._of(made, engine))
+            return Created(_object(response), cls._of(made, engine), True)
 
     @classmethod
     def _create_dry_run(cls, content: Optional[bytes], flags: Sequence[Flag] = (), *,

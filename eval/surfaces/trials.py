@@ -1,6 +1,6 @@
 """Agent trials of the command line against the SDKs. See README.md.
 
-trials.py OUT -bench AGENTBENCH -program PROGRAM -surfaces DIR -arms A,B -model M -reps N [-tasks T,U] [-parallel N] [-start]
+trials.py OUT -bench AGENTBENCH -program PROGRAM -surfaces DIR -arms A,B -model M [-effort E] -reps N [-tasks T,U] [-parallel N] [-start]
 """
 import argparse, json, os, random, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -40,7 +40,7 @@ def one(o, task, arm, n):
     for p in (work, d + "/tmp"):
         os.chmod(p, 0o777)
     server = {"command": sys.executable, "args": [HERE + "/serve.py", HERE + "/box.sh", o.surfaces, arm, work, d + "/calls.jsonl"]}
-    command = ["claude", "-p", "--model", o.model, "--tools", "", "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {"box": server}}),
+    command = ["claude", "-p", "--model", o.model, *(["--effort", o.effort] if o.effort else []), "--tools", "", "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {"box": server}}),
                "--allowedTools", "mcp__box__shell", "--permission-mode", "dontAsk", "--setting-sources", "", "--disable-slash-commands",
                "--no-session-persistence", "--max-budget-usd", "0.80", "--output-format", "stream-json", "--verbose"]
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_EFFORT"}
@@ -60,7 +60,7 @@ def one(o, task, arm, n):
         g = {"pass": None, "faults": [graded.stderr]}
     u, calls = r.get("usage", {}), list(lines(d + "/calls.jsonl"))
     result = dict(
-        task=task, arm=arm, model=o.model, n=n, status=status or ("ok" if r.get("subtype") == "success" else r.get("subtype", "none")),
+        task=task, arm=arm, model=o.model, effort=o.effort, n=n, status=status or ("ok" if r.get("subtype") == "success" else r.get("subtype", "none")),
         passed=g["pass"], faults=g["faults"], turns=r.get("num_turns"), calls=len(calls), failed=sum(c["exit"] != 0 for c in calls),
         inp=sum(u.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")), out=u.get("output_tokens"),
         toolchars=sum(c["chars"] for c in calls), usd=r.get("total_cost_usd"), wall=round(wall, 1), toolsecs=round(sum(c["secs"] for c in calls), 1))
@@ -75,6 +75,7 @@ def main():
     for name in ("bench", "program", "surfaces", "arms", "model", "tasks"):
         p.add_argument("-" + name, required=name != "tasks")
     p.add_argument("-reps", type=int, required=True)
+    p.add_argument("-effort", help="the model's effort level; its default when left out")
     p.add_argument("-parallel", type=int, default=3)
     p.add_argument("-start", action="store_true", help="start the agents; without it only their number is printed")
     o = p.parse_args()

@@ -195,6 +195,11 @@ pub fn lookup(name: &str) -> Option<&'static OpDef> {
     op_index().lookup(name)
 }
 
+/// The names of the operations, in the table's order.
+pub fn op_names() -> Vec<&'static str> {
+    ops().iter().map(|d| d.name.as_str()).collect()
+}
+
 /// OpOf returns the table entry of a Spec value, by its type: each
 /// operation has its own Spec type.
 pub fn op_of(s: &dyn Spec) -> Option<&'static OpDef> {

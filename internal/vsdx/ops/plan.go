@@ -44,7 +44,7 @@ func ParsePlan(text []byte) (*Plan, cli.Errors) {
 		path := cli.Index("ops", i)
 		def, ok := Lookup(name)
 		if !ok {
-			d.UnknownOp(i, v, "vsdx")
+			d.UnknownOp(i, v, "vsdx", OpNames())
 			continue
 		}
 		spec := def.New()

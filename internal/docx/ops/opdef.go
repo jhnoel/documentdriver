@@ -198,6 +198,9 @@ func Lookup(name string) (*OpDef, bool) {
 	return opIndex().Lookup(name)
 }
 
+// OpNames returns the names of the operations, in the table's order.
+func OpNames() []string { return cli.OpNames(Ops, func(d *OpDef) string { return d.Name }) }
+
 // OpOf returns the table entry of a Spec value, by its type: each
 // operation has its own Spec type.
 func OpOf(s Spec) (*OpDef, bool) {
