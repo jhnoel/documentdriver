@@ -237,7 +237,7 @@ func tableRoom(env *Env, s *edit.Sheet, box sheet.Box, book bookTables) error {
 		at := filterAt(s.Name(), f)
 		return refuse("overlaps the sheet's filter at "+at+"; a table has a filter of its own (range.delete_auto_filter removes the sheet's)", "auto_filter "+at)
 	}
-	for _, an := range s.Index().Anchors() {
+	for _, an := range s.Anchors() {
 		r1, c1, r2, c2 := an.Ref.Bounds()
 		if (r1 != r2 || c1 != c2) && box.Meets(sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}) {
 			kind := "an array formula"
