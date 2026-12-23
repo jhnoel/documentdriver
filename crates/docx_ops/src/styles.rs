@@ -8,23 +8,29 @@ use std::rc::Rc;
 /// StyleDefinition names a new document style by its Word style id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct StyleDefinition {
-    #[tag(json = "id", doc = "A new style id, also used as its name.")]
+    #[tag(
+        json = "id",
+        doc = "A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case."
+    )]
     pub id: String,
     #[tag(
         json = "type",
-        doc = "Style type, paragraph by default.",
-        default_ = "null",
+        doc = "A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.",
+        default_ = "paragraph",
         enum_ = "paragraph,character",
         schema = "w:ST_StyleType"
     )]
     pub type_: Option<String>,
     #[tag(
         json = "based_on",
-        doc = "Existing or earlier style id of the same type.",
+        doc = "The style of the same type it inherits from: one of the document, or one before it in styles.",
         default_ = "null"
     )]
     pub based_on: Option<String>,
-    #[tag(json = "css", doc = "Paragraph and run CSS declarations.")]
+    #[tag(
+        json = "css",
+        doc = "CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone."
+    )]
     pub css: String,
 }
 

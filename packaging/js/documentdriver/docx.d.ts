@@ -65,12 +65,17 @@ export class Document extends Base {
    *
    * plan: {"author": "Ada", "change_mode": "track",
    *        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
-   * change_mode is track (record revisions) or direct. author is required when the
-   * plan tracks changes or adds a comment. base is optional: the hash read shows;
-   * the plan is refused if the document has changed. redline is how a tracked
-   * replacement is marked: diff (default) compares the old and the new text by
-   * word and marks only what differs, exact marks the whole old text deleted and
-   * the whole new text inserted; a direct plan with one is refused.
+   *
+   * base, optional, is the hash read shows: the plan is refused if the document
+   * has changed since. The other members:
+   *   change_mode        track|direct, required. track records revisions; direct changes the document without them.
+   *   author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
+   *   redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
+   *   styles             list of object, optional. New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
+   *     styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
+   *     styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+   *     styles[].based_on string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
+   *     styles[].css     string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
    *
    * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
    * causes and a "detail" to read, whose wording may change. at is an address, a
@@ -90,13 +95,10 @@ export class Document extends Base {
    *                   package    a part, content type or relationship that is
    *                              missing or wrong
    *
-   * A direct plan can add persistent styles before its operations:
+   * A direct plan with a style of its own:
    * "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
-   * Use a new name. Reuse it with paragraph.format style or <p
-   * data-style="Callout">. paragraph.format at accepts one address or a nonempty
-   * list. Use based_on to inherit from an existing or earlier style of the same
-   * type. For inline styles use type "character" with text.format style or <span
-   * data-style="Key">. Existing direct formatting takes precedence.
+   * and then "style":"Callout" in paragraph.format, or <p data-style="Callout">.
+   * Formatting on the text itself wins over its style.
    *
    * `docx.help("ops")` lists the operations; `docx.help(op)` gives one;
    * `docx.help("schema")` returns the plan's JSON Schema.
@@ -389,13 +391,16 @@ export type Op =
 
 /** styles of plan. */
 export interface PlanStyles {
-  /** A new style id, also used as its name. */
+  /** A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case. */
   id: string;
-  /** Paragraph and run CSS declarations. */
+  /** CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone. */
   css: string;
-  /** Style type, paragraph by default. */
+  /**
+   * A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+   * Default: paragraph.
+   */
   type?: "paragraph" | "character";
-  /** Existing or earlier style id of the same type. */
+  /** The style of the same type it inherits from: one of the document, or one before it in styles. */
   based_on?: string;
 }
 

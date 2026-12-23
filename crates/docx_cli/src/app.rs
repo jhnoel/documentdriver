@@ -49,8 +49,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
     })
 }
 
-/// schemaHelp is `docx help schema`: the plan JSON Schema
-/// (docs/docx-plan.schema.json, generated from the operation table).
+/// The JSON Schema of a docx plan, `docx help schema`.
 pub(crate) fn schema_help() -> String {
-    docs::DOCX_PLAN_SCHEMA.into()
+    cli::plan_schema("docx", &plan_settings(), &op_docs())
 }

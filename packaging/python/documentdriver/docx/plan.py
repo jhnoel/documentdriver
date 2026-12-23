@@ -26,10 +26,10 @@ class PlanStyles(_PlanStylesRequired, total=False):
     New Word styles a direct plan defines before its operations.
 
     fields:
-      id                 string, required. A new style id, also used as its name.
-      type               paragraph|character, optional. Style type, paragraph by default.
-      based_on           string, optional. Existing or earlier style id of the same type.
-      css                string, required. Paragraph and run CSS declarations.
+      id                 string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
+      type               paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+      based_on           string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
+      css                string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
     """
 
     type: Literal["paragraph", "character"]
@@ -417,10 +417,10 @@ class Plan(_Plan):
       author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
       redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
       styles             list of object, optional. New Word styles a direct plan defines before its operations.
-        styles[].id      string, required. A new style id, also used as its name.
-        styles[].type    paragraph|character, optional. Style type, paragraph by default.
-        styles[].based_on string, optional. Existing or earlier style id of the same type.
-        styles[].css     string, required. Paragraph and run CSS declarations.
+        styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
+        styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+        styles[].based_on string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
+        styles[].css     string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
       contract           integer, optional. The contract version the plan is written to.
     """

@@ -273,15 +273,21 @@ pub fn op_help(op: &OpDoc) -> String {
     if !op.fields.is_empty() {
         b += "\nfields:\n";
     }
-    let mut seen = HashMap::new();
-    for f in &op.fields {
-        write_field_help(&mut b, f, "  ", 18, &mut seen);
-    }
+    b += &fields_help(&op.fields);
     if !op.rules.is_empty() {
         b += "\nrules:\n";
         for r in &op.rules {
             b += &format!("  {r}\n");
         }
+    }
+    b
+}
+
+/// The lines of help on `fields`, one for each and what it holds.
+pub fn fields_help(fields: &[FieldDoc]) -> String {
+    let (mut b, mut seen) = (String::new(), HashMap::new());
+    for f in fields {
+        write_field_help(&mut b, f, "  ", 18, &mut seen);
     }
     b
 }

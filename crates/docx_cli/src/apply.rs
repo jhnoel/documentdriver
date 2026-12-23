@@ -51,23 +51,18 @@ the result and writes nothing. A plan that fails changes no file.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
-change_mode is track (record revisions) or direct. author is required when
-the plan tracks changes or adds a comment. base is optional: the hash docx
-read shows; the plan is refused if the document has changed. redline is how
-a tracked replacement is marked: diff (default) compares the old and the new
-text by word and marks only what differs, exact marks the whole old text
-deleted and the whole new text inserted; a direct plan with one is refused.
 
+base, optional, is the hash docx read shows: the plan is refused if the
+document has changed since. The other members:
 "#,
+            &cli::fields_help(&plan_settings()),
+            "\n",
             &docx_apply::hazards_help("docx"),
             r#"
-A direct plan can add persistent styles before its operations:
+A direct plan with a style of its own:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
-Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
-paragraph.format at accepts one address or a nonempty list. Use based_on to
-inherit from an existing or earlier style of the same type. For inline styles
-use type "character" with text.format style or <span data-style="Key">.
-Existing direct formatting takes precedence.
+and then "style":"Callout" in paragraph.format, or <p data-style="Callout">.
+Formatting on the text itself wins over its style.
 
 `"#,
             &cli::spell("docx", "help ops"),

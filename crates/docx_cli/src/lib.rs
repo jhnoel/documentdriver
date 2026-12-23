@@ -13,6 +13,7 @@ mod diff;
 mod guide;
 mod instead;
 mod read;
+mod settings;
 mod validate;
 mod xml;
 
@@ -22,5 +23,6 @@ pub(crate) use apply::*;
 pub(crate) use create::*;
 pub(crate) use diff::*;
 pub(crate) use read::*;
+pub use settings::*;
 pub(crate) use validate::*;
 pub(crate) use xml::*;
