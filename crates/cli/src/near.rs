@@ -22,7 +22,10 @@ pub fn near<'a>(name: &str, names: &[&'a str]) -> Vec<&'a str> {
     let thing = thing.strip_suffix('s').unwrap_or(&thing);
     let likes: [&dyn Fn(&str) -> bool; 3] = [
         &|n| cut(n).0 == thing,
-        &|n| distance(name, n) <= name.len() / 4,
+        &|n| {
+            let most = name.len() / 4;
+            name.len().abs_diff(n.len()) <= most && distance(name, n) <= most
+        },
         &|n| cut(n).1 == verb,
     ];
     for like in likes {

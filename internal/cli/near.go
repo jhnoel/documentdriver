@@ -25,7 +25,10 @@ func Near(name string, names []string) []string {
 	thing = strings.TrimSuffix(thing, "s")
 	for _, like := range []func(n string) bool{
 		func(n string) bool { t, _, _ := strings.Cut(n, "."); return t == thing },
-		func(n string) bool { return distance(name, n) <= len(name)/4 },
+		func(n string) bool {
+			most := len(name) / 4
+			return max(len(name)-len(n), len(n)-len(name)) <= most && distance(name, n) <= most
+		},
 		func(n string) bool { _, v, _ := strings.Cut(n, "."); return v == verb },
 	} {
 		var found []string
