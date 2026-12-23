@@ -105,7 +105,8 @@ func (s Sheets) index(name string) int {
 //     column edit.
 //   - An area whose far end is the last row (column) keeps it there: it
 //     reads "to the end of the sheet".
-//   - A coordinate that would pass row 1,048,576 or column XFD refuses.
+//   - A coordinate on e.Sheet that would pass row 1,048,576 or column
+//     XFD refuses.
 //   - References into another workbook ("[1]Sheet1!A1") are never
 //     changed, nor is one whose sheet is gone ("#REF!A1").
 //   - A shift whose output would lex into other tokens than the ones
@@ -162,12 +163,8 @@ func shiftToken(t Token, sh Sheets, e Edit) (string, error) {
 	if !ok || isErr || pre.HasBook {
 		return t.Text, nil
 	}
-	nr, gone, err := shiftRange(r, e)
-	if err != nil {
-		err.Pos = t.Pos
-		return "", err
-	}
-	if !gone && nr == r {
+	nr, gone, past := shiftRange(r, e)
+	if past == nil && !gone && nr == r {
 		return t.Text, nil
 	}
 	// The reference would change: is it on the edited sheet?
@@ -196,6 +193,10 @@ func shiftToken(t Token, sh Sheets, e Edit) (string, error) {
 		if !strings.EqualFold(sh.Own, e.Sheet) {
 			return t.Text, nil
 		}
+	}
+	if past != nil {
+		past.Pos = t.Pos
+		return "", past
 	}
 	if gone {
 		return pre.Text + "#REF!", nil
