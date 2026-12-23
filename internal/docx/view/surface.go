@@ -203,12 +203,7 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 			}
 			at := html.Len()
 			html.WriteString(b.html)
-			for _, blk := range b.blocks {
-				out.Regions = append(out.Regions, Region{Kind: RegionNote, Start: at + blk.Start, End: at + blk.End, Part: k.part, Paragraphs: blk.Paragraphs})
-				for _, n := range blk.Inner {
-					out.Regions = append(out.Regions, Region{Kind: RegionNote, Start: at + blk.Start + n.Start, End: at + blk.Start + n.End, Part: k.part, Paragraphs: n.Paragraphs})
-				}
-			}
+			out.addBlockRegions(b.blocks, at, Region{Kind: RegionNote, Part: k.part})
 			html.WriteString("</div>")
 			out.Notes = append(out.Notes, NoteSpan{Kind: k.kind, ID: id, Start: start, End: html.Len()})
 			out.Regions = append(out.Regions, boxRegions(b.boxBlocks, html.Len(), k.part, 0)...)
@@ -287,12 +282,15 @@ func (r *renderer) emitChromeSlot(slot ChromeSlot, n int, html *strings.Builder,
 	}
 	var inner, boxes string
 	var paras []*tree.Node
-	var blocks []Block
+	var story, blocks []Block // the story's own, and its text boxes'
 	first, again := r.stories[slot.Part]
 	blank := first.blank
 	if !again {
 		var ctx *partCtx
-		inner, paras, blank, ctx = r.renderChromeInner(slot.Part)
+		inner, story, blank, ctx = r.renderChromeInner(slot.Part)
+		for _, b := range story {
+			paras = append(paras, b.Paragraphs...)
+		}
 		if !blank {
 			boxes, blocks = ctx.boxAsides(paras, map[*tree.Node]bool{})
 			if r.agent {
@@ -319,13 +317,32 @@ func (r *renderer) emitChromeSlot(slot ChromeSlot, n int, html *strings.Builder,
 		html.WriteString("<" + tag + kindAttr + ">\n" + inner + "\n</" + tag + ">")
 	}
 	out.Regions = append(out.Regions, Region{Kind: kind, Start: start, End: html.Len(), Part: slot.Part, Section: n, Paragraphs: paras})
+	if !blank {
+		out.addBlockRegions(story, start+len("<"+tag+kindAttr+">\n"), Region{Kind: RegionStory, Part: slot.Part, Section: n})
+	}
 	out.Regions = append(out.Regions, boxRegions(blocks, html.Len(), slot.Part, n)...)
 	html.WriteString(boxes)
 }
 
-// renderChromeInner renders a header or footer part, reporting whether
-// it is blank and the context it rendered in.
-func (r *renderer) renderChromeInner(part string) (string, []*tree.Node, bool, *partCtx) {
+// addBlockRegions adds a region like of for each of blocks, whose markup
+// starts at in the document's, and for their inner blocks.
+func (r *Rendered) addBlockRegions(blocks []Block, at int, of Region) {
+	add := func(at int, b Block) {
+		of.Start, of.End, of.Paragraphs = at+b.Start, at+b.End, b.Paragraphs
+		r.Regions = append(r.Regions, of)
+	}
+	for _, b := range blocks {
+		add(at, b)
+		for _, n := range b.Inner {
+			add(at+b.Start, n)
+		}
+	}
+}
+
+// renderChromeInner renders a header or footer part to its markup and the
+// blocks of it, reporting whether it is blank and the context it rendered
+// in.
+func (r *renderer) renderChromeInner(part string) (string, []Block, bool, *partCtx) {
 	x, ok := r.part(part)
 	if !ok || x.Root() == nil {
 		return "", nil, true, nil
@@ -333,17 +350,13 @@ func (r *renderer) renderChromeInner(part string) (string, []*tree.Node, bool, *
 	ctx := r.newPartCtx(x, part)
 	ctx.paraIDs = r.story
 	rendered := ctx.renderBlocks(x.Root())
-	var paras []*tree.Node
-	for _, b := range rendered.blocks {
-		paras = append(paras, b.Paragraphs...)
-	}
 	t := rustTrim(rendered.html)
 	// Agent markup that left something out is not the full markup's
 	// blank part, whatever it reads.
 	if (t == "" || t == "<p></p>" || t == "<p/>") && !ctx.sink.omitted {
-		return "", paras, true, ctx
+		return "", rendered.blocks, true, ctx
 	}
-	return rendered.html, paras, false, ctx
+	return rendered.html, rendered.blocks, false, ctx
 }
 
 // noteBody is a footnote or endnote body and the label its references

@@ -265,3 +265,44 @@ fn copies_are_bounded() {
         laws::same_parts(&input, &out, "").unwrap();
     }
 }
+
+/// Three changed paragraphs of a footer three sections show are listed once
+/// each, with the smallest block of the footer that holds them.
+#[test]
+fn a_story_paragraph_has_its_own_markup() {
+    let p = |id: u8, text: &str| {
+        format!(r#"<w:p w14:paraId="1B00000{id}"><w:r><w:t>{text}</w:t></w:r></w:p>"#)
+    };
+    let foot = format!(
+        r#"{}{}{}<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="900"/></w:tblGrid><w:tr><w:tc><w:tcPr/>{}</w:tc></w:tr></w:tbl>{}"#,
+        p(1, "old one"),
+        p(2, "kept"),
+        p(3, "old three"),
+        p(4, "old four"),
+        p(5, "")
+    );
+    let (_dir, input) = sections_doc(3, &foot);
+    let base = docx_read::source_hash(&read_file(&input));
+    let ops = [1, 3, 4].map(|id| {
+        format!(
+            r#"{{"op":"text.revise","at":"1B00000{id}","edits":[{{"select":"old","with":"new"}}]}}"#
+        )
+    });
+    let plan = format!(
+        r#"{{"base":"{base}","author":"Ann","change_mode":"direct","ops":[{}]}}"#,
+        ops.join(",")
+    );
+    let opt = crate::Options {
+        view: view_opt(),
+        ..Default::default()
+    };
+    let r = run_text(&input, &plan, opt).unwrap();
+    let markup: Vec<(&str, &str)> = r.markup.iter().map(|(id, m)| (&**id, &**m)).collect();
+    let want = [
+        ("1B000001", r#"<p id="1B000001">new one</p>"#),
+        ("1B000003", r#"<p id="1B000003">new three</p>"#),
+        ("1B000004", r#"<p id="1B000004">new four</p>"#),
+    ];
+    assert_eq!(markup, want);
+    assert_eq!(r.changed, want.map(|(id, _)| id));
+}
