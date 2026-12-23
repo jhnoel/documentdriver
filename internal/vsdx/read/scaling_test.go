@@ -5,19 +5,15 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
-	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/repo"
-	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -29,90 +25,15 @@ const shapesPerPage = 250
 // memoryShapes is the shape count of the memory budget's page.
 const memoryShapes = 10000
 
-// multiPageBytes builds a drawing of pages pages, each a copy of a
-// Generated(shapesPerPage) page, and returns its bytes. It reads
-// the one-page drawing's members with opc and writes a fresh
-// package with opc.BuildZip: pages.xml, its relationships and the
-// content types cover every page, and each page part is a copy of
-// the drawing's own page part and page sheet.
+// multiPageBytes returns the bytes of a drawing of pages pages, each of
+// shapesPerPage shapes.
 func multiPageBytes(t *testing.T, pages int) []byte {
 	t.Helper()
-	if pages < 1 {
-		t.Fatalf("multiPageBytes(%d): at least one page", pages)
-	}
-	pkg, err := opc.Open(vsdxtest.Generated(t, shapesPerPage))
+	data, err := os.ReadFile(vsdxtest.GeneratedPages(t, pages, shapesPerPage))
 	if err != nil {
-		t.Fatalf("opc.Open(Generated(%d)): %v", shapesPerPage, err)
-	}
-	members := map[string]string{}
-	for _, name := range pkg.Names() {
-		pt, err := pkg.Part(name)
-		if err != nil {
-			t.Fatalf("Part(%s): %v", name, err)
-		}
-		b, err := pt.Original()
-		if err != nil {
-			t.Fatalf("Original(%s): %v", name, err)
-		}
-		members[strings.TrimPrefix(name, "/")] = string(b)
-	}
-	if err := pkg.Close(); err != nil {
-		t.Fatalf("close Generated(%d): %v", shapesPerPage, err)
-	}
-	pageXML := members["visio/pages/page1.xml"]
-	sheet, ok := pageSheetOf(members["visio/pages/pages.xml"])
-	if !ok {
-		t.Fatal("Generated pages.xml has no PageSheet element")
-	}
-	var pagesXML, rels, overrides strings.Builder
-	fmt.Fprintf(&pagesXML, "<?xml version='1.0' encoding='utf-8' ?>\n<Pages xmlns='%s' xmlns:r='%s' xml:space='preserve'>", vsd.NSMain2012, vsd.NSRel)
-	rels.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
-		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
-	for i := range pages {
-		fmt.Fprintf(&pagesXML, "<Page ID='%d' NameU='Page-%d' Name='Page-%d' ViewScale='-1' ViewCenterX='4.25' ViewCenterY='5.5'>%s<Rel r:id='rId%d'/></Page>",
-			i, i+1, i+1, sheet, i+1)
-		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="%s" Target="page%d.xml"/>`, i+1, ctypes.RelPage, i+1)
-		if i > 0 {
-			fmt.Fprintf(&overrides, `<Override PartName="/visio/pages/page%d.xml" ContentType="%s"/>`, i+1, ctypes.CTMsVisioPage)
-		}
-		members[fmt.Sprintf("visio/pages/page%d.xml", i+1)] = pageXML
-	}
-	pagesXML.WriteString("</Pages>")
-	rels.WriteString("</Relationships>")
-	members["visio/pages/pages.xml"] = pagesXML.String()
-	members["visio/pages/_rels/pages.xml.rels"] = rels.String()
-	ct := members["[Content_Types].xml"]
-	if !strings.Contains(ct, "</Types>") {
-		t.Fatal("[Content_Types].xml has no Types element")
-	}
-	members["[Content_Types].xml"] = strings.Replace(ct, "</Types>", overrides.String()+"</Types>", 1)
-	names := slices.Sorted(maps.Keys(members))
-	zipMembers := make([]opc.ZipMember, 0, len(names))
-	if body, ok := members["[Content_Types].xml"]; ok {
-		zipMembers = append(zipMembers, opc.ZipMember{Name: "[Content_Types].xml", Body: body})
-	}
-	for _, name := range names {
-		if name == "[Content_Types].xml" {
-			continue
-		}
-		zipMembers = append(zipMembers, opc.ZipMember{Name: name, Body: members[name]})
-	}
-	data, err := opc.BuildZip(zipMembers...)
-	if err != nil {
-		t.Fatalf("opc.BuildZip: %v", err)
+		t.Fatal(err)
 	}
 	return data
-}
-
-// pageSheetOf returns the PageSheet element (start tag to end tag)
-// of a pages.xml part, and false when it has none.
-func pageSheetOf(pages string) (string, bool) {
-	start := strings.Index(pages, "<PageSheet")
-	end := strings.Index(pages, "</PageSheet>")
-	if start < 0 || end < 0 {
-		return "", false
-	}
-	return pages[start : end+len("</PageSheet>")], true
 }
 
 // TestScalingReadPage checks the scaling row: Page on

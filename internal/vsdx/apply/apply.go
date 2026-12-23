@@ -578,8 +578,8 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 	unreadPages := map[string]bool{}
 	outProps := map[string]json.RawMessage{}
 	var outHazards, inHazards []plan.Hazard
-	for _, pageAddr := range slices.Sorted(maps.Keys(pages)) {
-		out, outErr := readPageParts(sealed, base, pageAddr, units)
+	addrs := slices.Sorted(maps.Keys(pages))
+	err = eachPage(sealed, base, units, addrs, func(pageAddr string, out *pageParts, outErr error) {
 		if outErr == nil {
 			outParts[pageAddr] = out
 			outObjects[pageAddr] = out.objects
@@ -588,11 +588,18 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 		} else if !isNotFound(outErr) {
 			unreadPages[pageAddr] = true
 		}
-		in, inErr := readPageParts(input, base, pageAddr, units)
+	})
+	if err != nil {
+		return err
+	}
+	err = eachPage(input, base, units, addrs, func(pageAddr string, in *pageParts, inErr error) {
 		if inErr == nil {
 			inParts[pageAddr] = in
 			inHazards = append(inHazards, in.hazards...)
 		}
+	})
+	if err != nil {
+		return err
 	}
 	res.Hazards = plan.MarkNew(inHazards, outHazards, made)
 	markCopies(res.Hazards, inHazards, origins)
@@ -737,10 +744,25 @@ type pageParts struct {
 	noted map[string]bool
 }
 
-// readPageParts reads one page of data and returns its objects, props
+// eachPage calls visit with each page of addrs read from the drawing data
+// (readPageParts), which it opens once.
+func eachPage(data []byte, base, units string, addrs []string, visit func(address string, page *pageParts, err error)) error {
+	pages, err := read.OpenPages(data)
+	if err != nil {
+		return err
+	}
+	defer pages.Close()
+	for _, address := range addrs {
+		page, err := readPageParts(pages, base, address, units)
+		visit(address, page, err)
+	}
+	return nil
+}
+
+// readPageParts reads one page of a drawing and returns its objects, props
 // and hazards, keeping each object's raw bytes.
-func readPageParts(data []byte, base, address, units string) (*pageParts, error) {
-	b, err := read.Page(data, base, address, read.Options{Units: units})
+func readPageParts(pages *read.Pages, base, address, units string) (*pageParts, error) {
+	b, err := pages.Page(base, address, read.Options{Units: units})
 	if err != nil {
 		return nil, err
 	}

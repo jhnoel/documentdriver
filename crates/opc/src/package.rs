@@ -182,8 +182,9 @@ pub(crate) struct Member {
     pub(crate) held: Rc<Held>,
     /// counted is set once a read counted the original against the budget
     /// without keeping it (Part::facts, Part::digest): reading it again is
-    /// free, as if it had been kept.
-    counted: Cell<bool>,
+    /// free, as if it had been kept, in the same turn of the budget and,
+    /// for a read of the first turn, in every later one (reset_reads).
+    counted: Cell<Option<u64>>,
     /// shared_tree makes the member's tree the one held keeps (read_again).
     shared_tree: bool,
     /// parsed on demand
@@ -706,10 +707,24 @@ impl Member {
         self.zf.is_some() && !edited && !self.dropped.get() && !self.deleted.get()
     }
 
+    /// counted_now reports whether the budget has counted the original in
+    /// this turn or the first.
+    fn counted_now(&self) -> bool {
+        let turn = self.budget.turn.get();
+        self.counted.get().is_some_and(|t| t == 0 || t == turn)
+    }
+
+    /// note_counted records that the budget has counted the original.
+    fn note_counted(&self) {
+        if !self.counted_now() {
+            self.counted.set(Some(self.budget.turn.get()));
+        }
+    }
+
     /// uncounted reads the member with read, against a fresh total when the
     /// budget has counted it before.
     fn uncounted<T>(&self, read: impl FnOnce(&Budget) -> Result<T>) -> Result<T> {
-        if !self.counted.get() {
+        if !self.counted_now() {
             return read(&self.budget);
         }
         let used = self.budget.used.replace(0);
@@ -721,7 +736,7 @@ impl Member {
     /// count counts the n bytes of the original as read, unless they have
     /// been.
     fn count(&self, n: usize) -> Result<()> {
-        if self.counted.get() {
+        if self.counted_now() {
             Ok(())
         } else {
             self.budget.reread(n)
@@ -732,7 +747,7 @@ impl Member {
     fn count_once(&self, n: usize) -> Result<()> {
         if self.orig.borrow().is_none() {
             self.count(n).map_err(|err| self.unreadable(err))?;
-            self.counted.set(true);
+            self.note_counted();
         }
         Ok(())
     }
@@ -955,7 +970,7 @@ impl Part {
         }
         let mut h = HashWriter(gostd::hash::Sha256::new());
         let n = self.write_to(&mut h)?;
-        m.counted.set(true);
+        m.note_counted();
         let d = (h.0.sum(), n);
         m.held.digest.set(Some(d));
         Ok(d)
@@ -984,7 +999,7 @@ impl Part {
         m.held.facts.replace(Some((b.len(), facts.clone())));
         if !keep {
             m.orig.take();
-            m.counted.set(true);
+            m.note_counted();
         }
         Ok(facts)
     }
@@ -1183,7 +1198,7 @@ impl Part {
             return false;
         }
         m.orig.take();
-        m.counted.set(false);
+        m.counted.set(None);
         true
     }
 
@@ -1211,7 +1226,36 @@ impl Part {
     }
 }
 
+/// The count of decompressed bytes at one time (Package::mark_reads).
+#[derive(Clone, Copy)]
+pub struct Reads(i64);
+
 impl Package {
+    /// MarkReads returns the count of decompressed bytes (the total limit)
+    /// as it is now, for reset_reads.
+    pub fn mark_reads(&self) -> Reads {
+        Reads(self.budget().map_or(0, |b| b.used.get()))
+    }
+
+    /// Sets the count back to what it was at mark_reads: a caller that reads
+    /// many units of one open package does it before each, so that a unit
+    /// costs what it would in a package opened for it alone. Returns the
+    /// bytes counted since. What was read stays in memory, so the caller
+    /// opens the package again once they add up.
+    pub fn reset_reads(&self, to: Reads) -> i64 {
+        let Some(b) = self.budget() else { return 0 };
+        b.turn.set(b.turn.get() + 1);
+        b.used.replace(to.0) - to.0
+    }
+
+    /// budget returns what the parts of the zip count against, None when it
+    /// has none.
+    fn budget(&self) -> Option<Rc<Budget>> {
+        let members = self.members.borrow();
+        let m = members.iter().find(|m| m.zf.is_some())?;
+        Some(m.budget.clone())
+    }
+
     /// Modified reports whether saving would change the file.
     pub fn modified(&self) -> Result<bool> {
         for m in self.members.borrow().iter() {

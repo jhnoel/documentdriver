@@ -590,6 +590,21 @@ func (pt *Part) Modified() (bool, error) {
 	return ch, err
 }
 
+// MarkReads returns a function that sets the count of decompressed bytes
+// (Limits.MaxTotalSize) back to what it is now: a caller that reads many
+// units of one open package calls it before each, so that a unit costs
+// what it would in a package opened for it alone. The function returns the
+// bytes counted since. What was read stays in memory, so the caller opens
+// the package again once they add up.
+func (p *Package) MarkReads() (reset func() int64) {
+	mark := p.budget.used
+	return func() int64 {
+		read := p.budget.used - mark
+		p.budget.used = mark
+		return read
+	}
+}
+
 // Modified reports whether saving would change the file.
 func (p *Package) Modified() (bool, error) {
 	for _, m := range p.members {
