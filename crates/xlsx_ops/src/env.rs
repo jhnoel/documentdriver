@@ -9,6 +9,8 @@ pub struct Env {
     pub ws: Rc<xlsx_edit::Workspace>,
     /// Index is the operation's position in the plan.
     pub index: i64,
+    /// Author is the plan's author, whom new comments are by.
+    pub author: Rc<str>,
     /// IDs is the transaction's source of fresh GUIDs (plan.Tx.IDs); nil
     /// means ids.Default(). Operations use nothing else for new ids.
     pub ids: Rc<dyn ids::Source>,
@@ -72,10 +74,16 @@ pub struct Unit {
 impl Env {
     /// new is the Env of the plan's operation index on ws, with nothing
     /// reported yet.
-    pub fn new(ws: Rc<xlsx_edit::Workspace>, index: i64, ids: Rc<dyn ids::Source>) -> Env {
+    pub fn new(
+        ws: Rc<xlsx_edit::Workspace>,
+        index: i64,
+        author: Rc<str>,
+        ids: Rc<dyn ids::Source>,
+    ) -> Env {
         Env {
             ws,
             index,
+            author,
             ids,
             created: RefCell::default(),
             changed: RefCell::default(),

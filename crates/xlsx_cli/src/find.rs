@@ -38,16 +38,24 @@ pub(crate) fn find_command() -> cli::Command {
         ],
         help: r##"Prints {"base", "matches", "notes"}: one entry per cell whose value
 (--view values, the default) or formula (--view formulas) contains the
-query, as {"cell":"Budget!B2","value":...}, the value as read shows it
-(a formula as "=..."). Values match as read prints them: numbers in their
-shortest form (1200, 0.5), dates and times as their ISO text
-(2024-03-01), booleans as true and false, errors as #N/A. The empty
-query matches every cell with a value (or formula). At most --limit
-matches (default 10000; 0 is no limit); a cut search has
-truncated.after, the last cell matched."##
-            .into(),
+query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the
+query was found in, and the value as read shows it (a formula as "=...").
+not_replaceable says why text.replace would not change the text:
+{REASONS}
+Values match as read prints them: numbers in their shortest form (1200,
+0.5), dates and times as their ISO text (2024-03-01), booleans as true and
+false, errors as #N/A. The empty query matches every cell with a value (or
+formula). At most --limit matches (default 10000; 0 is no limit); a cut
+search has truncated.after, the last cell matched."##
+            .replace("{REASONS}", &reasons()),
         ..Default::default()
     }
+}
+
+/// reasons lists the reasons of not_replaceable, a line each.
+fn reasons() -> String {
+    let line = |(reason, doc): &(&str, &str)| format!("  {reason:<12}  {doc}\n");
+    xlsx_read::NOT_REPLACEABLE.iter().map(line).collect()
 }
 
 /// runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage

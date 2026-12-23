@@ -111,7 +111,9 @@ for (const [name, engine] of Object.entries(engines)) {
       const { cells } = await made.document.read({ range: "Sheet1!A1:C2" });
       assert.deepEqual((await made.document.read("Sheet1!A1:C2")).cells, cells);
       assert.equal(typeof cells, "object");
-      assert.deepEqual((await made.document.find("SUM", { view: "formulas", limit: 5 })).matches, [{ cell: "Data!A1", value: "=SUM(Sheet1!A1:B1)" }]);
+      assert.deepEqual((await made.document.find("SUM", { view: "formulas", limit: 5 })).matches, [
+        { at: "Data!A1", text: "=SUM(Sheet1!A1:B1)", value: "=SUM(Sheet1!A1:B1)", not_replaceable: "formula" },
+      ]);
       assert((await xlsx.create(undefined, { engine })).document instanceof xlsx.Document);
       assert.equal((await xlsx.createDryRun(undefined, { engine })).dry_run, true);
     });

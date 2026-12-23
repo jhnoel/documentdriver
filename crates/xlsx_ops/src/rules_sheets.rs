@@ -5,6 +5,8 @@ const NAME_RULE: &str = "a sheet name is 1 to 31 characters, none of : \\ / ? * 
 
 const ALIAS_RULE: &str = "as must match [A-Za-z_][A-Za-z0-9_]*";
 
+const PLACE_RULE: &str = "to and position go together";
+
 /// bad_alias reports whether an `as` is given and not a valid alias.
 fn bad_alias(as_: &Option<String>) -> bool {
     as_.as_ref().is_some_and(|a| !cli::valid_alias(a))
@@ -24,6 +26,12 @@ pub(crate) fn sheet_add_rules() -> Vec<Rule> {
             "as",
             |o: &SheetAdd| bad_alias(&o.as_),
             r#"{"op":"sheet.add","name":"New","as":"1x"}"#,
+        ),
+        rule(
+            PLACE_RULE,
+            "position",
+            |o: &SheetAdd| o.to.is_none() != o.position.is_none(),
+            r#"{"op":"sheet.add","name":"New","position":"after"}"#,
         ),
     ]
 }
@@ -76,7 +84,7 @@ pub(crate) fn sheet_duplicate_rules() -> Vec<Rule> {
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1x"}"#,
         ),
         rule(
-            "to and position go together",
+            PLACE_RULE,
             "position",
             |o: &SheetDuplicate| o.to.is_none() != o.position.is_none(),
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","position":"after"}"#,

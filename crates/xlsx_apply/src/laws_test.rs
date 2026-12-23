@@ -24,14 +24,21 @@ pub(crate) fn law_op(spec: impl Spec + Clone + 'static) -> LawOp {
 /// law_run applies ops as one plan to src, writing dst (in place when dst
 /// is src), through run.
 pub(crate) fn law_run(src: &str, dst: &str, ops: &[LawOp]) -> Result<ApplyResult> {
+    law_run_by("Ada", src, dst, ops)
+}
+
+/// law_run_by is law_run of a plan by author.
+pub(crate) fn law_run_by(author: &str, src: &str, dst: &str, ops: &[LawOp]) -> Result<ApplyResult> {
     let out = if dst == src {
         String::new()
     } else {
         dst.to_string()
     };
+    let mut plan = xlsx_ops::new_plan(ops.iter().map(|op| op()).collect());
+    plan.author = author.into();
     run(
         src,
-        &mut xlsx_ops::new_plan(ops.iter().map(|op| op()).collect()),
+        &mut plan,
         &Options {
             out,
             ..Default::default()

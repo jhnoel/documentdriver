@@ -44,7 +44,6 @@ fn comments_drawing_of_header() {
         let add = law_op(CommentAdd {
             at: at_cell("Budget!B2"),
             text: "y".into(),
-            author: "Ada".into(),
         });
         let after = book_run(&b, &[del, add]).unwrap();
         assert!(

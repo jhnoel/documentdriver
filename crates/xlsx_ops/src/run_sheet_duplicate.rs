@@ -109,19 +109,8 @@ impl Spec for SheetDuplicate {
             )
             .into());
         }
-        let (mut to, mut after) = (ref_.index, true);
-        if let Some(next) = &self.to {
-            let Some(found) = ws.sheet_ref(&next.name) else {
-                return Err(refuse(
-                    cli::CODE_NOT_FOUND,
-                    "to",
-                    format!("sheet {} not found", next.name),
-                )
-                .into());
-            };
-            to = found.index;
-            after = self.position.as_ref().is_some_and(|p| p.0 == AFTER);
-        }
+        let place =
+            place_of(env, &self.to, &self.position)?.unwrap_or_else(|| Place::after(ref_.index));
         let Some(vba) = ws.rel_targets(&[ooxml_ctypes::REL_VBA_PROJECT]) else {
             return Err(refusal_at(
                 cli::CODE_UNREADABLE_TARGET,
@@ -194,13 +183,7 @@ impl Spec for SheetDuplicate {
             .collect();
         ws.copy_defined_names(&nref.name, &nc)
             .map_err(|e| from_edit(e, "at"))?;
-        let perm = ws
-            .move_sheet(nref.index, to, after)
-            .map_err(|e| from_edit(e, "at"))?;
-        // When the copy is not last, a 3-D span may now cover it.
-        if perm[nref.index as usize] != nref.index && spans_moved(env, &before, &ws.order())? {
-            ws.mark_values();
-        }
+        place.put(env, nref.index, &before, "at")?;
         if had_formulas {
             ws.drop_calc_chain();
         }
