@@ -66,7 +66,15 @@
 + Makes a new workbook with one empty sheet
 - Writes a new deck and applies
 + Makes a new deck and applies
-- Prints new_base, dry_run and saved, and with a plan
-+ Returns new_base and dry_run, and with a plan
+- Prints units, new_base,
++ Returns units, new_base,
+- dry_run, saved, aliases, changed, deleted, hazards and parts.
++ dry_run, aliases, changed, deleted, hazards and parts.
 - A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes as it is:
 + A complete plan:
+- dry_run, saved (when a file was written), aliases
++ dry_run, aliases
+- A plan that changes nothing writes no file, not even the one named: parts
++ A plan that changes nothing leaves the document as it is: parts
+- The plan must not have base. A file that exists is replaced.
++ The plan must not have base.

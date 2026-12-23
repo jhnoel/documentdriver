@@ -180,9 +180,10 @@ pub(crate) fn flip_name(x: &geom::GeomBox) -> &'static str {
     }
 }
 
-/// arrowString is the compact arrow form shared by both views.
-pub(crate) fn arrow_string(a: &pptx_derive::Arrow) -> String {
-    pptx_show::arrow(a)
+/// data_value is a JSON value as a data attribute holds it: a string
+/// without its quotes, any other value as JSON.
+pub(crate) fn data_value(v: &gostd::json::RawMessage) -> String {
+    gostd::json::parse_string(v).unwrap_or_else(|_| v.as_str().to_string())
 }
 
 /// get returns a copy of a cell's value, so that no borrow is held.

@@ -267,7 +267,7 @@ impl Generator {
     /// Returns the Python type of a type word of `help <op>`.
     fn word_type(&mut self, owner: &str, f: &FieldDoc, word: &Word) -> Result<String> {
         let (typ, uses): (String, &[&'static str]) = match word {
-            Word::Str | Word::Arrowhead => ("str".into(), &[]),
+            Word::Str => ("str".into(), &[]),
             Word::Names(names) => (literal(names), &["Literal"]),
             Word::Bool => ("bool".into(), &[]),
             Word::Int => ("int".into(), &[]),

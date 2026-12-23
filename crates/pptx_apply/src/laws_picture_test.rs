@@ -102,9 +102,9 @@ fn picture_suite(budget: usize) -> Suite<'static, String, String> {
         ]);
         let locks = gostd::json::to_string(&Value::Object(locks)).unwrap();
         for (key, v) in [
-            ("crop", "[5,6.5,7,8.125]"),
+            ("crop", r#"{"left":5,"top":6.5,"right":7,"bottom":8.125}"#),
             ("fit", r#""stretch""#),
-            ("fill_rect", "[1,2,3,4]"),
+            ("fill_rect", r#"{"left":1,"top":2,"right":3,"bottom":4}"#),
             ("locks", &locks),
         ] {
             o.insert(key.into(), RawMessage::from(v.to_string()));
@@ -487,7 +487,7 @@ fn add_pictures(path: &str, slide: &str, part: &str, imgs: &TempDir, c: &mut Cou
             "a.png",
             &[("locks", raw(r#"{"no_change_aspect":true}"#))],
         ),
-        add("p3", "c.jpeg", &[("crop", raw("[10,0,0,0]"))]),
+        add("p3", "c.jpeg", &[("crop", raw(r#"{"left":10}"#))]),
         add("p4", "d.gif", &[]),
         add("p5", "b.png", &svg),
     ];
@@ -549,7 +549,11 @@ fn add_pictures(path: &str, slide: &str, part: &str, imgs: &TempDir, c: &mut Cou
         r#"{"no_change_aspect":true}"#,
         "{path} {slide}"
     );
-    assert_eq!(p3["crop"].as_str(), "[10,0,0,0]", "{path} {slide}");
+    assert_eq!(
+        p3["crop"].as_str(),
+        r#"{"left":10,"top":0,"right":0,"bottom":0}"#,
+        "{path} {slide}"
+    );
 
     // At most one new image relationship per media part, and none to a part
     // the slide already had one to.

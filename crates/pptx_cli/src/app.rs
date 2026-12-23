@@ -143,7 +143,7 @@ mod tests {
     fn help_color_modifier() {
         let help = run(&["help", "ops"]).1;
         let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
-        let color = r#"{"scheme": "accent1", "mods": [{"lumMod": 75000}]}"#;
+        let color = r#"{"scheme": "accent1", "mods": [{"lum_mod": 75000}]}"#;
         assert!(
             words.contains(&format!("{color} is accent1 at 75% luminance")),
             "{help}"

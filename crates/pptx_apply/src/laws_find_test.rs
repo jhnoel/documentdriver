@@ -5,7 +5,8 @@ use crate::deck_test::{all, cell, deck as deck_of, grid, notes, row, shape, slid
 use crate::laws_slide_test::slide_fixtures;
 use crate::laws_test::*;
 use laws::TempDir;
-use pptx_model::{FindRequest, FindResult, Match, REFUSED_NOTES};
+use plan::refused::SPEAKER_NOTES;
+use pptx_model::{FindRequest, FindResult, Match};
 use pptx_ops_text as text_ops;
 use std::collections::BTreeMap;
 
@@ -57,11 +58,33 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let mut tried: BTreeMap<String, usize> = BTreeMap::new();
     let dir = TempDir::new();
     let dst = dir.file("out.pptx");
-    let all = find_deck(path, "", false, 0).matches;
+    let whole = find_deck(path, "", false, 0);
+    let (all, left_out) = (whole.matches, whole.notes);
     let (noted, texts): (Vec<_>, Vec<_>) = all
         .into_iter()
-        .partition(|m| m.not_replaceable == REFUSED_NOTES);
-    c.add(format!("find {REFUSED_NOTES}"), noted.len());
+        .partition(|m| m.not_replaceable == SPEAKER_NOTES);
+    c.add(format!("find {SPEAKER_NOTES}"), noted.len());
+    // An object's text in read is the one find gives.
+    let found: BTreeMap<&str, &str> = texts.iter().map(|m| (&*m.at, &*m.text)).collect();
+    let (_open, d) = open_read(path).unwrap();
+    for part in &d.slides {
+        // A slide read refuses is damaged: find leaves it out with a note.
+        let Ok(s) = d.read_slide(part) else {
+            let name = short_name_of(part);
+            let noted = left_out.iter().any(|n| n.at == name);
+            assert!(
+                noted,
+                "{path}: {name} is not read, and find has no note of it"
+            );
+            c.add("find unread slides", 1);
+            continue;
+        };
+        for o in view_objects(&s, "").unwrap() {
+            let at = text(&o, "id");
+            let want = found.get(at.as_str()).copied().unwrap_or_default();
+            assert_eq!(text(&o, "text"), want, "{path}: {at}");
+        }
+    }
     for m in texts.iter().take(40 * budget) {
         for q in probes(&m.text) {
             let hit = match_at(&find_deck(path, &q, false, 0), &m.at)

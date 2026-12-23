@@ -66,7 +66,7 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "object.add",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
-            notes: notes!["group": "groups come from group.create", "picture": "from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part", "other": "adding charts, SmartArt or OLE objects is a non-goal"],
+            notes: notes!["group": "groups come from object.group", "picture": "from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part", "other": "adding charts, SmartArt or OLE objects is a non-goal"],
             ..OpRow::default()
         },
         OpRow {
@@ -90,8 +90,8 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "object.set",
             field: "box, rot, flip_h, flip_v",
-            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
-            notes: notes!["other": OTHER_READ_ONLY],
+            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
+            notes: notes!["other": "a table's box, its columns and rows in proportion; not its rot or flips, and no other graphic frame"],
         },
         OpRow {
             op: "object.set",
@@ -149,13 +149,13 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         },
         OpRow {
             op: "object.set",
-            field: "text (anchor, wrap, insets)",
+            field: "text_block (valign, wrap, insets)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "on a shape with a text body; object.add takes it with html", "connector": "only shapes hold text"],
         },
         OpRow {
             op: "object.set",
-            field: "text (autofit, vert, columns, flags)",
+            field: "text_block (autofit, vert, columns, flags)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "on a shape with a text body; a new normAutofit holds only the scales given", "connector": "only shapes hold text"],
         },
@@ -191,14 +191,14 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         },
         OpRow {
             op: "object.move",
-            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
-            notes: notes!["other": OTHER_READ_ONLY],
+            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
+            notes: notes!["other": "a table; not another graphic frame"],
             ..OpRow::default()
         },
         OpRow {
             op: "object.delete",
-            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
-            notes: notes!["other": OTHER_READ_ONLY, "picture": "its media is removed when nothing else refers to it (a group's pictures too)"],
+            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
+            notes: notes!["other": "a table; not another graphic frame", "picture": "its media is removed when nothing else refers to it (a group's pictures too)"],
             ..OpRow::default()
         },
         OpRow {
@@ -214,19 +214,19 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
             ..OpRow::default()
         },
         OpRow {
-            op: "group.create",
+            op: "object.group",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
             notes: notes!["shape": "objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes", "other": "a read-only object moves into the group; its own XML is not written"],
             ..OpRow::default()
         },
         OpRow {
-            op: "group.ungroup",
+            op: "object.ungroup",
             cells: cells!["group": IMPLEMENTED],
             notes: notes!["group": "children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill"],
             ..OpRow::default()
         },
         OpRow {
-            op: "group.fit",
+            op: "object.fit",
             cells: cells!["group": IMPLEMENTED],
             notes: notes!["group": "the frame recomputed from the children, which do not move (within 2 EMU)"],
             ..OpRow::default()
@@ -240,6 +240,12 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "text.replace",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
+            ..OpRow::default()
+        },
+        OpRow {
+            op: "table.add",
+            cells: cells!["other": IMPLEMENTED],
+            notes: notes!["other": "a graphic frame with an a:tbl in PowerPoint's default table style; the text of the cells through text.Set"],
             ..OpRow::default()
         },
         OpRow {

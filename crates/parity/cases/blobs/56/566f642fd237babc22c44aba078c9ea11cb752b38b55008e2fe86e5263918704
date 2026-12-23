@@ -1,0 +1,15 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "pt",
+ "new_base": "sha256:817787ddb900eba2b8a0b9536705e041b5cfb572065bdf4b059d3270b706c430",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s2","kind":"shape","name":"Shape 2","geom":"moon","box":[36,36,180,36],"html":"<p lang=\"en-US\">Title</p>","text":"Title"}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}

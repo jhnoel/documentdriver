@@ -60,7 +60,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "doc = pptx.open(\"deck.pptx\")                          # or pptx.create(plan).document\n"
         "slides = doc.read()[\"slides\"]                         # [{\"slide\": \"slide1\", \"title\": \"...\"}]\n"
-        "objects = doc.read(slides[0][\"slide\"])[\"objects\"]\n"
+        "objects = doc.read(slides[0][\"id\"])[\"objects\"]\n"
         "box = next(o for o in objects if o.get(\"name\") == \"API\")  # {\"id\": \"slide1/s10\", \"box\": [x, y, w, h], \"html\", \"fill\"}\n"
         "r = doc.apply({\"ops\": [{\"op\": \"object.set\", \"at\": box[\"id\"], \"fill\": {\"hex\": \"#FFC000\"}, \"html\": \"<p>API v2</p>\"}]})\n"
         "r.document.save(\"out.pptx\")                           # r[\"hazards\"] lists what the edit left wrong\n"
@@ -85,6 +85,7 @@ OVERVIEWS: Dict[str, str] = {
         "  change text: text.replace, text.set (html)\n"
         "  colour, size, place, name: object.set (fill, line, box), object.move\n"
         "  new box, arrow or picture: object.add with kind shape, connector or picture\n"
+        "  new table: table.add (cells); its text: text.set at slide1/s7/row:2/cell:1; row.insert, column.insert and the like\n"
         "  attach an arrow: from_glue, to_glue: \"s12:3\" is shape s12, site 3; give from and to as well\n"
         "  move a box that has arrows: object.move, then object.set from or to of each arrow; hazards names the stale ones\n"
         "  slides: slide.add, slide.duplicate, slide.reorder, slide.delete\n"
@@ -192,6 +193,7 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("`documentdriver pptx help <op>`", "`pptx.help(op)`"),
         ("`documentdriver pptx read`", "`read()`"),
         ("documentdriver pptx read", "`read()`"),
+        ("read --detail sites", "`read(detail=\"sites\")`"),
         ("read --detail full", "`read(detail=\"full\")`"),
         ("--detail\n  full", "`detail=\"full\"`"),
     ),

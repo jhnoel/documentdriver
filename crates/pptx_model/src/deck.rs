@@ -120,6 +120,18 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
         return Ok(Rc::new(d));
     };
     let pres = d.pres_part.clone();
+    // The relationships name the slides: without them, as with ones that
+    // cannot be read, there is no deck.
+    if !p.has(&prels.name())
+        && lst
+            .elements_seq()
+            .any(|id| attr_ns(id, REL, "id").is_some())
+    {
+        return Err(gostd::errorf!(
+            "{} is not in the package, so no slide the presentation lists can be found",
+            prels.name()
+        ));
+    }
     for id in lst.elements_seq() {
         let Some(rid) = attr_ns(id, REL, "id") else {
             continue;

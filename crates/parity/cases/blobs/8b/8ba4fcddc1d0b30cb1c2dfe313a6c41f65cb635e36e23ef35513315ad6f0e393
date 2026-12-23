@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"invalid_operation","path":"ops[1].line","message":"line \"#FF0000\": want \"none\" or an object","hint":"write {\"color\":\"#FF0000\"}","span":{"line":1,"column":118,"end_line":1,"end_column":127}}]}

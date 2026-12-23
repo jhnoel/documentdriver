@@ -1,0 +1,15 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "pt",
+ "new_base": "sha256:74943cb1ae55eb62489ee2a906dcab9c05c044f2ca45df2b0f0cdc13717e0046",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s3","kind":"other","type":"table","name":"Table 3","box":[55,60,600,200],"cols":[200,200,200],"rows":[66.67,66.67,66.67],"cells":[[{"html":"<p lang=\"en-US\">Wide</p>","column_span":2},{"merged":true},{"html":"<p lang=\"en-US\">r1c3</p>"}],[{"html":"<p lang=\"en-US\">r2c1</p>"},{"html":"<p lang=\"en-US\">r2c2</p>"},{"html":"<p lang=\"en-US\">Tall</p>","row_span":2}],[{"html":"<p></p>"},{},{"merged":true}]]}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}

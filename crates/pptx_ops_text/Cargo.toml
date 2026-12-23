@@ -9,9 +9,11 @@ godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 htmlx = { path = "../htmlx" }
 linkurl = { path = "../linkurl" }
+ooxml_schema = { path = "../ooxml_schema" }
 ooxml_edit = { path = "../ooxml_edit" }
 ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+plan = { path = "../plan" }
 pptx_derive = { path = "../pptx_derive" }
 pptx_ops_edit = { path = "../pptx_ops_edit" }
 

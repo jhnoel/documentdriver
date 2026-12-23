@@ -190,6 +190,14 @@ fn lines() {
     let (b, e) = (p.begin.unwrap(), p.end.unwrap());
     assert_eq!((&*b.arrow.str, b.size.is_none()), ("triangle", true));
     assert_eq!((&*e.arrow.str, &*e.size.unwrap().str), ("none", "small"));
+    // Whether a negative width is taken is the format's to say.
+    assert_eq!(
+        decoded(r#"{"width": -1}"#, |d, v| match d.line(v, "line", &[]) {
+            Some(PlanLine::Parts(p)) => p.width == Some(-1.0),
+            _ => false,
+        }),
+        (true, vec![])
+    );
     for (text, want) in [
         (
             r#""solid""#,
@@ -207,10 +215,6 @@ fn lines() {
         (
             r#"{"head": "triangle"}"#,
             "invalid_plan line.head: unknown field \"head\"",
-        ),
-        (
-            r#"{"width": -1}"#,
-            "invalid_operation line.width: width -1 is negative",
         ),
         (r#"{"width": "1"}"#, "invalid_plan line.width: expected"),
         (

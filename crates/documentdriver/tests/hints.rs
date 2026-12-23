@@ -161,7 +161,11 @@ fn help_on_a_field() {
             ),
         ),
         ("xlsx help kind", "run `documentdriver xlsx help`".into()),
-        ("pptx help widths", "run `documentdriver pptx help`".into()),
+        (
+            "pptx help widths",
+            field("pptx", "column_widths is a field of table.add"),
+        ),
+        ("pptx help heights", "run `documentdriver pptx help`".into()),
         (
             "docx help row",
             "did you mean row.delete? run `documentdriver docx help ops` for the list".into(),
@@ -639,8 +643,9 @@ fn create_without_a_file() {
         let line = format!("{format} create {input}");
         let (code, out, err) = files.run(&format!("{line}--dry-run"));
         assert_eq!(code, 0, "{line}: {err}");
+        // A deck's result is laid out as that of pptx apply.
         assert!(
-            out.contains(r#""dry_run":true"#) && !out.contains("saved"),
+            out.replace("\": ", "\":").contains(r#""dry_run":true"#) && !out.contains("saved"),
             "{out}"
         );
         let (code, _, err) = files.run(line.trim_end());

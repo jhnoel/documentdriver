@@ -10,8 +10,6 @@ pub enum Word {
     Str,
     /// One of these strings.
     Names(Vec<String>),
-    /// An arrowhead of a pptx line: a kind, then its width and length.
-    Arrowhead,
     /// true or false.
     Bool,
     /// A whole number.
@@ -104,7 +102,6 @@ fn parse(s: &str) -> Option<Word> {
     }
     Some(match s {
         "string" | "address" => Word::Str,
-        "arrowhead" => Word::Arrowhead,
         "boolean" => Word::Bool,
         "integer" => Word::Int,
         "number" | "points" | "point" => Word::Num,

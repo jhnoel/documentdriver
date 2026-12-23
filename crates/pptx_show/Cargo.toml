@@ -7,6 +7,7 @@ edition.workspace = true
 cli = { path = "../cli" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+ooxml_schema = { path = "../ooxml_schema" }
 pptx_derive = { path = "../pptx_derive" }
 
 [lints]

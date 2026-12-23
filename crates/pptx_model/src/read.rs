@@ -832,6 +832,12 @@ impl Reader<'_> {
                         );
                         continue;
                     };
+                    let site = usize::try_from(g.site)
+                        .ok()
+                        .and_then(|i| t.sites.borrow().get(i).copied());
+                    if let Some(site) = site {
+                        g.side.set(t.side(site.pt));
+                    }
                     if *c.first.borrow() == "?" {
                         o.omit(&stale, "endpoint not derived; staleness unknown");
                         continue;
@@ -844,10 +850,7 @@ impl Reader<'_> {
                         );
                         continue;
                     }
-                    let Some(site) = usize::try_from(g.site)
-                        .ok()
-                        .and_then(|i| t.sites.borrow().get(i).copied())
-                    else {
+                    let Some(site) = site else {
                         hazard(
                             "stale_connector",
                             "site_not_derived",

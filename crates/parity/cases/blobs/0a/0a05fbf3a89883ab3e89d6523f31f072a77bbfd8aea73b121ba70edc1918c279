@@ -1,0 +1,13 @@
+{"format":"pptx",
+ "units": "pt",
+ "new_base": "sha256:34ccbbff91654e6d914beed86590a080c5d44fd7b259f4ea4d8cc7a26f854f6a",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"document","properties":{"title":"No slides"}}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/docProps/core.xml"]
+}

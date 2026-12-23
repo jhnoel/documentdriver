@@ -603,6 +603,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
+ "plan",
  "pptx_derive",
  "pptx_ops_text",
 ]
@@ -620,6 +621,7 @@ dependencies = [
  "ooxml_coreprops",
  "ooxml_ctypes",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
@@ -671,8 +673,10 @@ dependencies = [
  "htmlx",
  "linkurl",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
+ "plan",
  "pptx_derive",
  "pptx_ops_edit",
 ]
@@ -694,6 +698,7 @@ dependencies = [
  "cli",
  "godrive",
  "gostd",
+ "ooxml_schema",
  "pptx_derive",
 ]
 

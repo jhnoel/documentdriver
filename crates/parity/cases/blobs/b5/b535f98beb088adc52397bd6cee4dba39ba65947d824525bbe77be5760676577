@@ -1,0 +1,59 @@
+HTML in pptx results and plans.
+
+documentdriver pptx read writes an object's text body as HTML in html; a plan writes it
+in html (text.set, object.add, object.set). The input is HTML5: end tags
+HTML makes optional may be left out, <br> needs no slash, attribute values
+need no quotes, named character references work. Anything a text body
+cannot store is refused, never dropped: an element or attribute not listed
+here, an end tag with nothing to close, an element left open, a comment.
+The error's path names the attribute or element (ops[1].html@class).
+
+Elements:
+  <p>                      a paragraph; bare text or inline elements alone
+                           are one paragraph
+  <ul>, <ol>, <li>         bulleted and numbered paragraphs (levels are
+                           data-level, not nested lists). Every <li> names
+                           its bullet, data-char in <ul> and data-type (the
+                           numbering scheme) in <ol>:
+                             <ul><li data-char="•">text</li></ul>
+                             <ol><li data-type="arabicPeriod">text</li></ol>
+                           For the bullet the layout gives a placeholder's
+                           text, write <p>
+  <b> <i> <u> <s>          bold, italic, underline, strike
+  <a href title            a hyperlink: http, https, mailto or tel. A link
+   data-href>              of another kind that the file has (to a slide, an
+                           action, a file) shows as href="#" with its target
+                           in data-href; it stays when sent back where it is,
+                           and is refused anywhere else
+  <span style lang>        run formatting
+  <br>                     a line break (a line feed in the text is a
+                           space)
+  <opaque data-ref         an equation (its content is not shown) or a
+   data-kind data-text>    field (a slide number, a date), a placeholder
+                           read writes: data-ref is its address,
+                           slide3/s17/equation:1 or slide3/s17/field:1;
+                           data-kind and a field's data-text, the text
+                           shown last, are derived. Sent back it stays an
+                           equation or field, where it stands in the html;
+                           leaving one out is refused unless text.set's
+                           delete lists it. A field takes the formatting
+                           around it
+
+Attributes: the ones documentdriver pptx read writes on these elements (style with the
+properties it shows, lang, dir, href and data-* such as data-level, the
+level of a paragraph, 1 to 9). Send them back as read; an attribute or
+style property the grammar does not have is refused by name. data-bu-size
+is 25% to 400% of the text (at most three decimals), points or text; a
+font-size 1pt to 4000pt.
+
+A value outside what its attribute takes (an unknown colour, alignment,
+underline or numbering, an empty data-char, a negative size, a language
+with a space) is invalid_operation in new text, and kept where the text
+already holds it. Scripts, event handlers, stylesheets,
+comments, other elements and wrongly nested tags are refused; <br/> and
+<opaque .../> may be written closed. A theme font no CSS variable can name
+is shown in quotes ('+mj lt').
+
+A value the file stores that the HTML does not show (east Asian and symbol
+fonts, kerning, proofing state) is kept from the paragraph or run the
+html replaces.

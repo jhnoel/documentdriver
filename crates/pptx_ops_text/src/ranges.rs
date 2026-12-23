@@ -111,10 +111,22 @@ pub(crate) fn length_pt(
             Some(out_of_range(format!("{v}: want 0pt or more, such as 18pt"))),
         );
     }
-    if let Err(err) = check_attr(ctype, attr, &strconv::itoa(emu)) {
-        return (canon, emu, Some(out_of_range(format!("{v}: {err}"))));
+    if check_attr(ctype, attr, &strconv::itoa(emu)).is_err() {
+        let want = range(ctype, attr, pptx_derive::EMU_PER_POINT as f64, "pt");
+        return (canon, emu, Some(out_of_range(format!("{v}: {want}"))));
     }
     (canon, emu, None)
+}
+
+/// range says which values attribute attr of ctype holds, in a unit of which
+/// it stores per each: "want 0pt to 1584pt".
+fn range(ctype: &str, attr: &str, per: f64, unit: &str) -> String {
+    let bounds = pptx_ops_edit::attr_type(ctype, attr).and_then(|t| ooxml_schema::type_bounds(&t));
+    let Some(bounds) = bounds else {
+        return "out of range".into();
+    };
+    let [min, max] = bounds.map(|n| pptx_derive::format_num(n as f64 / per) + unit);
+    format!("want {min} to {max}")
 }
 
 /// spacing reads a CT_TextSpacing value: "N%" (a:spcPct, 1000ths of a
@@ -127,16 +139,20 @@ pub(crate) fn spacing(v: &str) -> (String, Option<gostd::Error>) {
             return (String::new(), Some(errorf!("{v}: at most three decimals")));
         };
         let canon = decimal(x, 3) + "%";
-        let err = check_attr("a:CT_TextSpacingPercent", "val", &strconv::itoa(x)).err();
-        return (canon, err.map(|err| out_of_range(format!("{v}: {err}"))));
+        const PCT: &str = "a:CT_TextSpacingPercent";
+        let bad = check_attr(PCT, "val", &strconv::itoa(x)).is_err();
+        let err = || out_of_range(format!("{v}: {}", range(PCT, "val", 1000.0, "%")));
+        return (canon, bad.then(err));
     }
     if let Some(m) = re_len(v) {
         let Some(x) = undecimal(m, 2) else {
             return (String::new(), Some(errorf!("{v}: at most two decimals")));
         };
         let canon = decimal(x, 2) + "pt";
-        let err = check_attr("a:CT_TextSpacingPoint", "val", &strconv::itoa(x)).err();
-        return (canon, err.map(|err| out_of_range(format!("{v}: {err}"))));
+        const PT: &str = "a:CT_TextSpacingPoint";
+        let bad = check_attr(PT, "val", &strconv::itoa(x)).is_err();
+        let err = || out_of_range(format!("{v}: {}", range(PT, "val", 100.0, "pt")));
+        return (canon, bad.then(err));
     }
     (
         String::new(),
@@ -163,7 +179,7 @@ pub(crate) fn bullet_size(v: &str) -> (String, Option<gostd::Error>) {
         );
     }
     if re_len(v).is_some() {
-        const WANT: &str = "want 1pt to 4000pt (a:ST_TextFontSize)";
+        const WANT: &str = "want 1pt to 4000pt";
         let Some(x) = undecimal(v.strip_suffix("pt").unwrap_or(v), 2) else {
             return (String::new(), Some(errors::new(WANT)));
         };
@@ -209,12 +225,9 @@ pub(crate) fn schema_value(
 /// level checks a paragraph level shown as data-level, lvl+1 (a:pPr@lvl,
 /// a:ST_TextIndentLevelType, 0 to 8): a level past 9 is a RangeError.
 pub(crate) fn level(l: i64) -> std::result::Result<(), gostd::Error> {
-    schema_value(
-        &format!("data-level=\"{l}\": want 1 to 9: "),
-        "a:CT_TextParagraphProperties",
-        "lvl",
-        &strconv::itoa(l.wrapping_sub(1)),
-    )
+    let lvl = strconv::itoa(l.wrapping_sub(1));
+    check_attr("a:CT_TextParagraphProperties", "lvl", &lvl)
+        .map_err(|_| out_of_range(format!("data-level=\"{l}\": want 1 to 9")))
 }
 
 /// checkLang checks a language tag (s:ST_Lang); "" is no language. A tag
@@ -301,7 +314,7 @@ pub(crate) fn font_size(v: &str) -> (String, Option<gostd::Error>) {
     };
     let (x, _) = strconv::parse_float_value(m, 64);
     let sz = (x * 100.0).round();
-    let range = || format!("{v}: out of range (1pt to 4000pt, a:ST_TextFontSize)");
+    let range = || format!("{v}: out of range (1pt to 4000pt)");
     if sz.abs() > i32::MAX as f64 {
         return (String::new(), Some(errors::new(range())));
     }
