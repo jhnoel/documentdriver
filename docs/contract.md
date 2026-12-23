@@ -2767,8 +2767,9 @@ Attribute conventions, both tools:
 - Everything else is `data-<name>`: lower case, words joined by `-`, no
   tool or format prefix (`data-revision`, not `data-docx-revision`). The
   JSON key `foo_bar` and the attribute `data-foo-bar` name the same fact.
-- The same name means the same thing in both tools: `data-level` (0-based
-  list or outline level), `data-color`, `data-highlight`, `data-kind`.
+- The same name means the same thing in both tools: `data-level` (list or
+  outline level; docx counts from 0, 0 to 8, and pptx from 1, 1 to 9),
+  `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
 
 docx dialect: the elements,
