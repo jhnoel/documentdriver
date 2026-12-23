@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::{Document, Node};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -35,6 +35,9 @@ pub struct Workspace {
     /// splits are the paragraphs comment.add split runs in, by comment
     /// id (comment_splits.go).
     pub(crate) splits: RefCell<HashMap<String, CommentSplit>>,
+    /// copied is the cost of the story parts CopyStory has copied
+    /// (storyCost).
+    pub(crate) copied: Cell<usize>,
 }
 
 impl plan::Workspace for Workspace {
@@ -74,6 +77,7 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         made: Default::default(),
         implied: Default::default(),
         splits: Default::default(),
+        copied: Default::default(),
     });
     w.resolve_para_ids()?;
     let reg = new_registry(&w)?;

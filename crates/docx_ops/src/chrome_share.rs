@@ -52,7 +52,18 @@ impl Env {
         let h = self.section_handle(sect)?;
         let own = self
             .work()
-            .copy_story(&h, ref_, part, c.word, c.rel, c.ct)?;
+            .copy_story(&h, ref_, part, c.word, c.rel, c.ct)
+            .map_err(|err| match err.is(&docx_edit::err_story_copy_limit()) {
+                true => reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "the copies of headers and footers that sections share would take more than {} MB of memory: split the plan into several",
+                        docx_edit::STORY_COPY_LIMIT >> 20
+                    ),
+                ),
+                false => err,
+            })?;
         edit()?;
         self.work().renew(&own, self.index)
     }
