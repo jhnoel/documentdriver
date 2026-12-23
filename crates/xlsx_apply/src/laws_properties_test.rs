@@ -140,7 +140,9 @@ fn laws_set_properties() {
         .into_iter()
         .zip(["T", "S", "C", "K", "D", "G", "Draft"].map(String::from))
         .collect();
-    assert_eq!(workbook_props(&out).unwrap().0, want);
+    let mut got = workbook_props(&out).unwrap().0;
+    assert!(got.remove("modified").is_some());
+    assert_eq!(got, want);
     let rep = properties_suite().check(&out, 61);
     let enough = rep.inverse_ok == 7
         && rep.identity_plans == 1

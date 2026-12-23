@@ -1,7 +1,7 @@
 {"format":"pptx",
  "base": "sha256:1549d435b3d86f331b0d67167ef439b28486140b1b7838fdf66a6bb632e6a9aa",
  "units": "pt",
- "new_base": "sha256:c8b369b13d8a3e866ffe96a9a08bcdc5c6d777f9e244049ee13466b14baae309",
+ "new_base": "sha256:fa0f6c62b3d556267d20b6240bf803582f7d786e7b649f850c7158e913401424",
  "dry_run": false,
  "saved": "out.pptx",
  "aliases": {},
@@ -12,5 +12,5 @@
  "hazards": [
   {"kind":"stale-picture","id":"slide1/s13","detail":"the picture that programs without equation support show instead of the text still shows the text as it was","new":true}
  ],
- "parts": ["/ppt/slides/slide1.xml"]
+ "parts": ["/docProps/core.xml","/ppt/slides/slide1.xml"]
 }

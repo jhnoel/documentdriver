@@ -64,6 +64,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         out: out.to_string(),
         dry_run: p.has("dry-run"),
         recalc,
+        ids: cli::seed_clock(p)?,
     };
     let res = xlsx_create::run(plan.as_mut(), &opt)?;
     if plan.is_none() {

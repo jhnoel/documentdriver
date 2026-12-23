@@ -246,8 +246,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     opt.mark("operations done");
     ws.finish()
         .map_err(|err| finish_refusal(err, ws.at_fault()))?;
-    let mut changed = ws.package().changed_parts()?;
-    if changed.is_empty() {
+    if ws.package().changed_parts()?.is_empty() {
         // A plan that changes nothing writes nothing.
         if !opt.dry_run {
             res.new_base.clone_from(&res.base);
@@ -255,6 +254,8 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.units.clear();
         return Ok(res);
     }
+    ooxml_coreprops::stamp_modified(&ws.package(), &ws.core(), tx.0.ids().now())?;
+    let mut changed = ws.package().changed_parts()?;
     changed.sort();
     let stale = ws.recalc_requested();
     let input_stale = ws.input_full_calc();

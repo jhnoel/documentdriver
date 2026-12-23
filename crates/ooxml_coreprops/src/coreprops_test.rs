@@ -449,6 +449,46 @@ fn test_create() {
     );
 }
 
+/// modified becomes the clock's second in UTC, in the element there is or a
+/// new one that is a W3CDTF date whatever the root binds; what cannot be
+/// read is left alone.
+#[test]
+fn test_stamp_modified() {
+    let core = ctypes::REL_METADATA_CORE_PROPERTIES;
+    let clock = gostd::time::parse(gostd::time::RFC3339, "2031-02-03T06:05:06+02:00").unwrap();
+    let stamp = |pkg: &Rc<opc::Package>| {
+        let w = ooxml_edit::new(pkg, &format());
+        stamp_modified(pkg, &w, clock).unwrap();
+        w.verify().unwrap();
+    };
+    const WANT: &str = "2031-02-03T04:05:06Z";
+    let pkg = pkg_with(core, &office_core());
+    stamp(&pkg);
+    let want = office_core().replace("2021-01-02T03:04:05Z", WANT);
+    assert_eq!(part_text(&pkg), want);
+    let other = office("").replace(NSDC_TERMS, "urn:other");
+    for body in [office(""), other] {
+        let pkg = pkg_with(core, &body);
+        stamp(&pkg);
+        let text = part_text(&pkg);
+        let e = ooxml_tree::parse(text.as_bytes()).unwrap().root().unwrap();
+        let e = e.child(NSDC_TERMS, "modified").expect(&text);
+        assert_eq!(e.text(), WANT, "{text}");
+        assert_eq!(e.lookup_prefix("dcterms"), Some(NSDC_TERMS), "{text}");
+        let kind = e.attr_ns(NSXSI, "type");
+        assert_eq!(kind.as_deref(), Some("dcterms:W3CDTF"), "{text}");
+    }
+    let none = pkg_with("", "");
+    stamp(&none);
+    assert!(none.changed_parts().unwrap().is_empty());
+    let twice = "<dcterms:modified>a</dcterms:modified><dcterms:modified>b</dcterms:modified>";
+    for body in ["<a", "<a/>", &office(twice)] {
+        let pkg = pkg_with(core, body);
+        stamp(&pkg);
+        assert!(pkg.changed_parts().unwrap().is_empty(), "{body}");
+    }
+}
+
 /// of's keys are exactly the writable fields, so the op fields and the read
 /// model cannot drift.
 #[test]

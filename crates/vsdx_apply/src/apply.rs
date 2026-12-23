@@ -175,14 +175,15 @@ fn run_in(
     // earlier op changed and a later one restored (an object or page
     // made and deleted again) is not one, and a plan that leaves every
     // part as it was writes nothing.
+    if changed_parts(ws)?.is_empty() {
+        drop_aliases(&mut res.aliases, &dead);
+        return Ok(net_nothing(tx, res, opt));
+    }
+    ooxml_coreprops::stamp_modified(&ws.package(), &ws.core(), tx.ids().now())?;
     let mut parts: Vec<String> = changed_parts(ws)?
         .iter()
         .map(|part| opc::part_key(part))
         .collect();
-    if parts.is_empty() {
-        drop_aliases(&mut res.aliases, &dead);
-        return Ok(net_nothing(tx, res, opt));
-    }
     parts.sort();
     res.parts = parts.clone();
     res.deleted = input_deleted(Input::Package(input_pkg), &res.base, &p.units, &deleted)?;

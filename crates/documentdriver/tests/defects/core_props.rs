@@ -1,5 +1,5 @@
 //! Core properties that cannot be read, or hold a value their type does not
-//! allow.
+//! allow, and the time of the save.
 use crate::files::*;
 use gostd::json;
 
@@ -93,11 +93,72 @@ fn malformed_core_props() {
             }
             let out = f.out();
             ok(&what, &[f.name, "apply", &file, &other, "-o", &out]);
-            assert_eq!(
-                parts(&out).get(PART),
-                parts(&file).get(PART),
-                "{what}: an operation elsewhere changed the part"
-            );
+            let (now, was) = (parts(&out).remove(PART), parts(&file).remove(PART));
+            if detail.is_empty() {
+                // Only the time of the save is new.
+                let now = String::from_utf8(now.unwrap()).unwrap();
+                let was = String::from_utf8(was.unwrap()).unwrap();
+                let (kept, _) = was.split_once("</cp:coreProperties>").unwrap();
+                let added = now.strip_prefix(kept).expect(&what);
+                assert!(added.starts_with("<dcterms:modified "), "{what}: {now}");
+            } else {
+                assert_eq!(now, was, "{what}: an operation elsewhere changed the part");
+            }
         }
+    }
+}
+
+/// A save that changes the document sets modified to the clock's time and
+/// names the part, whatever the operation; a plan that changes nothing
+/// writes nothing, and a document without core properties gets none.
+#[test]
+fn a_save_sets_modified() {
+    let (clock, later) = ("2031-02-03T04:05:06Z", "2032-01-01T00:00:00Z");
+    for f in &FORMATS {
+        let old = r#"<dcterms:modified xsi:type="dcterms:W3CDTF">2001-01-01T00:00:00Z</dcterms:modified>"#;
+        let by = "<cp:lastModifiedBy>Bob</cp:lastModifiedBy>";
+        let body = format!("{HEAD}{by}{old}</cp:coreProperties>");
+        let src = changed(&f.titled(), &[(PART, Some(&body))]);
+        let (other, title) = (f.plan(f.other), f.set_title("T"));
+        let save = |src: &str, plan: &str, clock: &str, more: &[&str]| {
+            let out = f.out();
+            let args = [f.name, "apply", src, plan, "-o", &out, "--clock", clock];
+            let v = ok(f.name, &[&args, more].concat());
+            (out, json::parse(v.as_bytes()).unwrap())
+        };
+        let listed = |v: &json::Value| {
+            let parts = v.get("parts").and_then(json::Value::as_array).unwrap();
+            let is = |p: &json::Value| {
+                p.as_str()
+                    .is_some_and(|p| p.to_ascii_lowercase().ends_with(&PART.to_ascii_lowercase()))
+            };
+            parts.iter().any(is)
+        };
+        let new = body.replace("2001-01-01T00:00:00Z", clock);
+        let (out, v) = save(&src, &other, clock, &[]);
+        assert!(listed(&v), "{}: {v:?}", f.name);
+        assert_eq!(parts(&out)[PART], new.as_bytes(), "{}", f.name);
+        let changed_ids = v.get("changed").and_then(json::Value::as_array).unwrap();
+        assert!(
+            changed_ids.iter().all(|u| u.get("properties").is_none()),
+            "{}: {v:?}",
+            f.name
+        );
+        let (_, v) = save(&src, &other, clock, &["--dry-run"]);
+        assert!(listed(&v), "{}: {v:?}", f.name);
+        // The title set again to what it is changes nothing.
+        let (once, _) = save(&src, &title, clock, &[]);
+        let (twice, v) = save(&once, &title, later, &[]);
+        assert!(!listed(&v), "{}: {v:?}", f.name);
+        assert!(!std::path::Path::new(&twice).exists(), "{}", f.name);
+        // No core properties: none are made.
+        let rels = String::from_utf8(parts(&src).remove("_rels/.rels").unwrap()).unwrap();
+        let at = rels.find("/core-properties\"").unwrap();
+        let from = rels[..at].rfind("<Relationship ").unwrap();
+        let to = at + rels[at..].find("/>").unwrap() + 2;
+        let bare = format!("{}{}", &rels[..from], &rels[to..]);
+        let none = changed(&src, &[(PART, None), ("_rels/.rels", Some(&bare))]);
+        let (out, v) = save(&none, &other, clock, &[]);
+        assert!(!listed(&v) && !parts(&out).contains_key(PART), "{}", f.name);
     }
 }

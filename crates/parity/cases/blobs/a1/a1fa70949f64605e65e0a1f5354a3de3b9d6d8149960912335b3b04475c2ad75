@@ -1,0 +1,1 @@
+{"format":"vsdx","base":"sha256:1af4e2111ed29abbc2ba6c1251b32258727fd5ad5fd026e3fd8835bb8b3e635e","dry_run":true,"aliases":{},"changed":[{"id":"page0/s1","kind":"shape","box":[72,72,144,72],"fill":{"hex":"#FFFFFF"},"line":{"w":0.75,"color":{"hex":"#000000"},"dash":"1"}}],"deleted":[],"hazards":[],"parts":["/docprops/core.xml","/visio/pages/page1.xml"]}

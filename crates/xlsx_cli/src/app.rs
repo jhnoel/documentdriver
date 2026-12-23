@@ -73,6 +73,8 @@ pub(crate) fn create_command() -> cli::Command {
                 &[],
                 "compute formula values with LibreOffice, as apply --recalc",
             ),
+            hidden("seed", "n"),
+            hidden("clock", "rfc3339"),
         ],
         help: CREATE_HELP.into(),
         ..Default::default()

@@ -601,6 +601,7 @@ fn fold_operations(
             ..Default::default()
         });
     }
+    ooxml_coreprops::stamp_modified(ws.package(), ws.core(), now)?;
     // The repaired ids and the created paragraphs' ids are written now.
     if let Err(err) = ws.finish() {
         return Ok(Folded::refused(rep, diag("package_write", err.to_string())));

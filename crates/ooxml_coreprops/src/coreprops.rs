@@ -35,8 +35,8 @@ pub struct Field {
 /// ooxmlexport/custom-properties.docx of DOCX_CORPUS each list title,
 /// subject, creator, keywords, ..., created, modified, category,
 /// contentStatus in this order). last_modified_by, revision, created and
-/// modified record what an application did; the tool never decides them,
-/// so document.set_properties does not write them.
+/// modified record what an application did, so document.set_properties
+/// does not write them; a save sets modified (stamp_modified).
 pub static FIELDS: &[Field] = &[
     f("title", NSDC, "dc", "title", true),
     f("subject", NSDC, "dc", "subject", true),
