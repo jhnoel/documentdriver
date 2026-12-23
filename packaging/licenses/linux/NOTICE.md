@@ -29,8 +29,8 @@ three files below, and from Ubuntu at
 
 The source of documentdriver is at
 <https://github.com/jhnoel/documentdriver>, under the Apache License 2.0. To link
-the program with a glibc you changed, check out the release's tag, put your
-`libc.a` and its companions in place of the ones `tools/rust-release.sh` unpacks
-(the function `glibc` there), and run
+the program with a glibc you changed, check out the release's tag and, in
+`tools/rust-release.sh`, make the function `glibc` print a directory of yours. It
+needs the files that function takes from Ubuntu's packages. Then run
 `tools/rust-release.sh VERSION OUT linux-amd64` or `linux-arm64`. You may modify
 the program for your own use and reverse engineer it to debug such changes.
