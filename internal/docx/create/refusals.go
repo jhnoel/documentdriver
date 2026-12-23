@@ -13,11 +13,11 @@ type Errors []*Error
 
 // Error joins the messages.
 func (es Errors) Error() string {
-	parts := make([]string, len(es))
-	for i, e := range es {
-		parts[i] = e.Error()
+	var b strings.Builder
+	for _, e := range es {
+		b.WriteString("; " + e.Error())
 	}
-	return strings.Join(parts, "; ")
+	return strings.TrimPrefix(b.String(), "; ")
 }
 
 // withRefusals is refusal err of input together with every other style

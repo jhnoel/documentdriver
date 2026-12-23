@@ -24,8 +24,9 @@ stdin) and writes it to the file named by -o, which is required unless
             " shows (",
             &cli::spell("docx", "help html"),
             r#"). The
-result names the file and its hash: {"dry_run", "saved", "new_base"};
-use new_base as the base of a plan on the new document.
+result names the file and its hash, the base of a plan on the new
+document, and counts its body: {"dry_run", "saved", "new_base",
+"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
 "#,
             &docx_create::scope(),
@@ -44,6 +45,20 @@ struct CreateResult {
     saved: String,
     #[tag(json = "new_base,omitempty")]
     new_base: String,
+    #[tag(json = "contents")]
+    contents: CreateContents,
+}
+
+/// CreateContents is what create says of the new document's body: how many
+/// paragraphs and pictures it has, and its tables by address.
+#[derive(Default, godrive::ToJson)]
+struct CreateContents {
+    #[tag(json = "paragraphs")]
+    paragraphs: i64,
+    #[tag(json = "tables")]
+    tables: Vec<String>,
+    #[tag(json = "figures")]
+    figures: i64,
 }
 
 /// html_text is the HTML as text. Bytes that are not UTF-8 are refused as
@@ -81,7 +96,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
         docx_apply::read_input(&p.args[0])
     };
     let html = html.map_err(|err| cli::err!(cli::CODE_IO, "", "read the HTML: {err}"))?;
-    let doc = docx_create::build(html_text(&html)?).map_err(|err| {
+    let (doc, written) = docx_create::build_counted(html_text(&html)?).map_err(|err| {
         if let Some(several) = err.with_as(docx_create::Errors::clone) {
             let entry = |e: docx_create::Error| cli::Error::new(&e.code, &e.path, e.msg);
             return cli::Errors(several.0.into_iter().map(entry).collect()).into();
@@ -98,6 +113,11 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     })?;
     let mut result = CreateResult {
         dry_run,
+        contents: CreateContents {
+            paragraphs: written.paragraphs,
+            tables: (1..=written.tables).map(|n| format!("table:{n}")).collect(),
+            figures: written.figures,
+        },
         ..Default::default()
     };
     if !dry_run {

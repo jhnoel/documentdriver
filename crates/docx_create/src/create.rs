@@ -81,6 +81,42 @@ pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
     build_at(input, None)
 }
 
+/// Written counts what a new document's body holds: its paragraphs, those
+/// in table cells included, its tables, nested ones included, and its
+/// pictures.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    pub paragraphs: i64,
+    pub tables: i64,
+    pub figures: i64,
+}
+
+impl Written {
+    /// count counts what body holds.
+    fn count(&mut self, body: Node) {
+        body.walk(&mut |n| {
+            if is_w(n, "p") {
+                self.paragraphs += 1;
+            } else if is_w(n, "tbl") {
+                self.tables += 1;
+            } else if is_w(n, "drawing") {
+                self.figures += 1;
+                return false;
+            }
+            true
+        });
+    }
+}
+
+/// BuildCounted is Build with what the document holds.
+pub fn build_counted(input: &str) -> std::result::Result<(Vec<u8>, Written), gostd::Error> {
+    let mut w = Written::default();
+    match build_first(input, &mut w, None) {
+        Ok(out) => Ok((out, w)),
+        Err(err) => Err(with_refusals(input, err)),
+    }
+}
+
 /// BuildAt is Build that calls mark (when not nil) where it holds the most
 /// (the lowered paragraphs; the filled package; the gate's check), for the
 /// memory budget (laws.WithinMemory).
@@ -88,12 +124,14 @@ pub fn build_at(
     input: &str,
     mark: Option<&mut dyn FnMut(&str)>,
 ) -> std::result::Result<Vec<u8>, gostd::Error> {
-    build_first(input, mark).map_err(|err| with_refusals(input, err))
+    build_first(input, &mut Written::default(), mark).map_err(|err| with_refusals(input, err))
 }
 
-/// build_first is BuildAt stopping at the first refusal.
+/// build_first is BuildAt stopping at the first refusal, counting what it
+/// writes in w.
 fn build_first(
     input: &str,
+    w: &mut Written,
     mark: Option<&mut dyn FnMut(&str)>,
 ) -> std::result::Result<Vec<u8>, gostd::Error> {
     let mut mark = mark;
@@ -147,7 +185,7 @@ fn build_first(
             "create html produced no content: it needs at least one paragraph",
         ));
     }
-    let out = fill(&template()?, input, secs, &mut lists, &read, &mut mark)?;
+    let out = fill(&template()?, input, secs, &mut lists, &read, w, &mut mark)?;
     if let Err(err) = docx_integrity::gate_created_at(&out, Some(&mut mark)) {
         return Err(gostd::Error::of(Error {
             code: "invalid_output".into(),
@@ -277,13 +315,15 @@ pub(crate) fn content_refusal(err: gostd::Error) -> gostd::Error {
 /// an empty one when it has none), its headers and footers as new parts
 /// referenced from its section properties, w:titlePg for a first-page
 /// section, the document's even and odd headers when a story is even, and
-/// read's notes (read) where their references stand.
+/// read's notes (read) where their references stand. It counts the body in
+/// written.
 pub(crate) fn fill(
     tpl: &[u8],
     input: &str,
     secs: Vec<Section>,
     lists: &mut Lists,
     read: &Rc<docx_build::ReadNotes>,
+    written: &mut Written,
     mark: &mut dyn FnMut(&str),
 ) -> std::result::Result<Vec<u8>, gostd::Error> {
     let pkg = opc::open_bytes(tpl, opc::default_limits())?;
@@ -360,6 +400,7 @@ pub(crate) fn fill(
     // Finish gives every new paragraph its id.
     ws.finish()?;
     ws.verify()?;
+    written.count(body);
     mark("create filled");
     let mut b = Vec::new();
     pkg.write_zip(&mut b)?;

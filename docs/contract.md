@@ -2202,9 +2202,13 @@ package); only a file it cannot open fails, with `io`. It is the check for a doc
 means, such as its XML by hand: a fault it reports, old or new, can
 then be fixed there.
 
-**docx** `create` prints `{"dry_run", "saved", "new_base"}`: the file
-written and its hash, to use as the `base` of a plan on the new
-document. With `--dry-run` it checks the HTML and writes nothing. Its
+**docx** `create` prints `{"dry_run", "saved", "new_base", "contents"}`:
+the file written, its hash, to use as the `base` of a plan on the new
+document, and what its body holds, `{"paragraphs": 12, "tables":
+["table:1", "table:2"], "figures": 1}`: the number of paragraphs (those
+in table cells, and an empty one a last table needs after it, included),
+the tables' addresses in document order (nested ones included) and the
+number of pictures. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
 `invalid_operation` and a path into the HTML (`html<footnote>`,
 `html@class`; `html@data-style` when the style was written as read

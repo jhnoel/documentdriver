@@ -58,22 +58,56 @@ func refuse(path, format string, args ...any) error {
 // (Errors).
 func Build(input string) ([]byte, error) { return BuildAt(input, nil) }
 
+// Written counts what a new document's body holds: its paragraphs, those
+// in table cells included, its tables, nested ones included, and its
+// pictures.
+type Written struct {
+	Paragraphs, Tables, Figures int
+}
+
+// BuildCounted is Build with what the document holds.
+func BuildCounted(input string) ([]byte, Written, error) {
+	var w Written
+	out, err := buildAt(input, &w, func(string) {})
+	if err != nil {
+		return nil, Written{}, withRefusals(input, err)
+	}
+	return out, w, nil
+}
+
+// count counts what body holds.
+func (w *Written) count(body *tree.Node) {
+	body.Walk(func(n *tree.Node) bool {
+		switch {
+		case model.IsW(n, "p"):
+			w.Paragraphs++
+		case model.IsW(n, "tbl"):
+			w.Tables++
+		case model.IsW(n, "drawing"):
+			w.Figures++
+			return false
+		}
+		return true
+	})
+}
+
 // BuildAt is Build that calls mark (when not nil) where it holds the most
 // (the lowered paragraphs; the filled package; the gate's check), for the
 // memory budget (laws.WithinMemory).
 func BuildAt(input string, mark func(string)) ([]byte, error) {
-	out, err := buildAt(input, mark)
+	if mark == nil {
+		mark = func(string) {}
+	}
+	out, err := buildAt(input, &Written{}, mark)
 	if err != nil {
 		return nil, withRefusals(input, err)
 	}
 	return out, nil
 }
 
-// buildAt is BuildAt stopping at the first refusal.
-func buildAt(input string, mark func(string)) ([]byte, error) {
-	if mark == nil {
-		mark = func(string) {}
-	}
+// buildAt is BuildAt stopping at the first refusal, counting what it
+// writes in w.
+func buildAt(input string, w *Written, mark func(string)) ([]byte, error) {
 	if msg := cli.CharFault("html", input); msg != "" {
 		return nil, refuse("html", "%s", msg)
 	}
@@ -134,7 +168,7 @@ func buildAt(input string, mark func(string)) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := fill(tpl, input, secs, lists, read, mark)
+	out, err := fill(tpl, input, secs, lists, read, w, mark)
 	if err != nil {
 		return nil, err
 	}
@@ -243,8 +277,9 @@ func contentRefusal(err error) error {
 // an empty one when it has none), its headers and footers as new parts
 // referenced from its section properties, w:titlePg for a first-page
 // section, the document's even and odd headers when a story is even, and
-// read's notes (read) where their references stand.
-func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *build.ReadNotes, mark func(string)) ([]byte, error) {
+// read's notes (read) where their references stand. It counts the body in
+// w.
+func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *build.ReadNotes, w *Written, mark func(string)) ([]byte, error) {
 	pkg, err := opc.OpenBytes(tpl, opc.DefaultLimits())
 	if err != nil {
 		return nil, err
@@ -319,6 +354,7 @@ func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *bu
 	if err := ws.Verify(); err != nil {
 		return nil, err
 	}
+	w.count(body)
 	mark("create filled")
 	var b bytes.Buffer
 	if err := pkg.WriteZip(&b); err != nil {
