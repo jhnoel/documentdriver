@@ -139,7 +139,6 @@ impl Search<'_> {
         }
         let ids = self.ids.get_or_init(|| addresses(self.st));
         let Some(at) = ids.get(&p) else {
-            self.st.pkg.note(part, "text that matches is in a paragraph without a w14:paraId: it has no address, so no operation can name it; in a header or footer, header.set and footer.set replace the whole");
             return false;
         };
         let n = self.matches.len();
