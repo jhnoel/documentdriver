@@ -87,6 +87,9 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		for _, r := range Own(p, isRecord) {
 			add(convEntry{node: r, para: p})
 		}
+		if m := NumberingMark(p); m != nil {
+			add(convEntry{node: m, para: p})
+		}
 	}
 	for _, row := range model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "tr") }) {
 		for _, m := range model.RowRevisions(row) {

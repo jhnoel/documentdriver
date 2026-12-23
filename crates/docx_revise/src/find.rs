@@ -11,7 +11,8 @@ pub(crate) fn is_property_record(n: Node) -> bool {
 /// Revisions lists the revisions under scope in the order docxdriver's
 /// listing gives them (revisions.rs collect_revisions_in): per paragraph
 /// (Paragraphs) its content wrappers, its paragraph-mark insertion and
-/// deletion, and the property records inside it; then the table rows'
+/// deletion, the property records inside it, and the mark of its inserted
+/// numbering; then the table rows'
 /// insertions and deletions; then the changes docxdriver leaves out
 /// (StructureRevisions). The stored copies of text boxes are left out.
 pub fn revisions(scope: impl Into<Option<Node>>) -> Vec<Node> {
@@ -25,6 +26,7 @@ pub fn revisions(scope: impl Into<Option<Node>>) -> Vec<Node> {
         out.extend(docx_model::paragraph_mark_ins(p.node));
         out.extend(docx_model::paragraph_mark_del(p.node));
         out.extend(own(p.node, &mut is_property_record));
+        out.extend(numbering_mark(p.node));
     }
     for row in shown(scope, &boxes, &mut |n| docx_model::is_w(n, "tr")) {
         out.extend(docx_model::row_revisions(row));
@@ -63,6 +65,14 @@ pub fn paragraphs(scope: Node, boxes: &TextBoxes) -> Vec<Paragraph> {
         add(p, &held, &mut out);
     }
     out
+}
+
+/// NumberingMark returns the w:ins of paragraph p's w:numPr, which records
+/// that its numbering was inserted, or None.
+pub fn numbering_mark(p: Node) -> Option<Node> {
+    ["pPr", "numPr", "ins"]
+        .into_iter()
+        .try_fold(p, docx_model::child_w)
 }
 
 /// Own returns the descendants of paragraph p that keep picks, those

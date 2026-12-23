@@ -159,6 +159,16 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
                 String::new(),
             ));
         }
+        if let Some(m) = docx_revise::numbering_mark(p.node) {
+            out.push(entry_for(
+                m,
+                Some(p.node),
+                m.local(),
+                p.index,
+                "numbering".into(),
+                String::new(),
+            ));
+        }
     }
     for row in docx_revise::shown(container, &boxes, &mut |n| docx_model::is_w(n, "tr")) {
         for m in docx_model::row_revisions(row) {

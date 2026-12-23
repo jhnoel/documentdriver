@@ -3519,7 +3519,8 @@ Settled 2026-11-13.
 - Both the listing and `revision:n` go by one list (`revise.Revisions`):
   the revisions of the story's paragraphs, the row marks, then, in
   document order, the changes of tables, rows, cells and sections
-  (`revise.StructureRevisions`), which docxdriver leaves out. `at` gives
+  (`revise.StructureRevisions`), which docxdriver leaves out. So it leaves
+  out the `w:ins` of a `w:numPr`, which follows its paragraph's records. `at` gives
   what one changed, from `view.TablePositions`, as the markup shows it.
 - A row with both `w:ins` and `w:del` is two revisions, each settled by
   its own author and id; the row goes with either's removing side.

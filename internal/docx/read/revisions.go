@@ -113,6 +113,9 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 			kind, _ := revisionKind(n)
 			out = append(out, entryFor(n, p.Node, kind, p.Index, loc(0, 0), ""))
 		}
+		if m := revise.NumberingMark(p.Node); m != nil {
+			out = append(out, entryFor(m, p.Node, m.Local(), p.Index, "numbering", ""))
+		}
 	}
 	rows := revise.Shown(container, boxes, func(n *tree.Node) bool { return model.IsW(n, "tr") })
 	for _, row := range rows {

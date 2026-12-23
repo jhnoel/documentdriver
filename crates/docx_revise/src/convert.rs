@@ -113,6 +113,9 @@ pub fn convert(
         for r in own(p, &mut is_record) {
             add(entry(r));
         }
+        if let Some(m) = numbering_mark(p) {
+            add(entry(m));
+        }
     }
     for row in docx_model::descendants(scope, &mut |n| docx_model::is_w(n, "tr")) {
         for m in docx_model::row_revisions(row) {

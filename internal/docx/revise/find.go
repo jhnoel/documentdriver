@@ -13,7 +13,8 @@ func isPropertyRecord(n *tree.Node) bool { return isRecord(n) }
 // Revisions lists the revisions under scope in the order docxdriver's
 // listing gives them (revisions.rs collect_revisions_in): per paragraph
 // (Paragraphs) its content wrappers, its paragraph-mark insertion and
-// deletion, and the property records inside it; then the table rows'
+// deletion, the property records inside it, and the mark of its inserted
+// numbering; then the table rows'
 // insertions and deletions; then the changes docxdriver leaves out
 // (StructureRevisions). The stored copies of text boxes are left out.
 func Revisions(scope *tree.Node) []*tree.Node {
@@ -29,6 +30,9 @@ func Revisions(scope *tree.Node) []*tree.Node {
 			}
 		}
 		out = append(out, Own(p.Node, isPropertyRecord)...)
+		if m := NumberingMark(p.Node); m != nil {
+			out = append(out, m)
+		}
 	}
 	for _, row := range Shown(scope, boxes, func(n *tree.Node) bool { return model.IsW(n, "tr") }) {
 		out = append(out, model.RowRevisions(row)...)
@@ -59,6 +63,18 @@ func Paragraphs(scope *tree.Node, boxes *model.TextBoxes) []model.Paragraph {
 		add(p)
 	}
 	return out
+}
+
+// NumberingMark returns the w:ins of paragraph p's w:numPr, which records
+// that its numbering was inserted, or nil.
+func NumberingMark(p *tree.Node) *tree.Node {
+	n := p
+	for _, local := range []string{"pPr", "numPr", "ins"} {
+		if n = model.ChildW(n, local); n == nil {
+			return nil
+		}
+	}
+	return n
 }
 
 // Own returns the descendants of paragraph p that keep picks, those

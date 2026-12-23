@@ -68,7 +68,7 @@ fn boxes_body() -> String {
 
 /// reviewed is the review of the operation op in mode on the document at
 /// path.
-fn reviewed(path: &str, mode: &str, op: &str) -> ApplyResult {
+pub(crate) fn reviewed(path: &str, mode: &str, op: &str) -> ApplyResult {
     let base = docx_read::source_hash(&read_file(path));
     let text = format!(r#"{{"base":"{base}","author":"Cy","change_mode":"{mode}","ops":[{op}]}}"#);
     let opt = Options {

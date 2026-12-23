@@ -2094,7 +2094,9 @@ from the same table.
   and shows `""`; an `author` selection takes it with that author's
   changes in the table. A change inside a text box (§7) has the address
   of its paragraph there in `paragraph`. Accepting a `cellMerge` gives the cell the merge
-  it records, rejecting it the one before. The tool
+  it records, rejecting it the one before. Numbering a paragraph was given
+  is an `ins` with the `locator` `numbering`: accepting it, or converting
+  it, keeps the numbering, rejecting it removes it. The tool
   writes revision ids unique across the package, as Word does; when an
   input gives one id to several revisions, `revision:n` names none of
   them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`
