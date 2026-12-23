@@ -56,8 +56,10 @@ here as its exception.
   not repair, normalise or tidy what no operation touched.
   Exceptions: what `create` puts in a new document, listed in `help
   create`; a default the file format defines; the name of a pptx object
-  added without one, the colour of a pptx line given none (9.5), and a built-in
-  Word style a docx plan uses that the document lacks (8.5).
+  added without one, the colour of a pptx line given none (9.5), a built-in
+  Word style a docx plan uses that the document lacks (8.5), the notes
+  master of a deck that has none when notes are first written (9.5),
+  and the name of a table copied with its sheet (10.5).
 - **P3 Defects never block unrelated work.** A defect the input already
   had stops only an operation whose own target is unreadable, at that
   operation (`unreadable_target`). Checks stop the tool from adding a
@@ -970,7 +972,9 @@ listing the sites it has. An object whose stored id is empty or holds
 - A line given a width, a dash or an end but no colour, and a new
   connector given no line, is drawn in the theme's text colour, as
   PowerPoint draws one; `"line":"none"` leaves it undrawn.
-- A glued end needs no point of its own (`from`, `to`). A glued
+- A glued end needs no point of its own (`from`, `to`).
+- `slide.set_speaker_notes` on a deck without a notes master adds
+  PowerPoint's own, as PowerPoint does; `parts` lists it. A glued
   end given a point off its site is written there and reported
   (`stale_connector`).
 - `rot` is degrees clockwise, stored modulo 360. A new `crop` may be
@@ -1105,6 +1109,9 @@ renumbers what follows it for later operations.
   thread with the cell; a comment in a deleted row or column is removed
   and shown by the result. Still refused: a form control in the same
   drawing, and a comments part two sheets share.
+- `sheet.duplicate` copies the sheet's tables, each under a new name
+  made as Excel makes one, with the copy's own references pointing to
+  the copied table; `changed` lists them.
 - A set over a range replaces what lies wholly inside it and refuses
   what crosses its edge; the tool does not cut a hyperlink, validation
   or block of rules.
