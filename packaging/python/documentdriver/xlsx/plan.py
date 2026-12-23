@@ -887,7 +887,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+        Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A workbook with no core properties part gets one.
 
         example:
           plan.document_set_properties(title="Budget 2025", creator="Finance")

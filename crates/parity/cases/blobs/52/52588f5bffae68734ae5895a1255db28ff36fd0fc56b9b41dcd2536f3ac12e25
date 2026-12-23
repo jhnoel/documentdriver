@@ -1,7 +1,7 @@
 {"format":"pptx",
  "base": "sha256:1549d435b3d86f331b0d67167ef439b28486140b1b7838fdf66a6bb632e6a9aa",
  "units": "pt",
- "new_base": "sha256:8f5d0481c7ef3b48beef42640207abd3d313cd60368962186794fc62f93cb2aa",
+ "new_base": "sha256:5ff19fd5a7c57075dc2e398021745a6e4bdef0572a5a61bc923ff33796f104da",
  "dry_run": false,
  "saved": "out.pptx",
  "aliases": {},
@@ -10,6 +10,6 @@
  ],
  "deleted": [],
  "hazards": [],
- "parts": ["/ppt/slides/slide1.xml"],
- "unchanged": {"parts":34}
+ "parts": ["/docProps/core.xml","/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":33}
 }

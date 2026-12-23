@@ -273,9 +273,9 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     opt.mark("operations done");
     ws.finish()
         .map_err(|err| finish_refusal(err, ws.at_fault()))?;
-    let mut changed = ws.package().changed_parts()?;
-    res.unchanged = plan::Unchanged::of(&ws.package(), &changed);
-    if changed.is_empty() {
+    let untouched = ws.package().changed_parts()?;
+    if untouched.is_empty() {
+        res.unchanged = plan::Unchanged::of(&ws.package(), &untouched);
         // A plan that changes nothing writes nothing.
         if !opt.dry_run {
             res.new_base.clone_from(&res.base);
@@ -283,6 +283,9 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
         res.units.clear();
         return Ok(res);
     }
+    ooxml_coreprops::stamp_modified(&ws.package(), &ws.core(), tx.0.ids().now())?;
+    let mut changed = ws.package().changed_parts()?;
+    res.unchanged = plan::Unchanged::of(&ws.package(), &changed);
     changed.sort();
     // The output asks for it when a plan or the input did.
     let input_stale = ws.input_full_calc();

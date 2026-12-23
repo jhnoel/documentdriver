@@ -1857,7 +1857,7 @@ export interface DocumentSetEvenOddHeaders {
 /**
  * document.set_properties
  *
- * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
+ * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Supply agreement", "creator": "Legal"}

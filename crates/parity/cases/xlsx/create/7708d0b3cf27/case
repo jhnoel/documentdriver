@@ -1,11 +1,13 @@
 arg xlsx
 arg create
-arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
 arg -o
 arg out.xlsx
+arg plan.json
 in 0a858ad72b4dbb6f197f38d843e55af09838e8afff26923e40f56e99fc88a80b plan.json
 ops document.set_properties
 exit 0
-stdout e692e647094c88058c6a60ace897e6a2c110b54bb30a6e79f8e6772192488e01
+stdout 95599a2cece632e6829cf12d00df92f55b733f3805b2ad2d12de4a0271186404
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-out 932b47407474721db381ac1590f8a59da827fe6da89e5c0afe2b52d42f245c92 out.xlsx
+out 90b2bebdc6cf0643db53bd73bcb60ff2dbab15c25157353d8b259141c8ed4c93 out.xlsx

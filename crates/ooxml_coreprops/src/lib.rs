@@ -22,9 +22,11 @@
 #![forbid(unsafe_code)]
 
 mod coreprops;
+mod modified;
 mod write;
 
 pub use coreprops::*;
+pub use modified::*;
 pub use write::*;
 
 #[cfg(test)]

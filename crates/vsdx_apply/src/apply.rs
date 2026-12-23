@@ -175,14 +175,15 @@ fn run_in(
     // earlier op changed and a later one restored (an object or page
     // made and deleted again) is not one, and a plan that leaves every
     // part as it was writes nothing.
+    if changed_parts(ws)?.is_empty() {
+        drop_aliases(&mut res.aliases, &dead);
+        return Ok(net_nothing(tx, res, input_pkg, opt));
+    }
+    ooxml_coreprops::stamp_modified(&ws.package(), &ws.core(), tx.ids().now())?;
     let mut parts: Vec<String> = changed_parts(ws)?
         .iter()
         .map(|part| opc::part_key(part))
         .collect();
-    if parts.is_empty() {
-        drop_aliases(&mut res.aliases, &dead);
-        return Ok(net_nothing(tx, res, input_pkg, opt));
-    }
     parts.sort();
     res.unchanged = Some(plan::Unchanged::of(&ws.package(), &parts));
     res.parts = parts.clone();
@@ -785,7 +786,8 @@ pub(crate) fn finish_units(
         }
     }
     let mut properties = summary.properties;
-    properties.retain(|key, value| before.properties.get(key) != Some(value));
+    // The time of the save is every changing plan's, not a change of this one.
+    properties.retain(|key, value| key != "modified" && before.properties.get(key) != Some(value));
     if !properties.is_empty() {
         let entry = DocumentEntry {
             id: plan::DOCUMENT,

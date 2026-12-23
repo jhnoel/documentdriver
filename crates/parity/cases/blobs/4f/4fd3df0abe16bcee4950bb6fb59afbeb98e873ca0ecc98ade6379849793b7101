@@ -10,6 +10,6 @@
  "hazards": [
   {"kind":"stale_connector","at":"slide1/s6","new":true,"reason":"off_site","detail":"end is 441.26 pt from s4:2"}
  ],
- "parts": ["/ppt/slides/slide1.xml"],
- "unchanged": {"parts":13}
+ "parts": ["/docProps/core.xml","/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":12}
 }

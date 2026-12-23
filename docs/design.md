@@ -438,10 +438,12 @@ specs and table in `plan.go`; see the pptx paragraph below). Decisions:
   added through the format's own part writer (the `coreprops.AddPart`
   callback), since only the formats' edit layers may add parts.
 - **Values.** Only title, subject, creator, keywords, description,
-  category and content_status are written; `created`, `modified`,
-  `last_modified_by` and `revision` are read only and never updated on
-  save (a tool that set `modified` would decide a fact; owner
-  question). `""` writes an empty element (Office's form for an unset
+  category and content_status are written by a plan; `created`,
+  `modified`, `last_modified_by` and `revision` are read only. A save
+  that changes the document sets `modified` to the time of the save
+  (owner decision; `docs/contract.md`, 5.7), in every format through
+  `ooxml_coreprops::stamp_modified`, called once the operations have run
+  and only when they changed a part; the other three are never updated. `""` writes an empty element (Office's form for an unset
   property); there is no removal. An unchanged value declares nothing,
   so identity writes no part.
 - **Defects.** A part that is not well formed, has another root, or a
