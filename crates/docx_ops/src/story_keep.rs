@@ -153,7 +153,7 @@ impl Env {
                     )),
                     ..Default::default()
                 };
-                ReplaceParagraph::default().replace_content(
+                ReplaceParagraph::default().replace_whole(
                     self,
                     h,
                     &t,

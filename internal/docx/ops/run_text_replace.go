@@ -7,6 +7,7 @@ type ReplaceText struct {
 	With       string           "json:\"with\" doc:\"Plain text: a tab is \\\\t, a line break \\\\n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.\""
 	Occurrence *Whole           `json:"occurrence" default:"null"`
 	All        bool             "json:\"all,omitzero\" default:\"false\" doc:\"Replace every match of `select` in the paragraph. Not with `occurrence`.\""
+	Redline    *Redline         `json:"redline" default:"null" doc:"How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."`
 }
 
 // opTextReplace is text.replace's entry in the operation table.
@@ -26,6 +27,7 @@ var opTextReplace = OpDef{
 // comment, field, drawing, note or content control is refused; in direct
 // mode so is one overlapping a tracked change or a comment range.
 func (o *ReplaceText) Run(env *Env) error {
+	env.useRedline(o.Redline)
 	t, err := env.textTargetOf(o.At)
 	if err != nil {
 		return err

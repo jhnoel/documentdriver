@@ -11,13 +11,37 @@ import (
 // CanonicalJSON is the plan's canonical JSON: keys sorted, nulls left
 // out, values normalised, Points as an integer when whole, SignedPoints
 // and other floats as formatFloat writes them, no HTML or U+2028/U+2029
-// escaping. Its hash seeds the ids an apply makes, so a change to these
-// bytes changes the ids of every output. The plan must come from
+// escaping. Its hash, without the redline fields (SeedJSON), seeds the
+// ids an apply makes, so a change to these bytes changes the ids of every
+// output. The plan must come from
 // ParsePlan or NewPlan.
 func (p *Plan) CanonicalJSON() string {
 	var b strings.Builder
 	writeCanonical(&b, encodeStruct(reflectOf(p)))
 	return b.String()
+}
+
+// SeedJSON is the canonical JSON whose hash seeds the ids an apply makes:
+// the plan's without its redline fields, so the same edits get the same
+// ids however they are marked.
+func (p *Plan) SeedJSON() string {
+	v := encodeStruct(reflectOf(p))
+	v.drop("redline")
+	for i := range v.m {
+		if v.m[i].key == "ops" {
+			for _, op := range v.m[i].val.a {
+				op.drop("redline")
+			}
+		}
+	}
+	var b strings.Builder
+	writeCanonical(&b, v)
+	return b.String()
+}
+
+// drop removes the members named key from object v.
+func (v *value) drop(key string) {
+	v.m = slices.DeleteFunc(v.m, func(m member) bool { return m.key == key })
 }
 
 // writeCanonical writes v compactly, object members sorted by key.

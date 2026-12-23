@@ -15,6 +15,9 @@ type Plan struct {
 	Author string `json:"author"`
 	// ChangeMode is track or direct.
 	ChangeMode ChangeMode `json:"change_mode"`
+	// Redline is how the operations mark their replacements in track mode:
+	// auto (also when empty) or exact.
+	Redline Redline `json:"redline,omitzero" plan:"optional"`
 	// Styles declares new styles before the operations.
 	Styles []StyleDefinition `json:"styles,omitzero" plan:"optional"`
 	// Ops are the operations, in order.
