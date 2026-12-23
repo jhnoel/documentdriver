@@ -2082,7 +2082,18 @@ from the same table.
   `revision:n` names the one revision with that id among those `read
   --kind revisions` lists: the body's, then the headers' and footers',
   then the footnotes' and endnotes' (each listed with its `part`), so
-  the `data-revision` a note's markup shows is its address too. The tool
+  the `data-revision` a note's markup shows is its address too. The list
+  holds every tracked change of text, paragraphs, rows, cells, tables and
+  sections, each with its `author` and its `kind`, the name of its
+  element (`ins`, `del`, `rPrChange`, `tblPrChange`, `tcPrChange`,
+  `cellIns`, `cellDel`, `cellMerge`, `sectPrChange`, …). A change of a
+  body table, row, cell or section has the address of what it changes in
+  `at` (`table:1/row:2/cell:1`, `section:final`). A row one author
+  inserted and another deleted is two revisions, each settled as its own
+  author's. A change of a table's grid (`tblGridChange`) stores no author
+  and shows `""`; an `author` selection takes it with that author's
+  changes in the table. Accepting a `cellMerge` gives the cell the merge
+  it records, rejecting it the one before. The tool
   writes revision ids unique across the package, as Word does; when an
   input gives one id to several revisions, `revision:n` names none of
   them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`

@@ -700,7 +700,7 @@ func rowspanOf(rows [][]cellInfo, ri int, gridStart uint32) uint32 {
 // shownRows returns the rows of table t read shows, those inside content
 // controls and custom XML included, and each one's cells. A row's
 // properties, revision and address are read from its own node: only the
-// table's child rows have an address (tablePositions).
+// table's child rows have an address (TablePositions).
 func shownRows(t *tree.Node) (nodes []*tree.Node, cells [][]cellInfo) {
 	nodes = TableRows(t)
 	for _, r := range nodes {

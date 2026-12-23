@@ -48,7 +48,7 @@ import (
 //     sections' own reads): a changed block that holds one of them, or a
 //     render of candidates that shows a note reference, takes the full
 //     comparison;
-//   - table numbers (data-table, tablePositions): they are on table, row
+//   - table numbers (data-table, TablePositions): they are on table, row
 //     and cell elements, never in a paragraph's read;
 //   - complex fields (fieldInstructions) and comment ranges: read per
 //     paragraph group, which in the markup view is the paragraph;

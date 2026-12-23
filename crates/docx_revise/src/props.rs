@@ -33,8 +33,8 @@ pub(crate) fn is_record(n: Node) -> bool {
 
 /// settledSnapshot returns the snapshot property-change record n keeps (""
 /// for none) when n is a record Settle resolves: every isRecord, and a
-/// w:tblPrExChange, which the revision listing and Convert leave out.
-fn settled_snapshot(n: Node) -> Option<&'static str> {
+/// w:tblPrExChange, which the listing gives among the table changes (structure_revisions).
+pub(crate) fn settled_snapshot(n: Node) -> Option<&'static str> {
     if docx_model::is_w(n, "tblPrExChange") {
         return Some("tblPrEx");
     }
@@ -146,7 +146,8 @@ impl Settler {
         // The mark's current revision, when this settle leaves it pending
         // (another author's, under a narrowed selection), stays in place: it
         // is CT_ParaRPr's first child, before the restored properties. A row's
-        // and a cell's marker this settle leaves pending stays the same way, after the restored properties.
+        // and a cell's marker this settle leaves pending stays the same way, after the restored properties,
+        // and so does a cell's w:cellMerge until merges settles it.
         let markers = markers_of(inner);
         old.retain(|&c| !is_any_w(c, markers));
         let mut current = parent.children();
@@ -158,9 +159,11 @@ impl Settler {
             "sectPr" => &["headerReference", "footerReference"],
             _ => &[],
         };
-        let (mut retained, replaced): (Vec<Node>, Vec<Node>) = current
-            .into_iter()
-            .partition(|&c| is_any_w(c, kept) || (is_any_w(c, markers) && !self.picked(c)));
+        let (mut retained, replaced): (Vec<Node>, Vec<Node>) =
+            current.into_iter().partition(|&c| {
+                is_any_w(c, kept)
+                    || is_any_w(c, markers) && (!self.picked(c) || docx_model::is_w(c, "cellMerge"))
+            });
         // Imported documents can put sectPr before rPr: the CT_PPr tail goes
         // back in schema order.
         retained.sort_by_key(|&c| docx_model::is_w(c, "sectPr"));

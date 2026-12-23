@@ -256,11 +256,27 @@ func RowRevision(row *tree.Node) *tree.Node {
 	return ChildW(trpr, "del")
 }
 
+// RowRevisions returns a table row's w:trPr/w:ins and w:del markers,
+// the insertion first: a row one author inserted and another deleted has
+// both.
+func RowRevisions(row *tree.Node) []*tree.Node {
+	trpr := ChildW(row, "trPr")
+	if trpr == nil {
+		return nil
+	}
+	var out []*tree.Node
+	for _, local := range []string{"ins", "del"} {
+		if m := ChildW(trpr, local); m != nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // RowGoes reports whether settling removes row: a deleted row on accept,
 // an inserted row on reject.
 func RowGoes(row *tree.Node, accept bool) bool {
-	m := RowRevision(row)
-	return m != nil && IsW(m, "del") == accept
+	return slices.ContainsFunc(RowRevisions(row), func(m *tree.Node) bool { return IsW(m, "del") == accept })
 }
 
 // ParagraphText returns the paragraph's text in view v: the text read

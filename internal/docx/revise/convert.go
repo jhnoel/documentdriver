@@ -83,7 +83,7 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		}
 	}
 	for _, row := range model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "tr") }) {
-		if m := model.RowRevision(row); m != nil {
+		for _, m := range model.RowRevisions(row) {
 			add(convEntry{node: m, para: row, row: true})
 		}
 	}
@@ -204,17 +204,21 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		// One scan: accepting a record removes it with its snapshot,
 		// which never brings another into view.
 		records := model.Descendants(scope, func(n *tree.Node) bool {
-			cell := (model.IsW(n, "cellIns") || model.IsW(n, "cellDel") || model.IsW(n, "cellMerge")) &&
-				n.Parent() != nil && model.IsW(n.Parent(), "tcPr")
-			return (isRecord(n) || cell) && picked(n)
+			_, record := settledSnapshot(n)
+			return (record || isCellMark(n)) && picked(n)
 		})
 		for _, r := range records {
 			if rootOf(r) == nil {
 				continue // inside a record removed before it
 			}
 			note(r)
-			// A cell insertion or deletion keeps its cell, like a row.
-			if err := s.remove(r); err != nil {
+			// A cell insertion or deletion keeps its cell, like a row; a
+			// tracked merge or split is accepted.
+			settle := s.remove
+			if model.IsW(r, "cellMerge") {
+				settle = s.resolveMerge
+			}
+			if err := settle(r); err != nil {
 				return done, err
 			}
 			done.Formatting++

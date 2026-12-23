@@ -358,7 +358,7 @@ func (r *Reviser) MarkRow(h *edit.Handle, tr *tree.Node, kind string) (*tree.Nod
 		return nil, fmt.Errorf("%w: row mark kind %q", ErrRevise, kind)
 	}
 	if m := model.RowRevision(tr); kind == "del" && m != nil && model.IsW(m, "ins") && model.AttrOr(m, "author") == r.author {
-		return nil, (&settler{h: h}).resolveRow(tr)
+		return nil, (&settler{h: h}).resolveRow(tr, m)
 	}
 	trpr, err := r.container(h, tr, "trPr")
 	if err != nil {

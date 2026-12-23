@@ -445,7 +445,7 @@ impl Reviser {
             && docx_model::is_w(m, "ins")
             && docx_model::attr_or(m, "author") == self.author
         {
-            Settler::new(h, &Options::default()).resolve_row(tr)?;
+            Settler::new(h, &Options::default()).resolve_row(tr, m)?;
             return Ok(None);
         }
         let trpr = self.container(h, tr, "trPr")?;

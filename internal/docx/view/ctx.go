@@ -44,7 +44,7 @@ func (r *renderer) newPartCtx(x *model.XML, part string) *partCtx {
 	c := &partCtx{
 		r:       r,
 		links:   linkTargets(r.pkg, part, scope),
-		tables:  tablePositions(x),
+		tables:  TablePositions(x),
 		lists:   map[*tree.Node]model.ListInfo{},
 		markers: map[*tree.Node]string{},
 		notes:   &noteBodies{},
@@ -111,10 +111,10 @@ func HyperlinkHref(n *tree.Node, rels map[string]string) string {
 	return ""
 }
 
-// tablePositions maps every body table, its direct rows and their direct
+// TablePositions maps every body table, its direct rows and their direct
 // cells to their handles: "table:T", "table:T/row:R",
 // "table:T/row:R/cell:C" (tables in document order, nested ones included).
-func tablePositions(x *model.XML) map[*tree.Node]string {
+func TablePositions(x *model.XML) map[*tree.Node]string {
 	out := map[*tree.Node]string{}
 	for ti, t := range Tables(x) {
 		at := "table:" + itoa(ti+1)

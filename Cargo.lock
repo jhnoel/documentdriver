@@ -265,6 +265,7 @@ dependencies = [
  "casefold",
  "cli",
  "docx_model",
+ "docx_revise",
  "docx_view",
  "godrive",
  "gostd",

@@ -1,10 +1,12 @@
 use crate::*;
 use gostd::json::Value;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// propChanges are the property-change record elements.
+/// propChanges are the property-change record elements and the marks of
+/// inserted, deleted and merged cells.
 pub(crate) static PROP_CHANGES: &[&str] = &[
     "rPrChange",
     "pPrChange",
@@ -14,6 +16,10 @@ pub(crate) static PROP_CHANGES: &[&str] = &[
     "tcPrChange",
     "tblGridChange",
     "numberingChange",
+    "tblPrExChange",
+    "cellIns",
+    "cellDel",
+    "cellMerge",
 ];
 
 /// revisionKind is the kind name of a revision element by its local name,
@@ -33,7 +39,7 @@ fn is_content_change(kind: &str) -> bool {
 
 /// revisionEntry is one listed revision: its attributes, its paragraph's
 /// part-local index, locator and text, and (not printed) the revision
-/// element and its paragraph (nil for a table row's).
+/// element and its paragraph (nil for one that belongs to no paragraph).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RevisionEntry {
     pub(crate) id: String,
@@ -48,7 +54,7 @@ pub(crate) struct RevisionEntry {
 }
 
 /// entryFor returns a revision entry from node n's revision attributes;
-/// para is the paragraph holding n, nil for a row revision.
+/// para is the paragraph holding n, nil for a change of a table or section.
 pub(crate) fn entry_for(
     n: Node,
     para: Option<Node>,
@@ -73,7 +79,9 @@ pub(crate) fn entry_for(
 /// collectRevisions lists the tracked changes of the story paragraphs
 /// under container: content wrappers (with their all-view span and text),
 /// paragraph-mark insertions and deletions, property changes, then table
-/// row insertions and deletions.
+/// row insertions and deletions, then the other changes of tables and
+/// sections (revise.StructureRevisions): the elements and the order of
+/// revise.Revisions.
 pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
     let mut out = Vec::new();
     for p in docx_model::paragraphs_in(container) {
@@ -137,7 +145,7 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
             ));
         }
         let props = docx_model::descendants(p.node, &mut |n| {
-            revision_kind(n).is_some_and(|k| !is_content_change(k))
+            revision_kind(n).is_some_and(|k| k.ends_with("Change") && k != "tblPrExChange")
         });
         for n in props {
             let kind = revision_kind(n).unwrap_or_default();
@@ -152,12 +160,58 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
         }
     }
     for row in docx_model::descendants(container, &mut |n| docx_model::is_w(n, "tr")) {
-        if let Some(m) = docx_model::row_revision(row) {
-            let kind = revision_kind(m).unwrap_or("ins");
-            out.push(entry_for(m, None, kind, 0, "row".into(), String::new()));
+        for m in docx_model::row_revisions(row) {
+            let row = "row".to_string();
+            out.push(entry_for(m, None, m.local(), 0, row, String::new()));
         }
     }
+    for n in docx_revise::structure_revisions(container) {
+        let locator = structure_locator(n.local()).unwrap_or_default().into();
+        out.push(entry_for(n, None, n.local(), 0, locator, String::new()));
+    }
     out
+}
+
+/// structureLocators are the locators of the changes that belong to no
+/// paragraph: what each changes.
+fn structure_locator(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "tblPrChange" | "tblGridChange" => "table",
+        "tblPrExChange" | "trPrChange" => "row",
+        "tcPrChange" | "cellIns" | "cellDel" | "cellMerge" => "cell",
+        "sectPrChange" => "section",
+        _ => return None,
+    })
+}
+
+/// structureAddress returns the address of what a change of a body table,
+/// row, cell or section applies to (tables: view.TablePositions, made when
+/// first asked for), and "" for another change, or for a table outside the
+/// body or a row or cell in a content control, which have none.
+fn structure_address(
+    st: &docx_model::Document,
+    tables: &OnceCell<HashMap<Node, String>>,
+    rev: Node,
+) -> String {
+    // The change is in the properties of what it applies to.
+    let Some(props) = rev.parent() else {
+        return String::new();
+    };
+    if docx_model::is_w(rev, "sectPrChange") {
+        let id =
+            boundary_paragraph(props).and_then(|p| st.para_ids().ids.get(&p).map(|a| a.id.clone()));
+        return match id {
+            Some(id) => format!("section:{id}"),
+            None if docx_model::is_w(props.parent(), "body") => "section:final".into(),
+            None => String::new(),
+        };
+    }
+    if structure_locator(rev.local()).is_none() && !docx_model::is_w(props, "trPr") {
+        return String::new();
+    }
+    let tables = tables.get_or_init(|| docx_view::table_positions(&st.xml));
+    let at = props.parent().and_then(|n| tables.get(&n));
+    at.cloned().unwrap_or_default()
 }
 
 /// listRevisions is the revisions read kind: the body's tracked changes,
@@ -169,7 +223,8 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
 /// markup shows (ruling B46): its stored id, with "~k" for the kth entry
 /// with that id. The notes are rendered only when a notes part holds a
 /// revision element, so a document without note revisions lists exactly
-/// what it listed before.
+/// what it listed before. A change of a body table, row, cell or section
+/// has the address of what it changed (at, structureAddress).
 pub(crate) fn list_revisions(
     st: &Rc<docx_model::Document>,
     opt: &Options,
@@ -193,12 +248,18 @@ pub(crate) fn list_revisions(
     };
     // The listing of one revision: part when it is not the body's, at when
     // the address of its paragraph is known.
+    let tables = OnceCell::new();
     let entry = |e: RevisionEntry, part: &str, at: String| {
         let mut o = object! {
             "id" => format!("revision:{}", number(e.node)), "kind" => e.kind, "author" => e.author, "date" => e.date,
             "paragraph_index" => e.paragraph, "locator" => e.locator, "text" => e.text,
         };
-        if !part.is_empty() {
+        if part.is_empty() {
+            let at = structure_address(st, &tables, e.node);
+            if !at.is_empty() {
+                o.insert("at".into(), at.into());
+            }
+        } else {
             o.insert("part".into(), part.into());
         }
         if !at.is_empty() {
@@ -309,4 +370,63 @@ pub(crate) fn notes_have_revisions(pkg: &docx_model::Package) -> bool {
         }
         found
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testdoc;
+
+    // The listing holds every change of a table, row, cell and section,
+    // both of a row inserted and deleted, each with its author and the
+    // address of what it changed; a row in a content control has none.
+    #[test]
+    fn structure_revisions_listed() {
+        let b = testdoc::doc_only(concat!(
+            r#"<w:p w14:paraId="0A000001"><w:r><w:t>one</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:jc w:val="center"/><w:tblPrChange w:id="1" w:author="Ann"><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr></w:tblPrChange></w:tblPr>"#,
+            r#"<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:tblGridChange w:id="2"><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid></w:tblGridChange></w:tblGrid>"#,
+            r#"<w:tr><w:trPr><w:tblHeader/><w:trPrChange w:id="3" w:author="Ann"><w:trPr/></w:trPrChange></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="FF0000"/><w:tcPrChange w:id="4" w:author="Ann"><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr></w:tcPrChange></w:tcPr><w:p><w:r><w:t>a1</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellIns w:id="5" w:author="Bob"/></w:tcPr><w:p><w:r><w:t>b1</w:t></w:r></w:p></w:tc></w:tr>"#,
+            r#"<w:tr><w:trPr><w:ins w:id="6" w:author="Ann"/><w:del w:id="7" w:author="Bob"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>a2</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>b2</w:t></w:r></w:p></w:tc></w:tr>"#,
+            r#"<w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellMerge w:id="8" w:author="Ann" w:vMerge="rest"/></w:tcPr><w:p><w:r><w:t>a3</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellDel w:id="9" w:author="Ann"/></w:tcPr><w:p><w:r><w:t>b3</w:t></w:r></w:p></w:tc></w:tr>"#,
+            r#"<w:tr><w:tblPrEx><w:jc w:val="right"/><w:tblPrExChange w:id="10" w:author="Ann"><w:tblPrEx/></w:tblPrExChange></w:tblPrEx><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellMerge w:id="11" w:author="Ann" w:vMerge="cont"/></w:tcPr><w:p><w:r><w:t>a4</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>b4</w:t></w:r></w:p></w:tc></w:tr><w:sdt><w:sdtContent>"#,
+            r#"<w:tr><w:trPr><w:ins w:id="14" w:author="Cy"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl>"#,
+            r#"<w:p w14:paraId="0A000002"><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="700" w:header="720" w:footer="720" w:gutter="0"/><w:sectPrChange w:id="12" w:author="Ann"><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:sectPrChange></w:sectPr></w:pPr><w:r><w:t>two</w:t></w:r></w:p>"#,
+            r#"<w:p w14:paraId="0A000003"><w:r><w:t>three</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="800" w:header="720" w:footer="720" w:gutter="0"/><w:sectPrChange w:id="13" w:author="Ann"><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:sectPrChange></w:sectPr>"#,
+        ));
+        let st = docx_model::open_document(&b).unwrap();
+        let listing = super::list_revisions(&st, &crate::Options::default()).unwrap();
+        let got: Vec<String> = listing["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                let e = e.as_object().unwrap();
+                let f = |key: &str| e.get(key).and_then(|v| v.as_str()).unwrap_or_default();
+                format!(
+                    "{} {} {} {} {}",
+                    f("id"),
+                    f("kind"),
+                    f("author"),
+                    f("locator"),
+                    f("at")
+                )
+            })
+            .collect();
+        let want = [
+            "revision:12 sectPrChange Ann p11:0-0 section:0A000002",
+            "revision:6 ins Ann row table:1/row:2",
+            "revision:7 del Bob row table:1/row:2",
+            "revision:14 ins Cy row ",
+            "revision:1 tblPrChange Ann table table:1",
+            "revision:2 tblGridChange  table table:1",
+            "revision:3 trPrChange Ann row table:1/row:1",
+            "revision:4 tcPrChange Ann cell table:1/row:1/cell:1",
+            "revision:5 cellIns Bob cell table:1/row:1/cell:2",
+            "revision:8 cellMerge Ann cell table:1/row:3/cell:1",
+            "revision:9 cellDel Ann cell table:1/row:3/cell:2",
+            "revision:10 tblPrExChange Ann row table:1/row:4",
+            "revision:11 cellMerge Ann cell table:1/row:4/cell:1",
+            "revision:13 sectPrChange Ann section section:final",
+        ];
+        assert_eq!(got, want);
+    }
 }

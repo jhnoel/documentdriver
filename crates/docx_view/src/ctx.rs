@@ -113,10 +113,10 @@ pub fn hyperlink_href(n: impl Into<Option<Node>>, rels: &BTreeMap<String, String
     anchor.map(|a| format!("#{a}")).unwrap_or_default()
 }
 
-/// tablePositions maps every body table, its direct rows and their direct
+/// TablePositions maps every body table, its direct rows and their direct
 /// cells to their handles: "table:T", "table:T/row:R",
 /// "table:T/row:R/cell:C" (tables in document order, nested ones included).
-pub(crate) fn table_positions(x: &docx_model::XML) -> HashMap<Node, String> {
+pub fn table_positions(x: &docx_model::XML) -> HashMap<Node, String> {
     let mut out = HashMap::new();
     for (ti, t) in tables(x).into_iter().enumerate() {
         let at = handle("", "table:", ti);

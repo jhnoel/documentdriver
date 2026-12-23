@@ -114,7 +114,7 @@ pub fn convert(
         }
     }
     for row in docx_model::descendants(scope, &mut |n| docx_model::is_w(n, "tr")) {
-        if let Some(m) = docx_model::row_revision(row) {
+        for m in docx_model::row_revisions(row) {
             add(ConvEntry {
                 node: m,
                 para: row,
@@ -200,17 +200,20 @@ pub fn convert(
         // One scan: accepting a record removes it with its snapshot,
         // which never brings another into view.
         let records = docx_model::descendants(scope, &mut |n| {
-            let cell = is_any_w(n, &["cellIns", "cellDel", "cellMerge"])
-                && docx_model::is_w(n.parent(), "tcPr");
-            (is_record(n) || cell) && picked(n)
+            (settled_snapshot(n).is_some() || is_cell_mark(n)) && picked(n)
         });
         for r in records {
             if root_of(r).is_none() {
                 continue; // inside a record removed before it
             }
             note(r, &mut done);
-            // A cell insertion or deletion keeps its cell, like a row.
-            s.remove(r)?;
+            // A cell insertion or deletion keeps its cell, like a row; a
+            // tracked merge or split is accepted.
+            if docx_model::is_w(r, "cellMerge") {
+                s.resolve_merge(r)?;
+            } else {
+                s.remove(r)?;
+            }
             done.formatting += 1;
         }
     }

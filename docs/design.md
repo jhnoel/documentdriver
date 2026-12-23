@@ -3500,6 +3500,17 @@ Settled 2026-11-13.
   only the body is settled; with `all`, the headers and footers the
   sections use too, each opened as a region only when it has a revision
   the selection picks.
+- Both the listing and `revision:n` go by one list (`revise.Revisions`):
+  the revisions of the story's paragraphs, the row marks, then, in
+  document order, the changes of tables, rows, cells and sections
+  (`revise.StructureRevisions`), which docxdriver leaves out. `at` gives
+  what one changed, from `view.TablePositions`, as the markup shows it.
+- A row with both `w:ins` and `w:del` is two revisions, each settled by
+  its own author and id; the row goes with either's removing side.
+- `w:cellMerge` (ECMA-376 17.13.5.3) is settled after the property
+  records: accept writes its `w:vMerge` state as the cell's own, reject
+  its `w:vMergeOrig` state, an absent one meaning no merge; a record that
+  gives neither only goes, for what the cell was cannot be told.
 - `w:tblGridChange` has no author (CT_Markup). By author it goes with
   that author's table, row or cell changes in its table: rejecting
   restored cell spans against the new grid otherwise breaks the grid
