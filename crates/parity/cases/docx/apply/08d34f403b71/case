@@ -1,0 +1,15 @@
+arg docx
+arg apply
+arg in.docx
+arg plan.json
+arg -o
+arg out.docx
+arg --clock
+arg 2000-01-01T00:00:00Z
+in 627b50da3b6626bae9e46ccb5b51fb72688949997375aec3772685de80817dee in.docx
+in d809c90e70a19201a2b50e9361a868446f74f15648a35c6f8c3a39fb6a9af154 plan.json
+ops revision.accept
+exit 0
+stdout 1f7c3f3b8f8633f2402ca8bdb1664d47ee2f1d3016b3c10e2695db40d6a2c435
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 4d370f6558652d50c50fa5336e3bb675580b580cfafaf11136a684311b2d3872 out.docx

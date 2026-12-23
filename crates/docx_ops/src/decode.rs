@@ -507,13 +507,21 @@ impl RevisionAuthor {
 }
 
 impl RevisionScope {
-    /// DecodePlan implements cli.PlanDecoder: one revision address, or a list
-    /// of paragraph addresses.
+    /// DecodePlan implements cli.PlanDecoder: one revision address, or one
+    /// paragraph address or a list of them.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        const FORM: &str = "at must be a revision address (revision:N, N the revision's decimal id, with ~k (k from 2) for the kth revision read lists with that id) or a list of paragraph addresses";
+        const FORM: &str = "at is a revision as read shows it (revision:7, or revision:7~2 for the second with that id), a paragraph (0A1B2C3D) or a list of paragraphs";
         match v.kind {
             cli::Kind::String => match v.str.strip_prefix("revision:") {
-                None => bad(d, v, path, FORM),
+                None => match parse_paragraph_address(&v.str) {
+                    Ok(p) => {
+                        *self = RevisionScope {
+                            id: String::new(),
+                            paragraphs: vec![p],
+                        }
+                    }
+                    Err(_) => bad_address(d, v, path, FORM),
+                },
                 // A malformed address is a value that breaks a rule, found with
                 // the plan (contract section 6), as a malformed paragraph
                 // address is.
@@ -535,12 +543,7 @@ impl RevisionScope {
                 }
                 *self = out;
             }
-            _ => bad(
-                d,
-                v,
-                path,
-                "at is a revision address (revision:7) or a list of paragraph addresses",
-            ),
+            _ => bad(d, v, path, FORM),
         }
     }
 }

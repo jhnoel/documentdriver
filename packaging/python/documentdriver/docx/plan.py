@@ -1576,7 +1576,7 @@ class Plan(_Plan):
           plan.revision_accept(at="revision:7")
 
         fields:
-          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
+          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.
           all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
@@ -1598,7 +1598,7 @@ class Plan(_Plan):
           plan.revision_reject(all=True, author="Ann")
 
         fields:
-          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
+          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.
           all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
@@ -1621,7 +1621,7 @@ class Plan(_Plan):
           plan.revision_convert_to_formatting(at="revision:7")
 
         fields:
-          at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.
+          at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraph, or list of them, whose revisions are converted. Not with `all`.
           all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 

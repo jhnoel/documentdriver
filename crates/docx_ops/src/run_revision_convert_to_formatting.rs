@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 pub struct ConvertRevisionsToFormatting {
     #[tag(
         json = "at",
-        doc = "One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.",
+        doc = "One revision (`revision:7`), or the paragraph, or list of them, whose revisions are converted. Not with `all`.",
         default_ = "null"
     )]
     pub at: Option<RevisionScope>,

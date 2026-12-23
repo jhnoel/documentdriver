@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub struct AcceptRevisions {
     #[tag(
         json = "at",
-        doc = "One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.",
+        doc = "One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.",
         default_ = "null"
     )]
     pub at: Option<RevisionScope>,

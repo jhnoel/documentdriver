@@ -1,1 +1,0 @@
-{"format":"docx","errors":[{"code":"invalid_operation","path":"ops[0].at","message":"at must be a revision address (revision:N, N the revision's decimal id, with ~k (k from 2) for the kth revision read lists with that id) or a list of paragraph addresses","span":{"line":1,"column":75,"end_line":1,"end_column":89}}]}

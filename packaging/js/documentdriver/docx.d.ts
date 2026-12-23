@@ -2289,7 +2289,7 @@ export interface BookmarkDelete {
  *   {"op": "revision.accept", "at": "revision:7"}
  *
  * fields:
- *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
+ *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.
  *   all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
  *   author             string, optional. Only this author's revisions (with all or paragraphs).
  *
@@ -2301,7 +2301,7 @@ export interface BookmarkDelete {
  */
 export interface RevisionAccept {
   op: "revision.accept";
-  /** One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`. */
+  /** One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`. */
   at?: string | readonly string[];
   /**
    * Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
@@ -2321,7 +2321,7 @@ export interface RevisionAccept {
  *   {"op": "revision.reject", "all": true, "author": "Ann"}
  *
  * fields:
- *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
+ *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.
  *   all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
  *   author             string, optional. Only this author's revisions (with all or paragraphs).
  *
@@ -2333,7 +2333,7 @@ export interface RevisionAccept {
  */
 export interface RevisionReject {
   op: "revision.reject";
-  /** One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`. */
+  /** One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`. */
   at?: string | readonly string[];
   /**
    * Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
@@ -2353,7 +2353,7 @@ export interface RevisionReject {
  *   {"op": "revision.convert_to_formatting", "at": "revision:7"}
  *
  * fields:
- *   at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.
+ *   at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraph, or list of them, whose revisions are converted. Not with `all`.
  *   all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
  *   author             string, optional. Only this author's revisions (with all or paragraphs).
  *
@@ -2365,7 +2365,7 @@ export interface RevisionReject {
  */
 export interface RevisionConvertToFormatting {
   op: "revision.convert_to_formatting";
-  /** One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`. */
+  /** One revision (`revision:7`), or the paragraph, or list of them, whose revisions are converted. Not with `all`. */
   at?: string | readonly string[];
   /**
    * Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.

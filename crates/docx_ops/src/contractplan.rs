@@ -678,6 +678,8 @@ mod tests {
                 "invalid_operation ops[0].at",
             ),
             (r#"{"op":"revision.accept","at":"revision:42"}"#, ""),
+            (r#"{"op":"revision.accept","at":"0000000A"}"#, ""),
+            (r#"{"op":"revision.accept","at":["0000000A"]}"#, ""),
             (r#"{"op":"revision.accept","at":"revision:0"}"#, ""),
             (r#"{"op":"revision.accept","at":"revision:0~2"}"#, ""),
             (
