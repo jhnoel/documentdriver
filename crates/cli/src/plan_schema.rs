@@ -45,12 +45,6 @@ fn schema(format: &str, settings: &[FieldDoc], ops: &[OpDoc]) -> Json {
         ),
     ]);
     put(&mut plan, "properties", "base", base);
-    let contract = members([
-        ("type", text("integer")),
-        ("minimum", Json::Int(1)),
-        ("maximum", Json::Int(CONTRACT)),
-    ]);
-    put(&mut plan, "properties", "contract", contract);
     if let Json::Object(top) = &mut plan {
         let draft = "http://json-schema.org/draft-07/schema#";
         top.insert("$schema".into(), text(draft));

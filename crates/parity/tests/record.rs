@@ -22,6 +22,32 @@ fn case_text_round_trips() {
     }
 }
 
+/// An empty argument is the word `arg` alone, with or without the space
+/// after it, and no line ends in white space whatever a value ends in.
+#[test]
+fn no_line_ends_in_white_space() {
+    for text in [
+        "arg read\narg\narg x\nexit 0\n",
+        "arg read\narg \narg x\nexit 0\n",
+    ] {
+        assert_eq!(Case::parse("a", text).unwrap().args, ["read", "", "x"]);
+    }
+    let args = ["", " ", "a  ", "a\t", "\\s", "\\", " a", "\u{a0}"].map(String::from);
+    let c = Case {
+        args: args.to_vec(),
+        inputs: vec![("in ".into(), "0".into())],
+        dirs: vec!["d ".into()],
+        ..Case::default()
+    };
+    let text = c.input_text();
+    assert!(text.lines().all(|l| !l.ends_with([' ', '\t'])), "{text:?}");
+    let back = Case::parse("a", &text).unwrap();
+    assert_eq!(
+        (back.args, back.inputs, back.dirs),
+        (c.args, c.inputs, c.dirs)
+    );
+}
+
 /// A command line is recorded and replays; a program that answers another
 /// way fails it until it is recorded again, and the old answer goes.
 #[cfg(unix)]

@@ -25,7 +25,7 @@ export class EngineError extends Error {
   }
 }
 
-/** A failure outside the program's contract: it cannot run, broke, or printed more than the limit. */
+/** A failure without errors of the program: it cannot run, broke, or printed more than the limit. */
 export class EngineFailure extends Error {
   /** @param {string} message @param {ErrorOptions} [options] */
   constructor(message, options) {

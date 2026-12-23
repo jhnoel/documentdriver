@@ -11,7 +11,7 @@
 {"ops":[{"op":"row.delete","at":"Budget!$5:$7"}]}
 {"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].at","message":"address \"Budget!$5:$7\": $ is not accepted: write Budget!A1","hint":"write sheet-qualified whole rows, such as Budget!5:7 (Budget!5:5 for one)","span":{"line":1,"column":33,"end_line":1,"end_column":47}}]}
 {"ops":[{"op":"sheet.rename","at":"sheet:A","name":"B"}],"writer":"x"}
-{"format":"xlsx","errors":[{"code":"invalid_plan","path":"writer","message":"unknown field \"writer\"","hint":"fields: ops, base, contract, author","span":{"line":1,"column":58,"end_line":1,"end_column":66}}]}
+{"format":"xlsx","errors":[{"code":"invalid_plan","path":"writer","message":"unknown field \"writer\"","hint":"fields: ops, base, author","span":{"line":1,"column":58,"end_line":1,"end_column":66}}]}
 {"ops":[{"op":"comment.add","at":"Budget!A1","text":"Check"}]}
 {"format":"xlsx","errors":[{"code":"invalid_plan","path":"author","message":"missing field \"author\": a plan that adds a comment names who made it","span":{"line":1,"column":1,"end_line":1,"end_column":63}}]}
 {"author":"","ops":[{"op":"comment.add","at":"Budget!A1","text":"Check"}]}

@@ -6,8 +6,8 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// DEFAULT_LIMIT is find's default --limit.
-pub const DEFAULT_LIMIT: i64 = 10_000;
+/// DEFAULT_LIMIT is find's default --limit, the one of every format.
+pub use cli::DEFAULT_LIMIT;
 
 /// FindRequest is what find searches for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

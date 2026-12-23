@@ -173,7 +173,7 @@ class Hyperlink(TypedDict, total=False):
     r"""Hyperlink
 
     fields:
-      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
       address            string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
       sub_address        string, optional. A place in the target: a page, or page/shape.
       description        string, optional. What Visio shows for the link.
@@ -229,14 +229,13 @@ class Plan(_Plan):
     fields:
       units              pt|in, default pt. The unit of lengths in the plan and in its result.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "vsdx"
 
-    def __init__(self, *, units: Optional[Literal["pt", "in"]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
-        super().__init__(settings=(("units", units),), base=base, contract=contract)
+    def __init__(self, *, units: Optional[Literal["pt", "in"]] = None,
+                 base: Optional[str] = None) -> None:
+        super().__init__(settings=(("units", units),), base=base)
 
     def object_add(self, *, at: str, as_: Optional[str] = None,
                    kind: Optional[Literal["connector", "picture"]] = None,
@@ -301,7 +300,7 @@ class Plan(_Plan):
             shadow.transparency number, optional. 0, opaque, to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
           image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation.
-          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
             crop.left        number, optional. The left side.
             crop.top         number, optional. The top side.
             crop.right       number, optional. The right side.
@@ -315,7 +314,7 @@ class Plan(_Plan):
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
-            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
             hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
@@ -424,7 +423,7 @@ class Plan(_Plan):
             shadow.transparency number, optional. 0, opaque, to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
           image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing.
-          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
             crop.left        number, optional. The left side.
             crop.top         number, optional. The top side.
             crop.right       number, optional. The right side.
@@ -438,7 +437,7 @@ class Plan(_Plan):
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
-            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
             hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.

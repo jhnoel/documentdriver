@@ -186,8 +186,8 @@ class DocxTest(unittest.TestCase):
         self.assertEqual(len(caught.exception.errors), 2)
 
     def test_version(self):
-        """version gives the program's contract version."""
-        self.assertEqual(documentdriver.version()["contract"], 1)
+        """version gives the program's name, release and formats."""
+        self.assertEqual(list(documentdriver.version()), ["tool", "version", "formats"])
 
 
 if __name__ == "__main__":

@@ -39,20 +39,9 @@ pub fn formats() -> Vec<Format> {
             name: "xlsx",
             app: xlsx_cli::app(""),
             ops: xlsx_cli::op_docs(),
-            settings: xlsx_settings(),
+            settings: xlsx_cli::settings(),
         },
     ]
-}
-
-/// The settings of an xlsx plan.
-fn xlsx_settings() -> Vec<cli::FieldDoc> {
-    vec![cli::FieldDoc {
-        name: "author".into(),
-        type_: "string".into(),
-        doc: "The name new comments are by; not empty. Needed when the plan has a comment.add."
-            .into(),
-        ..Default::default()
-    }]
 }
 
 /// Returns the contract's error codes: the values of the CODE_ constants of
@@ -151,8 +140,7 @@ pub fn json(formats: &[Format]) -> String {
         )
     };
     format!(
-        r#"{{"contract":{},"error_codes":{},"formats":{}}}"#,
-        cli::CONTRACT,
+        r#"{{"error_codes":{},"formats":{}}}"#,
         list(error_codes(), string),
         list(formats, one)
     )

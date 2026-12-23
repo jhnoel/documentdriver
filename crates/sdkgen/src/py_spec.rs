@@ -54,17 +54,14 @@ COMMANDS maps a format and a command to its positional arguments (args,
 then optional), whether its result is JSON (json), whether it takes no
 document (no_document), and its flags by name without the dashes: value
 is what help calls the flag's value ("" for a flag that takes none), enum
-its allowed values (empty when they are not enumerated). Hidden flags are
-outside the contract. --pretty, which every JSON command takes, and
---help are not listed."#,
+its allowed values (empty when they are not enumerated). Hidden flags,
+--pretty, which every JSON command takes, and --help are not listed."#,
         )
         + &format!(
             r#"
 from typing import Any, Dict, Tuple
 
-__all__ = ["CONTRACT", "FORMATS", "ERROR_CODES", "COMMANDS", "TOPICS", "OPS"]
-
-CONTRACT: int = {}
+__all__ = ["FORMATS", "ERROR_CODES", "COMMANDS", "TOPICS", "OPS"]
 
 FORMATS: Tuple[str, ...] = {names}
 
@@ -79,8 +76,7 @@ TOPICS: Dict[str, Tuple[str, ...]] = {{
 
 OPS: Dict[str, Tuple[str, ...]] = {{
 {ops}}}
-"#,
-            cli::CONTRACT
+"#
         )
 }
 
@@ -165,7 +161,7 @@ pub fn errors_module(codes: &[&str]) -> Result<String> {
     Ok(MARKER.to_string()
         + &doc(
             "",
-            "The exceptions by error code: one EngineError subclass per code of the contract.
+            "The exceptions by error code: one EngineError subclass per code of the program.
 
 A call raises the class of its first error. A code this module does not
 know raises plain EngineError.",

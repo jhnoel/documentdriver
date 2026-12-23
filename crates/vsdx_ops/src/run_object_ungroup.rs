@@ -80,9 +80,7 @@ impl ObjectUngroupSpec {
                 if c.attr("ID")
                     .is_some_and(|id| gostd::strconv::parse_uint(&id, 10, 32).is_ok())
                 {
-                    let child = ws
-                        .shape_addr(&a, c)
-                        .or_else(|e| move_edit_error(&e).and(Err(e)))?;
+                    let child = ws.shape_addr(&a, c)?;
                     wanted.insert(child, true);
                 }
             }
@@ -112,7 +110,7 @@ impl ObjectUngroupSpec {
             Err(e) if e.is(&vsdx_edit::err_not_found()) => {
                 return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "{e}").into());
             }
-            Err(e) => return move_edit_error(&e).and(Err(e)),
+            Err(e) => return Err(e),
         };
         let mut rewrites: Vec<Vec<vsdx_edit::EditCell>> = Vec::new();
         for ch in &mut children {
@@ -127,9 +125,7 @@ impl ObjectUngroupSpec {
             };
             // A repeated ID can have another duplicate number without the
             // group.
-            *ch = ws
-                .shape_addr(&a, node)
-                .or_else(|e| move_edit_error(&e).and(Err(e)))?;
+            *ch = ws.shape_addr(&a, node)?;
             let ca = vsdx_vsd::parse(ch).map_err(|e| cli::err!(cli::CODE_INTERNAL, "", "{e}"))?;
             let cst = load_shape_sheet(ws, &ca, ch)?;
             let cells = ungroup_cells(&cst, loc, outer, pg.height, a.shape, corner.as_ref())
@@ -137,7 +133,7 @@ impl ObjectUngroupSpec {
             rewrites.push(cells);
         }
         for (at, cells) in children.iter().zip(rewrites) {
-            ws.set_cells(at, &cells).or_else(|e| move_edit_error(&e))?;
+            ws.set_cells(at, &cells)?;
         }
         Ok((String::new(), children, vec![addr], String::new()))
     }

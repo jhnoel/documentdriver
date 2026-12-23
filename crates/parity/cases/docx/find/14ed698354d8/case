@@ -2,7 +2,7 @@ arg docx
 arg find
 arg in.docx
 arg --
-arg 
+arg
 in 4480cadc75121168bc75ac80a723f0c8ca68a123307d2276c99b92d4081b861b in.docx
 exit 0
 stdout f1f178aae0f472833df0d2d6f20f026b29663d9cb2f43e3bbc005a336ef248b5

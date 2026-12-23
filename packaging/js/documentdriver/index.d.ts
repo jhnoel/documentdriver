@@ -17,8 +17,8 @@ export type {
 export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<DocxDocument | PptxDocument | VsdxDocument | XlsxDocument>;
 /** The format a document states: "docx", "pptx", "vsdx" or "xlsx". */
 export function recognise(source: Source, options?: CallOptions & { engine?: Engine }): Promise<string>;
-/** The program's version, the contract's, and the formats. */
-export function version(options?: CallOptions & { engine?: Engine }): Promise<{ tool: string; version: string; contract: number; formats: string[] }>;
+/** The program's version and the formats. */
+export function version(options?: CallOptions & { engine?: Engine }): Promise<{ tool: string; version: string; formats: string[] }>;
 /** The help of a format's module, `docx.help(topic)`, or without a format the program's own, which is of its command line. */
 export function help(options?: CallOptions & { engine?: Engine }): Promise<string>;
 export function help(format: string, options?: CallOptions & { engine?: Engine }): Promise<string>;

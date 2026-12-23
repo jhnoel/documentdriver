@@ -232,7 +232,7 @@ pub(crate) fn page_contents(
     let working = ws
         .core()
         .tree(&entry.part)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     match working.root() {
         Some(root)
             if vsdx_vsd::is_main(root.space()) && root.local() == vsdx_vsd::ELEM_PAGE_CONTENTS =>

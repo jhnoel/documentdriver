@@ -30,19 +30,11 @@ struct Created<'a> {
 }
 
 /// runCreate is the create handler (chunk G19b): -o is required (usage,
-/// path -o, without it); the optional plan through ops.ParsePlan; a plan
+/// path -o, without it) unless it is a dry run; the optional plan through ops.ParsePlan; a plan
 /// with base is invalid_plan (path base); create.Run; the edit result
 /// without base, with a plan or without.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let out = p.get("out");
-    if out.is_empty() {
-        return Err(cli::err!(
-            cli::CODE_USAGE,
-            "-o",
-            "create needs -o, the workbook to write"
-        )
-        .into());
-    }
+    let out = p.created("workbook")?;
     let mut plan = p
         .args
         .first()

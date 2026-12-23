@@ -422,17 +422,15 @@ class Plan(_Plan):
         styles[].based_on string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
         styles[].css     string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "docx"
 
     def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None,
                  redline: Optional[Literal["diff", "exact"]] = None,
-                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
+                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None) -> None:
         super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
-                         base=base, contract=contract)
+                         base=base)
 
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None,

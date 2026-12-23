@@ -1,0 +1,3 @@
+input: none
+
+Make me a new Word document memo.docx: a heading 'Office Move', two short paragraphs about moving offices in March, a bulleted list of three things to pack, a table with 3 columns (Task, Owner, Date) and 3 rows of made-up entries, and a footer with the page number.

@@ -82,7 +82,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
     ));
     let codes = tables::error_codes().join("\"\n  | \"");
     let types = format!(
-        "{MARKER}\n/** The contract's error codes. */\nexport type ErrorCode =\n  | \"{codes}\";\n"
+        "{MARKER}\n/** The program's error codes. */\nexport type ErrorCode =\n  | \"{codes}\";\n"
     );
     files.push((format!("{DIR}lib/codes.d.ts"), types));
     Ok(files)

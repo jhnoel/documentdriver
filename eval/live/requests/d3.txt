@@ -1,0 +1,3 @@
+input: a/contract.docx
+
+In contract.docx: make the company name 'Northwind Ltd' bold, center the title, make the three paragraphs under Delivery a numbered list, make the 'Late delivery' sentence red and italic, and delete the sentence about packaging entirely. Save as out.docx.

@@ -1,6 +1,5 @@
 use crate::*;
 use std::rc::Rc;
-use vsdx_edit::Unreadable;
 
 impl ObjectReorderSpec {
     /// Run applies object.reorder: it resolves at and (for a shape in to)
@@ -64,10 +63,7 @@ impl ObjectReorderSpec {
                     };
                     return cli::err!(cli::CODE_NOT_FOUND, field, "{err}").into();
                 }
-                if err.find::<Unreadable>().is_some() {
-                    return err;
-                }
-                cli::err!(cli::CODE_INTERNAL, "", "{err}").into()
+                err
             })?;
         if !moved {
             return Ok(Default::default());

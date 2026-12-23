@@ -73,7 +73,7 @@ export class Document extends Base {
    *   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
    *   - dashes follow LibreOffice's LinePattern table, multiples of the line weight
    *   - arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note
-   *   - patterns 9 to 18, which the contract does not name, are drawn as dots
+   *   - patterns 9 to 18, which have no name in fill.pattern, are drawn as dots
    *   - PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points
    *   - a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied
    *   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
@@ -332,8 +332,6 @@ export interface Plan {
   units?: "pt" | "in";
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 
@@ -406,7 +404,7 @@ export type Op =
  *     shadow.transparency number, optional. 0, opaque, to 100 percent.
  *     shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
  *   image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation.
- *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+ *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
  *     crop.left        number, optional. The left side.
  *     crop.top         number, optional. The top side.
  *     crop.right       number, optional. The right side.
@@ -420,7 +418,7 @@ export type Op =
  *       text_block.background.hex string, required. The colour, #RRGGBB.
  *       text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
  *   hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
- *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+ *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
  *     hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
  *     hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
  *     hyperlinks[].description string, optional. What Visio shows for the link.
@@ -514,7 +512,7 @@ export interface ObjectAdd {
   shadow?: "none" | Shadow;
   /** A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. */
   image?: string;
-  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop. */
+  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop. */
   crop?: number | Sides;
   /** The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture. */
   text_block?: TextBlock;
@@ -629,7 +627,7 @@ export interface ClearColor {
 
 /** Hyperlink of object.add and others. */
 export interface Hyperlink {
-  /** The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. */
+  /** The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has. */
   name?: string;
   /** An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it. */
   address?: string;
@@ -690,7 +688,7 @@ export interface Hyperlink {
  *     shadow.transparency number, optional. 0, opaque, to 100 percent.
  *     shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
  *   image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing.
- *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+ *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
  *     crop.left        number, optional. The left side.
  *     crop.top         number, optional. The top side.
  *     crop.right       number, optional. The right side.
@@ -704,7 +702,7 @@ export interface Hyperlink {
  *       text_block.background.hex string, required. The colour, #RRGGBB.
  *       text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
  *   hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
- *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+ *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
  *     hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
  *     hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
  *     hyperlinks[].description string, optional. What Visio shows for the link.
@@ -755,7 +753,7 @@ export interface ObjectSet {
   shadow?: "none" | Shadow;
   /** A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing. */
   image?: string;
-  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop. */
+  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop. */
   crop?: number | Sides;
   /** The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture. */
   text_block?: TextBlock;

@@ -1,0 +1,27 @@
+{
+  "format": "vsdx",
+  "base": "sha256:e9f4cf855b727b2623416de401ca458c7456592968d7705479d0b984e6dc88a4",
+  "matches": [],
+  "notes": [
+    {
+      "at": "page4",
+      "reason": "no part"
+    },
+    {
+      "at": "page0",
+      "reason": "connect from sheet names no shape"
+    },
+    {
+      "at": "page2",
+      "reason": "unreadable: /visio/pages/page2.xml is not well-formed XML (line 2: end tag </Shapes> does not match <Shape>)"
+    },
+    {
+      "at": "page4",
+      "reason": "unreadable: page4 has no part"
+    },
+    {
+      "at": "master99",
+      "reason": "no such master"
+    }
+  ]
+}

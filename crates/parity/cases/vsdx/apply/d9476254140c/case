@@ -1,0 +1,15 @@
+arg vsdx
+arg apply
+arg in.vsdx
+arg plan.json
+arg -o
+arg out.vsdx
+arg --clock
+arg 2000-01-01T00:00:00Z
+in faa10614f03cbd20b35f40b1451174bd5fa1701e56080ba2c730ea52b61b741b in.vsdx
+in 5473f5b0585fb14e2848553506ca03e17829ed35a91d8b30dd5fdbe82af7be75 plan.json
+ops object.move
+exit 0
+stdout 7fb1fceb156831f246c5aab027217baed761e9d9f116c83abce36eecd40f36bb
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 719ba89e4cd641e200113c270af4ca39d5ef827f79a2c0c137b07752b32408af out.vsdx

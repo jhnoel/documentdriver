@@ -28,7 +28,8 @@ pub struct PageInfo {
 /// at --page; a page whose size cannot be derived is an error; a page
 /// that cannot be read (its part is missing or not well formed) is
 /// unreadable_target at --page, as read refuses it, so a caller that
-/// renders the page refuses it before any rendering.
+/// renders the page refuses it before any rendering; a drawing that cannot
+/// be opened is invalid_document.
 pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
     let a = vsdx_vsd::parse(address)
         .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "--page", err.to_string()))?;
@@ -42,10 +43,11 @@ pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
     if a.kind != vsdx_vsd::KIND_PAGE {
         return Err(not_found().into());
     }
-    let (_, d, r) = open_doc(input)?;
+    let (_, d, r) =
+        open_doc(input).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     let pages = d.pages.borrow();
     let index = page_index(&pages, a.container, a.page_dup)
-        .ok_or_else(|| not_found().with_hint(exist_in(&d, a.kind)))?;
+        .ok_or_else(|| absent(&d, a.kind, not_found()))?;
     let e = Some(&pages[index]);
     let p = vsdx_model::page_sheet(Some(&d), &r, e);
     if !p.has_size.get() {
@@ -135,18 +137,14 @@ pub(crate) fn build_container(
 ) -> Result<Rc<vsdx_model::Page>> {
     if a.kind == vsdx_vsd::KIND_MASTER {
         let m = d.master(a.container).ok_or_else(|| {
-            cli::err!(
-                cli::CODE_NOT_FOUND,
-                "--master",
-                "no master {address}: not found"
-            )
-            .with_hint(exist_in(d, a.kind))
+            let path = "--master";
+            let err = cli::err!(cli::CODE_NOT_FOUND, path, "no master {address}: not found");
+            absent(d, a.kind, err)
         })?;
         return vsdx_model::build_master(Some(d), r, Some(&m), mo)
             .map_err(|err| unreadable("--master", "the master cannot be read", &err));
     }
-    let e = page_entry(d, a.container, a.page_dup)
-        .ok_or_else(|| no_page().with_hint(exist_in(d, a.kind)))?;
+    let e = page_entry(d, a.container, a.page_dup).ok_or_else(|| absent(d, a.kind, no_page()))?;
     vsdx_model::build_page(Some(d), r, Some(&e), mo)
         .map_err(|err| unreadable("--page", "the page cannot be read", &err))
 }

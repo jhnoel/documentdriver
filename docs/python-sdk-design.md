@@ -925,7 +925,7 @@ Owns `tools/release/**`, `packaging/python/smoke.py`,
     `media("page0/s1")` raises `NotFoundError`; vsdx
     `read()["pages"][0]` has `id "page0"`, `name "Page-1"`, `size [612,
     792]`, `objects 3`; `docx.help("schema")` parses as JSON;
-    `documentdriver.version()["contract"] == 1`.
+    `documentdriver.version()["version"]` is the release's.
 
 Integration (the dispatcher): merge PLANGEN, DOCGEN and RUNTIME into
 `wt/pysdk-int`, run `go run ./tools/pysdkgen`, `make check`, then merge

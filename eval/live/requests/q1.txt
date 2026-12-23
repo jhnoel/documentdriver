@@ -1,0 +1,3 @@
+input: a/review.pptx
+
+In review.pptx: make a copy of the Highlights slide right after it and change the copy's title to 'Highlights (detail)'; on the Process slide move the 'Build' box 60 points down and 40 to the left, and draw an arrow from the Plan box to the Build box that stays attached when boxes move; replace the word 'Costs' with 'Spending' everywhere. Save as out.pptx.

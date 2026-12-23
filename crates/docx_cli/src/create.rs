@@ -174,11 +174,7 @@ pub(crate) fn run_create(
     stdout: &mut dyn Write,
     ropt: &docx_read::Options,
 ) -> gostd::Result<()> {
-    let (out, html, dry_run) = (p.get("out"), p.get("html"), p.has("dry-run"));
-    if out.is_empty() && !dry_run {
-        let msg = "create needs -o, the document to write";
-        return Err(cli::Error::new(cli::CODE_USAGE, "-o", msg).into());
-    }
+    let (out, html, dry_run) = (p.created("document")?, p.get("html"), p.has("dry-run"));
     let plan = p.args.first().map(String::as_str);
     if html == "-" && plan == Some("-") {
         let msg = "the plan and the HTML cannot both be stdin: give one as a file";

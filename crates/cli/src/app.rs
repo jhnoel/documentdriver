@@ -47,6 +47,8 @@ pub struct App {
     /// When set, returns the fields of the format's plans besides those
     /// every plan has.
     pub settings: Option<fn() -> Vec<FieldDoc>>,
+    /// The other names that the format's plans and command lines take.
+    pub aliases: &'static [Alias],
     /// When set, runs the hidden debug command, whose output is outside the
     /// contract.
     pub debug: Option<DebugCommand>,
@@ -55,6 +57,8 @@ pub struct App {
 impl App {
     /// Returns the named command, or None when the app has none.
     pub(crate) fn command(&self, name: &str) -> Option<&Command> {
+        let names = self.commands.iter().map(|c| c.name.as_str());
+        let name = standard(self.aliases, Of::Command, "", name, names)?;
         self.commands.iter().find(|c| c.name == name)
     }
 
@@ -74,7 +78,9 @@ impl App {
         for c in self.commands.iter().filter(|c| !c.hidden) {
             b += &format!("  {:<8} {}\n", c.name, c.summary);
         }
-        let topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
+        let mut topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
+        topics.push(ALIASES_TOPIC);
+        topics.sort_unstable();
         b += &format!(
             "  {:<8} help [<command>{}]...\n",
             "help",
@@ -82,7 +88,7 @@ impl App {
         );
         b += &self.guide.text(&self.tool);
         b += &format!(
-            "\n{} prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n",
+            "\n{} prints the tool, its release and the formats.\nA command prints one JSON result on stdout; on failure one errors object\non stderr and exit 1 (2 for a wrong command line).\n",
             spell(&self.tool, "--version")
         );
         b
@@ -99,7 +105,11 @@ impl App {
         if let Some(f) = self.topics.get(topic) {
             return Ok(f());
         }
-        if let Some(text) = self.topic.as_ref().and_then(|f| f(topic)) {
+        if topic == ALIASES_TOPIC {
+            return Ok(aliases_help(&self.tool, self.aliases));
+        }
+        let named = |op: &str| self.topic.as_ref().and_then(|f| f(op));
+        if let Some(text) = named(topic).or_else(|| named(&standard_op(self.aliases, topic))) {
             return Ok(text);
         }
         Err(self.no_help(topic))
@@ -234,7 +244,7 @@ impl App {
             .into());
         };
         let p = c
-            .parse(&self.tool, &args[1..])
+            .parse_with(&self.tool, &args[1..], self.aliases)
             .map_err(|e| self.naming(c, &e.into()))?;
         if p.help {
             return Ok(Answer::Text(self.help(&c.name)?));
@@ -267,6 +277,9 @@ impl App {
         es.into()
     }
 }
+
+/// The help topic that lists the aliases.
+const ALIASES_TOPIC: &str = "aliases";
 
 /// What a format's command line gives.
 enum Answer {

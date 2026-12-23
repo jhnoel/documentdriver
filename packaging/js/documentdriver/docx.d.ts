@@ -504,8 +504,6 @@ export interface Plan {
   styles?: readonly PlanStyles[];
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 

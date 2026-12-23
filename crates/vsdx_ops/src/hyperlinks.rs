@@ -39,7 +39,7 @@ impl HyperlinkSpec {
                 cli::field_doc(
                     "name",
                     "string",
-                    "The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.",
+                    "The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.",
                 ),
                 cli::field_doc(
                     "address",

@@ -29,7 +29,19 @@ pub fn parse_create_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
 
 /// parse is parse_plan, or with create parse_create_plan.
 fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &["author", "change_mode", "redline", "styles"]);
+    let (env, mut d) = cli::parse_plan(
+        text,
+        &cli::Grammar {
+            settings: &[
+                ("author", &[]),
+                ("change_mode", &["track", "direct"]),
+                ("redline", &["diff", "exact"]),
+                ("styles", &[]),
+            ],
+            aliases: ALIASES,
+            fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
+        },
+    );
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
@@ -183,7 +195,7 @@ mod tests {
             (r#""diff""#, ""),
             (r#""exact""#, ""),
             (r#""auto""#, "invalid_operation"),
-            (r#""Exact""#, "invalid_operation"),
+            (r#""exactly""#, "invalid_operation"),
             ("true", "invalid_plan"),
             ("null", "invalid_plan"),
         ] {
@@ -505,11 +517,11 @@ mod tests {
                 "invalid_operation ops[0].count",
             ),
             (
-                r#"{"op":"paragraph.format","at":"0000000A","alignment":"JUSTIFY"}"#,
+                r#"{"op":"paragraph.format","at":"0000000A","alignment":"middle"}"#,
                 "invalid_operation ops[0].alignment",
             ),
             (
-                r#"{"op":"paragraph.format","at":"0000000A","alignment":"Center"}"#,
+                r#"{"op":"paragraph.format","at":"0000000A","alignment":"centred"}"#,
                 "invalid_operation ops[0].alignment",
             ),
             (
@@ -796,12 +808,12 @@ mod tests {
                 &["invalid_plan change_mode"],
             ),
             (
-                r#"{"author":"Ann","change_mode":"direct","contract":2,"ops":[{"op":"revision.accept","all":true}]}"#,
-                &["invalid_plan contract"],
+                r#"{"author":"Ann","change_mode":"direct","contract":2,"ops":[{"op":"revision.accept","all":1}]}"#,
+                &["invalid_plan ops[0].all"],
             ),
             (
                 r##"{"author":"Ann","change_mode":"direct","ops":[
-                {"op":"replace_text","at":"0000000A","select":"a","with":"b"},
+                {"op":"text.swap","at":"0000000A","select":"a","with":"b"},
                 {"op":"text.replace","at":"0000000A","select":"","with":"b"},
                 {"op":"row.insert","at":"table:1/row:1","position":"sideways","count":1},
                 {"op":"cell.merge","at":"table:1/row:1/cell:1","row_span":1,"column_span":1},
@@ -870,6 +882,7 @@ mod tests {
                     assert!(errs.is_empty(), "{what}: refused with the plan");
                     continue;
                 }
+                assert!(!errs.is_empty(), "{what}: {plan} is accepted");
                 assert_eq!(
                     (errs.len(), errs[0].code.as_str()),
                     (1, r.code().as_str()),

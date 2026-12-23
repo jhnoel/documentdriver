@@ -74,6 +74,9 @@ impl Workspace {
             }
             rels = Some(r);
         }
+        if !part_name.is_empty() && self.pkg.has(&part_name) {
+            self.pkg.registers_types().map_err(wrap_edit)?; // before anything is deleted
+        }
         self.core
             .delete(&self.pages_part, target)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: delete {page}: {e}"))?;

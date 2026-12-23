@@ -120,7 +120,14 @@ pub fn decode_plan(r: &mut dyn std::io::Read) -> Result<Plan> {
 /// values and duplicate keys are errors, each with the path of the value
 /// it is about. The error is a cli.Errors holding every fault found.
 pub fn parse_plan(text: &[u8]) -> Result<Plan> {
-    let (env, mut d) = cli::parse_plan(text, &["units"]);
+    let (env, mut d) = cli::parse_plan(
+        text,
+        &cli::Grammar {
+            settings: &[("units", &["pt", "emu"])],
+            aliases: ALIASES,
+            fields: &|op| lookup_op(op).map(|d| cli::field_docs(&*(d.new)(), None)),
+        },
+    );
     let Some(env) = env else {
         return Err(d.errs().clone().into());
     };

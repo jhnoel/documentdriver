@@ -68,7 +68,6 @@ class SurfaceTest(unittest.TestCase):
         for name in _spec.FORMATS:
             self.assertIs(_formats.DOCUMENTS[name], module(name).Document)
             self.assertEqual((module(name).Document.format, module(name).Plan.format), (name, name))
-        self.assertEqual(documentdriver.version()["contract"], _spec.CONTRACT)
 
     def test_commands_and_flags(self):
         """Each command is a method, and each visible flag a parameter of it."""

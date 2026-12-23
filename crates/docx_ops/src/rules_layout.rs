@@ -191,7 +191,7 @@ pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
             "page_size must be letter/legal/a4/a3/a5",
             "page_size",
             |l: &SetSectionLayout| not_one_of(&l.page_size, &["letter", "legal", "a4", "a3", "a5"]),
-            r#"{"op":"section.set_layout","page_size":"A4"}"#,
+            r#"{"op":"section.set_layout","page_size":"A9"}"#,
         ),
         rule(
             "page_size conflicts with width/height",

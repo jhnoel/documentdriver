@@ -8,6 +8,8 @@
 
 mod apply;
 mod copies;
+#[cfg(test)]
+mod damaged_test;
 mod deleted;
 
 pub use apply::*;

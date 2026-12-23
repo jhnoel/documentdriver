@@ -56,6 +56,23 @@ pub(crate) fn check_ids(p: &vsdx_model::Page, address: &str, ids: &[String]) -> 
     Ok(())
 }
 
+/// The error of an address of kind that d's list lacks: err with the hint of
+/// those there are, or, when the list cannot be read, unreadable_target.
+pub(crate) fn absent(d: &Document, kind: vsdx_vsd::Kind, err: cli::Error) -> gostd::Error {
+    let masters = kind == vsdx_vsd::KIND_MASTER;
+    match d.unlisted(masters) {
+        Some(why) => cli::err!(
+            cli::CODE_UNREADABLE_TARGET,
+            err.path,
+            "the {} cannot be read",
+            if masters { "master list" } else { "page list" }
+        )
+        .with_detail(why)
+        .into(),
+        None => err.with_hint(exist_in(d, kind)).into(),
+    }
+}
+
 /// `exist` for an open drawing. Pages that share an ID are told apart as
 /// read does (page5, page5~2).
 pub(crate) fn exist_in(d: &Document, kind: vsdx_vsd::Kind) -> String {

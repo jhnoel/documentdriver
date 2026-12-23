@@ -144,12 +144,9 @@ impl Workspace {
         {
             return Ok(());
         }
-        if let Err(err) = self.pkg.rels(&self.doc)
-            && err.find::<opc::PartError>().is_some()
-        {
-            // The document's relationships cannot be read: which parts hold
-            // its notes is not known, so every note stays, and the plan,
-            // which read none either, added none.
+        if self.pkg.rels(&self.doc).is_err() {
+            // Relationships that cannot be read name no notes part, and no
+            // operation can have made one: every note stays.
             return Ok(());
         }
         let mut parts = [String::new(), String::new()];

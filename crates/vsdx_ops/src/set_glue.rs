@@ -310,10 +310,8 @@ pub(crate) fn set_ends(
         .map_err(|e| {
             if e.is(&vsdx_edit::err_not_found()) {
                 cli::err!(cli::CODE_NOT_FOUND, "at", "{e}").into()
-            } else if e.find::<vsdx_edit::Unreadable>().is_some() {
-                e
             } else {
-                cli::err!(cli::CODE_INTERNAL, "", "{e}").into()
+                e
             }
         })?;
     let part = connector_page_part(ws, &d, &a)?;
