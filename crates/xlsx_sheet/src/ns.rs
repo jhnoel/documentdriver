@@ -3,7 +3,7 @@ use ooxml_tree::ScanNode;
 /// frame is an open element of a scan. Namespace bindings live in
 /// ooxml_tree::ScanStack, pushed and popped beside these frames by the visitor;
 /// the stack is the namespace resolution, these frames are the scan's
-/// own per-element state (see internal/xlsx/integrity/scan.go).
+/// own per-element state (see xlsx_integrity/src/scan.rs).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Frame<'a> {
     pub(crate) local: &'a str,

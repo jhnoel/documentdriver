@@ -1,4 +1,4 @@
-//! The decks of Go's testdeck package, built from the XML under
+//! The fixture decks, built from the XML under
 //! testdata/decks.
 use gostd::flate;
 use gostd::hash::crc32;

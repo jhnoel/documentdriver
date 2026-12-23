@@ -1943,6 +1943,6 @@
       "$ref": "#/$defs/Plan"
     }
   ],
-  "description": "A docx plan in the agent contract's grammar (docs/contract.md). Generated from internal/docx/ops by tools/schemagen.",
+  "description": "A docx plan in the agent contract's grammar (docs/contract.md).",
   "title": "Plan"
 }

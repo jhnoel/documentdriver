@@ -1,6 +1,6 @@
 //! Package edit is the format-neutral edit core of the shared engine:
-//! the only code besides internal/ooxml/tree and internal/opc that
-//! changes a document's XML. A format's edit layer (internal/pptx/ops/edit
+//! the only code besides ooxml_tree and opc that
+//! changes a document's XML. A format's edit layer (pptx_ops_edit
 //! today) builds on it: it resolves the format's addresses to elements and
 //! hands out the core's Handles, and the core does every mutation.
 //!
@@ -19,7 +19,7 @@
 //!     attribute edits, Ensure and the placed inserts, each applied to
 //!     every branch or to none;
 //!   - the schema-placed inserts, driven by the generated child order of
-//!     internal/ooxml/schema: Ensure (single children, choices replaced),
+//!     ooxml_schema: Ensure (single children, choices replaced),
 //!     AppendEach (the end of a repeated slot), ReplaceChildren (a list's
 //!     content), ReplaceRun (the run of one repeated child, such as the
 //!     paragraphs of a text body), and unit placement (Insert, Move and
@@ -28,9 +28,9 @@
 //!     and the property codec machinery (Codec, Set) that keeps the
 //!     round-trip rule.
 //!
-//! Inserting elements happens only in place.go and unit.go: every insert
+//! Inserting elements happens only in place.rs and unit.rs: every insert
 //! there reads the schema's child order or is placed next to an existing
-//! sibling (enforced by internal/archtest).
+//! sibling (AGENTS.md, Architecture rules).
 #![forbid(unsafe_code)]
 
 /// wrapf!(e, "fmt", args) is an error reading "e: fmt" that wraps e (Go's

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 /// SchemaZipSHA256 is the SHA-256 of OfficeOpenXML-XMLSchema-Transitional.zip
 /// in Apache POI at commit 1243387d (the commit pinned by
-/// eval/corpus/fetch.sh), the same file internal/ooxml/schema's tables are
+/// eval/corpus/fetch.sh), the same file ooxml_schema's tables are
 /// generated from (schema.ZipSHA256).
 pub const SCHEMA_ZIP_SHA256: &str = ooxml_schema::ZIP_SHA256;
 

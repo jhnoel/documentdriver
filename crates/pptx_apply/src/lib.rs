@@ -2,9 +2,9 @@
 //! the objects the plan changed, re-projected exactly as `pptx read --json`
 //! shows them, the ids its aliases were bound to, the hazards the read
 //! model finds on the result, and the parts it touched. Writing goes
-//! through internal/pptx/ops only; this package reads the result back through
-//! the read model, which internal/pptx/ops never sees. The transaction,
-//! dry run and result envelope are internal/plan's; this package adds the
+//! through pptx_ops only; this package reads the result back through
+//! the read model, which pptx_ops never sees. The transaction,
+//! dry run and result envelope are plan's; this package adds the
 //! slide, the units and the read-model hazards (stale-connector,
 //! dangling-glue, group-frame), and inset-overflow and stale-picture on the
 //! objects it changed.

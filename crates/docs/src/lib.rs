@@ -1,7 +1,7 @@
 //! Package docs holds the documents that ship inside the program: the
-//! docx plan JSON Schema, which tools/schemagen generates from the
-//! operation table (its staleness test keeps the committed file current)
-//! and `documentdriver docx help schema` prints as committed; and the example
+//! docx plan JSON Schema, which follows the operation table
+//! (there is no generator: a changed field is changed in both) and
+//! `documentdriver docx help schema` prints as committed; and the example
 //! of each operation, which `help <op>` shows.
 #![forbid(unsafe_code)]
 

@@ -9,7 +9,7 @@ use std::rc::Rc;
 /// the grammar the read view emits; a:bodyPr and a:lstStyle are kept, and
 /// paragraphs and runs the HTML leaves unchanged keep their bytes, with
 /// animations of paragraphs following them (followAnimations) (see
-/// internal/pptx/ops/text). A shape without a text body gets one; connectors
+/// pptx_ops_text). A shape without a text body gets one; connectors
 /// and pictures cannot hold text. With Cell set the target is that cell
 /// of the table frame at Target: its a:txBody is written the same way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

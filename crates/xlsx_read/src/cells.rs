@@ -17,11 +17,11 @@ pub struct CellsRequest {
     pub sheet: String,
     /// View is --view (default model.ViewCells).
     pub view: View,
-    /// Limit is the most cells to return; 0 is no limit. internal/xlsx/cli passes
+    /// Limit is the most cells to return; 0 is no limit. xlsx_cli passes
     /// DefaultLimit when --limit is absent.
     pub limit: i64,
     /// Group is --group: shared-formula groups as Groups (formulas view
-    /// only; internal/xlsx/cli refuses it with another view: usage, path --group).
+    /// only; xlsx_cli refuses it with another view: usage, path --group).
     pub group: bool,
     /// Styles is --detail styles: the stored cells' formats as Styles
     /// regions.

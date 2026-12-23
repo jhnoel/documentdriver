@@ -3,10 +3,10 @@ use xlsx_sml::{NS_MAIN, NS_PACKAGE_REL, NS_REL};
 
 /// Template returns the blank workbook (chunk K14): one empty worksheet,
 /// Sheet1, no shared strings, no theme, no document properties, authored
-/// in code like internal/docx/create/template.go and the same workbook
-/// as experiment E8 (internal/xlsx/experiments_test.go, e8-blank.xlsx;
-/// provenance there): content types and relationship types from
-/// internal/ooxml/ctypes; the workbook with workbookPr, bookViews,
+/// in code like docx_create/src/template.rs and the same workbook
+/// as experiment E8 (testdata/xlsx/experiments, e8-blank.xlsx;
+/// provenance in its README): content types and relationship types from
+/// ooxml_ctypes; the workbook with workbookPr, bookViews,
 /// sheets and calcPr calcId="191029"; styles.xml as edit.DefaultStyles
 /// (one font, Calibri 11, the two required fills, one border, one cell
 /// style xf, one cellXf and the Normal cell style; range.format adds the

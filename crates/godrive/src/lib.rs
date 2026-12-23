@@ -1,5 +1,5 @@
 //! `#[derive(Plan)]` and `#[derive(ToJson)]`: what Go's reflection over
-//! struct tags did for `internal/cli` and `encoding/json`. README.md is the
+//! struct tags did for `cli` and `encoding/json`. README.md is the
 //! guide. Written on the bare `proc_macro` API.
 #![forbid(unsafe_code)]
 

@@ -67,7 +67,7 @@ pub(crate) static WRITABLE: &[&str] = &[
 /// AddPart adds a new part of a content type to the package and relates
 /// it from the package with a relationship of type relType, each declared
 /// in the plan's write set: the format's edit layer, the only code that
-/// may add parts (internal/archtest). A layer whose adder relates nothing
+/// may add parts (AGENTS.md). A layer whose adder relates nothing
 /// adds the relationship with Relate.
 pub type AddPart<'a> = dyn FnMut(&str, &[u8], &str, &str) -> Result<()> + 'a;
 

@@ -8,7 +8,7 @@ use std::rc::Rc;
 /// workspace (which records the write set Verify checks at commit, hands
 /// out handles and places units) with slide addresses on top. It resolves
 /// addresses, hands out Handles, allocates ids and binds aliases. It never
-/// saves: internal/pptx/ops does.
+/// saves: pptx_ops does.
 #[derive(Clone)]
 pub struct Workspace {
     pub(crate) pkg: Rc<opc::Package>,

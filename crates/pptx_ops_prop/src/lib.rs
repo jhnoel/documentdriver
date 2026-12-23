@@ -6,7 +6,7 @@
 //! back as the value requested or fail.
 //!
 //! The codec machinery (Codec, Set) is the edit core's
-//! (internal/ooxml/edit), shared with the docx side; the table of pptx
+//! (ooxml_edit), shared with the docx side; the table of pptx
 //! codecs is here. It imports derive and the edit layer, never the read
 //! model.
 #![forbid(unsafe_code)]

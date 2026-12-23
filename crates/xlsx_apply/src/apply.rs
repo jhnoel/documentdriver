@@ -39,7 +39,7 @@ pub struct Options {
 /// argument) on the input, or a GateFailure.
 pub(crate) type Gate = dyn Fn(&Rc<Vec<u8>>, &Rc<Vec<u8>>, &Scope) -> Result<Rc<Findings>>;
 
-/// RecalcOptions are the --recalc step's (internal/xlsx/recalc.Options).
+/// RecalcOptions are the --recalc step's (xlsx_recalc.Options).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RecalcOptions {
     /// Soffice is the LibreOffice binary ("" : $DD_SOFFICE, then PATH).

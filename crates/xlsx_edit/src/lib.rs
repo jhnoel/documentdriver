@@ -4,7 +4,7 @@
 //! (opc.Part.SetPatch, declared with plan.WriteSet.DeclareSpliced), the
 //! small parts (workbook, styles, tables, content types, relationships)
 //! through the edit core's handles, and whole parts through AddPart and
-//! DeletePart (internal/archtest: patcherPkgs, partWriterPkgs).
+//! DeletePart. No other xlsx crate does.
 //!
 //! # Layout
 //!
@@ -12,8 +12,7 @@
 //!     the workbook's sheets, lazily opened Sheets, the recalculation
 //!     state, Finish and Verify.
 //!   - smallparts.go: the workbook, its relationships and the tables,
-//!     parsed as trees (the one file of this package in archtest's
-//!     xlsxTreeFiles). Worksheets and shared strings never come here.
+//!     parsed as trees, which no other file here does. Worksheets and shared strings never come here.
 //!   - lex.go, locate.go: the row and cell locator. A worksheet is
 //!     indexed once by sheet.Scan (8 B a row: its number and the offset of
 //!     its start tag); lex.go is a minimal tag lexer over a part already

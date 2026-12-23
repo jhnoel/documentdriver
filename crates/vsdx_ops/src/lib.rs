@@ -1,5 +1,5 @@
 //! Package ops is the vsdx plan grammar: the op table, the specs (whose
-//! struct tags are the plan fields), decoding through internal/cli and
+//! struct tags are the plan fields), decoding through cli and
 //! the document-independent rules. Running an op is apply's (with the
 //! edit layer); nothing here touches a package. Specs follow the contract
 //! draft (docs/vsdx-contract-draft.md, section 3).

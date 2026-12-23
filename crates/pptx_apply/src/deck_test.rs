@@ -1,4 +1,4 @@
-//! The fixture decks of Go's testdeck and pptxtest packages that opc's own
+//! The fixture decks that opc's own
 //! tests do not need: the minimal deck with parts replaced, the decks of the
 //! slide operations, and small slides built from markup. The table markup
 //! follows what PowerPoint writes for an inserted table.

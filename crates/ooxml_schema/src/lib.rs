@@ -10,8 +10,8 @@
 //! Two small tables hold simple types WordprocessingML attributes use from
 //! other schemas: the relationship reference (prefix r, r:ST_RelationshipId)
 //! and the XML namespace (prefix xml, the type of xml:space, from the W3C
-//! xml.xsd the zip lacks). The Visio vocabulary (prefix v) is generated
-//! by tools/vsdorder from the MS-VSDX schema and the Visio-authored corpus
+//! xml.xsd the zip lacks). The Visio vocabulary (prefix v) was generated
+//! from the MS-VSDX schema and the Visio-authored corpus
 //! and is keyed by element name, not complex-type name (see v_lookup.go).
 //! The WordprocessingML and SpreadsheetML content
 //! models (ContentModel, RootType) add what an integrity check needs and

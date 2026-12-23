@@ -1,7 +1,7 @@
 //! Package pptxcli is the program's pptx format: it reads and edits the
 //! diagrams in PowerPoint decks as native, editable DrawingML objects.
 //! Its command line, results and errors follow the agent contract
-//! (docs/contract.md), through internal/cli. cmd/documentdriver is the only
+//! (docs/contract.md), through cli. documentdriver is the only
 //! executable that carries it.
 #![forbid(unsafe_code)]
 

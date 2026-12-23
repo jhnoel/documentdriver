@@ -55,7 +55,7 @@ pub(crate) const TEXT_PARA_PATHS: &str = "p:sp/p:txBody/a:p/a:pPr/{@marL,@marR,@
 /// within a dimension: the first matching claim decides.
 pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
     vec![
-        // --- Read: the read model (internal/pptx/model) and the derive calls it
+        // --- Read: the read model (pptx_model) and the derive calls it
         // shares with the codecs. ---
         Claim {
             by: "model.object (cNvPr, derive.ReadPh)",
@@ -449,7 +449,7 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             ..Claim::default()
         },
         Claim {
-            by: "plan compile (internal/pptx/ops/validate.go, text grammar) against edit's generated schema tables",
+            by: "plan compile (pptx_ops/src/validate.rs, text grammar) against edit's generated schema tables",
             facet: "validated",
             paths: paths![
                 "p:sp/p:txBody/a:p/a:pPr/@algn",
@@ -468,8 +468,8 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             note: "a value outside the schema type fails the plan at compile, naming the field, the value and valid ones; the codecs check again before writing",
             ..Claim::default()
         },
-        // --- Write: the property codecs (internal/pptx/ops/prop) and the text
-        // builder (internal/pptx/ops/text) behind object.set, object.add and
+        // --- Write: the property codecs (pptx_ops_prop) and the text
+        // builder (pptx_ops_text) behind object.set, object.add and
         // text.set. Each path is set by a plan and must read back; written
         // back as shown, it must change nothing. ---
         Claim {

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::ops::Deref;
 use std::rc::Rc;
 
-// The parts are read with the engine's tokenizer (internal/ooxml/tree) and
+// The parts are read with the engine's tokenizer (ooxml_tree) and
 // resolved into the small namespace-aware view below. docxdriver read them
 // with its own quick-xml parser; parse reproduces that parser's verdicts
 // and its short error categories, which become "xml: ..." findings (see

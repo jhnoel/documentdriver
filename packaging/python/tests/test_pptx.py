@@ -13,7 +13,7 @@ from documentdriver.errors import NotFoundError
 
 DECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "testdata", "soffice", "diagram.pptx")
 
-# Where the program looks for LibreOffice when it is not on PATH (internal/soffice, DefaultPaths).
+# Where the program looks for LibreOffice when it is not on PATH (soffice, DefaultPaths).
 SOFFICE_PATHS = ("/opt/homebrew/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice",
                  "/usr/bin/soffice", "/usr/local/bin/soffice")
 NO_SOFFICE = "LibreOffice not found (PPTX_SOFFICE, soffice on PATH, or a usual install path)"

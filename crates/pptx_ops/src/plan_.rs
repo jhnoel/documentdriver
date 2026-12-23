@@ -116,7 +116,7 @@ pub fn decode_plan(r: &mut dyn std::io::Read) -> Result<Plan> {
 }
 
 /// ParsePlan decodes a plan's text with the shared plan decoder
-/// (internal/cli): unknown fields anywhere, unknown operations, null
+/// (cli): unknown fields anywhere, unknown operations, null
 /// values and duplicate keys are errors, each with the path of the value
 /// it is about. The error is a cli.Errors holding every fault found.
 pub fn parse_plan(text: &[u8]) -> Result<Plan> {
@@ -1058,7 +1058,7 @@ impl PlanOp for GroupFitSpec {
 }
 
 /// TextSetSpec is text.set: the object's text body becomes html, in the
-/// grammar the read view emits (internal/pptx/ops/text). "" is a body with one
+/// grammar the read view emits (pptx_ops_text). "" is a body with one
 /// empty paragraph; the field itself is required. Delete lists the
 /// equations html leaves out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]

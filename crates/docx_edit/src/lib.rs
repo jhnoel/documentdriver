@@ -1,5 +1,5 @@
 //! Package edit is the docx edit layer over the shared edit core
-//! (internal/ooxml/edit): the WordprocessingML format the core needs
+//! (ooxml_edit): the WordprocessingML format the core needs
 //! (namespace families, the units the commit-time verifier compares, the
 //! schema type of an element, the units a path may not step into), and
 //! the docx workspace operations and the revision core build on.
@@ -14,7 +14,7 @@
 //!
 //! Like the pptx layer, this package never mutates a tree itself: every
 //! change goes through the core's Handle, its structural verbs and unit
-//! placement (enforced by internal/archtest).
+//! placement (AGENTS.md, Architecture rules).
 #![forbid(unsafe_code)]
 
 mod alloc;

@@ -3,7 +3,7 @@ use gostd::strconv::quote;
 
 /// ParsePlan decodes, validates and normalises a plan in the agent
 /// contract's envelope (docs/contract.md, section 3), through the shared
-/// plan decoder (internal/cli): ops is required and not empty; base and
+/// plan decoder (cli): ops is required and not empty; base and
 /// contract are optional; change_mode is required; author is required
 /// when the plan tracks changes or has a comment operation. Unknown and
 /// duplicate keys and null are errors.

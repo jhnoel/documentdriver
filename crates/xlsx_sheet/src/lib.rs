@@ -1,6 +1,6 @@
 //! Package sheet is the streaming, read-only access to a worksheet's
 //! cells and to the shared strings: the parts the engine never parses into
-//! a tree (AGENTS.md, xlsx streaming rule; internal/archtest).
+//! a tree (AGENTS.md, xlsx streaming rule).
 //!
 //!   - Scan reads a worksheet in one tree.ScanString pass. It builds an
 //!     Index (8 bytes per row, plus O(merges + shared formula groups +
@@ -14,8 +14,8 @@
 //!     and decodes an item on demand; Each streams every item once (find).
 //!   - sml.UnescapeX decodes the _xHHHH_ escapes of SpreadsheetML strings.
 //!
-//! Nothing here maps to the agent's forms (internal/xlsx/model) or knows
-//! styles, dates or the workbook: that is internal/xlsx/read. The Index is
+//! Nothing here maps to the agent's forms (xlsx_model) or knows
+//! styles, dates or the workbook: that is xlsx_read. The Index is
 //! also the read-only base the P2 edit overlay builds on; this package
 //! never mutates or writes a part.
 //!

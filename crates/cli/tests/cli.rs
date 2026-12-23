@@ -1,4 +1,4 @@
-//! Ports of internal/cli's Go tests (cli_test, program_test, enum_test,
+//! Ports of cli's Go tests (cli_test, program_test, enum_test,
 //! help_nested_test, ophelp_test, region_test, seed_test, chars_test).
 use cli::*;
 use gostd::json::{self, RawMessage};

@@ -1,7 +1,7 @@
 //! Command documentdriver reads, edits and creates Word, PowerPoint,
 //! Excel and Visio documents: documentdriver [<format>] <command>
 //! [arguments]. It is the module's one executable: the four formats'
-//! applications (internal/<format>/cli) behind internal/cli's dispatch.
+//! applications (<format>_cli) behind cli's dispatch.
 //! Its command line, results and errors follow the agent contract
 //! (docs/contract.md).
 #![forbid(unsafe_code)]

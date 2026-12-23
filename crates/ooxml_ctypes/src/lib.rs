@@ -4,13 +4,14 @@
 //! or Visio), never written from memory: provenance.json names, per
 //! entry, the file it was first seen in and how many Word, PowerPoint,
 //! Excel and Visio files use it. The constants and tables in
-//! table_gen.go are generated from it by tools/ctypesgen (go generate);
-//! a drift test fails when they differ.
+//! table_gen.rs were generated from it by the Go program this one was
+//! ported from; there is no generator now, so an entry is added to both by
+//! hand.
 //!
 //! The package knows nothing about a document format; every format imports
-//! it. Code outside this package, its generator and tests must not
-//! spell a content type or relationship type literally (enforced by
-//! internal/archtest).
+//! it. Code outside this package and tests must not
+//! spell a content type or relationship type literally
+//! (AGENTS.md, Architecture rules).
 #![forbid(unsafe_code)]
 
 mod ctypes;

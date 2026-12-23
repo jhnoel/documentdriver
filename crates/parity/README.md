@@ -16,8 +16,7 @@ none:
     cargo build -p documentdriver && cargo test -p parity
 
 `PARITY_BIN=<path>` tests another binary. These cases keep only the hash of
-each written file, so a mismatch there says that it differs, not where; the
-full set does.
+each written file, so a mismatch there says that it differs, not where.
 
 ## Recording
 
@@ -41,29 +40,10 @@ every difference is meant, record those again:
 `--update` shows the old and the new answer of each; read them all before
 committing. Contents no case uses any more are removed.
 
-## The full set
-
-    tools/parityrec/record.sh <outdir> [docx|pptx|xlsx|vsdx|engine]...
-
-makes a large set outside the repository, to compare two builds of the
-program: record it with the one, replay it with the other. The command lines
-come from the tests of the frozen Go program, the expected results from the
-Rust program of this checkout. It needs Go, `git`, `patch` and `tar`, and
-takes about ten minutes and ten thousand cases a format on four cores. It copies the tracked
-files, adds recording hooks (`hooks.patch`, `_overlay/`), runs the Go tests of
-the areas named, turns what they ran into command lines, makes up more
-(every flag, help topic, operation rule and bad command line, damaged
-packages), runs each twice, and drops the ones that do not
-repeat. `engine` is the shared packages and the program's own command line.
-`PARITY_WORK=<dir>` keeps the raw record for a later run; `JOBS` and `GO_P`
-bound the parallelism. Keep `<outdir>` out of the repository. Cases that
-crash the program or time out are written to `<outdir>-unusable`, never
-to the set: treat them as private reports, not as something to commit.
-
 ## Replaying
 
     cargo build --release -p parity
-    target/release/parity --bin target/release/documentdriver --cases <outdir>
+    target/release/parity --bin target/release/documentdriver --cases crates/parity/cases
 
 | option | meaning |
 |---|---|

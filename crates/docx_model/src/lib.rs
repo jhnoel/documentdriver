@@ -2,7 +2,7 @@
 //! WordprocessingML helpers the read and edit sides share (paragraphs,
 //! runs, revision markers, paragraph identity), and the paragraph segment
 //! model. It is a port of docxdriver 0.5.2's package.rs, document.rs and
-//! segments.rs (read side only) over internal/opc and internal/ooxml/tree.
+//! segments.rs (read side only) over opc and ooxml_tree.
 //!
 //! Element and attribute lookups follow docxdriver's name rules: elements
 //! match by local name, a WordprocessingML check also accepts an element in

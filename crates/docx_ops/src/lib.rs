@@ -7,9 +7,9 @@
 //! whose tags give the contract's field name, default, plan enum, the
 //! WordprocessingML simple type a stored value must satisfy, and doc
 //! text) and its Run. An entry holds the validation rules, the
-//! change-mode class and how direct mode is made. tools/schemagen
-//! generates the plan JSON Schema and the operation reference
-//! (docs/docx-plan.md) from the table.
+//! change-mode class and how direct mode is made. The plan
+//! JSON Schema and the operation reference (docs/docx-plan.md) repeat the
+//! table and are changed with it by hand.
 //!
 //! NewPlan builds a plan from Go values. Plans are JSON only: the docx
 //! CLI does not read TOML.

@@ -14,7 +14,7 @@ use crate::*;
 // Picture codecs: the image and SVG parts a p:pic shows (a:blip r:embed
 // and the asvg:svgBlip extension), its blip fill (crop, fill mode, fill
 // rectangle) and its locks. Each reads with the derive call the read
-// model makes and shows through internal/pptx/show, as the JSON view does.
+// model makes and shows through pptx_show, as the JSON view does.
 
 pub(crate) static PATH_BLIP_FILL: LazyLock<edit::Path> =
     LazyLock::new(|| ooxml_edit::Path(vec![edit::p("blipFill")]));

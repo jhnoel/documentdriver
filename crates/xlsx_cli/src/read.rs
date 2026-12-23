@@ -141,7 +141,7 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 /// runRead is the read handler (chunk 7).
 ///
 ///   - The input is read once (os.ReadFile; an error is cli.CodeIO), and
-///     passed to internal/xlsx/read.
+///     passed to xlsx_read.
 ///   - --limit: absent is read.DefaultLimit; a decimal integer >= 0
 ///     (0 is no limit); anything else is usage, path --limit.
 ///   - --kind is checked first. Other than workbook: invalid_operation

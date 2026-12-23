@@ -1,7 +1,7 @@
 //! Package xlsxcli is the program's xlsx format: it reads, edits and
 //! creates Excel workbooks (docs/design.md, xlsx).
 //! Its command line, results and errors follow the agent contract
-//! (docs/contract.md), through internal/cli. cmd/documentdriver is the only
+//! (docs/contract.md), through cli. documentdriver is the only
 //! executable that carries it.
 #![forbid(unsafe_code)]
 

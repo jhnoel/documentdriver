@@ -1,7 +1,7 @@
 //! Package apply runs a vsdx plan on a drawing: the transaction through
 //! the edit layer, each op in order, the integrity gate on what the plan
 //! changed, the recalculation policy of decision (c), and the edit
-//! result with changed objects read back through internal/vsdx/read.
+//! result with changed objects read back through vsdx_read.
 #![forbid(unsafe_code)]
 // A Node hashes and compares by address.
 #![allow(clippy::mutable_key_type)]

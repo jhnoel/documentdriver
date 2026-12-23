@@ -1,13 +1,13 @@
 //! Package view is the docx HTML projection: the document read surface of
 //! docxdriver 0.5.2 (html/render.rs, surface.rs, ctx.rs, styles.rs,
 //! chrome.rs, compact.rs and assets.rs), rendered as a view over the read
-//! model (internal/docx/model). The output is byte for byte docxdriver's:
+//! model (docx_model). The output is byte for byte docxdriver's:
 //! one block element per line, fixed attribute order and entity choices,
 //! data-* identities.
 //!
 //! The final and original views render what accept-all and reject-all
 //! leave: a private copy of the main document and its headers and footers
-//! is settled (internal/docx/settle) and rendered under the source's
+//! is settled (docx_revise) and rendered under the source's
 //! paragraph addresses.
 #![forbid(unsafe_code)]
 // Nodes are arena handles compared and hashed by identity.

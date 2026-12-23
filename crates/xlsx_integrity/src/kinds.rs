@@ -10,7 +10,7 @@ pub struct KindDoc {
 
 /// Kinds returns every finding kind with what it means, in the order
 /// findings.go declares them. `xlsx help hazards` is generated from it;
-/// internal/xlsx/cli's TestHelpHazards fails when a kind of findings.go is
+/// xlsx_cli's TestHelpHazards fails when a kind of findings.go is
 /// missing here.
 pub fn kinds() -> Vec<KindDoc> {
     const DOCS: &[(&str, &str)] = &[
