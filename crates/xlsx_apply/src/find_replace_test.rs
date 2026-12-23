@@ -56,7 +56,11 @@ fn not_replaceable_is_what_text_replace_refuses() {
         assert_eq!(ran.is_ok(), m.not_replaceable.is_empty(), "{m:?}");
         seen.insert(m.not_replaceable);
     }
-    let mut want: BTreeSet<&str> = xlsx_read::NOT_REPLACEABLE.iter().map(|(r, _)| *r).collect();
+    let rows = plan::NOT_REPLACEABLE.iter();
+    let mut want: BTreeSet<&str> = rows
+        .filter(|r| r.formats.contains(&"xlsx"))
+        .map(|r| r.why)
+        .collect();
     want.insert("");
     assert_eq!(seen, want);
 }

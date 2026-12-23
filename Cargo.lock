@@ -1236,6 +1236,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
+ "plan",
  "xlsx_cellfmt",
  "xlsx_formula",
  "xlsx_model",

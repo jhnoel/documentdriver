@@ -65,12 +65,12 @@ export class Document extends Base {
    * Returns {"base", "matches", "notes"}: one entry per cell whose value
    * (`view: "values"`, the default) or formula (`view: "formulas"`) contains the
    * query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
-   * was found in, and the value as read shows it (a formula as "=...").
-   * not_replaceable says why text.replace would not change the text:
-   *   formula       its text is a formula's result, or the formula
+   * was found in, and the value as read shows it (a formula as "=..."). A match
+   * with not_replaceable is one text.replace refuses, and why:
+   *   formula       a formula's result, or with `view: "formulas"` the formula
    *   not_text      a number, boolean, date, time or error
    *   table_header  in the header row of a table
-   *   rich_text     text in parts with formats of their own
+   *   rich_text     a cell whose text has parts with formats of their own
    *
    * Values match as read returns them: numbers in their shortest form (1200, 0.5),
    * dates and times as their ISO text (2024-03-01), booleans as true and false,
