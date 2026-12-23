@@ -79,6 +79,45 @@ impl AddGlue {
     }
 }
 
+/// pointHint says how to end a connector at loc, the shape target, raw in
+/// the plan's field, without whole-shape glue: at a side that has a
+/// connection point (the right one first), else at a point by its number,
+/// else, without points, at a position.
+pub(crate) fn point_hint(
+    loc: &AddLocated,
+    target: &str,
+    field: &str,
+    raw: &str,
+    height: f64,
+) -> String {
+    let q = gostd::fmt::q;
+    let Some(first) = loc.pts.first() else {
+        let end = field.strip_suffix("_glue").unwrap_or(field);
+        return format!(
+            "{target} has no connection points: give the position of the end in {} instead of {}",
+            q(end),
+            q(field)
+        );
+    };
+    let shown = glue_box(loc, height);
+    let sides = || {
+        loc.pts
+            .iter()
+            .filter_map(|pt| side_of(shown.as_ref(), loc, pt, height))
+            .map(|(side, _)| side)
+    };
+    match sides().find(|&side| side == "right").or(sides().next()) {
+        Some(side) => format!(
+            "glue to a connection point or side, as {}",
+            q(&format!("{raw}:{side}"))
+        ),
+        None => format!(
+            "glue to a connection point, as {}",
+            q(&format!("{raw}:{}", first.ix.wrapping_add(1)))
+        ),
+    }
+}
+
 /// pointList says which connection points loc has, each with its number
 /// and the side it is on: "it has 1 top, 2 right, 3".
 pub(crate) fn point_list(loc: &AddLocated, height: f64) -> String {

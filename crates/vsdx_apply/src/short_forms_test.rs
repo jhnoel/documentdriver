@@ -196,7 +196,7 @@ fn form_refusals() {
 fn whole_glue_hint() {
     let named = "NameU='Pair' IsCustomNameU='1' Name='Pair'";
     let pin = "<Cell N='PinX' V='1'/>";
-    let plain = r#"glue to a connection point or side, as "s1:right""#;
+    let plain = r#"glue to a connection point or side, as "s1:top""#;
     let both =
         format!(r#"{plain}, or add the connector with object.add master "Dynamic connector""#);
     let trigger = "<Cell N='BegTrigger' V='1' F='_XFTRIGGER(EventXFMod)'/>";
@@ -224,6 +224,64 @@ fn whole_glue_hint() {
         assert!(
             err.message
                 .starts_with("the connector is not from a master")
+        );
+    }
+}
+
+/// The hint of a refused whole-shape glue names what the target has, and a
+/// missing target is not_found.
+#[test]
+fn whole_glue_hint_target() {
+    let at = |x: &str| format!("IX='0'><Cell N='X' V='{x}'/>");
+    let same = [at("1"), at("1")];
+    // Both points of s2, whose X cells have this between them.
+    let between = "<Cell N='Y' V='0.25'/><Cell N='DirX' V='0'/><Cell N='DirY' V='0'/><Cell N='Type' V='0'/><Cell N='AutoGen' V='0'/></Row><Row T='Connection' IX='1'>";
+    let both = |a: &str, b: &str| format!("{}{between}<Cell N='X' V='{b}'/>", at(a));
+    let failed = cli::CODE_OPERATION_FAILED;
+    for (ops, [old, new], code, want) in [
+        (
+            r#"{"op":"object.set","at":"page0/s4","to_glue":"s2"}"#,
+            &[both("0", "1"), both("0.5", "0.5")],
+            failed,
+            r#"glue to a connection point, as "s2:1""#,
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s4","from_glue":"s1"}"#,
+            &same,
+            failed,
+            r#"glue to a connection point or side, as "s1:right""#,
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s4","from_glue":"s1"}"#,
+            &[at("1"), at("0")],
+            failed,
+            r#"glue to a connection point or side, as "s1:left""#,
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s4","to_glue":"s3"}"#,
+            &same,
+            failed,
+            r#"page0/s3 has no connection points: give the position of the end in "to" instead of "to_glue""#,
+        ),
+        (
+            r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s99","to":[300,300]}"#,
+            &same,
+            cli::CODE_NOT_FOUND,
+            "",
+        ),
+    ] {
+        let d = patched("v5-glue", &[("visio/pages/page1.xml", old, new)]);
+        let (plan, _) = vsdx_ops::parse_plan(format!("{{\"ops\":[{ops}]}}").as_bytes());
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let err = run(&d.path, plan.as_ref(), &opt).unwrap_err();
+        let err = err.downcast_ref::<cli::Error>().unwrap();
+        assert_eq!(
+            (err.code.as_str(), err.hint.as_str()),
+            (code, want),
+            "{ops}"
         );
     }
 }

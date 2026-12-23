@@ -55,6 +55,29 @@ func (g *addGlue) resolvePoint(located map[string]addLocated, field string, heig
 	return nil
 }
 
+// pointHint says how to end a connector at loc, the shape target, raw in
+// the plan's field, without whole-shape glue: at a side that has a
+// connection point (the right one first), else at a point by its number,
+// else, without points, at a position.
+func pointHint(loc addLocated, target, field, raw string, height float64) string {
+	if len(loc.pts) == 0 {
+		return fmt.Sprintf("%s has no connection points: give the position of the end in %q instead of %q", target, strings.TrimSuffix(field, "_glue"), field)
+	}
+	name := ""
+	if box, ok := glueBox(loc, height); ok {
+		for _, pt := range loc.pts {
+			side, _ := place.Side(box, place.Site(loc.f, loc.t, pt.x, pt.y, height))
+			if side != place.NoSide && (name == "" || side.String() == "right") {
+				name = side.String()
+			}
+		}
+	}
+	if name == "" {
+		return fmt.Sprintf("glue to a connection point, as %q", fmt.Sprintf("%s:%d", raw, loc.pts[0].ix+1))
+	}
+	return fmt.Sprintf("glue to a connection point or side, as %q", raw+":"+name)
+}
+
 // pointList says which connection points loc has, each with its number
 // and the side it is on: "it has 1 top, 2 right, 3".
 func pointList(loc addLocated, height float64) string {
