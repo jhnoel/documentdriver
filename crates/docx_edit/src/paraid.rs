@@ -182,8 +182,8 @@ impl Workspace {
 
     /// store_story_ids writes the ids the paragraphs of part, a story outside
     /// the main document part, lack: those resolved at open, and fresh ones
-    /// for the paragraphs the plan made. The stored copies of text boxes and
-    /// the comments' paragraphs have none. A part that cannot be read, or
+    /// for the paragraphs the plan made. The stored copies of text boxes,
+    /// separator notes and the comments' paragraphs have none. A part that cannot be read, or
     /// whose root gives the prefix another meaning, stays as it is.
     fn store_story_ids(&self, part: &str) -> gostd::Result<()> {
         if self.related_parts(REL_COMMENTS)?.iter().any(|c| c == part) {
@@ -228,11 +228,14 @@ impl Workspace {
 }
 
 /// without_id returns the paragraphs under root that store no paraId,
-/// except those of the stored copies of text boxes.
+/// except those of the stored copies of text boxes and of separator notes.
 fn without_id(root: Node) -> Vec<Node> {
     let boxes = docx_model::find_text_boxes(root);
     let (mut out, mut copied) = (Vec::new(), HashSet::new());
     root.walk(&mut |n| {
+        if docx_model::is_separator_note(n) {
+            return false;
+        }
         if boxes.is_copy(n) || n.parent().is_some_and(|p| copied.contains(&p)) {
             copied.insert(n);
         } else if is_w(n, "p") && para_id_attr(n).is_empty() {

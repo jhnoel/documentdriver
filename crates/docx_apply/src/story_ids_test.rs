@@ -126,3 +126,34 @@ fn a_join_keeps_a_derived_id() {
     assert_eq!(addresses(&out), [&all[..1], &all[2..]].concat());
     assert_eq!(repairs(&out), 0);
 }
+
+/// Separator notes are not content: a save leaves them as they are, and
+/// nothing counts their paragraphs.
+#[test]
+fn separator_notes_stay() {
+    let (dir, src) = old_document("");
+    let out = dir.file("out.docx");
+    // The separators of the footnotes part, before its first own note.
+    let separators = |path: &str| {
+        let xml = part_of(path, "footnotes").1;
+        let start = xml.find("<w:footnote ").unwrap();
+        let end = xml.find("old note").unwrap();
+        xml[start..end]
+            .rsplit_once("<w:footnote ")
+            .unwrap()
+            .0
+            .to_string()
+    };
+    let before = separators(&src);
+    assert!(
+        before.contains("<w:separator/>") && !before.contains("paraId"),
+        "{before}"
+    );
+    assert_eq!(repairs(&src), 3);
+    let op = r#"[{"op":"text.replace","at":"0000000A","select":"old","with":"new"}]"#;
+    for mode in [DIRECT, TRACK] {
+        run_plan(&src, &out, mode, op).unwrap();
+        assert_eq!(separators(&out), before);
+        assert_eq!(repairs(&out), 0);
+    }
+}
