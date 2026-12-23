@@ -95,18 +95,24 @@ impl Document {
             .resolve_paragraph_ids(&self.pkg.document_part_name(), self.source);
         *self.ids.borrow_mut() = Some(ids.clone());
         for p in self.xml.all_paragraphs() {
-            if ids.unstable.get(&p).copied().unwrap_or(false) {
-                let stored = gostd::strconv::quote(&attr_or(p, "paraId"));
-                self.pkg.note(
-                    ids.ids.get(&p).map_or("", |id| &id.id),
-                    &format!(
-                        "the stored w14:paraId {stored} is not eight hexadecimal digits, so this address is provisional \
-                         and changes when the file is saved"
-                    ),
-                );
+            if ids.unstable.contains_key(&p) {
+                self.note_unstable_id(p, ids.ids.get(&p).map_or("", |id| &id.id));
             }
         }
         ids
+    }
+
+    /// note_unstable_id notes that address at of paragraph p is provisional:
+    /// its stored w14:paraId is not an id.
+    pub fn note_unstable_id(&self, p: Node, at: &str) {
+        let stored = gostd::strconv::quote(&attr_or(p, "paraId"));
+        self.pkg.note(
+            at,
+            &format!(
+                "the stored w14:paraId {stored} is not eight hexadecimal digits, so this address is provisional \
+                 and changes when the file is saved"
+            ),
+        );
     }
 
     /// has_unstable_ids reports whether para_ids finds a stored w14:paraId
