@@ -447,6 +447,9 @@ Text is addressed by content, never by offsets.
   `ambiguous`; none is `not_found`; an occurrence past the last match is
   `not_found` at `occurrence`.
 - **The whole thing** is `at` with no `select`.
+- **The whole document** is `at: "document"`, in `text.replace` of every
+  format: every text `find` searches, in `find`'s order. It is never
+  meant by a missing `at`.
 - **An insertion point** is `position` with a span (just before or after
   the selected text) or with `at` alone (its start or end).
 - A selection may contain a placeholder or a break; the operation then
@@ -590,7 +593,7 @@ The tool reports hazards and never fixes them.
 | `dangling_glue` | pptx, vsdx | yes | glue to a missing object |
 | `group_frame` | pptx | yes | a child outside its group's frame |
 | `off_page` | pptx, vsdx | yes | an object outside its slide or page. `reason`: `outside` (wholly), `crosses_edge` (partly; only for an object the plan changed, never on `read`) |
-| `text_overflow` | pptx, vsdx | no | a changed shape cannot hold its text. `reason`: `insets` (they leave no room), `box` (lower than one line or narrower than one character) |
+| `text_overflow` | pptx, vsdx | no | a changed shape cannot hold its text. `reason`: `insets` (they leave no room), `box` (inside its insets, lower than its smallest font size, or, where text wraps, narrower than a quarter of it). Not reported for text that shrinks to fit or is turned, or for connectors |
 | `stale_picture` | pptx | no | a text was changed whose stored picture, for programs that cannot show its equations, still shows the old text |
 | `dead_reference` | xlsx, vsdx | no | a formula or link still names a shape, page or sheet the plan deleted |
 | `ref_error` | xlsx | no | a delete turned a reference into `#REF!` |
