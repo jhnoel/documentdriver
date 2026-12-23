@@ -319,10 +319,12 @@ version = "0.0.0"
 dependencies = [
  "gostd",
  "htmlx",
+ "linkurl",
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
  "parity",
+ "render_ttf",
  "xlsx_model",
  "xlsx_read",
 ]
