@@ -504,7 +504,7 @@ class Plan(_Plan):
         """
         return self._op("prop.set", ("at", at), ("value", value))
 
-    def page_add(self, *, name: str, as_: Optional[str] = None, at: Optional[str] = None,
+    def page_add(self, *, name: str, as_: Optional[str] = None, to: Optional[str] = None,
                  position: Optional[Literal["before", "after"]] = None,
                  size: Optional[Sequence[float]] = None,
                  orientation: Optional[Literal["portrait", "landscape"]] = None,
@@ -520,8 +520,8 @@ class Plan(_Plan):
         fields:
           name               string, required. The new page's name, as read shows it.
           as                 string, optional. A name for the new page; later operations write $name for it.
-          at                 string, optional. A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
-          position           before|after, optional. Before or after at.
+          to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
+          position           before|after, optional. Before or after to.
           size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
           background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
@@ -530,12 +530,12 @@ class Plan(_Plan):
         rules:
           name must not be empty
           as must match [A-Za-z_][A-Za-z0-9_]*
-          at must be a page address or $name
+          to must be a page address or $name
           orientation must be portrait or landscape
           size must be two positive numbers
-          at and position go together: the page to add next to, and before or after
+          to and position go together: the page the new one goes next to, and before or after
         """
-        return self._op("page.add", ("name", name), ("as", as_), ("at", at), ("position", position),
+        return self._op("page.add", ("name", name), ("as", as_), ("to", to), ("position", position),
                         ("size", size), ("orientation", orientation), ("background", background),
                         ("background_page", background_page))
 

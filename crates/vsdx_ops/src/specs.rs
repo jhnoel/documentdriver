@@ -761,7 +761,7 @@ impl Runner for PropSetSpec {
     }
 }
 
-/// PageAddSpec is page.add: appended, or before/after At.
+/// PageAddSpec is page.add: appended, or before/after To.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct PageAddSpec {
     #[tag(json = "name", doc = "The new page's name, as read shows it.")]
@@ -773,15 +773,15 @@ pub struct PageAddSpec {
     )]
     pub as_: String,
     #[tag(
-        json = "at,omitempty",
+        json = "to,omitempty",
         plan = "optional",
-        doc = "A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end."
+        doc = "The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end."
     )]
-    pub at: String,
+    pub to: String,
     #[tag(
         json = "position,omitempty",
         plan = "optional",
-        doc = "Before or after at.",
+        doc = "Before or after to.",
         enum_ = "before,after"
     )]
     pub position: String,
@@ -1050,10 +1050,10 @@ pub(crate) static PROP_SET_REFUSES: &[&str] = &[
 pub(crate) static PAGE_ADD_RULES: &[&str] = &[
     "name must not be empty",
     "as must match [A-Za-z_][A-Za-z0-9_]*",
-    "at must be a page address or $name",
+    "to must be a page address or $name",
     "orientation must be portrait or landscape",
     "size must be two positive numbers",
-    "at and position go together: the page to add next to, and before or after",
+    "to and position go together: the page the new one goes next to, and before or after",
 ];
 
 /// pageAddRefuses are page.add's document-dependent refusals, one per
