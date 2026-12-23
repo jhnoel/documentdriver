@@ -22,7 +22,9 @@ fn text(p: &Pkg, name: &str) -> String {
 }
 
 /// A new slide's id is above every id the slide list and the sections hold,
-/// an id with spaces around it and one no slide has any more included.
+/// an id with spaces around it and one no slide has any more included. When a
+/// section lists the largest id there is, the new slide has the lowest one
+/// neither lists; when the slide list holds it, there is none.
 #[test]
 fn slide_ids_pass_the_sections() {
     let stale = r#"<p14:sldId id="258"/><p14:sldId id=" 300 "/>"#;
@@ -35,6 +37,11 @@ fn slide_ids_pass_the_sections() {
             r#"<p14:sldId id="258"/><p14:sldId id="2147483648"/>"#,
             "260",
         ),
+        (
+            r#"<p14:sldId id="258"/>"#,
+            r#"<p14:sldId id="258"/><p14:sldId id="260"/><p14:sldId id="2147483647"/>"#,
+            "261",
+        ),
     ] {
         for op in [ADD, DUPLICATE] {
             let p = after(&[(PRES, from, to)], &[op]).unwrap();
@@ -45,9 +52,9 @@ fn slide_ids_pass_the_sections() {
             }
         }
     }
-    let last = r#"<p14:sldId id="258"/><p14:sldId id="2147483647"/>"#;
-    let err = after(&[(PRES, r#"<p14:sldId id="258"/>"#, last)], &[ADD]).err();
-    let want = "the sections (p14:sectionLst) list id 2147483647; no slide id above it is left";
+    let last = r#"<p:sldId id="2147483647""#;
+    let err = after(&[(PRES, r#"<p:sldId id="259""#, last)], &[ADD]).err();
+    let want = "the slide list uses id 2147483647; no slide id above it is left";
     assert!(err.as_ref().is_some_and(|e| e.contains(want)), "{err:?}");
 }
 

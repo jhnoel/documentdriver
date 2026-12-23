@@ -35,7 +35,8 @@ pub struct SlideDuplicate {
     pub alias: String,
 }
 
-/// maxSlideID bounds p:sldId@id: ST_SlideId is 256 to 2147483647.
+/// minSlideID and maxSlideID bound p:sldId@id: ST_SlideId.
+const MIN_SLIDE_ID: i64 = 256;
 pub(crate) const MAX_SLIDE_ID: i64 = 2147483647;
 
 /// maxCommentIdx bounds p:cm@idx and p:cmAuthor@lastIdx: ST_Index is an
@@ -191,32 +192,43 @@ pub(crate) fn rel_attr(e: Node) -> String {
 }
 
 /// nextSlideID returns one more than the largest p:sldId@id of the slide
-/// list and of the ids the sections list (256 for none), refusing at field
-/// when that is past ST_SlideId.
+/// list and of the ids the sections list (256 for none). When only the
+/// sections leave no id above theirs, it is the lowest one neither lists.
+/// It refuses at field when the slide list holds the largest ST_SlideId.
 pub(crate) fn next_slide_id(root: impl Into<Option<Node>>, field: &str) -> gostd::Result<String> {
     let root = root.into();
-    let (mut highest, mut uses) = (255, "the slide list uses");
+    let (mut highest, mut used) = (MIN_SLIDE_ID - 1, BTreeSet::new());
     if let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") {
         for e in lst.elements_seq().filter(|e| is(*e, PML, "sldId")) {
             if let Ok(n) = slide_id_of(e) {
                 highest = highest.max(n);
+                used.insert(n);
             }
         }
-    }
-    let listed = root.map_or(0, highest_section_id);
-    if listed > highest {
-        (highest, uses) = (listed, "the sections (p14:sectionLst) list");
     }
     if highest >= MAX_SLIDE_ID {
         return Err(refuse(
             field,
             "",
             format!(
-                "{uses} id {highest}; no slide id above it is left (the largest is {MAX_SLIDE_ID})"
+                "the slide list uses id {highest}; no slide id above it is left (the largest is {MAX_SLIDE_ID})"
             ),
         ));
     }
-    Ok((highest + 1).to_string())
+    if let Some(root) = root {
+        walk_section_ids(root, |id| {
+            highest = highest.max(id);
+            used.insert(id);
+        });
+    }
+    let mut next = highest + 1;
+    if next > MAX_SLIDE_ID {
+        next = MIN_SLIDE_ID;
+        while used.contains(&next) {
+            next += 1;
+        }
+    }
+    Ok(next.to_string())
 }
 
 /// slide_id_of reads the id of a slide list or section entry.
@@ -228,23 +240,21 @@ fn slide_id_of(e: Node) -> gostd::Result<i64> {
     )
 }
 
-/// highestSectionID returns the largest slide id the presentation's
-/// sections list, 0 for none. An id a section lists for a slide that is
+/// walkSectionIDs calls visit with each slide id the presentation's
+/// sections list. An id a section lists for a slide that is
 /// gone is not free: a new slide with it would be in that section too. A
 /// value past ST_SlideId is no slide's id and does not count.
-pub(crate) fn highest_section_id(root: Node) -> i64 {
-    let mut highest = 0;
+fn walk_section_ids(root: Node, mut visit: impl FnMut(i64)) {
     root.walk(&mut |n| {
         if is(n, P14, "sldId")
             && is(n.parent(), P14, "sldIdLst")
             && let Ok(id) = slide_id_of(n)
             && id <= MAX_SLIDE_ID
         {
-            highest = highest.max(id);
+            visit(id);
         }
         n.kind() == Kind::ElementNode
     });
-    highest
 }
 
 impl Tx {
