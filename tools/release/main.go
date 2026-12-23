@@ -5,7 +5,8 @@
 // JavaScript SDK (packaging/js: one per platform, one with the
 // WebAssembly build, and the SDK) —
 // the linux wheels under a compressed manylinux/musllinux tag set, one
-// file per architecture — and SHA256SUMS over all of them. Builds are
+// file per architecture — the source of the glibc in the linux programs,
+// and SHA256SUMS over all of them. Builds are
 // CGO_ENABLED=0 -trimpath with the version stamped into main.version,
 // and the wheels are written with
 // sorted entries and fixed times, so two runs on one commit give
@@ -139,7 +140,7 @@ func makeRelease(root, version, pyVersion, out, programs string) (err error) {
 }
 
 // buildRelease writes the binaries, of the directory programs, the wheels,
-// the npm packages and SHA256SUMS into out.
+// the npm packages, glibc's source and SHA256SUMS into out.
 func buildRelease(root, version, pyVersion, out, programs string) error {
 	pkg, err := readPackage(root)
 	if err != nil {
@@ -188,6 +189,16 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 	for _, name := range sortedKeys(npm) {
 		fmt.Fprintf(os.Stderr, "npm %s\n", name)
 		if err := os.WriteFile(filepath.Join(out, name), npm[name], 0o644); err != nil { //nolint:gosec // G306: a release file others read
+			return fmt.Errorf("write %s: %w", name, err)
+		}
+		files = append(files, name)
+	}
+	for _, name := range glibcSources {
+		b, err := os.ReadFile(filepath.Join(programs, name)) //nolint:gosec // G304: a fixed name in the directory the caller named or the build's own
+		if err != nil {
+			return fmt.Errorf("the source of glibc (tools/rust-release.sh VERSION DIR glibc-source): %w", err)
+		}
+		if err := os.WriteFile(filepath.Join(out, name), b, 0o644); err != nil { //nolint:gosec // G306: a release file others read
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 		files = append(files, name)
@@ -293,6 +304,11 @@ func checkRelease(out, version, pyVersion string) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		fmt.Fprintf(os.Stderr, "ok %s\n", name)
+	}
+	for _, name := range glibcSources {
+		if !listed[name] {
+			return fmt.Errorf("%s does not list %s, source the Linux programs' licence asks for", sumsName, name)
+		}
 	}
 	fmt.Fprintf(os.Stderr, "release %s in %s: %d files, %s ok\n", version, out, len(listed), sumsName)
 	return nil

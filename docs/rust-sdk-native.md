@@ -1,7 +1,7 @@
 # The Rust program under the Python and Node SDKs
 
 Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
-one static musl program per processor for Linux; both take effect when the
+one static program per processor for Linux, linked with glibc; both take effect when the
 Rust program is released. Until then the Go generators stay, and both must
 give the same files. The program in `crates/` is the one `tools/release` packages now; it gives the same output. The
 WebAssembly side of the JavaScript SDK is looked at elsewhere.
@@ -15,10 +15,9 @@ WebAssembly side of the JavaScript SDK is looked at elsewhere.
    the 21 generated files byte for byte and leaves the contract alone.
 3. **Before switch-over, stop `apply` hashing the same bytes repeatedly.** With
    large pictures the Rust program is now slower than Go, and this is why.
-4. **Ship one static musl binary per processor on Linux.** It serves glibc
-   and musl systems, as the Go one does, and the packages keep their shape.
-   It is slower than a glibc build on long documents, but faster than Go
-   (section 5).
+4. **Ship one static binary per processor on Linux, with glibc in it.** It serves
+   glibc and musl systems, as the Go one does, and the packages keep their
+   shape. One with musl is slower, on some reads slower than Go (section 5).
 5. **Build no worker and no in-process module.** The one case for more is a
    Node or old Python host that holds a lot of memory (section 3).
 
@@ -160,15 +159,16 @@ Mac; `-programs` is for programs built on several machines.
 
 | Target | Go, MB (compressed) | Rust, MB (compressed) | Linked with | Built twice, same bytes | Run here | Needs another machine |
 |---|---:|---:|---|---|---|---|
-| Linux x86-64 | 25.1 (10.5) | 27.5 (11.8) | `rust-lld` | yes | yes: all parity cases, wheel and npm packages installed and used | no |
-| Linux arm64 | 23.2 (9.7) | 23.5 (11.0) | `rust-lld` | yes | under emulation: all parity cases | a run and a timing on arm64 |
+| Linux x86-64 | 25.1 (10.5) | 28.4 (12.1) | `rust-lld` and Ubuntu 20.04's static glibc | yes | yes: all parity cases, wheel and npm packages installed and used | no |
+| Linux arm64 | 23.2 (9.7) | 24.1 (11.3) | the same | yes | under emulation: all parity cases | a run and a timing on arm64 |
 | macOS arm64 | 23.7 (9.9) | 24.1 (11.0) | here only with a hand-written library stub | no | no | **a Mac, to build and to run** |
 | Windows x86-64 | not released | 26.7 (11.8) | `rust-lld` and Rust's `rust-mingw` libraries | yes | under Wine 9 | **Windows, to run** |
 | WebAssembly | | 21.3 (8.1) | Rust's own linker | yes | in Node: `rust-check.sh wasm`, npm package used | no |
 
 Compressed is DEFLATE, which is nearly all of a wheel or npm package. The
-packages grow by about 1.3 MB; 6.6 MB of the program is fonts. Nothing but the
-pinned Rust toolchain is needed for the targets built here: `rust-toolchain.toml`
+packages grow by about 1.6 MB; 6.6 MB of the program is fonts. Nothing but the
+pinned Rust toolchain and the pinned files the script fetches is needed for the
+targets built here: `rust-toolchain.toml`
 names compiler 1.97.0, whose pinned and unpinned builds are the same file.
 
 **macOS.** The script builds this target on a Mac only, with Apple's linker. The
@@ -256,7 +256,7 @@ time in ms, and the most memory held in MB:
 |---|---:|---:|---:|---:|
 | glibc 2.27 files, dynamic | 3.7 | 30 | 202 | 39 |
 | glibc 2.39, static | 2.9 | 28 | 198 | 37 |
-| **musl, static** | **2.8** | **40** | **257** | **30** |
+| musl, static | 2.8 | 40 | 257 | 30 |
 | musl with a better `memcpy` (experiment) | 2.7 | 33 | 219 | 30 |
 | Go | 8.8 | 61 | 341 | 55 |
 
@@ -279,23 +279,31 @@ time in ms, and the most memory held in MB:
 
 | Option | For | Against |
 |---|---|---|
-| **One static musl file** | no floor, today's packages, least memory, no new input, rustup's files only | about 30% slower than glibc on longer x86-64 documents |
-| glibc and musl files | fastest where most users are | twice the Linux packages, a floor, pinned system files, a choice at run time for old npm |
-| One static glibc file | fast, no floor, today's packages | two pinned packages per processor, the LGPL's duties; see the option below |
+| One static musl file | no floor, today's packages, least memory, rustup's files only | slower than glibc on longer x86-64 documents, and than Go on some reads |
+| glibc and musl files | fast where most users are | twice the Linux packages, a floor, pinned system files, a choice at run time for old npm |
+| **One static glibc file** | fast, no floor, today's packages | two pinned packages per processor, the LGPL's duties |
 
-**Recommendation: one static musl file per processor.** On short documents, where a
-call is mostly process start, it is as fast as any; on long ones it still takes
-three quarters of Go's time. Cut the short copies in the four or five
-functions above and measure again before adding a second build.
+**Decision of the owner: one static glibc file per processor.** Time against the Go
+program, x86-64, 5 rounds (below 1 is faster):
+
+| | musl | static glibc |
+|---|---:|---:|
+| `xlsx read`, summary, many sheets | 1.35 | 0.67 |
+| `xlsx read`, summary, one sheet | 1.17 | 0.64 |
+| `pptx read`, list of shapes | 1.19 | 0.63 |
+| `docx read`, long | 0.82 | 0.56 |
+
+Files with much media are slower than with Go in both, as Rust's SHA-256 is
+plain software. Peak memory is 8 to 18% above musl's.
 
 All 1,538 parity cases pass on the x86-64 musl, glibc 2.27 and static glibc
 programs.
 
-### The option: a static file with glibc
+### The static glibc file
 
-`tools/rust-release.sh VERSION OUT linux-amd64-glibc linux-arm64-glibc` builds it. It
-is not a default target and `tools/release` does not take it: the owner decided to
-release the musl file.
+It is what `tools/rust-release.sh` builds for `linux-amd64` and `linux-arm64`, and
+what a release packs. The musl one is still there as `linux-amd64-musl` and
+`linux-arm64-musl`, for comparing or going back; no release takes it.
 
 **What it is linked with**: glibc 2.31-0ubuntu9.18 and the unwinder of gcc
 9.4.0-1ubuntu1~20.04.2, from Ubuntu 20.04's packages `libc6-dev` and `libgcc-9-dev`.
@@ -319,9 +327,8 @@ machine's libc nor a C compiler matters.
 - **Not checked**: Alpine itself, whose download the build environment does not allow.
   The bare root asks for more, as the file uses nothing of the system's libc. Also a
   build on a Mac, and the speed on arm64.
-- **Shared files**: a static file linked with glibc 2.39 opened no name service,
-  locale or character set file in a trace of every command but `render` and
-  `--recalc`. That was not repeated with 2.31.
+- **Shared files**: in a trace of the x86-64 program's commands, `render` and
+  `--recalc` among them, it opened no name service, locale or character set file.
 - **arm64 loads at a fixed address**: Ubuntu 20.04 has no start file for a static
   arm64 program that does not. The address space is less random, a small loss of
   hardening. A later glibc has the file, but its packages need `zstd` to unpack, and
@@ -329,19 +336,18 @@ machine's libc nor a C compiler matters.
 - **Security fixes**: Ubuntu 20.04 gets no more public updates. That keeps the files in
   place, but a flaw found in glibc from now on means moving to another version.
 
-**Licences** it would add to `packaging/licenses`:
+**Licences** (`packaging/licenses/linux`, in every wheel and npm package):
 
-- glibc 2.31: LGPL-2.1-or-later (`COPYING.LIB`), and its `LICENSES` file for the parts
-  under other terms. The start files `rcrt1.o`, `crt1.o`, `crti.o` and `crtn.o` have an
-  exception that allows linking them without conditions.
-- gcc 9.4: `libgcc.a`, `libgcc_eh.a`, `crtbegin*.o` and `crtend*.o` are GPL-3.0-or-later
-  with the GCC Runtime Library Exception 3.1, which leaves the program's own licence
+- glibc is LGPL-2.1-or-later. Its start files `rcrt1.o`, `crt1.o`, `crti.o` and
+  `crtn.o` have an exception that allows linking them without conditions.
+- `libgcc.a`, `libgcc_eh.a`, `crtbegin*.o` and `crtend*.o` are GPL-3.0-or-later with
+  the GCC Runtime Library Exception 3.1, which leaves the program's own licence
   alone.
-- The LGPL asks for more than a notice when linked statically: say that glibc is in it,
-  pass on its text, offer glibc's source of that version, and let the user link
-  the program with a changed glibc. The public sources and this script do the
-  last; the offer of the source would be new. Have it read by a lawyer before a
-  release. musl is MIT and asks for the notice only.
+- The LGPL asks for more than a notice. `NOTICE.md` names glibc and says how
+  to link the program with another one, which the public sources allow. The source
+  of that glibc is part of a release: `tools/release` refuses to build one without
+  it. It must be published beside the programs.
+- No lawyer has read this. One should before the first release.
 
 ### At switch-over
 

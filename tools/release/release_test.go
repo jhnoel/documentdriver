@@ -251,7 +251,7 @@ func TestWheelLicences(t *testing.T) {
 	}
 	meta := string(metadata("1.2.3"))
 	for _, want := range []string{
-		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception\n",
+		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception AND LGPL-2.1-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1\n",
 		"License-File: LICENSE\n", "License-File: fonts/OFL.txt\n", "License-File: fonts/LICENSE-DejaVu.txt\n", "License-File: fonts/PROVENANCE.md\n",
 	} {
 		if !strings.Contains(meta, want) {
@@ -362,5 +362,25 @@ func TestProgramNamesNoPrivatePath(t *testing.T) {
 	private, err := privateDirs("/src/checkout")
 	if err != nil || !slices.Equal(private, []string{"/builder/a b", "/elsewhere/cargo", "/src/checkout"}) {
 		t.Errorf("got %q, %v", private, err)
+	}
+}
+
+// TestStaleGlibcNotice: the notice of the C library must name the versions
+// the build script links and the source files a release carries.
+func TestStaleGlibcNotice(t *testing.T) {
+	const script = `deb "$base/x/libc6-dev_2.31-1_$arch.deb" "$base/y/libgcc-9-dev_9.4-1_$arch.deb"`
+	names := strings.Join(glibcSources, " /")
+	if err := staleGlibcNotice(script+" /"+names, "2.31-1 9.4-1 "+names); err != nil {
+		t.Errorf("a notice that names everything: %v", err)
+	}
+	for _, c := range []struct{ name, script, notice, want string }{
+		{"another glibc", script + " /" + names, "2.30-1 9.4-1 " + names, "2.31-1"},
+		{"no source", script + " /" + names, "2.31-1 9.4-1", glibcSources[0]},
+		{"source not fetched", script, "2.31-1 9.4-1 " + names, glibcSources[0]},
+		{"no packages", "", names, "names 0 packages"},
+	} {
+		if err := staleGlibcNotice(c.script, c.notice); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v, want one with %q", c.name, err, c.want)
+		}
 	}
 }

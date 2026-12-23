@@ -393,9 +393,9 @@ release-smoke:
 # file in the repository. Before uploading it re-checks dist/ (go run
 # ./tools/release -check: SHA256SUMS, every wheel's RECORD and tags), and
 # for PyPI it also wants a clean tree with HEAD tagged vVERSION. Only the
-# wheels go up: the raw binaries and SHA256SUMS belong to the download
-# host. --check-url makes a rerun skip files already uploaded with the
-# same hash. PUBLISH_DRY_RUN=1 passes uv publish --dry-run (no token).
+# wheels go up: the raw binaries, glibc's source and SHA256SUMS belong to
+# the download host. --check-url makes a rerun skip files already uploaded
+# with the same hash. PUBLISH_DRY_RUN=1 passes uv publish --dry-run (no token).
 # Usage: make publish VERSION=0.2.0 [PYPI=testpypi] [PUBLISH_DRY_RUN=1]
 PYPI ?= pypi
 PUBLISH_DRY_RUN ?=

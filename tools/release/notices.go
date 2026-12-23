@@ -13,7 +13,8 @@ import (
 
 // noticeSource is the directory, relative to the repository root, of the
 // notices of what a Rust build contains; the names in licenseFiles that
-// begin with rust/ are files of it, written by tools/licenses.sh.
+// begin with rust/ are files of it, written by tools/licenses.sh, and
+// those that begin with linux/ too, copied from the sources README.md names.
 const noticeSource = "packaging/licenses"
 
 // lockedCrate is a package of Cargo.lock that comes from outside the
@@ -26,7 +27,8 @@ var compilerVersion = regexp.MustCompile(`(?m)^channel = "([^"]+)"`)
 // checkNotices checks that the packages carry the notices of what a Rust
 // build at root contains: one of every outside crate in Cargo.lock, at its
 // version, those of the pinned compiler's standard library, and every file
-// of noticeSource/rust.
+// of noticeSource/rust. The notice of the C library in the Linux programs
+// must name the versions tools/rust-release.sh links.
 func checkNotices(root string) error {
 	lock, err := os.ReadFile(filepath.Join(root, "Cargo.lock")) //nolint:gosec // G304: a file of the repository
 	if err != nil {
@@ -48,11 +50,63 @@ func checkNotices(root string) error {
 	}); err != nil {
 		return fmt.Errorf("list the notices: %w", err)
 	}
+	if err := checkGlibcNotice(root); err != nil {
+		return err
+	}
 	var packed []string
 	for _, l := range licenseFiles {
 		packed = append(packed, l.Name)
 	}
 	return missingNotices(string(lock), string(toolchain), names, packed)
+}
+
+// glibcSources are the files of glibc's source, as tools/rust-release.sh
+// names them. A release carries them because the Linux programs contain
+// glibc, whose licence asks for it.
+var glibcSources = []string{
+	"glibc_2.31-0ubuntu9.18.debian.tar.xz",
+	"glibc_2.31-0ubuntu9.18.dsc",
+	"glibc_2.31.orig.tar.xz",
+}
+
+// linkedPackage is a package of tools/rust-release.sh whose files go into
+// the Linux programs.
+var linkedPackage = regexp.MustCompile(`/lib(?:c6|gcc-9)-dev_([^_"]+)_\$arch\.deb`)
+
+// checkGlibcNotice checks that the notice of the C library names every
+// version tools/rust-release.sh links and every file of glibcSources, and
+// that the script fetches those.
+func checkGlibcNotice(root string) error {
+	script, err := os.ReadFile(filepath.Join(root, "tools", "rust-release.sh")) //nolint:gosec // G304: a file of the repository
+	if err != nil {
+		return fmt.Errorf("read the build script: %w", err)
+	}
+	notice, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(noticeSource), "linux", "NOTICE.md")) //nolint:gosec // G304: a file of the repository
+	if err != nil {
+		return fmt.Errorf("read the notice of glibc: %w", err)
+	}
+	return staleGlibcNotice(string(script), string(notice))
+}
+
+// staleGlibcNotice returns an error naming what script, the text of
+// tools/rust-release.sh, and notice disagree about.
+func staleGlibcNotice(script, notice string) error {
+	linked := linkedPackage.FindAllStringSubmatch(script, -1)
+	if len(linked) != 2 {
+		return fmt.Errorf("tools/rust-release.sh names %d packages of the C library, want 2", len(linked))
+	}
+	var errs []error
+	for _, m := range linked {
+		if !strings.Contains(notice, m[1]) {
+			errs = append(errs, fmt.Errorf("the notice of glibc does not name version %s", m[1]))
+		}
+	}
+	for _, name := range glibcSources {
+		if !strings.Contains(notice, name) || !strings.Contains(script, "/"+name) {
+			errs = append(errs, fmt.Errorf("the notice of glibc or tools/rust-release.sh does not name %s", name))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // missingNotices returns an error naming each notice that Cargo.lock and

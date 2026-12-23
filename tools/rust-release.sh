@@ -5,17 +5,19 @@
 #
 # Usage: tools/rust-release.sh VERSION OUT [target...]
 #
-#   linux-amd64    static, with musl
-#   linux-arm64    static, with musl
-#   linux-amd64-glibc, linux-arm64-glibc
-#                  static, with Ubuntu 20.04's glibc: an option that is
-#                  not part of a release (docs/rust-sdk-native.md)
+#   linux-amd64    static, with Ubuntu 20.04's glibc
+#   linux-arm64    static, with Ubuntu 20.04's glibc
+#   linux-amd64-musl, linux-arm64-musl
+#                  static, with musl: slower, and not part of a release
+#                  (docs/rust-sdk-native.md)
+#   glibc-source   not a program: the source of that glibc, three files a
+#                  release must carry (packaging/licenses/linux/NOTICE.md)
 #   windows-amd64  with the import libraries of Rust's rust-mingw component
 #   wasip1-wasm    the WebAssembly build, by tools/build-wasm.sh
 #   darwin-arm64   on a Mac only: it needs Apple's linker and SDK
 #
-# The default is every target this machine can build but the options. The compiler is the one
-# rust-toolchain.toml names; its own linker links all but the Mac program, so
+# The default is every target this machine can build but the musl ones. The
+# compiler is the one rust-toolchain.toml names; its own linker links all but the Mac program, so
 # no C toolchain is needed. Two builds of a commit give the same bytes,
 # wherever the sources and the cargo directory are.
 set -euo pipefail
@@ -27,7 +29,7 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 cd "$(dirname "$0")/.."
 if [ $# = 0 ]; then
-  set -- linux-amd64 linux-arm64 windows-amd64 wasip1-wasm
+  set -- linux-amd64 linux-arm64 glibc-source windows-amd64 wasip1-wasm
   [ "$(uname -s)" != Darwin ] || set -- "$@" darwin-arm64
 fi
 
@@ -95,16 +97,31 @@ glibc() {
   echo "$dir/lib"
 }
 
+# Puts the source of that glibc into the output directory.
+glibc_source() {
+  local base=https://archive.ubuntu.com/ubuntu/pool/main/g/glibc
+  fetch "$base/glibc_2.31.orig.tar.xz" 2b22c7b04a36747d6c74796a73193a6f8856bfd1efc551b5db96baefa053fe5e "$out" &&
+    fetch "$base/glibc_2.31-0ubuntu9.18.debian.tar.xz" 958d60a6e4f212f6438862b2ac2a4c45eca75891b5dc1894f62053cc775d2ea3 "$out" &&
+    fetch "$base/glibc_2.31-0ubuntu9.18.dsc" b21e6952f2bb957d2c8bae40485ad94b1f6fb539b91bb3ceedce3af4a6340f13 "$out"
+}
+
+# fetch URL SHA256 DIR downloads a file to DIR, unless it is there, and
+# checks it.
+fetch() {
+  local file="$3/${1##*/}"
+  [ -f "$file" ] || { curl -fsSL -o "$file.part" "$1" && mv "$file.part" "$file"; } || return 1
+  echo "$2  $file" | sha256 >&2 || { echo "rust-release: $file is not the pinned one" >&2; return 1; }
+}
+
 # deb URL SHA256 DIR FROM NAME... downloads a Debian package to DIR and puts
 # the files NAME of its directory FROM into DIR/lib. A package is an ar
 # archive, which not every tar reads: 60-byte headers with the name first and
 # the size at 48, each member at an even offset.
 deb() {
-  local url="$1" want="$2" dir="$3" from="$4" at=8 header size
-  local file="$dir/${url##*/}" members=()
+  local dir="$3" from="$4" at=8 header size
+  local file="$dir/${1##*/}" members=()
+  fetch "$1" "$2" "$dir" || return 1
   shift 4
-  [ -f "$file" ] || { curl -fsSL -o "$file.part" "$url" && mv "$file.part" "$file"; } || return 1
-  echo "$want  $file" | sha256 >&2 || { echo "rust-release: $file is not the pinned one" >&2; return 1; }
   while [ $# -gt 0 ]; do members+=("$from$1") && shift; done
   while header="$(dd if="$file" bs=1 skip="$at" count=60 2>/dev/null)" && [ -n "$header" ]; do
     size="${header:48:10}" size="${size%% *}" at=$((at + 60))
@@ -129,12 +146,15 @@ for t in "$@"; do
   flags=(-Cstrip=symbols -Clinker=rust-lld)
   suffix="" made=documentdriver
   case "$t" in
-    linux-amd64) triple=x86_64-unknown-linux-musl ;;
-    linux-arm64) triple=aarch64-unknown-linux-musl ;;
-    linux-*-glibc)
-      arch="${t#linux-}" arch="${arch%-glibc}"
-      case "$arch" in amd64) cpu=x86_64 ;; arm64) cpu=aarch64 ;; *) echo "rust-release: no target $t" >&2; exit 2 ;; esac
-      triple=$cpu-unknown-linux-gnu
+    glibc-source)
+      glibc_source
+      continue
+      ;;
+    linux-amd64-musl) triple=x86_64-unknown-linux-musl ;;
+    linux-arm64-musl) triple=aarch64-unknown-linux-musl ;;
+    linux-amd64 | linux-arm64)
+      arch="${t#linux-}"
+      case "$arch" in amd64) triple=x86_64-unknown-linux-gnu ;; arm64) triple=aarch64-unknown-linux-gnu ;; esac
       libs="$(glibc "$arch")"
       # What a C compiler adds by itself, the start files: of a program that
       # runs at any address or, for arm64, at a fixed one.

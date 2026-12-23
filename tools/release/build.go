@@ -21,7 +21,7 @@ import (
 // tags its binaries are packaged under, in fixed order. A wheel file
 // name joins them with '.' (a PEP 425 compressed tag set), so one file
 // per platform covers every tag in the set. The linux binaries are static
-// (musl), so they need nothing from the system and the oldest tags
+// (with glibc), so they need nothing from the system and the oldest tags
 // fit: the linux wheels carry both the glibc (manylinux) and the musl
 // (musllinux) tag for their architecture, the same binaries serving
 // both.
@@ -85,7 +85,7 @@ func programName(version string, t target) string {
 }
 
 // buildPrograms compiles the program for every target and the WebAssembly
-// build into dir with tools/rust-release.sh, which makes them a function of
+// build, and glibc's source, into dir with tools/rust-release.sh, which makes them a function of
 // the source, the version and the pinned compiler alone. The one for macOS
 // needs Apple's linker, so without a Mac it builds nothing.
 func buildPrograms(root, version, dir string) error {
@@ -96,6 +96,7 @@ func buildPrograms(root, version, dir string) error {
 		}
 		args = append(args, t.GOOS+"-"+t.GOARCH)
 	}
+	args = append(args, "glibc-source")
 	c := exec.Command(filepath.Join(root, "tools", "rust-release.sh"), args...) //nolint:gosec // G204: the repository's own script, a validated version and a path made here
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr
 	if err := c.Run(); err != nil {
