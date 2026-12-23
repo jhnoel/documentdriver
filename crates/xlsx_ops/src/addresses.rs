@@ -77,6 +77,10 @@ pub struct TextScope {
     pub document: bool,
 }
 
+/// In every address "$name" can stand for the sheet, unquoted: the one an
+/// earlier operation of the plan made with `as`. The sheet field then holds
+/// "$name" until resolve_aliases puts the sheet's name there.
+///
 /// SheetAddress is a sheet: "sheet:Budget", or "$name", an earlier
 /// sheet.add's `as` (Alias set until the runner resolves it).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
@@ -118,6 +122,11 @@ pub struct Position(pub String);
 /// The positions.
 pub const BEFORE: &str = "before";
 pub const AFTER: &str = "after";
+
+/// is_alias says s is $name alone, the sheet an earlier operation made.
+fn is_alias(s: &str) -> bool {
+    s.strip_prefix('$').is_some_and(cli::valid_alias)
+}
 
 /// addressString returns v's string, or records invalid_plan.
 pub(crate) fn address_string(d: &mut cli::Decoder, v: &cli::Value, path: &str) -> Option<String> {
@@ -364,6 +373,10 @@ impl TextScope {
             };
             return;
         }
+        if is_alias(&s) {
+            *self = whole_sheet(&s, &s);
+            return;
+        }
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_SHEET => *self = whole_sheet(&s, &r.sheet),
             Ok(r) if r.kind == REF_RANGE => {
@@ -436,7 +449,11 @@ impl NameAddress {
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_NAME => {
                 *self = NameAddress {
-                    raw: s,
+                    // As read shows it; an alias is resolved later.
+                    raw: match s.starts_with("name:$") {
+                        true => s,
+                        false => xlsx_model::name_id(&r.sheet, &r.name),
+                    },
                     name: r.name,
                     sheet: r.sheet,
                 }
@@ -462,6 +479,13 @@ impl NameScope {
             *self = NameScope {
                 raw: s,
                 sheet: String::new(),
+            };
+            return;
+        }
+        if is_alias(&s) {
+            *self = NameScope {
+                sheet: s.clone(),
+                raw: s,
             };
             return;
         }

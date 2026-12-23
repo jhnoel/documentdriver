@@ -86,8 +86,9 @@ pub(crate) fn quote_for_error(s: &str) -> String {
 ///   - The sheet is written bare when formula.NeedsQuote(name) is false
 ///     ("Budget!A1"), else in single quotes with "”" for a quote
 ///     ("'Q1 Budget'!A1", "'Bob”s'!A1"). A quoted name that does not need
-///     quotes is accepted too ("'Budget'!A1"). A bare name that needs
-///     quotes ("Q1 Budget!A1"), an empty name, an unterminated or badly
+///     quotes is accepted too ("'Budget'!A1"), and a bare one that does
+///     when it holds no blank ("Tab1!A1"). A bare name with a blank
+///     ("Q1 Budget!A1"), an empty name, an unterminated or badly
 ///     escaped quote, and a 3-D span ("Jan:Mar!A1") are refused.
 ///   - The part after the last "!" outside quotes is parsed with
 ///     formula.ParseRange. "$" anywhere in it is refused ("$ is not
@@ -207,7 +208,7 @@ pub(crate) fn parse_range_ref(s: &str) -> std::result::Result<Ref, gostd::Error>
     if body.contains('$') {
         return Err(address_err(
             s,
-            &format!("$ is not accepted: write {}A1", sheet_prefix(&sheet, "")),
+            &format!("$ is not accepted: write {}A1", &s[..=i]),
         ));
     }
     let Some(r) = xlsx_formula::parse_range(body) else {
@@ -249,8 +250,9 @@ pub(crate) fn last_bang(s: &str) -> Option<usize> {
     last
 }
 
-/// parseSheetPart parses the part before "!": bare when it needs no
-/// quoting, or fully single-quoted. It returns the unquoted, unescaped
+/// parseSheetPart parses the part before "!": fully single-quoted, or bare
+/// when it holds no blank; a formula needs quotes for more names (Tab1, which
+/// reads as a cell), but here only a sheet can stand. It returns the unquoted, unescaped
 /// name.
 pub(crate) fn parse_sheet_part(
     part: &str,
@@ -275,7 +277,7 @@ pub(crate) fn parse_sheet_part(
     if part.contains(':') {
         return Err(address_err(input, "3-D spans are not accepted"));
     }
-    if !xlsx_formula::reads_bare(part) {
+    if part.contains(|c: char| c == '!' || c.is_whitespace()) {
         return Err(address_err(input, "the sheet name must be quoted"));
     }
     Ok(part.into())

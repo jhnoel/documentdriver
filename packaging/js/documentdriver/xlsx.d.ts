@@ -1006,7 +1006,7 @@ export interface CellSplit {
  *
  * fields:
  *   name               string, required. The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
- *   as                 string, optional. A name for the new sheet; later operations write $name for it.
+ *   as                 string, optional. A name for the new sheet; later operations write $name for it, and $name!B2 for its cells.
  *   to                 address, optional. The sheet the new one goes next to, with position; left out, the new sheet is the last.
  *   position           before|after, optional. Before or after to; given with to only.
  *
@@ -1019,7 +1019,7 @@ export interface SheetAdd {
   op: "sheet.add";
   /** The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History. */
   name: string;
-  /** A name for the new sheet; later operations write $name for it. */
+  /** A name for the new sheet; later operations write $name for it, and $name!B2 for its cells. */
   as?: string;
   /** The sheet the new one goes next to, with position; left out, the new sheet is the last. */
   to?: string;
@@ -1038,7 +1038,7 @@ export interface SheetAdd {
  * fields:
  *   at                 address, required. The worksheet to copy: sheet:Budget, or $name.
  *   name               string, required. The copy's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
- *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   as                 string, optional. A name for the copy; later operations write $name for it, and $name!B2 for its cells.
  *   to                 address, optional. The sheet the copy goes next to, with position; left out, the copy goes right after at.
  *   position           before|after, optional. Before or after to; given with to only.
  *
@@ -1053,7 +1053,7 @@ export interface SheetDuplicate {
   at: string;
   /** The copy's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History. */
   name: string;
-  /** A name for the copy; later operations write $name for it. */
+  /** A name for the copy; later operations write $name for it, and $name!B2 for its cells. */
   as?: string;
   /** The sheet the copy goes next to, with position; left out, the copy goes right after at. */
   to?: string;
