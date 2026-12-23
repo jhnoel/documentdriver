@@ -41,6 +41,9 @@ pub struct Sheet {
     pub(crate) lay: RefCell<Option<Rc<Layout>>>,
     /// live is the anchors as the edits leave them (Anchors).
     pub(crate) live: RefCell<Anchors>,
+    /// arrays finds those of more than one cell by a cell they hold; None
+    /// until array_at needs it.
+    pub(crate) arrays: RefCell<Option<crate::arrays::Arrays>>,
     /// origStart and origEnd bound the original root's content. After the
     /// first SetText the original is not held (the part's cache is
     /// Forgotten): origHead and origTail keep the bytes before
@@ -185,6 +188,7 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc
         cache: Default::default(),
         held: Default::default(),
         live: Default::default(),
+        arrays: Default::default(),
         split: Default::default(),
     };
     s.index_(src)?;
@@ -281,6 +285,7 @@ impl Sheet {
         let lay = locate_layout(&text, &ix).map_err(|e| unreadable(e.to_string()))?;
         self.base.replace(text);
         self.live.replace(Rc::new(ix.anchors().into()));
+        self.arrays.take();
         self.ix.replace(Some(ix));
         self.lay.replace(Some(Rc::new(lay)));
         self.cells.take();

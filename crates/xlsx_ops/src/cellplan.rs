@@ -22,9 +22,9 @@ pub struct CellFacts {
     pub has_styles: bool,
     /// Date1904 is the workbook's date system.
     pub date1904: bool,
-    /// Anchors are the sheet's array and data-table anchors
-    /// (edit.Sheet.Anchors); Tables its tables.
-    pub anchors: xlsx_edit::Anchors,
+    /// Array is the array formula or data table of more than one cell that
+    /// holds the cell (Sheet::array_at); Tables the sheet's tables.
+    pub array: Option<xlsx_sheet::Anchor>,
     pub tables: Vec<xlsx_edit::TableRef>,
 }
 
@@ -71,16 +71,13 @@ pub fn plan_cell(f: &CellFacts, v: &CellValue) -> std::result::Result<CellWrite,
             format!("cannot write inside {detail}"),
         )
     };
-    for a in f.anchors.iter() {
-        let (r1, c1, r2, c2) = a.ref_.bounds();
-        if (r1 != r2 || c1 != c2) && a.ref_.contains(f.row, f.col) {
-            let kind = if a.type_ == FormulaType::DataTable {
-                "a data table"
-            } else {
-                "an array formula"
-            };
-            return Err(refused(format!("{kind} at {}", a.ref_.string())).into());
-        }
+    if let Some(a) = &f.array {
+        let kind = if a.type_ == FormulaType::DataTable {
+            "a data table"
+        } else {
+            "an array formula"
+        };
+        return Err(refused(format!("{kind} at {}", a.ref_.string())).into());
     }
     for t in &f.tables {
         let (r1, ..) = t.ref_.bounds();
@@ -321,14 +318,13 @@ mod tests {
             (r.code, r.detail)
         };
         let anchor = |type_| {
-            let one = [xlsx_sheet::Anchor {
+            Some(xlsx_sheet::Anchor {
                 row: 1,
                 col: 2,
                 ref_: area(1, 2, 3, 2),
                 type_,
                 ..Default::default()
-            }];
-            std::rc::Rc::new(one.into())
+            })
         };
         let table = |ref_| {
             vec![xlsx_edit::TableRef {
@@ -340,12 +336,12 @@ mod tests {
         };
         let failed = |detail: &str| (cli::CODE_OPERATION_FAILED.to_string(), detail.to_string());
         let f = CellFacts {
-            anchors: anchor(FormulaType::Array),
+            array: anchor(FormulaType::Array),
             ..base()
         };
         assert_eq!(refused(&f, &num(1.0)), failed("an array formula at B1:B3"));
         let f = CellFacts {
-            anchors: anchor(FormulaType::DataTable),
+            array: anchor(FormulaType::DataTable),
             ..base()
         };
         assert_eq!(refused(&f, &null()), failed("a data table at B1:B3"));

@@ -59,6 +59,7 @@
 #![forbid(unsafe_code)]
 
 mod anchors;
+mod arrays;
 mod bandpart;
 mod borderkernel;
 mod cell;
