@@ -21,6 +21,7 @@ func renderCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "render",
 		Args:    []string{"drawing.vsdx"},
+		Place:   &cli.Place{Name: "pageN", Flags: []string{"page"}, Flag: func(string) string { return "page" }},
 		JSON:    true,
 		Summary: "rasterise a page to a PNG, with optional overlays",
 		Flags: []cli.Flag{

@@ -219,7 +219,7 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         name: name.clone(),
         args,
         summary: sentence(&c.summary)?,
-        help: c.help_text(format),
+        help: c.without_place().help_text(format),
         ..Default::default()
     };
     let pairs = flag_pairs(&flags);

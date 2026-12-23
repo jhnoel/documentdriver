@@ -2,6 +2,7 @@
 // private directory that is gone when the call ends.
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve as absolute } from "node:path";
@@ -70,7 +71,8 @@ async function readIfMade(path) {
 function run(binary, args, place, stdin, { max, timeout, signal }) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const cannotRun = (/** @type {any} */ e) => new EngineFailure(`the program cannot run: ${e.message}`, { cause: e });
+    // A program that is there is "not found" when the loader it names is not.
+    const cannotRun = (/** @type {any} */ e) => new EngineFailure(`the program cannot run: ${e.message}${process.platform === "linux" && e.code === "ENOENT" && existsSync(binary) && existsSync(place.cwd) ? " (it is there, but this system lacks the glibc it needs: use the package of the static program, such as @documentdriver/linux-x64-musl)" : ""}`, { cause: e });
     /** @type {import("node:child_process").ChildProcessWithoutNullStreams} */ let child;
     try {
       child = spawn(binary, args, { ...place, stdio: "pipe", windowsHide: true });

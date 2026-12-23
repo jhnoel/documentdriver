@@ -8,6 +8,7 @@ pub(crate) fn render_command() -> cli::Command {
     cli::Command {
         name: "render".into(),
         args: vec!["deck.pptx".into()],
+        place: Some(SLIDE_PLACE),
         json: true,
         summary: "rasterise a slide to a PNG, with optional overlays".into(),
         flags: vec![

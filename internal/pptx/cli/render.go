@@ -18,6 +18,7 @@ func renderCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "render",
 		Args:    []string{"deck.pptx"},
+		Place:   slidePlace(),
 		JSON:    true,
 		Summary: "rasterise a slide to a PNG, with optional overlays",
 		Flags: []cli.Flag{

@@ -19,6 +19,7 @@ func readCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "read",
 		Args:    []string{"drawing.vsdx"},
+		Place:   &cli.Place{Name: "pageN|masterN", Flags: []string{"page", "master"}, Flag: placeFlag},
 		JSON:    true,
 		Summary: "list the pages and masters, or show one page's objects",
 		Flags: []cli.Flag{
@@ -88,6 +89,14 @@ func readInput(path string) ([]byte, error) {
 		return nil, cli.Errorf(cli.CodeIO, "", "close the drawing: %v", err)
 	}
 	return data, nil
+}
+
+// placeFlag is the flag read's argument after the file stands for.
+func placeFlag(arg string) string {
+	if strings.HasPrefix(arg, "master") {
+		return "master"
+	}
+	return "page"
 }
 
 // checkPageValue reports a usage error at flag when value is not

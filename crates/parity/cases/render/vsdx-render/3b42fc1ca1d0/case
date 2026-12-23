@@ -1,0 +1,13 @@
+arg vsdx
+arg render
+arg in.vsdx
+arg page0
+arg -o
+arg out.png
+arg --renderer
+arg svg
+in d1b57bbc3ecb7e3a8538f7218153ce8c958f6053d05385d9c22c12701dd8f9b2 in.vsdx
+exit 0
+stdout 03235ee72d9dcf98f6d2180b9931fcee130022b642aa7ddc819fec76072bbebe
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out f0ffee9e6cc247d5410d123401f3780d67b9642e1cf9e48222e369242d9d173a out.png

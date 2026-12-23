@@ -2,6 +2,7 @@ package xlsxcli
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
@@ -26,15 +27,38 @@ func addressFlag(p *cli.Parsed, flag, msg string, ok func(model.Ref) bool) (mode
 }
 
 // sheetFlag checks --sheet for read, find and read --kind comments: the
-// sheet name of a sheet:Name address, or "" when --sheet is absent. Any
-// other value (a bare name, an empty value, a name, table or cell
-// address) is usage at --sheet (addressFlag).
+// sheet name of a sheet:Name address or of the bare name, or "" when
+// --sheet is absent. A value with ":" or "!" that is no sheet address (a
+// name, table or cell address), and an empty one, are usage at --sheet
+// (addressFlag).
 func sheetFlag(p *cli.Parsed) (string, error) {
 	if !p.Has("sheet") {
 		return "", nil
 	}
+	if v := p.Get("sheet"); v != "" && !strings.ContainsAny(v, ":!") {
+		if ref, err := model.ParseRef(model.SheetID(v)); err == nil {
+			return ref.Sheet, nil
+		}
+	}
 	ref, err := addressFlag(p, "sheet", "--sheet takes a sheet address: sheet:Budget", func(r model.Ref) bool { return r.Kind == model.RefSheet })
 	return ref.Sheet, err
+}
+
+// sheetAddress is the address of the sheet sheetFlag returned, "" for none.
+func sheetAddress(name string) string {
+	if name == "" {
+		return ""
+	}
+	return model.SheetID(name)
+}
+
+// placeFlag is the flag read's argument after the file stands for: --sheet
+// for a sheet's name or address, --range for any other address.
+func placeFlag(arg string) string {
+	if strings.ContainsAny(arg, ":!") && !strings.HasPrefix(arg, "sheet:") {
+		return "range"
+	}
+	return "sheet"
 }
 
 // rangeFlag checks read's --range: any address of read --range's grammar

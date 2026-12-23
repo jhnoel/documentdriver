@@ -61,7 +61,7 @@ await book.read({ range: "Sheet1!A1:C9", signal: AbortSignal.timeout(5000) });
 ## Browsers, edge runtimes and other platforms
 
 The same package runs on the WebAssembly build where there is no native
-one (native: macOS arm64, Linux x64 and arm64). Install it too:
+one (native: macOS arm64, Linux x64 and arm64, with glibc or musl). Install it too:
 
 ```sh
 npm install @documentdriver/wasm

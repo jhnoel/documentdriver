@@ -373,6 +373,30 @@ fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
         .then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
 }
 
+/// Whether the port refuses at the save a member whose data the archive does
+/// not hold whole, writing nothing, while Go copies it: Go succeeds, or
+/// fails to open its own copy.
+fn refuses_cut_member(inputs: &BTreeMap<String, Vec<u8>>, go: &Outcome, rust: &Outcome) -> bool {
+    let error = String::from_utf8_lossy(&rust.stderr);
+    let go_copies = go.status.ends_with(": 0")
+        || String::from_utf8_lossy(&go.stderr).contains("share compressed data");
+    if !go_copies || rust.files != *inputs || !error.contains("\"code\":\"invalid_document\"") {
+        return false;
+    }
+    inputs.values().filter(|b| b.starts_with(b"PK")).any(|b| {
+        let Ok(z) = Reader::new(Rc::new(b.clone())) else {
+            return false;
+        };
+        z.file.iter().any(|f| {
+            f.raw().is_ok_and(|raw| !raw.is_whole())
+                && error.contains(&format!(
+                    "{} cannot be read: its zip member is damaged",
+                    f.header.name_str().trim_start_matches('/')
+                ))
+        })
+    })
+}
+
 /// Has the port read a package it wrote; what went wrong, or None.
 fn reopen(bin: &Path, c: &Case, b: &[u8], scratch: &Path) -> io::Result<Option<String>> {
     let mut read = c.clone();
@@ -511,6 +535,7 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         }
     }
     let (compared, written) = (AtomicU64::new(0), AtomicU64::new(0));
+    let refused = AtomicU64::new(0);
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -534,7 +559,11 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             } else {
                 recorded(&mut r, &cases, &store, headers)?
             };
-            let c = &c;
+            let (c, mut inputs) = (&c, inputs);
+            if o.headers && r.below(4) > 0 {
+                let zips = inputs.values_mut().filter(|b| b.starts_with(b"PK"));
+                zips.for_each(|b| *b = mutate::zip_headers(&mut r, std::mem::take(b)));
+            }
             if inputs.values().any(|b| b.len() > MAX_INPUT) {
                 continue;
             }
@@ -555,6 +584,10 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                     differs = Some((what, String::new()));
                 }
                 compared.fetch_add(n, Ordering::Relaxed);
+            }
+            if differs.is_some() && refuses_cut_member(&inputs, &go, &rust) {
+                refused.fetch_add(1, Ordering::Relaxed);
+                continue;
             }
             if headers && go.status != rust.status {
                 // Apart by the port's reason, for a refusal only it makes.
@@ -644,6 +677,12 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         cases.len(),
         errors.into_inner()
     );
+    let refused = refused.into_inner();
+    if refused > 0 {
+        println!(
+            "{target}: {refused} more where only the port refuses a member whose data is cut off"
+        );
+    }
     if headers {
         println!(
             "{target}: {} packages the port wrote were opened again",

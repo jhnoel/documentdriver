@@ -2,8 +2,10 @@
 
 Every package that carries the program carries these files too: the wheels,
 the native npm packages and `@documentdriver/wasm`. All get the same set,
-though `musl` is only in the Linux programs, `wasi-libc` only in the
-WebAssembly one, and `libunwind` in no other than Linux.
+though `musl` is only in the static Linux programs and the WebAssembly one,
+`wasi-libc` only in the latter, and `libunwind` only in the former. The other
+Linux programs use the system's glibc and libgcc; of glibc they contain only
+its start-up code, whose sources permit linking it without conditions.
 
 - `go/LICENSE`, from `crates/gostd/LICENSE-GO`: Go's licence, for the
   crate that follows Go's standard library.

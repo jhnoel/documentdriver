@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -18,22 +19,36 @@ import (
 
 // target is one platform a release builds for, with the wheel platform
 // tags its binaries are packaged under, in fixed order. A wheel file
-// name joins them with '.' (a PEP 425 compressed tag set), so one file
-// per platform covers every tag in the set. The linux binaries are static
-// (musl), so they need nothing from the system and the oldest tags
-// fit: the linux wheels carry both the glibc (manylinux) and the musl
-// (musllinux) tag for their architecture, the same binaries serving
-// both.
+// name joins them with '.' (a PEP 425 compressed tag set). Linux has two
+// programs for each architecture. The one without a Libc uses the
+// system's glibc, 2.17 or later, which is what manylinux2014 promises. The
+// musl one is static, for the systems without glibc (musllinux).
 type target struct {
 	GOOS, GOARCH string
+	Libc         string // "musl", or empty for the system's own
 	WheelTags    []string
 }
 
 // targets are the platforms of a release, in output order.
 var targets = []target{
-	{"linux", "amd64", []string{"manylinux2014_x86_64", "musllinux_1_1_x86_64"}},
-	{"linux", "arm64", []string{"manylinux2014_aarch64", "musllinux_1_1_aarch64"}},
-	{"darwin", "arm64", []string{"macosx_11_0_arm64"}},
+	{"linux", "amd64", "", []string{"manylinux2014_x86_64"}},
+	{"linux", "arm64", "", []string{"manylinux2014_aarch64"}},
+	{"linux", "amd64", muslLibc, []string{"musllinux_1_1_x86_64"}},
+	{"linux", "arm64", muslLibc, []string{"musllinux_1_1_aarch64"}},
+	{"darwin", "arm64", "", []string{"macosx_11_0_arm64"}},
+}
+
+// muslLibc is the Libc of the static programs.
+const muslLibc = "musl"
+
+// platform is the target's name in the files of a release and in
+// tools/rust-release.sh: linux-amd64, linux-amd64-musl.
+func (t target) platform() string {
+	name := t.GOOS + "-" + t.GOARCH
+	if t.Libc != "" {
+		name += "-" + t.Libc
+	}
+	return name
 }
 
 // apps are the program's formats, whose names and commands the Python
@@ -66,7 +81,7 @@ func commandNames() []string {
 // binaryName is the release file name of the program for a target:
 // documentdriver-0.1.0-linux-amd64.
 func binaryName(version string, t target) string {
-	return cli.ProgramName + "-" + version + "-" + t.GOOS + "-" + t.GOARCH
+	return cli.ProgramName + "-" + version + "-" + t.platform()
 }
 
 // wasmTarget is the WebAssembly build. It has no wheel and no release
@@ -93,7 +108,7 @@ func buildPrograms(root, version, dir string) error {
 		if t.GOOS == "darwin" && runtime.GOOS != t.GOOS {
 			return errors.New("the program for macOS is built on a Mac: run the release there, or name the directory of all programs with -programs")
 		}
-		args = append(args, t.GOOS+"-"+t.GOARCH)
+		args = append(args, t.platform())
 	}
 	c := exec.Command(filepath.Join(root, "tools", "rust-release.sh"), args...) //nolint:gosec // G204: the repository's own script, a validated version and a path made here
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr
@@ -103,11 +118,41 @@ func buildPrograms(root, version, dir string) error {
 	return nil
 }
 
-// readProgram returns the program for t from the directory programs.
-func readProgram(programs, version string, t target) ([]byte, error) {
+// readProgram returns the program for t from the directory programs. It must
+// not name the directories private, those of the machine that built it.
+func readProgram(programs, version string, t target, private []string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(programs, programName(version, t))) //nolint:gosec // G304: the directory the caller named or the build's own
 	if err != nil {
-		return nil, fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
+		return nil, fmt.Errorf("the program for %s: %w", t.platform(), err)
+	}
+	if err := checkNoPaths(b, private); err != nil {
+		return nil, fmt.Errorf("the program for %s: %w", t.platform(), err)
 	}
 	return b, nil
+}
+
+// privateDirs are the directories of this machine no program may name: the
+// home directory, cargo's and the checkout.
+func privateDirs(root string) ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("find the home directory: %w", err)
+	}
+	return []string{home, os.Getenv("CARGO_HOME"), root}, nil
+}
+
+// checkNoPaths fails when program names something below one of dirs: a
+// panic message names its source file, which tells who built the program and
+// makes it differ from one machine to the next.
+func checkNoPaths(program []byte, dirs []string) error {
+	for _, dir := range dirs {
+		dir = filepath.Clean(dir)
+		if dir == "." || dir == string(filepath.Separator) {
+			continue // unset, or no directory that gives anything away
+		}
+		if bytes.Contains(program, []byte(dir+string(filepath.Separator))) {
+			return fmt.Errorf("it names a path below %s", dir)
+		}
+	}
+	return nil
 }

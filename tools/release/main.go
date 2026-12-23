@@ -1,11 +1,10 @@
 // Command release builds a documentdriver release into a directory
-// (default dist/): the program for linux/amd64, linux/arm64 and
-// darwin/arm64 as documentdriver-<version>-<os>-<arch>, one Python wheel
-// per platform carrying it (packaging/python), the npm packages of the
-// JavaScript SDK (packaging/js: one per platform, one with the
-// WebAssembly build, and the SDK) —
-// the linux wheels under a compressed manylinux/musllinux tag set, one
-// file per architecture — and SHA256SUMS over all of them. Builds are
+// (default dist/): the program for linux/amd64, linux/arm64 (each for
+// glibc and, static, for musl) and darwin/arm64 as
+// documentdriver-<version>-<platform>, one Python wheel per platform
+// carrying it (packaging/python), the npm packages of the JavaScript SDK
+// (packaging/js: one per platform, one with the WebAssembly build, and the
+// SDK), and SHA256SUMS over all of them. Builds are
 // CGO_ENABLED=0 -trimpath with the version stamped into main.version,
 // and the wheels are written with
 // sorted entries and fixed times, so two runs on one commit give
@@ -145,6 +144,10 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 	if err != nil {
 		return err
 	}
+	private, err := privateDirs(root)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil { //nolint:gosec // G301: a release directory others read
 		return fmt.Errorf("create %s: %w", out, err)
 	}
@@ -153,7 +156,7 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 	for _, t := range targets {
 		name := binaryName(version, t)
 		p := filepath.Join(out, name)
-		bin, err := readProgram(programs, version, t)
+		bin, err := readProgram(programs, version, t, private)
 		if err != nil {
 			return err
 		}
@@ -173,7 +176,7 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 		}
 		files = append(files, name)
 	}
-	wasm, err := readProgram(programs, version, wasmTarget)
+	wasm, err := readProgram(programs, version, wasmTarget, private)
 	if err != nil {
 		return err
 	}

@@ -99,7 +99,7 @@ func commandMethods(format string, c *cli.Command) ([]method, error) {
 	if c.Summary == "" {
 		return nil, errors.New("the command has no summary")
 	}
-	m := method{name: name, command: c.Name, summary: title(strings.Join(strings.Fields(c.Summary), " ")), help: c.HelpText(format)}
+	m := method{name: name, command: c.Name, summary: title(strings.Join(strings.Fields(c.Summary), " ")), help: c.WithoutPlace().HelpText(format)}
 	if m.args, err = arguments(format, c); err != nil {
 		return nil, err
 	}

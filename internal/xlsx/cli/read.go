@@ -18,10 +18,11 @@ func readCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "read",
 		Args:    []string{"file.xlsx"},
+		Place:   &cli.Place{Name: "sheet|range", Flags: []string{"sheet", "range"}, Flag: placeFlag},
 		JSON:    true,
 		Summary: "show the workbook, or the cells of a sheet or range",
 		Flags: []cli.Flag{
-			{Name: "sheet", Value: "sheet:Name", Help: "read a sheet's used range"},
+			{Name: "sheet", Value: "sheet:Name", Help: "read a sheet's used range (Budget or sheet:Budget)"},
 			{Name: "range", Value: "address", Help: "read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C"},
 			{Name: "view", Value: "view", Enum: model.Views, Help: "cells (default): values and formulas; values: stored values only; formulas: formulas only"},
 			{Name: "group", Help: "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)"},
@@ -31,7 +32,7 @@ func readCommand() *cli.Command {
 		},
 		Help: `Prints JSON. With neither --sheet nor --range: the workbook summary,
 sheets (id, name, state, stored dimension, tables), defined names, tables
-and notes. With --sheet sheet:Budget (its used range) or --range: the
+and notes. With --sheet Budget (its used range) or --range: the
 cells, keyed by address ("B2": 1200), with the range read, the sheet's
 used range, merges, and hidden rows and columns ("Budget!5:7",
 "Budget!C:C"). A row of height zero is not hidden; only rows and columns
@@ -81,7 +82,7 @@ notes: what could not be read or shown. Read never writes.`,
 //   - --group without --view formulas: usage, path --group. --view or
 //     --limit without --sheet or --range: usage, path --view or --limit
 //     ("goes with --sheet or --range").
-//   - --sheet other than sheet:Name, or --range outside the address
+//   - --sheet other than sheet:Name or Name, or --range outside the address
 //     grammar: usage at the flag (sheetFlag, rangeFlag).
 //   - Neither --sheet nor --range: read.Workbook. Otherwise read.Cells
 //     with model.ParseView of --view (default cells).
@@ -117,7 +118,8 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err := sheetFlag(p); err != nil {
+	sheet, err := sheetFlag(p)
+	if err != nil {
 		return err
 	}
 	if err := rangeFlag(p); err != nil {
@@ -144,7 +146,7 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	}
 	res, err := read.Cells(input, read.CellsRequest{
 		Range:  p.Get("range"),
-		Sheet:  p.Get("sheet"),
+		Sheet:  sheetAddress(sheet),
 		View:   view,
 		Limit:  limit,
 		Group:  p.Has("group"),
@@ -161,7 +163,7 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 }
 
 // runReadComments is --kind comments: read.Comments, narrowed to the
-// sheet --sheet names (sheet:Name; anything else is usage at --sheet).
+// sheet --sheet names (sheetFlag).
 // --range, --view, --group, --limit and --detail are usage errors at
 // their flag ("does not go with --kind comments").
 func runReadComments(p *cli.Parsed, stdout io.Writer) error {
