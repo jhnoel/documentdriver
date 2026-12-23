@@ -240,4 +240,9 @@ method and its options.
   ["documentdriver pptx read", "`read()`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  find: "`read(slide)` shows the text of a slide's objects: look through it, a slide at a time",
+  media: "a .pptx file is a zip: its images are under ppt/media",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));

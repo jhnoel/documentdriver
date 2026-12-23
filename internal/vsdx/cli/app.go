@@ -15,6 +15,7 @@ func App(version string) *cli.App {
 	return &cli.App{
 		Tool:     "vsdx",
 		Alias:    "visio",
+		Instead:  instead,
 		Version:  version,
 		Summary:  "vsdx reads, edits and creates Visio drawings: pages, shapes, connectors, groups, shape data and their text; its command line, results and errors follow docs/contract.md.",
 		Commands: []*cli.Command{readCommand(), findCommand(), xmlCommand(), mediaCommand(), applyCommand(), createCommand(), renderCommand()},

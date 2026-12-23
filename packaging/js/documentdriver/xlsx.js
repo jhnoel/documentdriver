@@ -184,4 +184,10 @@ method and its options.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  media: "an .xlsx file is a zip: its images are under xl/media",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+  validate: "the notes of `read()` say what of the file cannot be read",
+  xml: "`read(sheet, { detail: \"styles\" })` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
+}));

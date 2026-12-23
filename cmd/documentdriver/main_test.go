@@ -315,8 +315,32 @@ func TestFormatWithoutTheCommand(t *testing.T) {
 		for _, args := range [][]string{{c.command, files[c.format]}, {c.format, c.command, files[c.format]}} {
 			code, stdout, stderr := exec(args...)
 			format, e := errorObject(t, stderr)
-			if code != cli.ExitUsage || stdout != "" || format != c.format || e.Code != cli.CodeUsage || e.Message != c.format+" has no command "+c.command {
+			if code != cli.ExitUsage || stdout != "" || format != c.format || e.Code != cli.CodeUsage || e.Message != c.format+" has no command "+c.command || e.Hint == "" || strings.Contains(e.Hint, " help") {
 				t.Errorf("%v: exit %d, %s", args[:len(args)-1], code, stderr)
+			}
+		}
+	}
+}
+
+// TestEveryMissingCommandHasAnAnswer: a command that a format has not and
+// another has is in the format's table of what to use instead, and one the
+// format has is not.
+func TestEveryMissingCommandHasAnAnswer(t *testing.T) {
+	apps := program().Apps
+	for _, a := range apps {
+		has := map[string]bool{}
+		for _, c := range a.Commands {
+			has[c.Name] = true
+			if a.Instead[c.Name] != "" {
+				t.Errorf("%s has %s, and says what to use instead", a.Tool, c.Name)
+			}
+		}
+		for _, b := range apps {
+			for _, c := range b.Commands {
+				// The Go pptx has no create, which the program that ships has.
+				if !c.Hidden && !has[c.Name] && c.Name != "create" && a.Instead[c.Name] == "" {
+					t.Errorf("%s has no %s, and does not say what to use instead", a.Tool, c.Name)
+				}
 			}
 		}
 	}

@@ -70,6 +70,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
             f.name,
             py_help::overview(f)?,
             speech::pairs(Lang::Python, program)?,
+            f.app.instead.clone(),
         ));
         files.push((
             format!("{DIR}{}/plan.py", f.name),

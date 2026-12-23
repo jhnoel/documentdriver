@@ -36,6 +36,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
     Rc::new(cli::App {
         tool: "docx".into(),
         alias: "word",
+        instead: crate::instead::instead(),
         version: version.into(),
         summary: "docx reads and edits Word documents: text, tables, sections, comments,\ntracked changes and equations. It leaves everything it did not target untouched.".into(),
         guide: crate::guide::GUIDE,

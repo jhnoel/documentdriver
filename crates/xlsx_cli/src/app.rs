@@ -98,6 +98,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
     Rc::new(cli::App {
         tool: "xlsx".into(),
         alias: "excel",
+        instead: crate::instead::instead(),
         version: version.into(),
         summary:
             "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats."

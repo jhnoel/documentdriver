@@ -6,7 +6,9 @@ import inspect
 import shutil
 import weakref
 from types import TracebackType
-from typing import Any, Callable, ClassVar, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Type, TypeVar, Union
+from typing import (
+    TYPE_CHECKING, Any, Callable, ClassVar, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Type, TypeVar, Union,
+)
 
 from . import _help
 from ._engine import Engine, Snapshot
@@ -224,6 +226,13 @@ class Document:
                  tb: Optional[TracebackType]) -> None:
         """Close the document."""
         self.close()
+
+    if not TYPE_CHECKING:  # a checker would take every name for one the class has
+        def __getattr__(self, name: str) -> Any:
+            """Refuse a name the class has not; for a method that other formats have, say what to use."""
+            use = _help.INSTEAD.get(getattr(type(self), "format", None), {}).get(name)
+            raise AttributeError("a %s document has no %s()%s" % (type(self).format, name, ": " + use) if use else
+                                 "%r object has no attribute %r" % (type(self).__name__, name))
 
     @classmethod
     def help(cls, topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:

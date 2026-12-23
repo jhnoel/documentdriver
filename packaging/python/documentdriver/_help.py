@@ -5,7 +5,7 @@ command lines and flags in the program's help on a topic or an operation.
 
 from typing import Dict, Tuple
 
-__all__ = ["OVERVIEWS", "WORDS"]
+__all__ = ["INSTEAD", "OVERVIEWS", "WORDS"]
 
 OVERVIEWS: Dict[str, str] = {
     "docx": (
@@ -203,4 +203,29 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("`documentdriver xlsx help <op>`", "`xlsx.help(op)`"),
         ("read --kind comments", "`read(kind=\"comments\")`"),
     ),
+}
+
+# What to use for the methods that other formats have and this one has not.
+INSTEAD: Dict[str, Dict[str, str]] = {
+    "docx": {
+        "media": "`read(kind=\"assets\")` lists the images and their parts in the file, which is a zip",
+        "render": "LibreOffice can convert the file to PDF, which shows it drawn",
+    },
+    "pptx": {
+        "diff": "compare what `read()` shows of each document",
+        "find": "`read(slide)` shows the text of a slide's objects: look through it, a slide at a time",
+        "media": "a .pptx file is a zip: its images are under ppt/media",
+        "validate": "the notes of `read()` say what of the file cannot be read",
+    },
+    "vsdx": {
+        "diff": "compare what `read()` shows of each document",
+        "validate": "the notes of `read()` say what of the file cannot be read",
+    },
+    "xlsx": {
+        "diff": "compare what `read()` shows of each document",
+        "media": "an .xlsx file is a zip: its images are under xl/media",
+        "render": "LibreOffice can convert the file to PDF, which shows it drawn",
+        "validate": "the notes of `read()` say what of the file cannot be read",
+        "xml": "`read(sheet, detail=\"styles\")` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
+    },
 }

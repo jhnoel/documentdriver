@@ -20,6 +20,9 @@ type App struct {
 	// Alias is the name of the program its documents are made with
 	// ("word"), taken for Tool on a command line and shown nowhere.
 	Alias string
+	// Instead says what to use in place of a command the format has not, by
+	// the name of that command: the hint of its error.
+	Instead map[string]string
 	// Summary is one line about the tool.
 	Summary string
 	// Commands are the commands, in help order, each with its handler.
@@ -167,6 +170,9 @@ func (a *App) Run(args []string, stdout, stderr io.Writer) int {
 	}
 	c := a.command(args[0])
 	if c == nil {
+		if use, ok := a.Instead[args[0]]; ok {
+			hint = use
+		}
 		return fail(Errorf(CodeUsage, "", "%s has no command %s", a.Tool, args[0]).WithHint(hint))
 	}
 	p, perr := c.Parse(a.Tool, args[1:])

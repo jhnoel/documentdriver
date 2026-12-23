@@ -242,4 +242,7 @@ method and its options.
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
   ["documentdriver vsdx read", "`read()`"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));

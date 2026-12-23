@@ -308,4 +308,7 @@ method and its options.
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
-]));
+], {
+  media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+}));

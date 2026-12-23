@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 import documentdriver
-from documentdriver import _document, _engine, _formats, _plan, _results, _spec, errors
+from documentdriver import _document, _engine, _formats, _help, _plan, _results, _spec, errors
 
 from .helpers import DECK, ROOT
 
@@ -198,6 +198,19 @@ class SurfaceTest(unittest.TestCase):
             text += " " + " ".join(inspect.signature(member).parameters)
         for word in PROCESS_WORDS:
             self.assertNotIn(word, text.lower())
+
+    def test_missing_methods(self):
+        """A method that only other formats have is refused with what to use; any other name as Python does."""
+        for fmt, cls in _formats.DOCUMENTS.items():
+            others = {n for c in _formats.DOCUMENTS.values() for n in vars(c) if not n.startswith("_")}
+            missing = {n for n in others if not hasattr(cls, n)}
+            self.assertLessEqual(set(_help.INSTEAD[fmt]), missing, fmt)
+        with documentdriver.open(DECK) as deck:
+            self.assertFalse(hasattr(deck, "diff"))
+            with self.assertRaisesRegex(AttributeError, r"a pptx document has no diff\(\): compare what `read\(\)` shows"):
+                deck.diff(deck)
+            with self.assertRaisesRegex(AttributeError, "'Document' object has no attribute 'nothing'"):
+                deck.nothing
 
     def test_examples_are_calls(self):
         """The example of each operation's method makes the operation the program's help shows."""

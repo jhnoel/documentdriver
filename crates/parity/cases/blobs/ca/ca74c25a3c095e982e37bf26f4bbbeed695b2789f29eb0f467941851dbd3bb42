@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","message":"pptx has no command diff","hint":"compare what `documentdriver pptx read <file>` shows of each document"}]}

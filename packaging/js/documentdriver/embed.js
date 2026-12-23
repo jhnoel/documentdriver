@@ -243,7 +243,7 @@ class BaseDocument {
     return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
   }
 }
-function defineFormat(format, methods, overview, words) {
+function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
     save(path) { return super.save(path); }
@@ -258,6 +258,11 @@ function defineFormat(format, methods, overview, words) {
     Object.defineProperty(method, "name", { value: spec.name });
     if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
     else made[spec.name] = method;
+  }
+  for (const [name, use] of Object.entries(instead)) {
+    if (name in Document.prototype) continue;
+    const missing = async () => { throw new TypeError(`a ${format} document has no ${name}(): ${use}`); };
+    Object.defineProperty(Document.prototype, name, { value: missing, configurable: true, writable: true });
   }
   return {
     Document,
@@ -851,7 +856,10 @@ method and its options.
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
-]));
+], {
+  media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+}));
 const pptx = Object.freeze(defineFormat("pptx", [
   { name: "read", command: "read", shape: "json", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
     help: `doc.read(slide?, { detail?, ids?, region?, units? })
@@ -1090,7 +1098,12 @@ method and its options.
   ["documentdriver pptx read", "`read()`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  find: "`read(slide)` shows the text of a slide's objects: look through it, a slide at a time",
+  media: "a .pptx file is a zip: its images are under ppt/media",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));
 const vsdx = Object.freeze(defineFormat("vsdx", [
   { name: "read", command: "read", shape: "json", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
     help: `doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
@@ -1331,7 +1344,10 @@ method and its options.
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
   ["documentdriver vsdx read", "`read()`"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));
 const xlsx = Object.freeze(defineFormat("xlsx", [
   { name: "read", command: "read", shape: "json", args: [["sheetOrRange", "place", true]], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
     help: `doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? })
@@ -1514,7 +1530,13 @@ method and its options.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  media: "an .xlsx file is a zip: its images are under xl/media",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+  validate: "the notes of `read()` say what of the file cannot be read",
+  xml: "`read(sheet, { detail: \"styles\" })` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
+}));
 return Object.freeze({ docx, pptx, vsdx, xlsx,
 open: (source, options) => openAny({ docx: docx.Document, pptx: pptx.Document, vsdx: vsdx.Document, xlsx: xlsx.Document }, source, options),
 recognise: shortcut("recognise"), version: shortcut("version"), help: helpOf({ docx, pptx, vsdx, xlsx }),

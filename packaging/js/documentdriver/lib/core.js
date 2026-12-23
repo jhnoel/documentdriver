@@ -200,8 +200,9 @@ export class BaseDocument {
  * @param {MethodSpec[]} methods
  * @param {string} overview what help() says without a topic
  * @param {Array<[said: string, words: string]>} words what stands for the command lines in the program's help
+ * @param {Record<string, string>} [instead] what to use for the methods that other formats have
  */
-export function defineFormat(format, methods, overview, words) {
+export function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
     // Here too, so that a listing of the prototype's names shows them.
@@ -220,6 +221,12 @@ export function defineFormat(format, methods, overview, words) {
     Object.defineProperty(method, "name", { value: spec.name });
     if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
     else made[spec.name] = method;
+  }
+  // No method: a call says what to use, and the types do not have it.
+  for (const [name, use] of Object.entries(instead)) {
+    if (name in Document.prototype) continue;
+    const missing = async () => { throw new TypeError(`a ${format} document has no ${name}(): ${use}`); };
+    Object.defineProperty(Document.prototype, name, { value: missing, configurable: true, writable: true });
   }
   return {
     Document,

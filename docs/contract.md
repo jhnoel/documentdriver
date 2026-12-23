@@ -164,7 +164,7 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 - A flag or command the tool does not know is a `usage` error; nothing is
   guessed. A `-` after a command's file is one too, which says that the file
   is the input already. No command, an unknown command, a command the format does not
-  have, `create` without a format, a flag where the document must be, or
+  have (the `hint` says what to use instead of one that other formats have), `create` without a format, a flag where the document must be, or
   a format that cannot be recognised: exit 2, code `usage`.
 
 ## 2. Output and exit codes

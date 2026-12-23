@@ -10,6 +10,7 @@ mod apply;
 mod create;
 mod debug;
 mod guide;
+mod instead;
 mod marks;
 mod read;
 mod render_;

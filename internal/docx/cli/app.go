@@ -27,6 +27,7 @@ func App(version string) *cli.App {
 	return &cli.App{
 		Tool:    "docx",
 		Alias:   "word",
+		Instead: instead,
 		Version: version,
 		Summary: "docx reads and edits Word documents: text, tables, sections, comments,\ntracked changes and equations. It leaves everything it did not target untouched.",
 		Commands: []*cli.Command{

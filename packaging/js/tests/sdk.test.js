@@ -28,6 +28,14 @@ for (const [name, engine] of Object.entries(engines)) {
   describe(name, { concurrency: 2 }, () => {
     const report = async () => (await docx.create("<h1>Report</h1><p>A draft of a draft.</p><p>-draft end</p>", { engine })).document;
 
+    it("says what to use for a method that only other formats have", async () => {
+      const doc = /** @type {any} */ (await report());
+      await assert.rejects(doc.render("page0"), { name: "TypeError", message: /^a docx document has no render\(\): .*PDF/ });
+      const deck = /** @type {any} */ (await pptx.open(deckPath, { engine }));
+      await assert.rejects(deck.diff(deck), { name: "TypeError", message: /no diff\(\): compare what `read\(\)` shows/ });
+      assert.equal(deck.nothing, undefined);
+    });
+
     it("edits a Word document and leaves the original as it was", async () => {
       const doc = await report();
       const { matches } = await doc.find("draft");

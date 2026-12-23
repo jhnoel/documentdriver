@@ -20,6 +20,9 @@ pub struct App {
     /// The name of the program its documents are made with ("word"), taken
     /// for tool on a command line and shown nowhere.
     pub alias: &'static str,
+    /// What to use in place of a command the format has not, by the name of
+    /// that command: the hint of its error.
+    pub instead: Vec<(&'static str, String)>,
     /// The program's release.
     pub version: String,
     /// One line about the tool.
@@ -173,6 +176,8 @@ impl App {
             _ => {}
         }
         let Some(c) = self.command(first) else {
+            let use_ = self.instead.iter().find(|(name, _)| name == first);
+            let hint = use_.map_or(hint, |(_, text)| text.clone());
             return Err(err!(CODE_USAGE, "", "{} has no command {first}", self.tool)
                 .with_hint(hint)
                 .into());

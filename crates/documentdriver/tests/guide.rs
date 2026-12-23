@@ -216,3 +216,23 @@ fn pages_name_every_field() {
     }
     assert!(shared > 10, "{shared} blocks are printed once");
 }
+
+/// A command that a format has not and another has is in the format's table
+/// of what to use instead, and one the format has is not.
+#[test]
+fn every_missing_command_has_an_answer() {
+    let apps = [
+        docx_cli::app(""),
+        pptx_cli::app(""),
+        vsdx_cli::app(""),
+        xlsx_cli::app(""),
+    ];
+    let shown = |c: &&cli::Command| !c.hidden && c.name != "debug";
+    for a in &apps {
+        for c in apps.iter().flat_map(|b| &b.commands).filter(shown) {
+            let has = a.commands.iter().any(|own| own.name == c.name);
+            let says = a.instead.iter().any(|(name, _)| *name == c.name);
+            assert!(has != says, "{} {}: has {has}, says {says}", a.tool, c.name);
+        }
+    }
+}
