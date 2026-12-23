@@ -106,7 +106,7 @@
 +}
 +
 +func parsePlan0(text []byte) (*Plan, cli.Errors) {
- 	env, d := cli.ParsePlan(text, "author", "change_mode", "styles")
+ 	env, d := cli.ParsePlan(text, "author", "change_mode", "redline", "styles")
  	if env == nil {
  		return nil, d.Errs()
 --- a/internal/docx/read/read.go

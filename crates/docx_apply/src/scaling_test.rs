@@ -421,6 +421,60 @@ fn revisions_of_one_paragraph() {
     }
 }
 
+/// The exact redline of a paragraph costs in proportion to its content: its
+/// edits, or what parts its text (bookmarks) or does not (proofing marks).
+#[test]
+fn exact_redline() {
+    let revise = r#"{"op":"text.revise","redline":"exact","all":true,"edits":[{"select":"old","with":"new old","all":true}]}"#;
+    let one = "<w:r><w:t xml:space=\"preserve\">a </w:t></w:r>";
+    for (name, between) in [
+        (
+            "bookmarks",
+            "<w:bookmarkStart w:id=\"N\" w:name=\"bN\"/><w:bookmarkEnd w:id=\"N\"/>",
+        ),
+        ("proofing marks", "<w:proofErr w:type=\"spellStart\"/>"),
+    ] {
+        let name = format!("docx apply paragraph.replace exact over n {name}");
+        check("exact_redline", &name, &|n| {
+            let units: String = (1..=n)
+                .map(|i| one.to_string() + &between.replace('N', &i.to_string()))
+                .collect();
+            applying(
+                docx(
+                    &[W, W14, IGNORABLE].concat(),
+                    &format!(
+                        r#"<w:p w14:paraId="00000001">{units}<w:r><w:t>end</w:t></w:r></w:p>"#
+                    ),
+                ),
+                TRACK,
+                &format!(
+                    r#"{{"op":"paragraph.replace","redline":"exact","at":"00000001","html":"{}done"}}"#,
+                    "a ".repeat(n)
+                ),
+                "",
+            )
+        });
+    }
+    check(
+        "exact_redline",
+        "docx apply text.revise exact, one paragraph",
+        &|n| {
+            applying(
+                docx(
+                    W,
+                    &format!(
+                        "<w:p><w:r><w:t>{}end</w:t></w:r></w:p>",
+                        "old text ".repeat(n)
+                    ),
+                ),
+                TRACK,
+                revise,
+                "",
+            )
+        },
+    );
+}
+
 /// A plan costs what its operations do, not the document once for each.
 #[test]
 fn bulk() {

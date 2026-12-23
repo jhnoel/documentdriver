@@ -6,13 +6,41 @@ impl Plan {
     /// CanonicalJSON is the plan's canonical JSON: keys sorted, nulls left
     /// out, values normalised, Points as an integer when whole, SignedPoints
     /// and other floats as formatFloat writes them, no HTML or U+2028/U+2029
-    /// escaping. Its hash seeds the ids an apply makes, so a change to these
-    /// bytes changes the ids of every output. The plan must come from
+    /// escaping. Its hash, without the redline fields (SeedJSON), seeds the
+    /// ids an apply makes, so a change to these bytes changes the ids of every
+    /// output. The plan must come from
     /// ParsePlan or NewPlan.
     pub fn canonical_json(&self) -> String {
         let mut b = String::new();
         write_canonical(&mut b, &self.encode_struct());
         b
+    }
+
+    /// SeedJSON is the canonical JSON whose hash seeds the ids an apply makes:
+    /// the plan's without its redline fields, so the same edits get the same
+    /// ids however they are marked.
+    pub fn seed_json(&self) -> String {
+        let mut v = self.encode_struct();
+        drop_member(&mut v, "redline");
+        if let Encoded::Object(members) = &mut v {
+            for (key, val) in members {
+                if let ("ops", Encoded::Array(ops)) = (key.as_str(), val) {
+                    for op in ops {
+                        drop_member(op, "redline");
+                    }
+                }
+            }
+        }
+        let mut b = String::new();
+        write_canonical(&mut b, &v);
+        b
+    }
+}
+
+/// drop removes the members named key from object v.
+fn drop_member(v: &mut Encoded, key: &str) {
+    if let Encoded::Object(members) = v {
+        members.retain(|(k, _)| k != key);
     }
 }
 

@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings;
 use ooxml_tree::Node;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 /// textEdit is one replacement: characters [cs, ce) of the paragraph's
@@ -310,7 +310,8 @@ impl Env {
     /// that would leave the text as it is are dropped first, so a plan that
     /// changes nothing writes nothing; every other one's selection is checked
     /// (checkSelection) before any is applied, right to left so the offsets
-    /// of those to the left stay valid.
+    /// of those to the left stay valid. An exact redline is then made of all
+    /// of them together (exactRedline).
     pub(crate) fn edit_text(
         &self,
         t: &TextTarget,
@@ -341,10 +342,14 @@ impl Env {
             reading.put(self.check_selection(t, para, &comments, s, &e.sel)?);
         }
         gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
-        for e in live {
+        for e in &live {
             self.replace_range(t, &mut reading, e)?;
         }
-        Ok(())
+        if !self.exact() {
+            return Ok(());
+        }
+        let ranges = written_ranges(&docx_span::read(t.p), &live);
+        self.exact_redline(&t.h, &t.part, t.p, &ranges, &HashSet::new())
     }
 
     /// replaceRange applies one edit: the word diff between the selected text
@@ -726,6 +731,18 @@ impl Env {
         n: Node,
         after: bool,
     ) -> std::result::Result<(), gostd::Error> {
+        self.split_revision_in(&t.h, &t.part, w, n, after)
+    }
+
+    /// split_revision_in is split_revision in part, through h.
+    pub(crate) fn split_revision_in(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        part: &str,
+        w: Node,
+        n: Node,
+        after: bool,
+    ) -> std::result::Result<(), gostd::Error> {
         let mut i = w
             .children()
             .iter()
@@ -734,14 +751,14 @@ impl Env {
         if after {
             i += 1;
         }
-        let right = t.h.split_at(w, i, None)?;
+        let right = h.split_at(w, i, None)?;
         if docx_model::attr(right, "id").is_none() {
             return Ok(());
         }
-        let id = self.work().revision_id(&t.part)?;
+        let id = self.work().revision_id(part)?;
         for a in right.attrs() {
             if a.name == "id" || a.name.ends_with(":id") && !a.name.starts_with("xmlns:") {
-                return t.h.set_node_attr(right, a.name, &id);
+                return h.set_node_attr(right, a.name, &id);
             }
         }
         Ok(())
@@ -923,6 +940,25 @@ pub(crate) fn write_run_text(b: &mut Vec<u8>, mut text: &str) {
 /// spanFind is every non-overlapping match of sel in p's final view.
 pub(crate) fn span_find(p: Node, sel: &str) -> Vec<docx_span::Match> {
     docx_span::read(p).find(docx_model::View::Current, sel)
+}
+
+/// writtenRanges returns the all-view ranges, first to last, of the new
+/// text of edits, which are applied and in order from the last to the
+/// first: a selection replaced by nothing has none, nor has an insertion.
+/// para is the reading of the paragraph as it stands.
+fn written_ranges(para: &docx_span::Para, edits: &[&TextEditInner]) -> Vec<[i64; 2]> {
+    let to = para.offsets(docx_model::View::Current);
+    let mut out = Vec::new();
+    let mut moved = 0;
+    for e in edits.iter().rev() {
+        let n = e.with.chars().count() as i64;
+        let at = e.cs + moved;
+        moved += n - (e.ce - e.cs);
+        if n > 0 && e.cs < e.ce {
+            out.push([to[at as usize], to[(at + n - 1) as usize] + 1]);
+        }
+    }
+    out
 }
 
 /// selectionOf is the all-view span in para of edit e (a point for an

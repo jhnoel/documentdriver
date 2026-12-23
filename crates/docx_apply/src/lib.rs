@@ -93,6 +93,8 @@ mod numbering_revision_test;
 #[cfg(test)]
 mod other_forms_test;
 #[cfg(test)]
+mod redline_test;
+#[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod section_header_test;

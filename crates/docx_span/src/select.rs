@@ -96,6 +96,11 @@ impl Para {
         self.shown_segs(v).flat_map(|s| s.start..s.end).collect()
     }
 
+    /// Offsets maps each character of view v's text to its all-view offset.
+    pub fn offsets(&self, v: docx_model::View) -> Vec<i64> {
+        self.to_all(v)
+    }
+
     /// end returns the number of characters view v's text has up to the last
     /// segment.
     fn end(&self, v: View) -> i64 {

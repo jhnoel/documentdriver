@@ -278,9 +278,9 @@ pub(crate) fn split_inside(
     Ok(())
 }
 
-/// preserveSpace marks a text half whose text starts or ends with white
+/// PreserveSpace marks a text half whose text starts or ends with white
 /// space xml:space="preserve", as Word needs to keep it.
-pub(crate) fn preserve_space(h: &Handle, t: Node) -> std::result::Result<(), gostd::Error> {
+pub fn preserve_space(h: &Handle, t: Node) -> std::result::Result<(), gostd::Error> {
     let s = t.text();
     if s.is_empty() || gostd::strings::trim_space(&s) == s {
         return Ok(());
@@ -448,13 +448,9 @@ pub(crate) fn units_of(p: &Para, s: Span) -> std::result::Result<Vec<Node>, gost
     Ok(ents[first..=last].iter().map(|&(n, _)| n).collect())
 }
 
-/// renumberCopy gives the pending format change in run's properties (a
+/// RenumberCopy gives the pending format change in run's properties (a
 /// copy a split made) a fresh revision id from ids, when ids is set.
-pub(crate) fn renumber_copy(
-    h: &Handle,
-    ids: Ids,
-    run: Node,
-) -> std::result::Result<(), gostd::Error> {
+pub fn renumber_copy(h: &Handle, ids: Ids, run: Node) -> std::result::Result<(), gostd::Error> {
     let Some(ids) = ids else {
         return Ok(());
     };

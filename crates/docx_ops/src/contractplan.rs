@@ -17,7 +17,7 @@ use gostd::strconv::quote;
 /// A plan without a base has an empty Base: the caller fills in the
 /// document's hash, which is what "the file as it is" means.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &["author", "change_mode", "styles"]);
+    let (env, mut d) = cli::parse_plan(text, &["author", "change_mode", "redline", "styles"]);
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
@@ -59,6 +59,9 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             );
         }
         d.xml_text(author, "author", "author");
+    }
+    if let Some(v) = env.settings.get("redline") {
+        d.value(v, "redline", &mut p.redline);
     }
     if let Some(v) = env.settings.get("styles") {
         let n = d.errs().len();
@@ -133,6 +136,46 @@ mod tests {
             ));
             assert_eq!(got.first().map_or("", String::as_str), *want, "{op}");
         }
+    }
+
+    /// redline is auto or exact, on the plan and on an operation that
+    /// replaces text, in both modes; it moves no id (SeedJSON).
+    #[test]
+    fn redlines() {
+        let plan = |mode: &str, plan: &str, op: &str| {
+            format!(
+                r#"{{"author":"Ann","change_mode":"{mode}"{plan},"ops":[{{"op":"text.replace","at":"0000000A","select":"x","with":"redline"{op}}}]}}"#
+            )
+        };
+        let auto = parse_plan(plan("track", "", "").as_bytes()).0.unwrap();
+        for mode in ["track", "direct"] {
+            for (field, want) in [
+                (r#","redline":"auto""#, vec![]),
+                (r#","redline":"exact""#, vec!["redline"]),
+                (r#","redline":"Exact""#, vec!["invalid_plan redline"]),
+                (r#","redline":true"#, vec!["invalid_plan redline"]),
+                (r#","redline":null"#, vec!["invalid_plan redline"]),
+            ] {
+                let bad = want.first().is_some_and(|w| w.starts_with("invalid"));
+                let (on_plan, on_op) = (plan(mode, field, ""), plan(mode, "", field));
+                if bad {
+                    assert_eq!(faults(&on_plan), want, "{on_plan}");
+                    assert_eq!(faults(&on_op), ["invalid_plan ops[0].redline"], "{on_op}");
+                    continue;
+                }
+                for text in [on_plan, on_op] {
+                    let p = parse_plan(text.as_bytes()).0.expect("a plan");
+                    assert!(p.canonical_json().contains(r#""redline":""#), "{text}");
+                    if mode == "track" {
+                        assert_eq!(p.seed_json(), auto.canonical_json(), "{text}");
+                    }
+                }
+            }
+        }
+        check(&[(
+            r#"{"op":"text.insert","at":"0000000A","position":"after","with":"x","redline":"exact"}"#,
+            "invalid_plan ops[0].redline",
+        )]);
     }
 
     #[test]
