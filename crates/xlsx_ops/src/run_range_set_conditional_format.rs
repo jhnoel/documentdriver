@@ -510,7 +510,7 @@ impl CondDxf {
 /// upper returns p in upper case, None for None (RRGGBB colours compare
 /// as cellfmt shows them).
 pub(crate) fn upper(p: Option<&str>) -> Option<String> {
-    p.map(gostd::strings::to_upper)
+    p.map(|c| gostd::strings::to_upper(rgb(c)))
 }
 
 /// replacedWritable refuses replacing a rule the tool cannot write back:

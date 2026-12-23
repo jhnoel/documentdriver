@@ -86,6 +86,9 @@ impl Decoder {
     /// (an op's "op"). Unknown members and missing required fields are
     /// invalid_plan errors.
     pub fn struct_(&mut self, v: &Value, path: &str, dst: &mut dyn PlanStruct, skip: &[&str]) {
+        let fields = dst.plan_fields();
+        let short = short_form(v, &fields);
+        let v = short.as_ref().unwrap_or(v);
         if v.kind != Kind::Object {
             self.fail(
                 CODE_INVALID_PLAN,
@@ -95,7 +98,6 @@ impl Decoder {
             );
             return;
         }
-        let fields = dst.plan_fields();
         let mut seen = vec![false; fields.len()];
         for m in &v.members {
             if skip.contains(&m.key.as_str()) {
@@ -196,6 +198,33 @@ pub fn join(path: &str, name: &str) -> String {
 /// Appends a list index to a path.
 pub fn index(path: &str, i: i64) -> String {
     format!("{path}[{i}]")
+}
+
+/// Marks the one field of an object that a string in the object's place
+/// stands for: any string (short = "any"), or one that starts as the tag
+/// says (short = "#").
+const SHORT_TAG: &str = "short";
+
+/// The object that v, a string, stands for, None when v is none.
+fn short_form(v: &Value, fields: &[Field]) -> Option<Value> {
+    if v.kind != Kind::String {
+        return None;
+    }
+    let field = fields.iter().find(|f| {
+        let short = f.tag.get(SHORT_TAG);
+        short == "any" || !short.is_empty() && v.str.starts_with(short)
+    })?;
+    Some(Value {
+        kind: Kind::Object,
+        off: v.off,
+        end: v.end,
+        members: vec![Member {
+            key: field.name.into(),
+            key_off: v.off,
+            value: Rc::new(v.clone()),
+        }],
+        ..Value::default()
+    })
 }
 
 /// The field names valid in an object, or that it takes none.

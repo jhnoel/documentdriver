@@ -378,6 +378,10 @@ impl Compiler {
         if let Some(s) = any.downcast_ref::<AddSpec>() {
             let mut s = s.clone();
             let at = self.addr("at", &s.at, false);
+            if let Some((slide, _)) = &at {
+                own_glue(slide, &mut s.start);
+                own_glue(slide, &mut s.end);
+            }
             self.check(check_add(&s));
             self.check(check_fields(
                 &s.fields(),
@@ -400,6 +404,10 @@ impl Compiler {
         if let Some(s) = any.downcast_ref::<SetSpec>() {
             let mut s = s.clone();
             let at = self.addr("at", &s.target, true);
+            if let Some((slide, _)) = &at {
+                own_glue(slide, &mut s.start);
+                own_glue(slide, &mut s.end);
+            }
             let mut kept = BTreeMap::new();
             self.check(check_fields(
                 &s.fields(),
@@ -805,7 +813,14 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 bail!("tx_box is for shapes");
             }
             if !s.from.set || !s.to.set {
-                return missing("from", "from and to are the connector's endpoints");
+                let mut why = "from and to are the connector's endpoints".to_string();
+                if s.start.set || s.end.set {
+                    why += &format!(
+                        ", of a glued one too: `{}` shows where the sites of an object are",
+                        cli::spell("pptx", "read <file> <slideN> --detail sites")
+                    );
+                }
+                return missing("from", &why);
             }
             if s.geom.v.starts_with("bentConnector") && !s.first.set {
                 return missing(

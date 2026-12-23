@@ -431,7 +431,7 @@ func TestCondFormatsRefused(t *testing.T) {
 			{"priority 0", in, set("Budget!J1", `[{"type":"unique_values","priority":0}]`), cli.CodeInvalidOperation, "ops[0].rules"},
 			{"a priority twice", in, set("Budget!J1", `[{"type":"unique_values","priority":30},{"type":"duplicate_values","priority":30}]`), cli.CodeInvalidOperation, "ops[0].rules"},
 			{"empty dxf", in, set("Budget!J1", `[{"type":"unique_values","dxf":{}}]`), cli.CodeInvalidOperation, "ops[0].rules"},
-			{"dxf colour", in, set("Budget!J1", `[{"type":"unique_values","dxf":{"color":"#FF0000"}}]`), cli.CodeInvalidOperation, "ops[0].rules"},
+			{"dxf colour", in, set("Budget!J1", `[{"type":"unique_values","dxf":{"color":"red"}}]`), cli.CodeInvalidOperation, "ops[0].rules"},
 			{"dxf border none", in, set("Budget!J1", `[{"type":"unique_values","dxf":{"border":"none"}}]`), cli.CodeInvalidOperation, "ops[0].rules"},
 			{"dxf border_color alone", in, set("Budget!J1", `[{"type":"unique_values","dxf":{"bold":true,"border_color":"FF0000"}}]`), cli.CodeInvalidOperation, "ops[0].rules"},
 			{"dxf number format", in, set("Budget!J1", `[{"type":"unique_values","dxf":{"number_format":"0%"}}]`), cli.CodeInvalidPlan, "ops[0].rules[0].dxf.number_format"},

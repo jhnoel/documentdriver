@@ -247,13 +247,49 @@ pub(crate) fn whole_sheet(s: &str, sheet: &str) -> TextScope {
     }
 }
 
+/// one_line is s, or for one row or column of a sheet given once (Budget!5),
+/// the row or column as a range (Budget!5:5): digit tells the characters of
+/// its number or letters.
+fn one_line(s: String, digit: fn(&u8) -> bool) -> String {
+    match s.rsplit_once('!') {
+        Some((_, line)) if !line.is_empty() && line.as_bytes().iter().all(digit) => {
+            format!("{s}:{line}")
+        }
+        _ => s,
+    }
+}
+
+/// Records that v gives cells of sheet where whole rows or columns are
+/// wanted: the hint is the address of those from the first of lines to the
+/// last.
+fn cells_for_lines(
+    d: &mut cli::Decoder,
+    v: &cli::Value,
+    path: &str,
+    want: &str,
+    sheet: &str,
+    lines: [String; 2],
+) {
+    let message = format!("expected sheet-qualified whole {want}");
+    let err = cli::Error::new(cli::CODE_INVALID_OPERATION, path, message);
+    let address = xlsx_formula::sheet_prefix(sheet, "") + &lines.join(":");
+    d.add(err.with_hint(format!("write {address}")), v);
+}
+
 impl RowsAddress {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         let Some(s) = address_string(d, v, path) else {
             return;
         };
+        let s = one_line(s, u8::is_ascii_digit);
         match parse_range(&s) {
+            Ok(r) if r.range.kind == RangeKind::Cells => {
+                let (from, _, to, _) = r.range.bounds();
+                let want = "rows, such as Budget!5:7 (Budget!5:5 for one)";
+                let lines = [from, to].map(|n| n.to_string());
+                cells_for_lines(d, v, path, want, &r.sheet, lines);
+            }
             Ok(r) if r.range.kind == RangeKind::Rows => {
                 let (from, _, to, _) = r.range.bounds();
                 *self = RowsAddress {
@@ -280,7 +316,14 @@ impl ColsAddress {
         let Some(s) = address_string(d, v, path) else {
             return;
         };
+        let s = one_line(s, u8::is_ascii_alphabetic);
         match parse_range(&s) {
+            Ok(r) if r.range.kind == RangeKind::Cells => {
+                let (_, from, _, to) = r.range.bounds();
+                let want = "columns, such as Budget!C:E (Budget!C:C for one)";
+                let lines = [from, to].map(xlsx_formula::column_name);
+                cells_for_lines(d, v, path, want, &r.sheet, lines);
+            }
             Ok(r) if r.range.kind == RangeKind::Cols => {
                 let (_, from, _, to) = r.range.bounds();
                 *self = ColsAddress {
@@ -350,6 +393,11 @@ impl SheetAddress {
             };
             return;
         }
+        let s = if s.is_empty() || s.contains([':', '!']) {
+            s
+        } else {
+            xlsx_model::sheet_id(&s)
+        };
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_SHEET => {
                 *self = SheetAddress {

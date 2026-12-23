@@ -2173,6 +2173,25 @@ from the same table.
   **xlsx** row heights are points; column widths are Excel's character
   widths, as `read` shows them.
 
+### Other forms a plan may take
+
+A value written another way is taken where it can mean one thing only, and
+does then exactly what the standard form does. Help and results show the
+standard form. Taken are:
+
+| Where | Taken for | Standard form |
+|---|---|---|
+| xlsx: a field that takes whole rows or columns | `Budget!5`, `Budget!C` | `Budget!5:5`, `Budget!C:C` |
+| xlsx: `at` and the other fields that take a sheet and nothing else | `Budget` | `sheet:Budget` |
+| xlsx: a colour | `#FFCC00` | `FFCC00` |
+| xlsx: `prompt` and `error` of `range.set_validation` | `"Pick one"` | `{"text": "Pick one"}` |
+| pptx: `line.color` | `"#4472C4"` | `{"hex": "#4472C4"}` |
+| pptx: `from_glue` and `to_glue` | `slide1/s4:2`, on slide1 | `s4:2` |
+
+What could mean more is refused, and the hint gives the form to write: a
+cell where whole rows or columns are wanted (`Budget!A5`: `Budget!5:5`),
+and pptx's `fill` and `line` as a string other than `"none"`.
+
 ## 4. Results
 
 Every result starts with `format`, the format the command ran as, named

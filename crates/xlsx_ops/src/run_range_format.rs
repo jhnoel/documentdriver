@@ -252,13 +252,13 @@ impl RangeFormat {
             bold: self.bold,
             italic: self.italic,
             underline: self.underline,
-            color: self.color.clone(),
-            fill: self.fill.clone(),
+            color: self.color.as_deref().map(|c| rgb(c).into()),
+            fill: self.fill.as_deref().map(|c| rgb(c).into()),
             align: self.align.clone(),
             valign: self.valign.clone(),
             wrap: self.wrap,
             border: self.border.clone(),
-            border_color: self.border_color.clone(),
+            border_color: self.border_color.as_deref().map(|c| rgb(c).into()),
         }
     }
 }
