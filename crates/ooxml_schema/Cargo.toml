@@ -7,5 +7,8 @@ edition.workspace = true
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 
+[dev-dependencies]
+cli = { path = "../cli" }
+
 [lints]
 workspace = true
