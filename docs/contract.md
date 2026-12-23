@@ -41,6 +41,14 @@ documentdriver help [<format> [<topic>]]   the formats and their commands; the s
 documentdriver --version
 ```
 
+`read` and `render` take the part of the document after the file as well as
+by flag: `xlsx read in.xlsx Budget` is `--sheet Budget`, `Budget!A1:D10`
+(and any other address with `:` or `!` but `sheet:`) is `--range`;
+`pptx read in.pptx slide3` and `pptx render` are `--slide`; `vsdx read
+in.vsdx page0` is `--page`, `master2` is `--master`, and `vsdx render`
+takes a page. A mistake in it is reported at the flag, and giving both
+it and that flag is `usage`.
+
 Every further document a command takes (`diff`'s second file,
 `validate --against`) is opened as the first one's format. Help and
 hints always show the form that names the format. `help <topic>` without
@@ -58,8 +66,8 @@ with the binary; the wheel carries the same files under
 Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause`).
 
 ```
-documentdriver xlsx read  <file> [--range A] [--sheet sheet:Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
-documentdriver xlsx find  <file> <query> [--ignore-case] [--sheet sheet:Name] [--view values|formulas] [--limit n]
+documentdriver xlsx read  <file> [<sheet|range>] [--range A] [--sheet Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
+documentdriver xlsx find  <file> <query> [--ignore-case] [--sheet Name] [--view values|formulas] [--limit n]
 documentdriver xlsx apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full] [--recalc]
 documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 ```
@@ -69,13 +77,13 @@ documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 there is no `schema` or `values` topic.
 
 ```
-documentdriver vsdx read   <file> [--page pageN | --master masterN] [--format json|svg] [--detail sites|full] [--ids ids] [--region x,y,w,h] [--units pt|in]
+documentdriver vsdx read   <file> [<pageN|masterN>] [--page pageN | --master masterN] [--format json|svg] [--detail sites|full] [--ids ids] [--region x,y,w,h] [--units pt|in]
 documentdriver vsdx find   <file> <query> [--ignore-case] [--page pageN] [--limit n]
 documentdriver vsdx xml    <file> <address>
 documentdriver vsdx media  <file> <address> -o <out>
 documentdriver vsdx apply  <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
 documentdriver vsdx create [<plan.json|->] [--dry-run] -o <out>
-documentdriver vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids ids] [--scale n] [--renderer auto|libreoffice|svg]
+documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay ids,sites,glue] [--ids ids] [--scale n] [--renderer auto|libreoffice|svg]
 ```
 
 - Files: `.vsdx`, `.vsdm` (VBA copied through), `.vstx` and `.vstm`
@@ -3387,7 +3395,7 @@ are the precise rules.
 - **find matches**: `{"base","matches":[{"cell":"Budget!A1","value":…}],"notes"}`; `value` is the cell as read shows it in the searched view (`--view values`: the value form of §7a; `--view formulas`: the formula string `"=…"`). Rationale: the address and the value are directly actionable.
 - **find numbers and other non-text values** are matched against their text as read prints them: numbers in the shortest round-trip JSON form (`1200`, `0.5`, `1e-7`), dates and times as their ISO text, booleans as `true`/`false`, errors as the literal (`#N/A`). Rationale: find never disagrees with read.
 - **find limit (new)**: default 10,000 matches, `--limit 0` unlimited; a search with more matches than the limit has `"truncated":{"after":"Budget!C17"}` (the last match returned) and a note; exactly `--limit` matches is not a cut. Rationale: find has no `--range` to resume with, so it names where it stopped.
-- **find scope**: every worksheet in tab order, hidden ones included; `--sheet` takes `sheet:Name`. The empty query matches every cell with a value (or formula). Rationale: as docx's find.
+- **find scope**: every worksheet in tab order, hidden ones included; `--sheet` takes `sheet:Name` or the bare name. The empty query matches every cell with a value (or formula). Rationale: as docx's find.
 - **`--ignore-case`** uses simple Unicode case folding (one rune to one rune, no locale tailoring: `ß` does not match `ss`). Rationale: predictable and allocation-free.
 - **read limit and truncation**: `next` keeps the requested range's form: `Budget!A501:D1000` for an area, `Budget!501:1000` for whole rows; its last row is the smaller of the range's and the used range's. A first row larger than the limit is read whole. Rationale: a read always progresses and `next` can be passed back as `--range`.
 - **summary entries**: `sheets:[{"id","name","state","dimension","freeze","tables"}]` with `state` one of `visible`, `hidden`, `very_hidden` (**new**: snake_case of the stored value), `dimension` sheet-qualified (`Budget!A1:D10`; **new**), `freeze` the first cell that scrolls when the sheet's first view has frozen panes (`B2`: row 1 and column A stay in view; derived on each frozen axis from the view's top-left cell plus the pane's split count, never from where the frozen pane is scrolled, so a view scrolled to row 5 before rows 5 to 7 were frozen shows `A8`; left out when nothing is frozen, and with a note when a frozen pane does not parse; added with `sheet.set`), `tables` the names of the sheet's tables; `names:[{"name","scope","refers_to","hidden"}]` (`hidden` true for definedName@hidden, left out otherwise) with `scope` `"workbook"` or `"sheet:Budget"` (left out, with a note, when localSheetId is invalid) and `refers_to` `"="` plus the display form; hidden and `_xlnm.` names are listed as stored (**new**); `tables:[{"name","sheet","ref","columns"}]` with `sheet` `"sheet:Budget"` and `ref` sheet-qualified, header and totals rows included. A1 has no `opaque` key (A2). Rationale: every value is an address or form the agent can type back.
@@ -3397,7 +3405,7 @@ are the precise rules.
 - **`range` and `used_range`**: `--sheet` without `--range` reads the sheet's used range, and `range` is that used range; `read --range sheet:Budget` is the same. The scanned used range (non-empty cells only) is `used_range`. Both are left out for a sheet with no non-empty cell. Rationale: the read range is always explicit.
 - **hidden and merges (new detail)**: `hidden` lists hidden row runs then column runs that intersect the range, clipped to it; `merges` lists merged ranges that intersect the range (with `--sheet`, every merge of the sheet, a merge of empty cells outside the used range included), unclipped. A row of height zero is not hidden. Rationale: clipping keeps `hidden` about what was read; a merge is only meaningful whole.
 - **`--group` (new)**: `--view formulas` only: each shared-formula group whose members inside the range fill a rectangle of two or more cells is listed once in `"groups":[{"at":"Budget!D2:D100","f":"=B2+C2"}]` (`f` written for the top-left cell) and its cells are left out of `cells`. Rationale: one entry per formula Excel filled.
-- **`--sheet` input (new)**: only `sheet:Name` (`--sheet Budget` is refused with a hint), matching the address table; sheet, name, table and column names match ignoring case.
+- **`--sheet` input (new)**: `sheet:Name`, matching the address table, or the bare name (`--sheet Budget`; agents wrote it, and a sheet name has no `:`). A value with `:` or `!` that is no `sheet:` address is refused; sheet, name, table and column names match ignoring case.
 - **chartsheets, dialogsheets and macrosheets**: listed in the summary with a note; `read --sheet` of one is an empty result (`cells` `{}`) with a note, not an error.
 - **an empty-string cell (new)** (`t="str"` with an empty value) reads as `""`.
 - **safety limits and broken main parts**: a limit trip on any part, including one read lazily (a worksheet, the shared strings), a malformed workbook part and a binary `.xlsb` are all `invalid_document`.

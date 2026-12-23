@@ -103,7 +103,7 @@ func TestCreateKeyOrderEqualsApply(t *testing.T) {
 func TestHelpRequiredFlagsAndCreateKeys(t *testing.T) {
 	for _, tc := range []struct{ cmd, want, notWant string }{
 		{"create", "] -o <file>", "[-o <file>]"},
-		{"render", "<drawing.vsdx> --page <pageN> -o <file>", "[--page <pageN>]"},
+		{"render", "<drawing.vsdx> (<pageN> | --page <pageN>) -o <file>", "[--page <pageN>]"},
 	} {
 		code, out, _ := runCLI(t, "help", tc.cmd)
 		if code != cli.ExitOK {

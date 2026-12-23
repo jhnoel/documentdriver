@@ -37,6 +37,17 @@ The drawing's limits:
     cli::Command {
         name: "read".into(),
         args: vec!["drawing.vsdx".into()],
+        place: Some(cli::Place {
+            name: "pageN|masterN",
+            flags: &["page", "master"],
+            flag: |arg| {
+                if arg.starts_with("master") {
+                    "master"
+                } else {
+                    "page"
+                }
+            },
+        }),
         flags: vec![
             cli::Flag {
                 name: "page".into(),

@@ -106,7 +106,7 @@ async function compile(source) {
   if (source === undefined || source === true) {
     // @ts-ignore: an optional package
     source = (await import("@documentdriver/wasm").catch((e) => {
-      throw new EngineFailure(`there is no native program for ${process.platform} ${process.arch} here and no WebAssembly build: install documentdriver with its optional dependencies, or @documentdriver/wasm`, { cause: e });
+      throw new EngineFailure(`there is no native program that runs on this ${process.platform} ${process.arch} system and no WebAssembly build: install documentdriver with its optional dependencies, or @documentdriver/wasm`, { cause: e });
     })).default;
   }
   if (source instanceof WebAssembly.Module) return source;

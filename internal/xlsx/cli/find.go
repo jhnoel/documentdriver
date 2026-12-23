@@ -18,7 +18,7 @@ func findCommand() *cli.Command {
 		Summary: "list the cells whose value or formula contains the query",
 		Flags: []cli.Flag{
 			{Name: "ignore-case", Help: "match letters of either case (simple Unicode case folding)"},
-			{Name: "sheet", Value: "sheet:Name", Help: "search one sheet (default every worksheet, in tab order)"},
+			{Name: "sheet", Value: "sheet:Name", Help: "search one sheet, Budget or sheet:Budget (default every worksheet, in tab order)"},
 			{Name: "view", Value: "view", Enum: []string{"values", "formulas"}, Help: "search the values (default) or the formulas"},
 			{Name: "limit", Value: "n", Help: "at most n matches (default 10000; 0 is no limit)"},
 		},
@@ -35,7 +35,7 @@ truncated.after, the last cell matched.`,
 }
 
 // runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage
-// unless sheet:Name); the input read once; --limit as
+// unless sheet:Name or Name); the input read once; --limit as
 // parseLimit; read.Find with --view values (default) or formulas; the
 // result printed as runRead prints.
 func runFind(p *cli.Parsed, stdout io.Writer) error {
@@ -43,7 +43,8 @@ func runFind(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err := sheetFlag(p); err != nil {
+	sheet, err := sheetFlag(p)
+	if err != nil {
 		return err
 	}
 	input, err := os.ReadFile(p.Args[0]) //nolint:gosec // G304: the workbook is the file the caller named
@@ -57,7 +58,7 @@ func runFind(p *cli.Parsed, stdout io.Writer) error {
 	res, err := read.Find(input, read.FindRequest{
 		Query:      p.Args[1],
 		IgnoreCase: p.Has("ignore-case"),
-		Sheet:      p.Get("sheet"),
+		Sheet:      sheetAddress(sheet),
 		View:       view,
 		Limit:      limit,
 	}, read.Options{})

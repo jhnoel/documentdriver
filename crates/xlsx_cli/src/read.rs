@@ -13,10 +13,20 @@ pub(crate) fn read_command() -> cli::Command {
     cli::Command {
         name: "read".into(),
         args: strings(&["file.xlsx"]),
+        place: Some(cli::Place {
+            name: "sheet|range",
+            flags: &["sheet", "range"],
+            flag: place_flag,
+        }),
         json: true,
         summary: "show the workbook, or the cells of a sheet or range".into(),
         flags: vec![
-            flag("sheet", "sheet:Name", &[], "read a sheet's used range"),
+            flag(
+                "sheet",
+                "sheet:Name",
+                &[],
+                "read a sheet's used range (Budget or sheet:Budget)",
+            ),
             flag(
                 "range",
                 "address",
@@ -57,7 +67,7 @@ pub(crate) fn read_command() -> cli::Command {
         help: [
             r##"Prints JSON. With neither --sheet nor --range: the workbook summary,
 sheets (id, name, state, stored dimension, tables), defined names, tables
-and notes. With --sheet sheet:Budget (its used range) or --range: the
+and notes. With --sheet Budget (its used range) or --range: the
 cells, keyed by address ("B2": 1200), with the range read, the sheet's
 used range, merges, and hidden rows and columns ("Budget!5:7",
 "Budget!C:C"). A row of height zero is not hidden; only rows and columns
@@ -142,7 +152,7 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 ///   - --group without --view formulas: usage, path --group. --view or
 ///     --limit without --sheet or --range: usage, path --view or --limit
 ///     ("goes with --sheet or --range").
-///   - --sheet other than sheet:Name, or --range outside the address
+///   - --sheet other than sheet:Name or Name, or --range outside the address
 ///     grammar: usage at the flag (sheetFlag, rangeFlag).
 ///   - Neither --sheet nor --range: read.Workbook. Otherwise read.Cells
 ///     with model.ParseView of --view (default cells).
@@ -179,7 +189,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         }
     }
     let limit = parse_limit(p)?;
-    sheet_flag(p)?;
+    let sheet = sheet_flag(p)?;
     range_flag(p)?;
     let input = Rc::new(read_input(p)?);
     if !cells {
@@ -191,7 +201,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     }
     let req = xlsx_read::CellsRequest {
         range: p.get("range").to_string(),
-        sheet: p.get("sheet").to_string(),
+        sheet: sheet_address(&sheet),
         view: view_flag(p, xlsx_model::VIEW_CELLS),
         limit,
         group: p.has("group"),
@@ -206,7 +216,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
 }
 
 /// runReadComments is --kind comments: read.Comments, narrowed to the
-/// sheet --sheet names (sheet:Name; anything else is usage at --sheet).
+/// sheet --sheet names (sheet_flag).
 /// --range, --view, --group, --limit and --detail are usage errors at
 /// their flag ("does not go with --kind comments").
 pub(crate) fn run_read_comments(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {

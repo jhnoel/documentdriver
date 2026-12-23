@@ -878,6 +878,17 @@ class LowLevelTest(ScratchTest):
                     self.assertTrue(os.access(os.path.join(self.home, "wheel"), os.X_OK))
                     self.assertIn(os.path.join(self.home, "wheel"), documentdriver._checked)
 
+    @unittest.skipUnless(sys.platform == "linux", "a Linux system may lack glibc")
+    def test_no_glibc(self) -> None:
+        """A program that is there but whose loader is not says so."""
+        orphan = self.file("orphan")
+        with open(orphan, "w", encoding="utf-8") as f:
+            f.write("#!/no/such/loader\n")
+        os.chmod(orphan, 0o755)
+        with mock.patch.dict(_build.DIGESTS, clear=True), mock.patch.dict(os.environ, DOCUMENTDRIVER_BINARY=orphan):
+            with self.assertRaisesRegex(EngineFailure, "lacks the glibc.*musllinux"):
+                Engine().version()
+
     def test_main(self) -> None:
         """python -m documentdriver is the program."""
         done = self.python("import sys, runpy\nsys.argv = ['x', 'docx', 'read', '--no-such']\n"

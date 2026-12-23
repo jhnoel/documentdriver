@@ -86,7 +86,7 @@ spelling:
 | `0.1.0-dev`, `0.1.0-dev3` | as given | `0.1.0.dev0`, `0.1.0.dev3` |
 | `0.1.0-a1`, `-b1`, `-rc1` | as given | `0.1.0a1`, `0.1.0b1`, `0.1.0rc1` |
 
-A plain `go build` (no release flags) reports `0.0.0`.
+A build without the release flags reports `0.0.0`.
 
 Everything is reproducible: two releases of one commit give byte-identical files, so identical `SHA256SUMS`. The
 programs are built by the compiler `rust-toolchain.toml` pins, with this
@@ -160,7 +160,8 @@ The steps one by one:
      from, at a URL per version (for example `<base>/v0.1.0/<file>`).
 
    Publish the files exactly as built: a rebuild of the same commit gives
-   the same bytes, but a different Go toolchain does not.
+   the same bytes only with the same Rust toolchain (`rust-toolchain.toml`)
+   and the same Go version, whose compressor packs the wheels and tarballs.
 5. Push the tag: `git push origin v0.1.0`.
 
 ## Publishing to npm
@@ -242,9 +243,9 @@ set -euo pipefail
 version=0.1.0
 base="<download host>/v$version"
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64)  platform=linux-amd64;  sha=<documentdriver-$version-linux-amd64 digest from SHA256SUMS> ;;
-  Linux-aarch64) platform=linux-arm64;  sha=<documentdriver-$version-linux-arm64 digest> ;;
-  Darwin-arm64)  platform=darwin-arm64; sha=<documentdriver-$version-darwin-arm64 digest> ;;
+  Linux-x86_64)  platform=linux-amd64-musl; sha=<documentdriver-$version-linux-amd64-musl digest from SHA256SUMS> ;;
+  Linux-aarch64) platform=linux-arm64-musl; sha=<documentdriver-$version-linux-arm64-musl digest> ;;
+  Darwin-arm64)  platform=darwin-arm64;     sha=<documentdriver-$version-darwin-arm64 digest> ;;
   *) echo 'Unsupported documentdriver platform' >&2; exit 1 ;;
 esac
 file="documentdriver-$version-$platform"
@@ -262,8 +263,10 @@ binary) means a replaced file on the host fails the build. To check a
 directory of downloads against the release's list instead, run
 `sha256sum -c --ignore-missing SHA256SUMS` (macOS:
 `shasum -a 256 -c --ignore-missing SHA256SUMS`). In a Dockerfile, run the
-script in a build stage and copy the verified binary into the image; it is
-static, so any base image works (also `scratch` or Alpine).
+script in a build stage and copy the verified binary into the image. The
+`-musl` programs are static, so any base image works (also `scratch` or
+Alpine). `linux-amd64` and `linux-arm64` are smaller but need the image's
+glibc, 2.17 or later, and `libgcc_s.so.1`.
 
 ### Open WebUI tools (Python): `requirements:`
 

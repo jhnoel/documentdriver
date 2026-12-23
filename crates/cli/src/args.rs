@@ -30,6 +30,9 @@ pub struct Command {
     /// Positional arguments after args that may be left out (xlsx create's
     /// plan).
     pub optional: Vec<String>,
+    /// The argument after those that says which part of the document is
+    /// meant, None for a command without one.
+    pub place: Option<Place>,
     /// The command's own flags. Every command also takes --help; commands
     /// that print JSON take --pretty (json).
     pub flags: Vec<Flag>,
@@ -44,6 +47,18 @@ pub struct Command {
     /// Marks a command whose first argument is not a document of the format
     /// (create's plan or HTML), so its format must be named.
     pub no_document: bool,
+}
+
+/// An argument that is short for a flag: xlsx read's Budget for
+/// --sheet Budget.
+#[derive(Clone, Debug)]
+pub struct Place {
+    /// Names the argument in help ("sheet|range").
+    pub name: &'static str,
+    /// The flags it can stand for.
+    pub flags: &'static [&'static str],
+    /// Returns the one of flags that an argument stands for.
+    pub flag: fn(&str) -> &'static str,
 }
 
 /// What a command line held.
@@ -173,6 +188,22 @@ impl Command {
             }
             p.values.insert(f.name, val);
         }
+        let n = self.args.len() + self.optional.len();
+        if let Some(place) = self.place.as_ref().filter(|_| p.args.len() > n) {
+            let arg = p.args.remove(n);
+            let name = (place.flag)(&arg);
+            if p.has(name) {
+                return Err(self.usage_err(
+                    tool,
+                    &format!("--{name}"),
+                    format!(
+                        "--{name} is given twice: the argument {} is short for it",
+                        q(&arg)
+                    ),
+                ));
+            }
+            p.values.insert(name.to_string(), arg);
+        }
         if p.args.len() < self.args.len() {
             return Err(self.usage_err(
                 tool,
@@ -180,7 +211,7 @@ impl Command {
                 format!("missing argument <{}>", self.args[p.args.len()]),
             ));
         }
-        if let Some(extra) = p.args.get(self.args.len() + self.optional.len()) {
+        if let Some(extra) = p.args.get(n) {
             return Err(self.usage_err(tool, "", format!("unexpected argument {}", q(extra))));
         }
         Ok(p)
@@ -205,14 +236,35 @@ impl Command {
         for a in &self.optional {
             b += &format!(" [<{a}>]");
         }
+        // The place of a required flag it stands for: the usage line shows
+        // the two as alternatives.
+        let needed = |f: &Flag| {
+            (self.place.as_ref()).filter(|p| f.required && p.flags.contains(&f.name.as_str()))
+        };
+        if let Some(p) = &self.place
+            && !self.flags.iter().any(|f| needed(f).is_some())
+        {
+            b += &format!(" [<{}>]", p.name);
+        }
         for f in self.shown_flags() {
-            b += &if f.required {
+            b += &if let Some(p) = needed(&f) {
+                format!(" (<{}> | {})", p.name, flag_spec(&f))
+            } else if f.required {
                 format!(" {}", flag_spec(&f))
             } else {
                 format!(" [{}]", flag_spec(&f))
             };
         }
         b
+    }
+
+    /// The command without its place, as the SDKs describe it: a method has
+    /// the flags' options only.
+    pub fn without_place(&self) -> Command {
+        Command {
+            place: None,
+            ..self.clone()
+        }
     }
 
     /// The command's help: usage, the help body and the flags.
@@ -222,11 +274,18 @@ impl Command {
             b += &format!("\n{}\n", gostd::strings::trim_space(&self.help));
         }
         let flags = self.shown_flags();
-        let lines: Vec<String> = flags
+        let place = self.place.iter().map(|p| {
+            format!(
+                "  {:<28} after the file: short for --{}",
+                format!("<{}>", p.name),
+                p.flags.join(" or --")
+            )
+        });
+        let lines = flags
             .iter()
             .filter(|f| !f.help.is_empty())
-            .map(|f| format!("  {:<28} {}", flag_spec(f), f.help))
-            .collect();
+            .map(|f| format!("  {:<28} {}", flag_spec(f), f.help));
+        let lines: Vec<String> = place.chain(lines).collect();
         if !lines.is_empty() {
             b += &format!("\nflags:\n{}\n", lines.join("\n"));
         }
