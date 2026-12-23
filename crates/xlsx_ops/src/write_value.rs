@@ -137,7 +137,8 @@ impl Env {
     /// master's ref carrying its si without text. A master whose ref does not
     /// parse is refused (operation_failed): its children cannot be found. A
     /// cell that earlier ops left without a shared master formula has no
-    /// group.
+    /// group. It is a TooLarge, before any member is written, when they take
+    /// more than the operation has room for (Workspace::room).
     pub(crate) fn unshare(
         &self,
         s: &xlsx_edit::Sheet,
@@ -187,6 +188,14 @@ impl Env {
             col,
             ..Default::default()
         };
+        let room = self.ws.room();
+        if room > 0 && (members.len() * mf.text.len()) as i64 > room / 4 {
+            let cells: Vec<_> = members.iter().map(|&(r, c)| at(r, c)).collect();
+            if xlsx_formula::translated_size(&mf.text, at(row, col), &cells, room) > room {
+                let part = s.part_name();
+                return Err(gostd::Error::of(xlsx_shift::TooLarge { part, room }));
+            }
+        }
         for (r, c) in members {
             let text = xlsx_formula::translate(&mf.text, at(row, col), at(r, c)).map_err(|e| {
                 let cell = xlsx_model::cell(&s.name(), r, c);

@@ -22,18 +22,25 @@ use Likeness::{Differ, Same, Unsure};
 pub(crate) struct Alike<'a> {
     master: FormulaCell,
     edit: &'a Edit,
-    refs: Vec<AlikeRef>,
+    pub(crate) refs: Vec<AlikeRef>,
     /// ok is false for a text that does not lex cleanly, which is never
     /// decided here.
     pub(crate) ok: bool,
+    /// plain says that each reference stands apart from the text around
+    /// it, whatever cells it names (Reach::write).
+    pub(crate) plain: bool,
 }
 
 /// alikeRef is one reference of the master's text; edited is set when it
-/// may be on the edited sheet, span for a 3-D one.
-struct AlikeRef {
-    r: Range,
-    edited: bool,
-    span: bool,
+/// may be on the edited sheet, span for a 3-D one; pos is where its text
+/// starts, text and prefix the lengths of its text and of the prefix in it.
+pub(crate) struct AlikeRef {
+    pub(crate) r: Range,
+    pub(crate) edited: bool,
+    pub(crate) span: bool,
+    pub(crate) pos: i64,
+    pub(crate) text: i64,
+    pub(crate) prefix: i64,
 }
 
 impl AlikeRef {
@@ -58,13 +65,15 @@ pub(crate) fn new_alike<'a>(g: &Group, sh: &Sheets, e: &'a Edit, on_sheet: bool)
         edit: e,
         refs: Vec::new(),
         ok: validate_tokens(&toks).is_ok(),
+        plain: !sh.own.is_empty() && !g.text.contains('#'),
     };
-    if !a.ok {
-        return a;
-    }
     for (i, t) in toks.iter().enumerate() {
         if t.kind != Kind::Ref {
             continue;
+        }
+        let colon = |i: usize| toks.get(i).is_some_and(|t| t.text == ":");
+        if i > 0 && colon(i - 1) || colon(i + 1) {
+            a.plain = false;
         }
         let Some((pre, body)) = split_qualified(t.text) else {
             continue;
@@ -82,7 +91,14 @@ pub(crate) fn new_alike<'a>(g: &Group, sh: &Sheets, e: &'a Edit, on_sheet: bool)
         } else {
             sh.own.is_empty() || on_sheet
         };
-        a.refs.push(AlikeRef { r, edited, span });
+        a.refs.push(AlikeRef {
+            r,
+            edited,
+            span,
+            pos: t.pos,
+            text: t.text.len() as i64,
+            prefix: (t.text.len() - body.len()) as i64,
+        });
     }
     a
 }

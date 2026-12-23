@@ -118,7 +118,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         let (out, stats) = match p.local.as_str() {
             "sheetData" => {
                 sd_piece = i as i64;
-                sheet_data_held(&p.xml, &sh, e).map(|(out, stats, pushed)| {
+                sheet_data_held(&p.xml, &sh, e, ws.room()).map(|(out, stats, pushed)| {
                     add_held(&held, Some(&pushed));
                     (out, stats)
                 })
@@ -138,6 +138,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             }
             Ok(done)
         })
+        .map_err(|err| room_error(err, &s, ws.room()))
         .map_err(|err| shift_error(&err, &e.sheet))?;
         p.xml = out.into();
         add_stats(&e.sheet, &stats);
@@ -173,8 +174,9 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             }
         };
         let text = other.text()?;
-        let (edits, stats) =
-            other_sheet(&text, &sh, e).map_err(|err| shift_error(&err, &e.sheet))?;
+        let (edits, stats) = other_sheet_(&text, &sh, e, ws.room())
+            .map_err(|err| room_error(err, &other, ws.room()))
+            .map_err(|err| shift_error(&err, &e.sheet))?;
         add_stats(&ref_.name, &stats);
         let elems = other_elements_(&other, &sh, e, &mut add_stats)?;
         if !edits.is_empty() || !elems.is_empty() {
@@ -323,7 +325,10 @@ pub(crate) fn shift_error(err: &Error, sheet: &str) -> Error {
     }) {
         return r.into();
     }
-    if err.find::<Refused>().is_some() || err.find::<xlsx_edit::Unreadable>().is_some() {
+    if err.find::<Refused>().is_some()
+        || err.find::<xlsx_edit::Unreadable>().is_some()
+        || err.find::<TooLarge>().is_some()
+    {
         return err.clone();
     }
     Error::of(xlsx_edit::Unreadable {

@@ -38,6 +38,17 @@ pub fn other_sheet(
     sh: &Rc<xlsx_formula::Sheets>,
     e: &xlsx_formula::Edit,
 ) -> Result<(Vec<FormulaEdit>, Stats)> {
+    other_sheet_(src, sh, e, 0)
+}
+
+/// otherSheet is OtherSheet, and NoRoom when the shared formulas it takes
+/// apart need more than room bytes (check_room).
+pub(crate) fn other_sheet_(
+    src: &str,
+    sh: &Rc<xlsx_formula::Sheets>,
+    e: &xlsx_formula::Edit,
+    room: i64,
+) -> Result<(Vec<FormulaEdit>, Stats)> {
     if !may_name(src, &e.sheet) {
         return Ok(Default::default());
     }
@@ -106,7 +117,7 @@ pub fn other_sheet(
         adjusted: (edits.len() as i64).into(),
         ref_errors: ref_errors.take().into(),
     };
-    shared.borrow().rewrites(&mut edits, &stats, sh, e)?;
+    shared.borrow().rewrites(&mut edits, &stats, sh, e, room)?;
     Ok((edits, stats))
 }
 

@@ -1050,6 +1050,7 @@ dependencies = [
  "xlsx_read",
  "xlsx_recalc",
  "xlsx_sheet",
+ "xlsx_shift",
  "xlsx_sml",
 ]
 
