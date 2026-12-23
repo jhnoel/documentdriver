@@ -671,7 +671,7 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             ..Claim::default()
         },
         Claim {
-            by: "prop.Body (text: anchor, wrap, insets, autofit, vert, columns and flags on object.set and object.add)",
+            by: "prop.Body (text_block: valign, wrap, insets, autofit, vert, columns and flags on object.set and object.add)",
             dim: WRITE,
             status: ROUND_TRIP_LAW,
             paths: paths![

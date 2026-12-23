@@ -5,12 +5,14 @@
 //! Hazards are reported, never fixed.
 #![forbid(unsafe_code)]
 
+mod checks;
 mod copies;
 mod debug;
 mod document_properties;
 mod group;
 mod image_file;
 mod object;
+mod paint;
 mod pathspec;
 mod picture;
 mod plan_;
@@ -24,16 +26,19 @@ mod table;
 mod table_lines;
 mod table_shape;
 mod text;
+mod text_block;
 mod text_timing;
 mod tx;
 mod validate;
 
+pub(crate) use checks::*;
 pub use copies::*;
 pub use debug::*;
 pub use document_properties::*;
 pub use group::*;
 pub(crate) use image_file::*;
 pub use object::*;
+pub use paint::*;
 pub use pathspec::*;
 pub(crate) use picture::*;
 pub use plan_::*;
@@ -47,5 +52,6 @@ pub use table::*;
 pub(crate) use table_lines::*;
 pub use table_shape::*;
 pub use text::*;
+pub use text_block::*;
 pub use tx::*;
 pub(crate) use validate::*;

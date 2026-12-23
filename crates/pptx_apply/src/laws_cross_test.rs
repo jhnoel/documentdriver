@@ -129,7 +129,7 @@ fn cross_feature() {
         ("box", raw("[100,300,200,100]")),
         ("path", "M0 0 L200 0 L100 100 Z".into()),
         ("html", free.as_str().into()),
-        ("text", raw(r#"{"anchor":"b","wrap":"none"}"#)),
+        ("text_block", raw(r#"{"valign":"bottom","wrap":"none"}"#)),
     ];
     let inside = [
         ("geom", "rect".into()),
@@ -265,7 +265,7 @@ fn cross_feature() {
         ("as", "p".into()),
         ("box", raw("[150,40,40,40]")),
         ("image", png.into()),
-        ("crop", raw("[10,0,10,0]")),
+        ("crop", raw(r#"{"left":10,"right":10}"#)),
         ("descr", "logo".into()),
     ];
     let ops = [
@@ -290,7 +290,10 @@ fn cross_feature() {
             (text(p, "descr").as_str(), text(p, "image")),
             ("logo", text(logo, "image"))
         );
-        assert_eq!(p["crop"].as_str(), "[10,0,10,0]");
+        assert_eq!(
+            p["crop"].as_str(),
+            r#"{"left":10,"top":0,"right":10,"bottom":0}"#
+        );
     }
     let [own, copied] = [0, 1].map(|i: usize| text(pics[i], "parent"));
     assert!(

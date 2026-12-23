@@ -161,8 +161,8 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `object.set` from_glue, to_glue | refused-by-design (only connectors are glued) | implemented | refused-by-design | refused-by-design | non-goal | | | 
 | `object.set` from, to | refused-by-design (endpoints need a connector preset) | implemented | refused-by-design | refused-by-design | non-goal | | | 
 | `object.set` html | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
-| `object.set` text (anchor, wrap, insets) | implemented (on a shape with a text body; object.add takes it with html) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
-| `object.set` text (autofit, vert, columns, flags) | implemented (on a shape with a text body; a new normAutofit holds only the scales given) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` text_block (valign, wrap, insets) | implemented (on a shape with a text body; object.add takes it with html) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` text_block (autofit, vert, columns, flags) | implemented (on a shape with a text body; a new normAutofit holds only the scales given) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
 | `object.set` descr, title, hidden | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.set` tx_box | implemented | refused-by-design (only shapes are text boxes) | refused-by-design | refused-by-design | refused-by-design (graphic frames and ink are read-only) | | | 
 | `object.set` image, svg | refused-by-design (picture fills of shapes are shown by type and replaced only by none or solid) | refused-by-design | refused-by-design | implemented (a new or shared media part; the old one is removed only when nothing refers to it) | non-goal | | | 
@@ -388,7 +388,7 @@ This is the prioritised gap list: occurrences inside shapes, connectors, groups,
 | prop.Image (image on object.set and object.add; media part and relationship by ops) | write | round-trip-law | 2 |  |
 | prop.PicFill (crop, fit, fillRect on object.set and object.add) | write | round-trip-law | 11 | fit can become stretch; a tile is writable back unchanged only |
 | prop.Locks (locks on object.set and object.add) | write | round-trip-law | 12 |  |
-| prop.Body (text: anchor, wrap, insets, autofit, vert, columns and flags on object.set and object.add) | write | round-trip-law | 24 | a new a:normAutofit holds only the scales a plan gives: PowerPoint applies the stored scale and does not recompute it on open |
+| prop.Body (text_block: valign, wrap, insets, autofit, vert, columns and flags on object.set and object.add) | write | round-trip-law | 24 | a new a:normAutofit holds only the scales a plan gives: PowerPoint applies the stored scale and does not recompute it on open |
 | text.Set (text.set, html on object.set and object.add) | write | round-trip-law | 29 |  |
 | text.Set (paragraph spacing, margins, indents, tabs, bullet font, size, colour and start; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | write | round-trip-law | 56 | a hyperlink's relationship is an external hyperlink of the slide, reused when one has the same target, else added with the next free id; a link's relationship is removed when nothing refers to it any more |
 | text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph) | write | preserved-raw | 1397 |  |

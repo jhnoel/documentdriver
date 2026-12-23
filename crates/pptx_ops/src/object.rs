@@ -89,17 +89,13 @@ impl Compiler {
         let Err(err) = err else {
             return;
         };
+        let missing = err.is(&err_missing());
         let msg = err.to_string();
         let lead = msg
-            .strip_prefix(&format!("{}: ", err_missing()))
+            .strip_prefix(&format!("{} \"", err_missing()))
             .unwrap_or(&msg);
-        let end = lead
-            .find(|r: char| r != '_' && !r.is_ascii_lowercase() && !r.is_ascii_digit())
-            .unwrap_or(lead.len());
-        let mut field = String::new();
-        if self.fields.iter().any(|f| *f.name == lead[..end]) {
-            field = lead[..end].to_string();
-        }
+        let known = |name: &str| self.fields.iter().any(|f| *f.name == *name);
+        let mut field = lead_path(lead, &known).to_string();
         // Inside an html field the path goes on to the attribute or element
         // at fault (ops[1].html@data-foo, ops[1].html<div>).
         if field == "html" {
@@ -109,8 +105,15 @@ impl Compiler {
                 field = format!("html<{name}>");
             }
         }
-        self.fail(&field, msg.strip_prefix("ops: ").unwrap_or(&msg));
+        // The path says which field it is; the message need not again.
+        let cut = msg
+            .strip_prefix(lead_path(lead, &known))
+            .and_then(|rest| rest.strip_prefix(": "));
+        self.fail(&field, cut.unwrap_or(&msg));
         if let Some(e) = self.errs.last_mut() {
+            if missing {
+                e.code = cli::CODE_INVALID_PLAN.into();
+            }
             e.cause = Some(err);
         }
     }
@@ -141,10 +144,11 @@ fn html_name(s: &str) -> Option<&str> {
     Some(&s[..end])
 }
 
-/// missing_field is ErrMissing about a field: "missing field: " and what.
-fn missing_field(what: std::fmt::Arguments<'_>) -> gostd::Error {
+/// missing_field is ErrMissing about the field name: why it is needed, or
+/// what it holds.
+pub(crate) fn missing_field(name: &str, why: &str) -> gostd::Error {
     let e = err_missing();
-    errorf!(wrap e; "{e}: {what}")
+    errorf!(wrap e; "{e} {} ({why})", q(name))
 }
 
 impl Compiler {
@@ -314,9 +318,8 @@ impl Compiler {
     /// check_position checks a required position, before or after to.
     fn check_position(&mut self, pos: &Opt<String>, to: &str) {
         if !pos.set {
-            self.check(Err(missing_field(format_args!(
-                "position (before or after {to})"
-            ))));
+            let why = format!("before or after {to}");
+            self.check(Err(missing_field("position", &why)));
         } else if pos.v != "before" && pos.v != "after" {
             self.fail(
                 "position",
@@ -377,6 +380,7 @@ impl Compiler {
         let any: &dyn Any = spec;
         if let Some(s) = any.downcast_ref::<AddSpec>() {
             let mut s = s.clone();
+            s.geom.v = stored(pptx_show::SHAPE, &s.geom.v);
             let at = self.addr("at", &s.at, false);
             self.check(check_add(&s));
             self.check(check_fields(
@@ -399,6 +403,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<SetSpec>() {
             let mut s = s.clone();
+            s.geom.v = stored(pptx_show::SHAPE, &s.geom.v);
             let at = self.addr("at", &s.target, true);
             let mut kept = BTreeMap::new();
             self.check(check_fields(
@@ -419,7 +424,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<TextSetSpec>() {
             let (slide, target, cell) = self.text_addr(&s.target);
-            self.check_html(&s.html, "html (the new text body; \"\" for an empty one)");
+            self.check_html(&s.html, "the new text body; \"\" for an empty one");
             return Some(Box::new(TextSet {
                 slide,
                 target,
@@ -430,14 +435,12 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<TextReplaceSpec>() {
             let (slide, target, cell) = self.text_addr(&s.target);
-            if !s.find.set || s.find.v.is_empty() {
-                self.check(Err(missing_field(format_args!(
-                    "select (the text to replace, not empty)"
-                ))));
+            if !s.find.set {
+                self.check(Err(missing_field("select", "the text to replace")));
+            } else if s.find.v.is_empty() {
+                self.fail("select", "select is empty; give the text to replace");
             } else if !s.with.set {
-                self.check(Err(missing_field(format_args!(
-                    "with (the replacement; \"\" deletes)"
-                ))));
+                self.check(Err(missing_field("with", "the replacement; \"\" deletes")));
             } else if s.occ.set && s.all.set && s.all.v {
                 self.fail("occurrence", "occurrence and all exclude each other");
             } else if s.occ.set && s.occ.v < 1 {
@@ -516,7 +519,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<SlideSetSpeakerNotesSpec>() {
             let slide = self.slide("at", &s.at);
-            self.check_html(&s.html, "html (the notes; \"\" for none)");
+            self.check_html(&s.html, "the notes; \"\" for none");
             return Some(Box::new(SlideSetSpeakerNotes {
                 slide,
                 html: s.html.v.clone(),
@@ -586,7 +589,7 @@ impl Compiler {
     /// check_html checks a required html field, what naming it when missing.
     fn check_html(&mut self, html: &Opt<String>, what: &str) {
         if !html.set {
-            self.check(Err(missing_field(format_args!("{what}"))));
+            self.check(Err(missing_field("html", what)));
         } else if let Err(err) = text::parse_edit(&html.v) {
             self.check(Err(errorf!(wrap err; "html: {err}")));
         }
@@ -627,9 +630,7 @@ impl Compiler {
     fn compile_group_create(&mut self, mut s: GroupCreateSpec) -> Box<dyn Op> {
         let mut slide = String::new();
         if s.targets.is_empty() {
-            self.check(Err(missing_field(format_args!(
-                "at (the objects to group)"
-            ))));
+            self.fail("at", "at is empty; give the objects to group");
         }
         let mut ids = Vec::with_capacity(s.targets.len());
         let mut named: HashMap<String, usize> = HashMap::new();
@@ -657,9 +658,8 @@ impl Compiler {
             ids.push(id);
         }
         if !s.name.set {
-            self.check(Err(missing_field(format_args!(
-                "name (every object has a name; give one, \"\" allowed)"
-            ))));
+            let why = "every object has a name; give one, \"\" allowed";
+            self.check(Err(missing_field("name", why)));
         } else {
             self.check(check_chars("name", &s.name.v));
         }
@@ -713,16 +713,14 @@ impl Compiler {
 /// checkAdd checks that object.add names every choice DrawingML requires
 /// and that it does not use fields that are not implemented.
 pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
-    let missing = |f: &str, why: &str| Err(missing_field(format_args!("{f} ({why})")));
+    let missing = |f: &str, why: &str| Err(missing_field(f, why));
     let freeform = s.path.set || s.custom.set;
-    if (s.html.set || s.text.set) && s.kind == "connector" {
+    let geom = pptx_show::geom(false, &s.geom.v);
+    if (s.html.set || s.text_block.set) && s.kind == "connector" {
         bail!("html: connectors hold no text; add a shape");
     }
-    if s.text.set && !s.html.set {
-        return missing(
-            "html",
-            "text body properties need a text body, which html creates",
-        );
+    if s.text_block.set && !s.html.set {
+        return missing("html", "text_block needs a text, which html gives");
     }
     if !s.name.set {
         return missing("name", "every object has a name; give one, \"\" allowed");
@@ -736,13 +734,11 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
         return check_add_picture(s);
     }
     if s.picture_fields.any() {
-        bail!("image, svg, crop, fit, fill_rect and locks are for pictures (kind picture)");
+        let name = s.picture_fields.field();
+        bail!("{name}: only for pictures (kind picture)");
     }
     if freeform && s.geom.set && s.geom.v != "custom" {
-        bail!(
-            "path: geom {} is a preset; give geom custom (or leave geom out) with a path",
-            s.geom.v
-        );
+        bail!("path: geom {geom} is a preset; give geom custom (or leave geom out) with a path");
     }
     if s.custom.set && !s.path.set {
         return missing(
@@ -759,17 +755,14 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
     if !s.geom.set && !s.path.set {
         return missing(
             "geom",
-            "the preset geometry, such as rect or straightConnector1, or a path for a freeform",
+            "the preset geometry, such as rect or straight_connector1, or a path for a freeform",
         );
     }
     let t = &s.transform;
     match s.kind.as_str() {
         "shape" => {
             if pptx_derive::is_connector_preset(&s.geom.v) {
-                bail!(
-                    "geom {} is a connector preset: use kind connector",
-                    s.geom.v
-                );
+                bail!("geom: {geom} is a connector preset: use kind connector");
             }
             if !t.box_.set {
                 return missing("box", "[x, y, w, h] of the new shape");
@@ -782,15 +775,15 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 (s.first.set, "first"),
             ] {
                 if set {
-                    bail!("{name} is for connectors");
+                    bail!("{name}: only for connectors");
                 }
             }
         }
         "connector" => {
             if !pptx_derive::is_connector_preset(&s.geom.v) {
                 bail!(
-                    "geom {} is not a connector preset (line, straightConnector1, bentConnector2-5, curvedConnector2-5)",
-                    q(&s.geom.v)
+                    "geom: {} is not a connector preset (line, straight_connector1, bent_connector2 to 5, curved_connector2 to 5)",
+                    q(&geom)
                 );
             }
             if t.box_.set || t.rot.set || t.flip_h.set || t.flip_v.set {
@@ -802,7 +795,7 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 );
             }
             if s.non_visual.tx_box.set {
-                bail!("tx_box is for shapes");
+                bail!("tx_box: only for shapes");
             }
             if !s.from.set || !s.to.set {
                 return missing("from", "from and to are the connector's endpoints");
@@ -814,7 +807,10 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 );
             }
         }
-        _ => bail!("kind {}: want shape, connector or picture", q(&s.kind)),
+        k => bail!(
+            "kind: {}",
+            cli::not_a_token(k, &["shape", "connector", "picture"])
+        ),
     }
     Ok(())
 }
@@ -824,7 +820,7 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
 /// shows are the agent's choices); geometry, line, crop, fit, fill
 /// rectangle, locks and svg are written only when given.
 pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
-    let missing = |f: &str, why: &str| Err(missing_field(format_args!("{f} ({why})")));
+    let missing = |f: &str, why: &str| Err(missing_field(f, why));
     if !s.transform.box_.set {
         return missing("box", "[x, y, w, h] of the new picture");
     }
@@ -844,7 +840,7 @@ pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
         (s.end.set, "to_glue"),
         (s.first.set, "first"),
         (s.html.set, "html"),
-        (s.text.set, "text"),
+        (s.text_block.set, "text_block"),
         (s.non_visual.tx_box.set, "tx_box"),
     ] {
         if set {
@@ -852,7 +848,8 @@ pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
         }
     }
     if s.geom.set && pptx_derive::is_connector_preset(&s.geom.v) {
-        bail!("geom {} is a connector preset", s.geom.v);
+        let geom = pptx_show::geom(false, &s.geom.v);
+        bail!("geom: {geom} is a connector preset");
     }
     Ok(())
 }

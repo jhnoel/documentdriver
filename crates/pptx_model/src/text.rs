@@ -28,7 +28,7 @@ impl Reader<'_> {
         // body codec shares.
         for (i, n) in ["lIns", "tIns", "rIns", "bIns"].into_iter().enumerate() {
             if let Some((v, org)) = pptx_derive::read_body_attr(chain, n) {
-                let prop = format!("text.insets.{n}");
+                let prop = format!("text_block.insets.{}", cli::SIDES[i]);
                 // ST_Coordinate32Unqualified
                 if let Ok(k) = strconv::parse_int(&v, 10, 64) {
                     t.insets[i] = Some(k as f64);
@@ -43,11 +43,11 @@ impl Reader<'_> {
         }
         if let Some((v, org)) = pptx_derive::read_body_attr(chain, "anchor") {
             t.anchor = v;
-            o.set_origin("text.anchor", &org);
+            o.set_origin("text_block.valign", &org);
         }
         if let Some((v, org)) = pptx_derive::read_body_attr(chain, "wrap") {
             t.wrap = v;
-            o.set_origin("text.wrap", &org);
+            o.set_origin("text_block.wrap", &org);
         }
         // The other body properties (the same read half: derive.ReadBodyAttr
         // and derive.ReadAutofit) and the autofit choice.
@@ -59,12 +59,12 @@ impl Reader<'_> {
             if let Some((v, org)) = pptx_derive::read_body_attr(chain, n) {
                 t.attrs.insert(n.to_string(), v);
                 if !n.ends_with("Ins") {
-                    o.set_origin(&format!("text.{n}"), &org);
+                    o.set_origin(&format!("text_block.{n}"), &org);
                 }
             }
         }
         t.autofit = pptx_derive::read_autofit(chain);
-        o.set_origin("text.autofit", &t.autofit.origin);
+        o.set_origin("text_block.autofit", &t.autofit.origin);
 
         // Resolved text defaults per level used.
         let srcs = self.text_sources(o, chain, style, ph_type);

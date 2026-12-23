@@ -979,8 +979,8 @@ content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
 columns [48, 114, 296, 368] and [376, 114, 296, 368].
 
 Shapes and pictures are object.add. A new shape has no fill and no line, and
-its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"} and
-in html <p style="text-align:center">, <span
+its text is 18 pt, dark, at the top left: set fill, text_block {"valign":
+"middle"} and in html <p style="text-align:center">, <span
 style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
 tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is
 readable on tx2 and on the default accents. Columns of figures are one text
@@ -1007,8 +1007,8 @@ A complete plan:
 
 {"op": "slide.add", "layout": "slideLayout6", "as": "regions"},
 {"op": "text.set", "at": "$regions/s2", "html": "North and West carry the growth"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text": {"anchor": "ctr", "insets": [12, 0, 12, 0]}, "html": "<p data-tabs=\\"250pt:r 370pt:r\\"><b><span style=\\"color:var(--bg1)\\">Region\\tRevenue\\tGrowth</span></b></p>"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text": {"anchor": "ctr", "insets": [12, 0, 12, 0]}, "html": "<p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">North\\t4.1 M\\t18%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">West\\t3.6 M\\t14%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">South\\t2.9 M\\t9%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">East\\t1.7 M\\t3%</p>"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p data-tabs=\\"250pt:r 370pt:r\\"><b><span style=\\"color:var(--bg1)\\">Region\\tRevenue\\tGrowth</span></b></p>"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">North\\t4.1 M\\t18%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">West\\t3.6 M\\t14%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">South\\t2.9 M\\t9%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">East\\t1.7 M\\t3%</p>"},
 {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 174, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
 {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 208, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
 {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 242, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},

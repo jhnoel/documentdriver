@@ -89,7 +89,7 @@ content [48, 114, 864, 368], columns [48, 114, 416, 368] and
 [48, 114, 624, 368], columns [48, 114, 296, 368] and [376, 114, 296, 368].
 
 Shapes and pictures are object.add. A new shape has no fill and no line, and
-its text is 18 pt, dark, at the top left: set fill, text {{"anchor": "ctr"}}
+its text is 18 pt, dark, at the top left: set fill, text_block {{"valign": "middle"}}
 and in html <p style="text-align:center">, <span
 style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
 tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is

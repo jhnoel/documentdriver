@@ -226,7 +226,7 @@ pub(crate) fn read_raw_only(path: &str, only: &str) -> Result<Vec<RawSlide>> {
         let s = read_complete(&d, part)?;
         let mut objects = view_objects(&s, "")?;
         for (o, full) in objects.iter_mut().zip(view_objects(&s, pptx_view::FULL)?) {
-            for key in ["text", "custom"] {
+            for key in ["text_block", "custom"] {
                 if let Some(v) = full.get(key).filter(|_| o.get("id") == full.get("id")) {
                     o.insert(key.into(), v.clone());
                 }

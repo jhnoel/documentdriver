@@ -36,7 +36,9 @@ impl Sides {
     pub fn help_object(&self) -> ObjectHelp {
         ObjectHelp {
             name: "Sides",
-            fields: SIDES.map(|s| field_doc(s, "number", "")).to_vec(),
+            fields: SIDES
+                .map(|s| field_doc(s, "number", &format!("The {s} side.")))
+                .to_vec(),
             forms: &[],
         }
     }

@@ -629,10 +629,7 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
     Some(Hazard {
         kind: "inset-overflow".into(),
         id: format!("{slide}/{}", o.id),
-        detail: format!(
-            "{}: no room for text (insets are [left, top, right, bottom], not CSS order)",
-            why.join("; ")
-        ),
+        detail: format!("{}: no room for text", why.join("; ")),
         new: false,
     })
 }
@@ -834,7 +831,7 @@ mod tests {
         assert_eq!(
             h.detail,
             "left + right insets 50 + 50 pt >= width 100 pt; top + bottom insets 10 + 10 pt >= height 20 pt: \
-             no room for text (insets are [left, top, right, bottom], not CSS order)"
+             no room for text"
         );
     }
 }

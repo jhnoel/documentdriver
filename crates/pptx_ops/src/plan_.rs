@@ -1,7 +1,6 @@
 use crate::*;
 use gostd::Result;
-use gostd::fmt::{q, v_f64};
-use gostd::strconv::{format_float, itoa};
+use gostd::fmt::q;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -177,481 +176,6 @@ pub struct Transform {
     pub flip_v: Opt<bool>,
 }
 
-/// ColorSpec is a colour in the views' form: {"scheme": "accent1"} or
-/// {"hex": "#FF0000"}, optionally with modifiers ("mods": [{"lumMod":
-/// 75000}, "inv"]); {"rgb": "FF0000", "mods": [...]} for an sRGB colour
-/// with modifiers; {"sys": ...} and {"preset": ...} as read. A "hex" next
-/// to a reference is the displayed value the views derive: it may be given
-/// back, and must then match. Type is a non-solid line fill shown as
-/// {"type": "gradFill"}, writable only unchanged.
-#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
-pub struct ColorSpec {
-    #[tag(
-        json = "scheme",
-        doc = "A colour of the slide's theme.",
-        enum_ = "bg1,tx1,bg2,tx2,accent1,accent2,accent3,accent4,accent5,accent6,hlink,folHlink,dk1,lt1,dk2,lt2",
-        schema = "a:ST_SchemeColorVal"
-    )]
-    pub scheme: Opt<String>,
-    #[tag(json = "rgb", doc = "RRGGBB without #: the form that takes mods.")]
-    pub rgb: Opt<String>,
-    #[tag(
-        json = "sys",
-        doc = "A system colour by its OOXML name, such as windowText."
-    )]
-    pub sys: Opt<String>,
-    #[tag(
-        json = "preset",
-        doc = "A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue."
-    )]
-    pub preset: Opt<String>,
-    #[tag(
-        json = "hsl",
-        doc = "[hue in 60000ths of a degree, saturation, luminance in thousandths of a percent]."
-    )]
-    pub hsl: Opt<[i64; 3]>,
-    #[tag(
-        json = "scrgb",
-        doc = "[red, green, blue], linear, in thousandths of a percent."
-    )]
-    pub sc_rgb: Opt<[i64; 3]>,
-    #[tag(
-        json = "mods",
-        type_ = "list of (string or object of numbers)",
-        doc = "Changes to the colour, in order, by their OOXML names: {\"lumMod\": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma."
-    )]
-    pub mods: Opt<Vec<gostd::json::RawMessage>>,
-    #[tag(
-        json = "hex",
-        doc = "#RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match."
-    )]
-    pub hex: Opt<String>,
-    #[tag(
-        json = "type",
-        doc = "A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged."
-    )]
-    pub type_: Opt<String>,
-    /// XML is the raw fill element read --detail full shows beside type:
-    /// sent back, it must be the fill the object holds.
-    #[tag(json = "xml", doc = "That fill's XML, as read --detail full shows it.")]
-    pub xml: Opt<String>,
-}
-
-/// FillSpec is a fill in the views' form: "none", a colour (a solid fill),
-/// or {"type": "gradFill"} for a fill shown as raw XML, writable only
-/// unchanged.
-#[derive(Clone, Default, godrive::Plan)]
-pub struct FillSpec {
-    #[tag(go = "None")]
-    pub none: bool,
-    #[tag(go = "Color")]
-    pub color: Option<ColorSpec>,
-}
-
-impl ColorSpec {
-    /// Its fields in help, and which of them go together.
-    pub fn help_object(&self) -> cli::ObjectHelp {
-        const WITH: &[&str] = &["mods", "hex"];
-        cli::ObjectHelp {
-            name: "Color",
-            fields: cli::field_docs(&ColorSpec::default(), None),
-            forms: &[
-                (&["hex"], &[]),
-                (&["scheme"], WITH),
-                (&["rgb"], WITH),
-                (&["sys"], WITH),
-                (&["preset"], WITH),
-                (&["hsl"], WITH),
-                (&["scrgb"], WITH),
-                (&["type"], &["xml"]),
-            ],
-        }
-    }
-}
-
-impl FillSpec {
-    /// Its plan type in help.
-    pub fn help_type(&self) -> String {
-        "object|\"none\"".into()
-    }
-
-    /// Its fields in help: a colour's.
-    pub fn help_object(&self) -> cli::ObjectHelp {
-        ColorSpec::default().help_object()
-    }
-
-    /// DecodePlan implements cli.PlanDecoder: "none" or a colour object, with
-    /// the path of any fault inside it.
-    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        if v.kind == cli::Kind::String {
-            if v.str != "none" {
-                d.fail(
-                    cli::CODE_INVALID_PLAN,
-                    path,
-                    v,
-                    format!("fill {}: want \"none\" or a colour", q(&v.str)),
-                );
-                return;
-            }
-            self.none = true;
-            return;
-        }
-        d.struct_(v, path, self.color.insert(ColorSpec::default()), &[]);
-    }
-}
-
-/// LineSpec is an outline in the views' form: "none", or the properties to
-/// set: w in the plan's units, color, dash and cap as DrawingML names them,
-/// head and tail as "triangle" or "triangle w=sm len=lg". Properties left
-/// out keep the value shown.
-#[derive(Clone, Default, godrive::Plan)]
-pub struct LineSpec {
-    #[tag(go = "None")]
-    pub none: bool,
-    #[tag(go = "W")]
-    pub w: Opt<f64>,
-    #[tag(go = "Color")]
-    pub color: Option<ColorSpec>,
-    #[tag(go = "Dash")]
-    pub dash: Opt<String>,
-    #[tag(go = "Cap")]
-    pub cap: Opt<String>,
-    #[tag(go = "Head")]
-    pub head: Opt<String>,
-    #[tag(go = "Tail")]
-    pub tail: Opt<String>,
-}
-
-/// LineFields is the object a LineSpec is written as.
-#[derive(Default, godrive::Plan)]
-struct LineFields {
-    #[tag(json = "w", doc = "The width, in the plan's units.")]
-    w: Opt<f64>,
-    #[tag(json = "color", doc = "A colour, as fill takes one.")]
-    color: Option<ColorSpec>,
-    #[tag(
-        json = "dash",
-        doc = "The dash pattern; custom is taken only where read shows it.",
-        enum_ = "solid,dot,dash,lgDash,dashDot,lgDashDot,lgDashDotDot,sysDash,sysDot,sysDashDot,sysDashDotDot,custom",
-        schema = "a:ST_PresetLineDashVal"
-    )]
-    dash: Opt<String>,
-    #[tag(
-        json = "cap",
-        doc = "How dashes end: round, square or flat.",
-        enum_ = "rnd,sq,flat",
-        schema = "a:ST_LineCap"
-    )]
-    cap: Opt<String>,
-    #[tag(
-        json = "head",
-        type_ = "arrowhead",
-        doc = "The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: \"triangle w=sm len=lg\" (sm, med, lg)."
-    )]
-    head: Opt<String>,
-    #[tag(
-        json = "tail",
-        type_ = "arrowhead",
-        doc = "The same where the line ends (to)."
-    )]
-    tail: Opt<String>,
-}
-
-impl LineSpec {
-    /// Its plan type in help.
-    pub fn help_type(&self) -> String {
-        "object|\"none\"".into()
-    }
-
-    /// Its fields in help.
-    pub fn help_object(&self) -> cli::ObjectHelp {
-        cli::ObjectHelp {
-            name: "Line",
-            fields: cli::field_docs(&LineFields::default(), None),
-            forms: &[],
-        }
-    }
-
-    /// DecodePlan implements cli.PlanDecoder: "none" or an object of the
-    /// properties to set, with the path of any fault inside it.
-    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        if v.kind == cli::Kind::String {
-            if v.str != "none" {
-                d.fail(
-                    cli::CODE_INVALID_PLAN,
-                    path,
-                    v,
-                    format!("line {}: want \"none\" or an object", q(&v.str)),
-                );
-                return;
-            }
-            self.none = true;
-            return;
-        }
-        let mut w = LineFields::default();
-        d.struct_(v, path, &mut w, &[]);
-        *self = LineSpec {
-            none: false,
-            w: w.w,
-            color: w.color,
-            dash: w.dash,
-            cap: w.cap,
-            head: w.head,
-            tail: w.tail,
-        };
-    }
-}
-
-/// InsetsSpec is a text body's insets in the plan's units: Sides are
-/// left, top, right, bottom (lIns, tIns, rIns, bIns), each set only when
-/// the plan gives it. The wire form is the array [left, top, right,
-/// bottom] that --detail full shows (all four; not CSS order), or the
-/// object {"left", "top", "right", "bottom"} with any non-empty subset,
-/// the sides left out keeping the value shown.
-#[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
-pub struct InsetsSpec {
-    #[tag(go = "Sides")]
-    pub sides: [Opt<f64>; 4],
-}
-
-/// SideFields is the object an InsetsSpec may be written as.
-#[derive(Default, godrive::Plan)]
-struct SideFields {
-    #[tag(json = "left", doc = "The left side.")]
-    left: Opt<f64>,
-    #[tag(json = "top", doc = "The top side.")]
-    top: Opt<f64>,
-    #[tag(json = "right", doc = "The right side.")]
-    right: Opt<f64>,
-    #[tag(json = "bottom", doc = "The bottom side.")]
-    bottom: Opt<f64>,
-}
-
-impl InsetsSpec {
-    /// Its fields in help, when it is an object.
-    pub fn help_object(&self) -> cli::ObjectHelp {
-        cli::ObjectHelp {
-            name: "Insets",
-            fields: cli::field_docs(&SideFields::default(), None),
-            forms: &[],
-        }
-    }
-
-    /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        if v.kind == cli::Kind::Array {
-            let mut a = [0f64; 4];
-            d.value(v, path, &mut a);
-            self.sides = a.map(some);
-            return;
-        }
-        if v.kind != cli::Kind::Object {
-            let msg = format!(
-                "insets: want [left, top, right, bottom] (not CSS order) or an object of left, top, right, bottom, found {}",
-                v.kind
-            );
-            d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
-            return;
-        }
-        let mut w = SideFields::default();
-        d.struct_(v, path, &mut w, &[]);
-        self.sides = [w.left, w.top, w.right, w.bottom];
-        if self.sides.iter().all(|s| !s.set) && v.members.is_empty() {
-            d.fail(
-                cli::CODE_INVALID_PLAN,
-                path,
-                v,
-                "insets: give at least one of left, top, right, bottom",
-            );
-        }
-    }
-}
-
-/// BodySpec is a shape's text body properties in the views' form (`text`
-/// in --detail full): anchor, wrap, vert, vertOverflow and horzOverflow as
-/// DrawingML names them, insets [left, top, right, bottom] (not CSS
-/// order; see InsetsSpec) and spcCol in
-/// the plan's units, rot in degrees, numCol a count, the flags as
-/// booleans, autofit "none", "shape" (a:spAutoFit) or "shrink"
-/// (a:normAutofit) with fontScale and lnSpcReduction in percent.
-/// Properties left out keep the value shown.
-#[derive(Clone, Default, godrive::Plan)]
-pub struct BodySpec {
-    #[tag(
-        json = "anchor",
-        doc = "Where the text stands in the shape: top, centre, bottom, justified or distributed.",
-        enum_ = "t,ctr,b,just,dist",
-        schema = "a:ST_TextAnchoringType"
-    )]
-    pub anchor: Opt<String>,
-    #[tag(
-        json = "wrap",
-        doc = "square wraps lines at the shape's width, none does not.",
-        enum_ = "none,square",
-        schema = "a:ST_TextWrappingType"
-    )]
-    pub wrap: Opt<String>,
-    #[tag(
-        json = "insets",
-        doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values.",
-        type_ = "list of 4 numbers or object"
-    )]
-    pub insets: Option<InsetsSpec>,
-    #[tag(
-        json = "autofit",
-        doc = "none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.",
-        enum_ = "none,shape,shrink"
-    )]
-    pub autofit: Opt<String>,
-    #[tag(
-        json = "font_scale",
-        doc = "The font size in percent of the text's own; only with autofit shrink."
-    )]
-    pub font_scale: Opt<f64>,
-    #[tag(
-        json = "ln_spc_reduction",
-        doc = "What is taken off the line spacing, in percent; only with autofit shrink."
-    )]
-    pub ln_spc_reduction: Opt<f64>,
-    #[tag(
-        json = "vert",
-        doc = "The direction the text runs in.",
-        enum_ = "horz,vert,vert270,wordArtVert,eaVert,mongolianVert,wordArtVertRtl",
-        schema = "a:ST_TextVerticalType"
-    )]
-    pub vert: Opt<String>,
-    #[tag(json = "rot", doc = "The text's rotation in the shape, in degrees.")]
-    pub rot: Opt<f64>,
-    #[tag(json = "num_col", doc = "The number of text columns, 1 to 16.")]
-    pub num_col: Opt<i64>,
-    #[tag(
-        json = "spc_col",
-        doc = "The space between columns, in the plan's units."
-    )]
-    pub spc_col: Opt<f64>,
-    #[tag(json = "rtl_col", doc = "Columns run right to left.")]
-    pub rtl_col: Opt<bool>,
-    #[tag(
-        json = "anchor_ctr",
-        doc = "The text is centred as a block, left to right."
-    )]
-    pub anchor_ctr: Opt<bool>,
-    #[tag(
-        json = "upright",
-        doc = "The text stays upright when the shape is rotated."
-    )]
-    pub upright: Opt<bool>,
-    #[tag(
-        json = "vert_overflow",
-        doc = "What becomes of text below the shape.",
-        enum_ = "overflow,ellipsis,clip",
-        schema = "a:ST_TextVertOverflowType"
-    )]
-    pub vert_overflow: Opt<String>,
-    #[tag(
-        json = "horz_overflow",
-        doc = "What becomes of text beside the shape.",
-        enum_ = "overflow,clip",
-        schema = "a:ST_TextHorzOverflowType"
-    )]
-    pub horz_overflow: Opt<String>,
-    #[tag(
-        json = "compat_ln_spc",
-        doc = "Line spacing as PowerPoint 95 computed it."
-    )]
-    pub compat_ln_spc: Opt<bool>,
-    #[tag(
-        json = "spc_first_last_para",
-        doc = "Space before the first and after the last paragraph counts."
-    )]
-    pub spc_first_last_para: Opt<bool>,
-    #[tag(json = "from_word_art", doc = "The text came from WordArt.")]
-    pub from_word_art: Opt<bool>,
-    #[tag(json = "force_aa", doc = "The text is always drawn with smooth edges.")]
-    pub force_aa: Opt<bool>,
-}
-
-impl BodySpec {
-    /// attrs returns the stored a:bodyPr attribute values the spec gives,
-    /// in derive.BodyAttrs order (the insets and lengths rounded to whole EMU
-    /// in units u), and the stored autofit scales. Values are checked by the
-    /// caller against the schema.
-    pub(crate) fn attrs(&self, u: &pptx_ops_prop::Units) -> Result<BTreeMap<String, String>> {
-        let mut out = BTreeMap::new();
-        let text = [
-            ("anchor", &self.anchor),
-            ("wrap", &self.wrap),
-            ("vert", &self.vert),
-            ("vertOverflow", &self.vert_overflow),
-            ("horzOverflow", &self.horz_overflow),
-        ];
-        for (k, v) in text {
-            if v.set {
-                out.insert(k.to_string(), v.v.clone());
-            }
-        }
-        if let Some(insets) = &self.insets {
-            for (k, v) in ["lIns", "tIns", "rIns", "bIns"]
-                .into_iter()
-                .zip(insets.sides)
-            {
-                if v.set {
-                    out.insert(k.to_string(), emu_string(u.to_emu(v.v)));
-                }
-            }
-        }
-        if self.rot.set {
-            let x = (self.rot.v * 60000.0).round();
-            if x.abs() > f64::from(i32::MAX) {
-                gostd::bail!("text rot {}: out of range", v_f64(self.rot.v));
-            }
-            out.insert("rot".to_string(), itoa(x as i64));
-        }
-        if self.num_col.set {
-            out.insert("numCol".to_string(), itoa(self.num_col.v));
-        }
-        if self.spc_col.set {
-            out.insert("spcCol".to_string(), emu_string(u.to_emu(self.spc_col.v)));
-        }
-        let flags = [
-            ("rtlCol", self.rtl_col),
-            ("anchorCtr", self.anchor_ctr),
-            ("upright", self.upright),
-            ("compatLnSpc", self.compat_ln_spc),
-            ("spcFirstLastPara", self.spc_first_last_para),
-            ("fromWordArt", self.from_word_art),
-            ("forceAA", self.force_aa),
-        ];
-        for (k, v) in flags {
-            if v.set {
-                out.insert(k.to_string(), if v.v { "1" } else { "0" }.to_string());
-            }
-        }
-        for (k, v) in [
-            ("fontScale", self.font_scale),
-            ("lnSpcReduction", self.ln_spc_reduction),
-        ] {
-            if v.set {
-                let x = (v.v * 1000.0).round();
-                if x.abs() > f64::from(i32::MAX) {
-                    gostd::bail!("text {k} {}: out of range", v_f64(v.v));
-                }
-                out.insert(k.to_string(), itoa(x as i64));
-            }
-        }
-        Ok(out)
-    }
-}
-
-/// emuString rounds an EMU length to whole EMU, out of range values
-/// becoming a string the schema check refuses.
-pub(crate) fn emu_string(x: f64) -> String {
-    if x > (i64::MAX / 2) as f64 || x < (i64::MIN / 2) as f64 {
-        return format_float(x, 'g', -1, 64);
-    }
-    itoa(x.round() as i64)
-}
-
 /// AddSpec is object.add.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct AddSpec {
@@ -677,7 +201,7 @@ pub struct AddSpec {
     pub name: Opt<String>,
     #[tag(
         json = "geom",
-        doc = "A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3."
+        doc = "A preset shape by its name in OOXML, such as rect, round_rect, ellipse or right_arrow; for a connector straight_connector1, bent_connector3 or curved_connector3."
     )]
     pub geom: Opt<String>,
     #[tag(
@@ -698,7 +222,7 @@ pub struct AddSpec {
     pub parent: Opt<String>,
     #[tag(
         json = "fill",
-        doc = "\"none\", or a colour: {\"scheme\": \"accent1\"}, {\"hex\": \"#FF0000\"}."
+        doc = "\"none\", or a colour: \"#FF0000\", {\"scheme\": \"accent1\"}."
     )]
     pub fill: Opt<FillSpec>,
     #[tag(
@@ -709,10 +233,10 @@ pub struct AddSpec {
     #[tag(json = "html", doc = "The text, as read shows html (see help html).")]
     pub html: Opt<String>,
     #[tag(
-        json = "text",
+        json = "text_block",
         doc = "Properties of the text's frame; those left out keep their value."
     )]
-    pub text: Opt<BodySpec>,
+    pub text_block: Opt<BodySpec>,
     /// glue: "s12:3" or "$name:1"
     #[tag(
         json = "from_glue",
@@ -771,8 +295,8 @@ pub struct NonVisual {
 /// PictureFields are a picture's fields on object.add and object.set, in
 /// the views' form. image is the image part as shown (a part of the deck)
 /// or a local PNG, JPEG or GIF file; svg likewise for an SVG file, whose
-/// raster fallback is image, or "none"; crop and fillRect are [l, t, r, b]
-/// in percent; fit is stretch (or tile, writable back unchanged only);
+/// raster fallback is image, or "none"; crop and fill_rect are sides in
+/// percent; fit is stretch (or tile, writable back unchanged only);
 /// locks sets the a:picLocks flags given, true or false, keeping the
 /// others.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
@@ -789,9 +313,9 @@ pub struct PictureFields {
     pub svg: Opt<String>,
     #[tag(
         json = "crop",
-        doc = "[left, top, right, bottom] cut off the image, in percent of its size."
+        doc = "What is cut off the image at each side, in percent of its size: one number for all four, or an object; sides left out keep their value."
     )]
-    pub crop: Opt<[f64; 4]>,
+    pub crop: Opt<cli::Sides>,
     #[tag(
         json = "fit",
         doc = "How the image fills the picture; tile is taken only where read shows it.",
@@ -800,9 +324,9 @@ pub struct PictureFields {
     pub fit: Opt<String>,
     #[tag(
         json = "fill_rect",
-        doc = "[left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size."
+        doc = "How far inside the picture's sides the image is drawn, in percent of the picture's size: one number for all four, or an object; sides left out keep their value."
     )]
-    pub fill_rect: Opt<[f64; 4]>,
+    pub fill_rect: Opt<cli::Sides>,
     #[tag(
         json = "locks",
         doc = "What PowerPoint keeps a user from doing to the picture, as read shows locks: {\"no_change_aspect\": true}; those left out stay."
@@ -837,7 +361,7 @@ pub struct SetSpec {
     pub transform: Transform,
     #[tag(
         json = "geom",
-        doc = "A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3."
+        doc = "A preset shape by its name in OOXML, such as rect, round_rect, ellipse or right_arrow; for a connector straight_connector1, bent_connector3 or curved_connector3."
     )]
     pub geom: Opt<String>,
     #[tag(
@@ -859,7 +383,7 @@ pub struct SetSpec {
     pub custom: Opt<CustomSpec>,
     #[tag(
         json = "fill",
-        doc = "\"none\", or a colour: {\"scheme\": \"accent1\"}, {\"hex\": \"#FF0000\"}."
+        doc = "\"none\", or a colour: \"#FF0000\", {\"scheme\": \"accent1\"}."
     )]
     pub fill: Opt<FillSpec>,
     #[tag(
@@ -870,10 +394,10 @@ pub struct SetSpec {
     #[tag(json = "html", doc = "The text, as read shows html (see help html).")]
     pub html: Opt<String>,
     #[tag(
-        json = "text",
+        json = "text_block",
         doc = "Properties of the text's frame; those left out keep their value."
     )]
-    pub text: Opt<BodySpec>,
+    pub text_block: Opt<BodySpec>,
     #[tag(
         json = "from_glue",
         doc = "What a connector's start is glued to: \"s12:3\" (object s12 of the same slide, site 3, counted from 0 as read lists sites), \"$name:1\", or \"none\". It does not move the end: give from too."
@@ -1283,7 +807,7 @@ mod tests {
         assert!(mv.dx.set && !mv.dy.set);
         let add: AddSpec = spec(&p, 2);
         assert_eq!(
-            add.fill.v.color.unwrap().scheme,
+            add.fill.v.color.unwrap().fields.scheme,
             some("accent2".to_string())
         );
         assert!(add.fill.set && !add.line.set);
@@ -1329,20 +853,32 @@ mod tests {
             (r#"{"operations": []}"#, r#"unknown field "operations""#),
             (r#"{"ops": []} {}"#, "unexpected text after the JSON value"),
             (
-                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": "red"}]}"#,
-                r#"fill "red": want "none" or a colour"#,
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": 4}]}"#,
+                "or an object, found a number",
             ),
             (
                 r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": "red"}]}"#,
-                r#"line "red": want "none" or an object"#,
+                r#"want "none" or an object"#,
             ),
             (
-                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": {}}}]}"#,
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text_block": {"insets": {}}}]}"#,
                 "insets: give at least one of left, top, right, bottom",
             ),
             (
-                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": 3}}]}"#,
-                "left, top, right, bottom, found a number",
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text_block": {"insets": [1,2,3,4]}}]}"#,
+                "found a list",
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"wrap": "none"}}]}"#,
+                r#"unknown field "text""#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": {"rgb": "FF0000"}}]}"#,
+                r#"unknown field "rgb""#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": {"w": 1}}]}"#,
+                r#"unknown field "w""#,
             ),
         ] {
             let err = parse_plan(plan.as_bytes())
@@ -1365,11 +901,11 @@ mod tests {
     #[test]
     fn stores_body_attributes() {
         let p = parse_plan(
-            br#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"anchor": "ctr", "insets": {"top": 3.6, "bottom": 1e300},
+            br#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text_block": {"valign": "middle", "insets": {"top": 3.6, "bottom": 1e300},
             "rot": 0.5, "num_col": 2, "rtl_col": false, "upright": true, "font_scale": 62.5}}]}"#,
         )
         .unwrap();
-        let body = spec::<SetSpec>(&p, 0).text.v;
+        let body = spec::<SetSpec>(&p, 0).text_block.v;
         let attrs = body.attrs(&pptx_ops_prop::Units("pt".into())).unwrap();
         let want = [
             ("anchor", "ctr"),
@@ -1393,6 +929,6 @@ mod tests {
             ..Default::default()
         };
         let err = body.attrs(&pptx_ops_prop::Units("pt".into())).unwrap_err();
-        assert_eq!(err.to_string(), "text rot 1e+06: out of range");
+        assert_eq!(err.to_string(), "text_block.rot: 1e+06 is out of range");
     }
 }

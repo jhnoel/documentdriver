@@ -112,12 +112,18 @@ pub(crate) static INT_RANGES: &[(&str, [i64; 2])] = &[
     ("xsd:unsignedShort", [0, 65535]),
 ];
 
+/// int_range returns the least and the greatest value of an XSD integer
+/// built-in, None for any other type.
+pub fn int_range(typ: &str) -> Option<[i64; 2]> {
+    lookup(INT_RANGES, typ).copied()
+}
+
 /// checkBuiltin checks the lexical form of an XSD built-in; types without
 /// a restricted form (strings, tokens) accept anything. length is the
 /// hexBinary length facet in octets.
 pub(crate) fn check_builtin(typ: &str, v: &str, length: i64) -> Option<String> {
-    if let Some([min, max]) = lookup(INT_RANGES, typ) {
-        let ok = strconv::parse_int(v, 10, 64).is_ok_and(|n| (*min..=*max).contains(&n));
+    if let Some([min, max]) = int_range(typ) {
+        let ok = strconv::parse_int(v, 10, 64).is_ok_and(|n| (min..=max).contains(&n));
         return (!ok).then(|| format!("want an integer from {min} to {max}"));
     }
     let hex = || v.bytes().all(|c| c.is_ascii_hexdigit());

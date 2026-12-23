@@ -149,13 +149,13 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         },
         OpRow {
             op: "object.set",
-            field: "text (anchor, wrap, insets)",
+            field: "text_block (valign, wrap, insets)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "on a shape with a text body; object.add takes it with html", "connector": "only shapes hold text"],
         },
         OpRow {
             op: "object.set",
-            field: "text (autofit, vert, columns, flags)",
+            field: "text_block (autofit, vert, columns, flags)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "on a shape with a text body; a new normAutofit holds only the scales given", "connector": "only shapes hold text"],
         },

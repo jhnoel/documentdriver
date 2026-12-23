@@ -607,6 +607,7 @@ dependencies = [
  "ooxml_coreprops",
  "ooxml_ctypes",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
@@ -681,6 +682,7 @@ dependencies = [
  "cli",
  "godrive",
  "gostd",
+ "ooxml_schema",
  "pptx_derive",
 ]
 

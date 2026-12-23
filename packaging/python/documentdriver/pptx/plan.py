@@ -6,9 +6,9 @@ from typing import List, Literal, Mapping, Optional, Sequence, Tuple, TypedDict,
 from .._plan import Plan as _Plan
 from .._types import Json
 
-__all__ = ["Plan", "Path", "ObjectAddCustom", "ColorHex", "ColorScheme", "ColorRgb", "ColorSys",
-           "ColorPreset", "ColorHsl", "ColorScrgb", "ColorType", "Color", "Line", "Insets",
-           "ObjectAddText", "ObjectSetCustom", "ObjectSetText"]
+__all__ = ["Plan", "Path", "TextRect", "ObjectAddCustom", "ColorHex", "ColorScheme", "ColorSys",
+           "ColorPreset", "ColorHsl", "ColorScrgb", "ColorType", "Color", "ArrowSize", "LineEnd",
+           "Line", "Sides", "ObjectAddTextBlock", "ObjectSetCustom", "ObjectSetTextBlock"]
 
 
 _PathRequired = TypedDict("_PathRequired", {
@@ -21,12 +21,21 @@ class Path(_PathRequired, total=False):
 
     fields:
       d                  string, required. The path as SVG path text.
-      fill               none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
+      fill               none|norm|lighten|lighten_less|darken|darken_less, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
       stroke             boolean, optional. Whether the outline is drawn; true when left out.
     """
 
-    fill: Literal["none", "norm", "lighten", "lightenLess", "darken", "darkenLess"]
+    fill: Literal["none", "norm", "lighten", "lighten_less", "darken", "darken_less"]
     stroke: bool
+
+
+# TextRect.
+TextRect = TypedDict("TextRect", {
+    "left": Union[float, str],
+    "top": Union[float, str],
+    "right": Union[float, str],
+    "bottom": Union[float, str],
+})
 
 
 class ObjectAddCustom(TypedDict, total=False):
@@ -39,24 +48,38 @@ class ObjectAddCustom(TypedDict, total=False):
       gd                 list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
       ah                 list of value, optional. Adjust handles. Taken only as read shows it.
       cxn                list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
-      rect               list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
+      rect               object, optional. The text rectangle: its sides, each a place from the top left of box or a guide's name.
+        rect.left        number or string, required. The left side's place, or a guide's name.
+        rect.top         number or string, required. The same for the top side.
+        rect.right       number or string, required. The same for the right side, from the left of box too.
+        rect.bottom      number or string, required. The same for the bottom side, from the top of box too.
     """
 
     av: Sequence[Union[List[str], Tuple[str, ...]]]
     gd: Sequence[Union[List[str], Tuple[str, ...]]]
     ah: Sequence[Json]
     cxn: Sequence[Sequence[Json]]
-    rect: Sequence[Json]
+    rect: TextRect
 
 
-# Color.
-ColorHex = TypedDict("ColorHex", {
+_ColorHexRequired = TypedDict("_ColorHexRequired", {
     "hex": str,
 })
 
 
+class ColorHex(_ColorHexRequired, total=False):
+    r"""Color
+
+    fields:
+      hex                string, required. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+    """
+
+    mods: Sequence[Union[str, Mapping[str, float]]]
+
+
 _ColorSchemeRequired = TypedDict("_ColorSchemeRequired", {
-    "scheme": Literal["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "dk1", "lt1", "dk2", "lt2"],
+    "scheme": Literal["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "fol_hlink", "dk1", "lt1", "dk2", "lt2"],
 })
 
 
@@ -64,27 +87,9 @@ class ColorScheme(_ColorSchemeRequired, total=False):
     r"""Color
 
     fields:
-      scheme             bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, required. A colour of the slide's theme.
-      mods               list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-      hex                string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
-    """
-
-    mods: Sequence[Union[str, Mapping[str, float]]]
-    hex: str
-
-
-_ColorRgbRequired = TypedDict("_ColorRgbRequired", {
-    "rgb": str,
-})
-
-
-class ColorRgb(_ColorRgbRequired, total=False):
-    r"""Color
-
-    fields:
-      rgb                string, required. RRGGBB without #: the form that takes mods.
-      mods               list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-      hex                string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+      scheme             bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|fol_hlink|dk1|lt1|dk2|lt2, required. A colour of the slide's theme.
+      mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -100,9 +105,9 @@ class ColorSys(_ColorSysRequired, total=False):
     r"""Color
 
     fields:
-      sys                string, required. A system colour by its OOXML name, such as windowText.
-      mods               list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-      hex                string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+      sys                string, required. A system colour by its name in OOXML, such as window_text.
+      mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -118,9 +123,9 @@ class ColorPreset(_ColorPresetRequired, total=False):
     r"""Color
 
     fields:
-      preset             string, required. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
-      mods               list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-      hex                string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+      preset             string, required. A named colour of OOXML, such as red or dk_blue.
+      mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -137,8 +142,8 @@ class ColorHsl(_ColorHslRequired, total=False):
 
     fields:
       hsl                list of 3 integers, required. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
-      mods               list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-      hex                string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+      mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -155,8 +160,8 @@ class ColorScrgb(_ColorScrgbRequired, total=False):
 
     fields:
       scrgb              list of 3 integers, required. [red, green, blue], linear, in thousandths of a percent.
-      mods               list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-      hex                string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+      mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -172,49 +177,82 @@ class ColorType(_ColorTypeRequired, total=False):
     r"""Color
 
     fields:
-      type               string, required. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-      xml                string, optional. That fill's XML, as `read(detail="full")` shows it.
+      type               string, required. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
+      xml                string, optional. That paint's XML, as `read(detail="full")` shows it.
     """
 
     xml: str
 
 
 # Color: one of its forms.
-Color = Union[ColorHex, ColorScheme, ColorRgb, ColorSys, ColorPreset, ColorHsl, ColorScrgb, ColorType]
+Color = Union[ColorHex, ColorScheme, ColorSys, ColorPreset, ColorHsl, ColorScrgb, ColorType]
+
+
+class ArrowSize(TypedDict, total=False):
+    r"""ArrowSize
+
+    fields:
+      width              small|medium|large, optional. Across the line.
+      length             small|medium|large, optional. Along the line.
+    """
+
+    width: Literal["small", "medium", "large"]
+    length: Literal["small", "medium", "large"]
+
+
+_LineEndRequired = TypedDict("_LineEndRequired", {
+    "arrow": Literal["none", "triangle", "stealth", "diamond", "oval", "arrow"],
+})
+
+
+class LineEnd(_LineEndRequired, total=False):
+    r"""LineEnd
+
+    fields:
+      arrow              none|triangle|stealth|diamond|oval|arrow, required. The arrowhead, or none.
+      size               small|medium|large or object, optional. The arrowhead's size, medium where the file states none; left out it stays. {"width", "length"} gives the two apart, as read shows them when they differ.
+        size.width       small|medium|large, optional. Across the line.
+        size.length      small|medium|large, optional. Along the line.
+    """
+
+    size: Union[Literal["small", "medium", "large"], ArrowSize]
 
 
 class Line(TypedDict, total=False):
     r"""Line
 
     fields:
-      w                  number, optional. The width, in the plan's units.
-      color              object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
-        color.scheme     bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
-        color.rgb        string, optional. RRGGBB without #: the form that takes mods.
-        color.sys        string, optional. A system colour by its OOXML name, such as windowText.
-        color.preset     string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+      width              number, optional. 0 or more, in the plan's units.
+      color              string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+        color.scheme     bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|fol_hlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+        color.sys        string, optional. A system colour by its name in OOXML, such as window_text.
+        color.preset     string, optional. A named colour of OOXML, such as red or dk_blue.
         color.hsl        list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
         color.scrgb      list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
-        color.mods       list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-        color.hex        string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
-        color.type       string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-        color.xml        string, optional. That fill's XML, as `read(detail="full")` shows it.
-      dash               solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
+        color.mods       list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+        color.hex        string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+        color.type       string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
+        color.xml        string, optional. That paint's XML, as `read(detail="full")` shows it.
+      dash               solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
       cap                rnd|sq|flat, optional. How dashes end: round, square or flat.
-      head               arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
-      tail               arrowhead, optional. The same where the line ends (to).
+      begin              none|triangle|stealth|diamond|oval|arrow or object, optional. The arrowhead where the line starts (from): its name, which stands for {"arrow": name}, or "none".
+        begin.arrow      none|triangle|stealth|diamond|oval|arrow, required. The arrowhead, or none.
+        begin.size       small|medium|large or object, optional. The arrowhead's size, medium where the file states none; left out it stays. {"width", "length"} gives the two apart, as read shows them when they differ.
+          begin.size.width small|medium|large, optional. Across the line.
+          begin.size.length small|medium|large, optional. Along the line.
+      end                none|triangle|stealth|diamond|oval|arrow or object, optional. The same where the line ends (to). Its fields are those of begin.
     """
 
-    w: float
-    color: Color
-    dash: Literal["solid", "dot", "dash", "lgDash", "dashDot", "lgDashDot", "lgDashDotDot", "sysDash", "sysDot", "sysDashDot", "sysDashDotDot", "custom"]
+    width: float
+    color: Union[str, Color]
+    dash: Literal["solid", "dot", "dash", "lg_dash", "dash_dot", "lg_dash_dot", "lg_dash_dot_dot", "sys_dash", "sys_dot", "sys_dash_dot", "sys_dash_dot_dot", "custom"]
     cap: Literal["rnd", "sq", "flat"]
-    head: str
-    tail: str
+    begin: Union[Literal["none", "triangle", "stealth", "diamond", "oval", "arrow"], LineEnd]
+    end: Union[Literal["none", "triangle", "stealth", "diamond", "oval", "arrow"], LineEnd]
 
 
-class Insets(TypedDict, total=False):
-    r"""Insets
+class Sides(TypedDict, total=False):
+    r"""Sides
 
     fields:
       left               number, optional. The left side.
@@ -229,15 +267,15 @@ class Insets(TypedDict, total=False):
     bottom: float
 
 
-class ObjectAddText(TypedDict, total=False):
-    r"""The object text in object.add
+class ObjectAddTextBlock(TypedDict, total=False):
+    r"""The object text_block in object.add
 
     Properties of the text's frame; those left out keep their value.
 
     fields:
-      anchor             t|ctr|b|just|dist, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+      valign             top|middle|bottom|justify|distributed, optional. Where the text stands in the shape.
       wrap               none|square, optional. square wraps lines at the shape's width, none does not.
-      insets             list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
+      insets             number or object, optional. The space between the shape's sides and the text, in the plan's units: one number for all four, or an object; sides left out keep their value.
         insets.left      number, optional. The left side.
         insets.top       number, optional. The top side.
         insets.right     number, optional. The right side.
@@ -245,7 +283,7 @@ class ObjectAddText(TypedDict, total=False):
       autofit            none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
       font_scale         number, optional. The font size in percent of the text's own; only with autofit shrink.
       ln_spc_reduction   number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
-      vert               horz|vert|vert270|wordArtVert|eaVert|mongolianVert|wordArtVertRtl, optional. The direction the text runs in.
+      vert               horz|vert|vert270|word_art_vert|ea_vert|mongolian_vert|word_art_vert_rtl, optional. The direction the text runs in.
       rot                number, optional. The text's rotation in the shape, in degrees.
       num_col            integer, optional. The number of text columns, 1 to 16.
       spc_col            number, optional. The space between columns, in the plan's units.
@@ -260,13 +298,13 @@ class ObjectAddText(TypedDict, total=False):
       force_aa           boolean, optional. The text is always drawn with smooth edges.
     """
 
-    anchor: Literal["t", "ctr", "b", "just", "dist"]
+    valign: Literal["top", "middle", "bottom", "justify", "distributed"]
     wrap: Literal["none", "square"]
-    insets: Union[Sequence[float], Insets]
+    insets: Union[float, Sides]
     autofit: Literal["none", "shape", "shrink"]
     font_scale: float
     ln_spc_reduction: float
-    vert: Literal["horz", "vert", "vert270", "wordArtVert", "eaVert", "mongolianVert", "wordArtVertRtl"]
+    vert: Literal["horz", "vert", "vert270", "word_art_vert", "ea_vert", "mongolian_vert", "word_art_vert_rtl"]
     rot: float
     num_col: int
     spc_col: float
@@ -291,25 +329,29 @@ class ObjectSetCustom(TypedDict, total=False):
       gd                 list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
       ah                 list of value, optional. Adjust handles. Taken only as read shows it.
       cxn                list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
-      rect               list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
+      rect               object, optional. The text rectangle: its sides, each a place from the top left of box or a guide's name.
+        rect.left        number or string, required. The left side's place, or a guide's name.
+        rect.top         number or string, required. The same for the top side.
+        rect.right       number or string, required. The same for the right side, from the left of box too.
+        rect.bottom      number or string, required. The same for the bottom side, from the top of box too.
     """
 
     av: Sequence[Union[List[str], Tuple[str, ...]]]
     gd: Sequence[Union[List[str], Tuple[str, ...]]]
     ah: Sequence[Json]
     cxn: Sequence[Sequence[Json]]
-    rect: Sequence[Json]
+    rect: TextRect
 
 
-class ObjectSetText(TypedDict, total=False):
-    r"""The object text in object.set
+class ObjectSetTextBlock(TypedDict, total=False):
+    r"""The object text_block in object.set
 
     Properties of the text's frame; those left out keep their value.
 
     fields:
-      anchor             t|ctr|b|just|dist, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+      valign             top|middle|bottom|justify|distributed, optional. Where the text stands in the shape.
       wrap               none|square, optional. square wraps lines at the shape's width, none does not.
-      insets             list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
+      insets             number or object, optional. The space between the shape's sides and the text, in the plan's units: one number for all four, or an object; sides left out keep their value.
         insets.left      number, optional. The left side.
         insets.top       number, optional. The top side.
         insets.right     number, optional. The right side.
@@ -317,7 +359,7 @@ class ObjectSetText(TypedDict, total=False):
       autofit            none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
       font_scale         number, optional. The font size in percent of the text's own; only with autofit shrink.
       ln_spc_reduction   number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
-      vert               horz|vert|vert270|wordArtVert|eaVert|mongolianVert|wordArtVertRtl, optional. The direction the text runs in.
+      vert               horz|vert|vert270|word_art_vert|ea_vert|mongolian_vert|word_art_vert_rtl, optional. The direction the text runs in.
       rot                number, optional. The text's rotation in the shape, in degrees.
       num_col            integer, optional. The number of text columns, 1 to 16.
       spc_col            number, optional. The space between columns, in the plan's units.
@@ -332,13 +374,13 @@ class ObjectSetText(TypedDict, total=False):
       force_aa           boolean, optional. The text is always drawn with smooth edges.
     """
 
-    anchor: Literal["t", "ctr", "b", "just", "dist"]
+    valign: Literal["top", "middle", "bottom", "justify", "distributed"]
     wrap: Literal["none", "square"]
-    insets: Union[Sequence[float], Insets]
+    insets: Union[float, Sides]
     autofit: Literal["none", "shape", "shrink"]
     font_scale: float
     ln_spc_reduction: float
-    vert: Literal["horz", "vert", "vert270", "wordArtVert", "eaVert", "mongolianVert", "wordArtVertRtl"]
+    vert: Literal["horz", "vert", "vert270", "word_art_vert", "ea_vert", "mongolian_vert", "word_art_vert_rtl"]
     rot: float
     num_col: int
     spc_col: float
@@ -376,16 +418,16 @@ class Plan(_Plan):
                    box: Optional[Sequence[float]] = None, rot: Optional[float] = None,
                    flip_h: Optional[bool] = None, flip_v: Optional[bool] = None,
                    custom: Optional[ObjectAddCustom] = None,
-                   fill: Optional[Union[Literal["none"], Color]] = None,
+                   fill: Optional[Union[str, Color]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None, html: Optional[str] = None,
-                   text: Optional[ObjectAddText] = None, from_glue: Optional[str] = None,
+                   text_block: Optional[ObjectAddTextBlock] = None, from_glue: Optional[str] = None,
                    to_glue: Optional[str] = None, from_: Optional[Sequence[float]] = None,
                    to: Optional[Sequence[float]] = None, first: Optional[Literal["h", "v"]] = None,
                    adj: Optional[Mapping[str, Union[float, str]]] = None,
                    image: Optional[str] = None, svg: Optional[str] = None,
-                   crop: Optional[Sequence[float]] = None,
+                   crop: Optional[Union[float, Sides]] = None,
                    fit: Optional[Literal["stretch", "tile"]] = None,
-                   fill_rect: Optional[Sequence[float]] = None,
+                   fill_rect: Optional[Union[float, Sides]] = None,
                    locks: Optional[Mapping[str, bool]] = None, descr: Optional[str] = None,
                    title: Optional[str] = None, hidden: Optional[bool] = None,
                    tx_box: Optional[bool] = None) -> "Plan":
@@ -394,17 +436,17 @@ class Plan(_Plan):
         Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue ("s12:3", "$name:1" or "none"); a picture takes image and box. name is required ("" allowed).
 
         example:
-          plan.object_add(at="slide3", kind="shape", name="Note", geom="roundRect", box=[72, 72, 200, 60], fill={"scheme": "accent1"}, html="<p>Next steps</p>")
+          plan.object_add(at="slide3", kind="shape", name="Note", geom="round_rect", box=[72, 72, 200, 60], fill={"scheme": "accent1"}, html="<p>Next steps</p>")
 
         fields:
           at                 string, required. The slide (slide3) or the group (slide3/s40, $name) to add into.
           as                 string, optional. A name for the new object; later operations write $name for it.
           kind               shape|connector|picture, required. What to add.
           name               string, required. Every object has a name; "" is allowed.
-          geom               string, optional. A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3.
+          geom               string, optional. A preset shape by its name in OOXML, such as rect, round_rect, ellipse or right_arrow; for a connector straight_connector1, bent_connector3 or curved_connector3.
           path               string or list of object, optional. A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box.
             path[].d         string, required. The path as SVG path text.
-            path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
+            path[].fill      none|norm|lighten|lighten_less|darken|darken_less, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
             path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
           box                list of 4 numbers, optional. [x, y, width, height] on the slide, in the plan's units, y down, before rotation.
           rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
@@ -415,50 +457,57 @@ class Plan(_Plan):
             custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
             custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
             custom.cxn       list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
-            custom.rect      list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
-          fill               object|"none", optional. "none", or a colour: {"scheme": "accent1"}, {"hex": "#FF0000"}. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
-            fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
-            fill.rgb         string, optional. RRGGBB without #: the form that takes mods.
-            fill.sys         string, optional. A system colour by its OOXML name, such as windowText.
-            fill.preset      string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+            custom.rect      object, optional. The text rectangle: its sides, each a place from the top left of box or a guide's name.
+              custom.rect.left number or string, required. The left side's place, or a guide's name.
+              custom.rect.top number or string, required. The same for the top side.
+              custom.rect.right number or string, required. The same for the right side, from the left of box too.
+              custom.rect.bottom number or string, required. The same for the bottom side, from the top of box too.
+          fill               string or object, optional. "none", or a colour: "#FF0000", {"scheme": "accent1"}. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+            fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|fol_hlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+            fill.sys         string, optional. A system colour by its name in OOXML, such as window_text.
+            fill.preset      string, optional. A named colour of OOXML, such as red or dk_blue.
             fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
             fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
-            fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-            fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
-            fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-            fill.xml         string, optional. That fill's XML, as `read(detail="full")` shows it.
+            fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+            fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+            fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
+            fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
-            line.w           number, optional. The width, in the plan's units.
-            line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
-            line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
+            line.width       number, optional. 0 or more, in the plan's units.
+            line.color       string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
+            line.dash        solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
-            line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
-            line.tail        arrowhead, optional. The same where the line ends (to).
+            line.begin       none|triangle|stealth|diamond|oval|arrow or object, optional. The arrowhead where the line starts (from): its name, which stands for {"arrow": name}, or "none".
+              line.begin.arrow none|triangle|stealth|diamond|oval|arrow, required. The arrowhead, or none.
+              line.begin.size small|medium|large or object, optional. The arrowhead's size, medium where the file states none; left out it stays. {"width", "length"} gives the two apart, as read shows them when they differ.
+                line.begin.size.width small|medium|large, optional. Across the line.
+                line.begin.size.length small|medium|large, optional. Along the line.
+            line.end         none|triangle|stealth|diamond|oval|arrow or object, optional. The same where the line ends (to). Its fields are those of line.begin.
           html               string, optional. The text, as read shows html (see help html).
-          text               object, optional. Properties of the text's frame; those left out keep their value.
-            text.anchor      t|ctr|b|just|dist, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
-            text.wrap        none|square, optional. square wraps lines at the shape's width, none does not.
-            text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
-              text.insets.left number, optional. The left side.
-              text.insets.top number, optional. The top side.
-              text.insets.right number, optional. The right side.
-              text.insets.bottom number, optional. The bottom side.
-            text.autofit     none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
-            text.font_scale  number, optional. The font size in percent of the text's own; only with autofit shrink.
-            text.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
-            text.vert        horz|vert|vert270|wordArtVert|eaVert|mongolianVert|wordArtVertRtl, optional. The direction the text runs in.
-            text.rot         number, optional. The text's rotation in the shape, in degrees.
-            text.num_col     integer, optional. The number of text columns, 1 to 16.
-            text.spc_col     number, optional. The space between columns, in the plan's units.
-            text.rtl_col     boolean, optional. Columns run right to left.
-            text.anchor_ctr  boolean, optional. The text is centred as a block, left to right.
-            text.upright     boolean, optional. The text stays upright when the shape is rotated.
-            text.vert_overflow overflow|ellipsis|clip, optional. What becomes of text below the shape.
-            text.horz_overflow overflow|clip, optional. What becomes of text beside the shape.
-            text.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
-            text.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
-            text.from_word_art boolean, optional. The text came from WordArt.
-            text.force_aa    boolean, optional. The text is always drawn with smooth edges.
+          text_block         object, optional. Properties of the text's frame; those left out keep their value.
+            text_block.valign top|middle|bottom|justify|distributed, optional. Where the text stands in the shape.
+            text_block.wrap  none|square, optional. square wraps lines at the shape's width, none does not.
+            text_block.insets number or object, optional. The space between the shape's sides and the text, in the plan's units: one number for all four, or an object; sides left out keep their value.
+              text_block.insets.left number, optional. The left side.
+              text_block.insets.top number, optional. The top side.
+              text_block.insets.right number, optional. The right side.
+              text_block.insets.bottom number, optional. The bottom side.
+            text_block.autofit none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+            text_block.font_scale number, optional. The font size in percent of the text's own; only with autofit shrink.
+            text_block.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
+            text_block.vert  horz|vert|vert270|word_art_vert|ea_vert|mongolian_vert|word_art_vert_rtl, optional. The direction the text runs in.
+            text_block.rot   number, optional. The text's rotation in the shape, in degrees.
+            text_block.num_col integer, optional. The number of text columns, 1 to 16.
+            text_block.spc_col number, optional. The space between columns, in the plan's units.
+            text_block.rtl_col boolean, optional. Columns run right to left.
+            text_block.anchor_ctr boolean, optional. The text is centred as a block, left to right.
+            text_block.upright boolean, optional. The text stays upright when the shape is rotated.
+            text_block.vert_overflow overflow|ellipsis|clip, optional. What becomes of text below the shape.
+            text_block.horz_overflow overflow|clip, optional. What becomes of text beside the shape.
+            text_block.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
+            text_block.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
+            text_block.from_word_art boolean, optional. The text came from WordArt.
+            text_block.force_aa boolean, optional. The text is always drawn with smooth edges.
           from_glue          string, optional. What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too.
           to_glue            string, optional. The same for a connector's end; give to too.
           from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
@@ -467,9 +516,9 @@ class Plan(_Plan):
           adj                object of (number or string), optional. The preset's adjust values by name, as read shows adj: {"adj": 16667}; a string is a formula.
           image              string, optional. A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it.
           svg                string, optional. An SVG file (or part) that newer PowerPoint draws in place of image; "none" removes it.
-          crop               list of 4 numbers, optional. [left, top, right, bottom] cut off the image, in percent of its size.
+          crop               number or object, optional. What is cut off the image at each side, in percent of its size: one number for all four, or an object; sides left out keep their value. Its fields are those of text_block.insets.
           fit                stretch|tile, optional. How the image fills the picture; tile is taken only where read shows it.
-          fill_rect          list of 4 numbers, optional. [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size.
+          fill_rect          number or object, optional. How far inside the picture's sides the image is drawn, in percent of the picture's size: one number for all four, or an object; sides left out keep their value. Its fields are those of text_block.insets.
           locks              object of booleans, optional. What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay.
           descr              string, optional. The alternative text; "" removes it.
           title              string, optional. The title of the alternative text; "" removes it.
@@ -479,11 +528,11 @@ class Plan(_Plan):
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("name", name),
                         ("geom", geom), ("path", path), ("box", box), ("rot", rot),
                         ("flip_h", flip_h), ("flip_v", flip_v), ("custom", custom), ("fill", fill),
-                        ("line", line), ("html", html), ("text", text), ("from_glue", from_glue),
-                        ("to_glue", to_glue), ("from", from_), ("to", to), ("first", first),
-                        ("adj", adj), ("image", image), ("svg", svg), ("crop", crop), ("fit", fit),
-                        ("fill_rect", fill_rect), ("locks", locks), ("descr", descr),
-                        ("title", title), ("hidden", hidden), ("tx_box", tx_box))
+                        ("line", line), ("html", html), ("text_block", text_block),
+                        ("from_glue", from_glue), ("to_glue", to_glue), ("from", from_), ("to", to),
+                        ("first", first), ("adj", adj), ("image", image), ("svg", svg),
+                        ("crop", crop), ("fit", fit), ("fill_rect", fill_rect), ("locks", locks),
+                        ("descr", descr), ("title", title), ("hidden", hidden), ("tx_box", tx_box))
 
     def object_set(self, *, at: str, name: Optional[str] = None,
                    box: Optional[Sequence[float]] = None, rot: Optional[float] = None,
@@ -492,15 +541,15 @@ class Plan(_Plan):
                    adj: Optional[Mapping[str, Union[float, str]]] = None,
                    path: Optional[Union[str, Sequence[Path]]] = None,
                    custom: Optional[ObjectSetCustom] = None,
-                   fill: Optional[Union[Literal["none"], Color]] = None,
+                   fill: Optional[Union[str, Color]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None, html: Optional[str] = None,
-                   text: Optional[ObjectSetText] = None, from_glue: Optional[str] = None,
+                   text_block: Optional[ObjectSetTextBlock] = None, from_glue: Optional[str] = None,
                    to_glue: Optional[str] = None, from_: Optional[Sequence[float]] = None,
                    to: Optional[Sequence[float]] = None, first: Optional[Literal["h", "v"]] = None,
                    elbows: Optional[Sequence[Sequence[float]]] = None, image: Optional[str] = None,
-                   svg: Optional[str] = None, crop: Optional[Sequence[float]] = None,
+                   svg: Optional[str] = None, crop: Optional[Union[float, Sides]] = None,
                    fit: Optional[Literal["stretch", "tile"]] = None,
-                   fill_rect: Optional[Sequence[float]] = None,
+                   fill_rect: Optional[Union[float, Sides]] = None,
                    locks: Optional[Mapping[str, bool]] = None, descr: Optional[str] = None,
                    title: Optional[str] = None, hidden: Optional[bool] = None,
                    tx_box: Optional[bool] = None) -> "Plan":
@@ -509,7 +558,7 @@ class Plan(_Plan):
         Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `read()` shows.
 
         example:
-          plan.object_set(at="slide3/s17", box=[72, 72, 200, 60], fill={"hex": "#1F4E79"}, line="none")
+          plan.object_set(at="slide3/s17", box=[72, 72, 200, 60], fill="#1F4E79", line="none")
 
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
@@ -518,61 +567,68 @@ class Plan(_Plan):
           rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
           flip_h             boolean, optional. Mirrored left to right.
           flip_v             boolean, optional. Mirrored top to bottom.
-          geom               string, optional. A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3.
+          geom               string, optional. A preset shape by its name in OOXML, such as rect, round_rect, ellipse or right_arrow; for a connector straight_connector1, bent_connector3 or curved_connector3.
           adj                object of (number or string), optional. The preset's adjust values by name, as read shows adj: {"adj": 16667}; a string is a formula.
           path               string or list of object, optional. A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box.
             path[].d         string, required. The path as SVG path text.
-            path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
+            path[].fill      none|norm|lighten|lighten_less|darken|darken_less, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
             path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
           custom             object, optional. A freeform's connection sites and text rectangle, as `read(detail="full")` shows custom.
             custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
             custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
             custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
             custom.cxn       list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
-            custom.rect      list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
-          fill               object|"none", optional. "none", or a colour: {"scheme": "accent1"}, {"hex": "#FF0000"}. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
-            fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
-            fill.rgb         string, optional. RRGGBB without #: the form that takes mods.
-            fill.sys         string, optional. A system colour by its OOXML name, such as windowText.
-            fill.preset      string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+            custom.rect      object, optional. The text rectangle: its sides, each a place from the top left of box or a guide's name.
+              custom.rect.left number or string, required. The left side's place, or a guide's name.
+              custom.rect.top number or string, required. The same for the top side.
+              custom.rect.right number or string, required. The same for the right side, from the left of box too.
+              custom.rect.bottom number or string, required. The same for the bottom side, from the top of box too.
+          fill               string or object, optional. "none", or a colour: "#FF0000", {"scheme": "accent1"}. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+            fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|fol_hlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+            fill.sys         string, optional. A system colour by its name in OOXML, such as window_text.
+            fill.preset      string, optional. A named colour of OOXML, such as red or dk_blue.
             fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
             fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
-            fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
-            fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
-            fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-            fill.xml         string, optional. That fill's XML, as `read(detail="full")` shows it.
+            fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
+            fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+            fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
+            fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
-            line.w           number, optional. The width, in the plan's units.
-            line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
-            line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
+            line.width       number, optional. 0 or more, in the plan's units.
+            line.color       string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
+            line.dash        solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
-            line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
-            line.tail        arrowhead, optional. The same where the line ends (to).
+            line.begin       none|triangle|stealth|diamond|oval|arrow or object, optional. The arrowhead where the line starts (from): its name, which stands for {"arrow": name}, or "none".
+              line.begin.arrow none|triangle|stealth|diamond|oval|arrow, required. The arrowhead, or none.
+              line.begin.size small|medium|large or object, optional. The arrowhead's size, medium where the file states none; left out it stays. {"width", "length"} gives the two apart, as read shows them when they differ.
+                line.begin.size.width small|medium|large, optional. Across the line.
+                line.begin.size.length small|medium|large, optional. Along the line.
+            line.end         none|triangle|stealth|diamond|oval|arrow or object, optional. The same where the line ends (to). Its fields are those of line.begin.
           html               string, optional. The text, as read shows html (see help html).
-          text               object, optional. Properties of the text's frame; those left out keep their value.
-            text.anchor      t|ctr|b|just|dist, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
-            text.wrap        none|square, optional. square wraps lines at the shape's width, none does not.
-            text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
-              text.insets.left number, optional. The left side.
-              text.insets.top number, optional. The top side.
-              text.insets.right number, optional. The right side.
-              text.insets.bottom number, optional. The bottom side.
-            text.autofit     none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
-            text.font_scale  number, optional. The font size in percent of the text's own; only with autofit shrink.
-            text.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
-            text.vert        horz|vert|vert270|wordArtVert|eaVert|mongolianVert|wordArtVertRtl, optional. The direction the text runs in.
-            text.rot         number, optional. The text's rotation in the shape, in degrees.
-            text.num_col     integer, optional. The number of text columns, 1 to 16.
-            text.spc_col     number, optional. The space between columns, in the plan's units.
-            text.rtl_col     boolean, optional. Columns run right to left.
-            text.anchor_ctr  boolean, optional. The text is centred as a block, left to right.
-            text.upright     boolean, optional. The text stays upright when the shape is rotated.
-            text.vert_overflow overflow|ellipsis|clip, optional. What becomes of text below the shape.
-            text.horz_overflow overflow|clip, optional. What becomes of text beside the shape.
-            text.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
-            text.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
-            text.from_word_art boolean, optional. The text came from WordArt.
-            text.force_aa    boolean, optional. The text is always drawn with smooth edges.
+          text_block         object, optional. Properties of the text's frame; those left out keep their value.
+            text_block.valign top|middle|bottom|justify|distributed, optional. Where the text stands in the shape.
+            text_block.wrap  none|square, optional. square wraps lines at the shape's width, none does not.
+            text_block.insets number or object, optional. The space between the shape's sides and the text, in the plan's units: one number for all four, or an object; sides left out keep their value.
+              text_block.insets.left number, optional. The left side.
+              text_block.insets.top number, optional. The top side.
+              text_block.insets.right number, optional. The right side.
+              text_block.insets.bottom number, optional. The bottom side.
+            text_block.autofit none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+            text_block.font_scale number, optional. The font size in percent of the text's own; only with autofit shrink.
+            text_block.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
+            text_block.vert  horz|vert|vert270|word_art_vert|ea_vert|mongolian_vert|word_art_vert_rtl, optional. The direction the text runs in.
+            text_block.rot   number, optional. The text's rotation in the shape, in degrees.
+            text_block.num_col integer, optional. The number of text columns, 1 to 16.
+            text_block.spc_col number, optional. The space between columns, in the plan's units.
+            text_block.rtl_col boolean, optional. Columns run right to left.
+            text_block.anchor_ctr boolean, optional. The text is centred as a block, left to right.
+            text_block.upright boolean, optional. The text stays upright when the shape is rotated.
+            text_block.vert_overflow overflow|ellipsis|clip, optional. What becomes of text below the shape.
+            text_block.horz_overflow overflow|clip, optional. What becomes of text beside the shape.
+            text_block.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
+            text_block.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
+            text_block.from_word_art boolean, optional. The text came from WordArt.
+            text_block.force_aa boolean, optional. The text is always drawn with smooth edges.
           from_glue          string, optional. What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too.
           to_glue            string, optional. The same for a connector's end; give to too.
           from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
@@ -581,9 +637,9 @@ class Plan(_Plan):
           elbows             list of list of 2 numbers, optional. The corners [x, y] of an elbow connector, as read shows elbows.
           image              string, optional. A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it.
           svg                string, optional. An SVG file (or part) that newer PowerPoint draws in place of image; "none" removes it.
-          crop               list of 4 numbers, optional. [left, top, right, bottom] cut off the image, in percent of its size.
+          crop               number or object, optional. What is cut off the image at each side, in percent of its size: one number for all four, or an object; sides left out keep their value. Its fields are those of text_block.insets.
           fit                stretch|tile, optional. How the image fills the picture; tile is taken only where read shows it.
-          fill_rect          list of 4 numbers, optional. [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size.
+          fill_rect          number or object, optional. How far inside the picture's sides the image is drawn, in percent of the picture's size: one number for all four, or an object; sides left out keep their value. Its fields are those of text_block.insets.
           locks              object of booleans, optional. What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay.
           descr              string, optional. The alternative text; "" removes it.
           title              string, optional. The title of the alternative text; "" removes it.
@@ -593,7 +649,7 @@ class Plan(_Plan):
         return self._op("object.set", ("at", at), ("name", name), ("box", box), ("rot", rot),
                         ("flip_h", flip_h), ("flip_v", flip_v), ("geom", geom), ("adj", adj),
                         ("path", path), ("custom", custom), ("fill", fill), ("line", line),
-                        ("html", html), ("text", text), ("from_glue", from_glue),
+                        ("html", html), ("text_block", text_block), ("from_glue", from_glue),
                         ("to_glue", to_glue), ("from", from_), ("to", to), ("first", first),
                         ("elbows", elbows), ("image", image), ("svg", svg), ("crop", crop),
                         ("fit", fit), ("fill_rect", fill_rect), ("locks", locks), ("descr", descr),

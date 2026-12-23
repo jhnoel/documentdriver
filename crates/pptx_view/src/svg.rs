@@ -265,7 +265,7 @@ impl Svgw {
             }
             _ => {
                 self.attr("fill", "none");
-                self.attr("data-fill", &f.type_);
+                self.attr("data-fill", &cli::snake(&f.type_));
                 if self.o.full() && !f.xml.is_empty() {
                     self.attr("data-fill-xml", &f.xml);
                 }
@@ -292,7 +292,10 @@ impl Svgw {
             }
         } else if !l.fill_xml.is_empty() {
             self.attr("stroke", "none");
-            self.attr("data-stroke", &pptx_show::fill_type(&l.fill_xml));
+            self.attr(
+                "data-stroke",
+                &cli::snake(&pptx_show::fill_type(&l.fill_xml)),
+            );
             if self.o.full() {
                 self.attr("data-stroke-xml", &l.fill_xml);
             }
@@ -304,7 +307,7 @@ impl Svgw {
             self.num_attr("stroke-width", w);
         }
         if !l.dash.is_empty() {
-            self.attr("data-dash", &l.dash);
+            self.attr("data-dash", &pptx_show::token(pptx_show::DASH, &l.dash));
             if l.dash != "solid" {
                 self.attr("stroke-dasharray", "4 2");
             }
@@ -317,11 +320,11 @@ impl Svgw {
                 _ => "",
             };
             self.attr("stroke-linecap", linecap);
-            self.attr("data-cap", &l.cap);
+            self.attr("data-cap", &pptx_show::token(pptx_show::CAP, &l.cap));
         }
         for (a, marker, data) in [
-            (&l.head, "marker-start", "data-head"),
-            (&l.tail, "marker-end", "data-tail"),
+            (&l.head, "marker-start", "data-begin"),
+            (&l.tail, "marker-end", "data-end"),
         ] {
             let Some(a) = a else {
                 continue;
@@ -331,7 +334,7 @@ impl Svgw {
             if a.type_ != "none" {
                 self.attr(marker, &format!("url(#{id})"));
             }
-            self.attr(data, &arrow_string(a));
+            self.attr(data, &data_value(&pptx_show::arrow(a)));
         }
     }
 
@@ -340,7 +343,7 @@ impl Svgw {
         self.attr("id", &self.o.addr(&ob.id));
         self.attr("data-kind", &ob.kind);
         for (name, v) in [
-            ("data-type", &ob.type_),
+            ("data-type", &cli::snake(&ob.type_)),
             ("data-name", &ob.name),
             ("data-descr", &ob.descr),
             ("data-title", &ob.title),
@@ -360,17 +363,10 @@ impl Svgw {
             self.attr("data-tx-box", "1");
         }
         if let Some(ph) = &ob.ph {
-            self.attr("data-ph", &format!("{}:{}", ph.type_, ph.idx));
+            self.attr("data-ph", &format!("{}:{}", cli::snake(&ph.type_), ph.idx));
         }
         if let Some(g) = get(&ob.geom).as_deref() {
-            self.attr(
-                "data-geom",
-                if g.preset.is_empty() {
-                    "custom"
-                } else {
-                    &g.preset
-                },
-            );
+            self.attr("data-geom", &geom_name(g));
             if !g.adj.is_empty() {
                 let parts: Vec<String> = g
                     .adj
@@ -426,7 +422,7 @@ impl Svgw {
 
     /// pictureAttrs writes a picture's facts beyond its image part as data
     /// attributes, in the JSON view's values: data-svg, data-media and
-    /// data-svg-media (JSON), data-crop and data-fill-rect ("l t r b" in
+    /// data-svg-media (JSON), data-crop and data-fill-rect (JSON, in
     /// percent), data-fit and data-locks (JSON).
     pub(crate) fn picture_attrs(&mut self, p: &pptx_model::PicProps) -> gostd::Result<()> {
         if !p.svg.is_empty() {
@@ -440,7 +436,7 @@ impl Svgw {
                 );
             }
         }
-        let rect = |r: &[i64; 4]| r.map(pptx_show::percent).join(" ");
+        let rect = |r: &[i64; 4]| lossy(&pptx_show::rect(*r));
         if let Some(f) = &p.fill {
             if let Some(r) = &f.crop {
                 self.attr("data-crop", &rect(r));
@@ -771,27 +767,7 @@ impl Svgw {
             self.transform(b, false);
         }
         if self.o.full() {
-            if !t.anchor.is_empty() {
-                self.attr("data-anchor", &t.anchor);
-            }
-            if !t.wrap.is_empty() {
-                self.attr("data-wrap", &t.wrap);
-            }
-            if let Some(ins) = insets(t, &self.o) {
-                self.attr("data-insets", &ins.join(" "));
-            }
-            // The other body properties, as the JSON view's text object
-            // shows them.
-            let mut attrs = t.attrs.clone();
-            attrs.retain(|k, _| {
-                !["anchor", "wrap", "lIns", "tIns", "rIns", "bIns"].contains(&k.as_str())
-            });
-            let rest = pptx_show::Body {
-                attrs,
-                autofit: t.autofit.clone(),
-            };
-            let body = pptx_show::body_json(&rest, &mut |v| self.o.num(v));
-            self.attr("data-body", &lossy(&body));
+            self.attr("data-text-block", &lossy(&body_json(t, &self.o)));
         }
         self.b += ">";
         self.b += &t.html;
@@ -887,7 +863,7 @@ pub(crate) fn layout_entry(l: &pptx_model::LayoutInfo) -> Obj {
         e.set("name", l.name.as_str());
     }
     if l.has_type {
-        e.set("type", l.type_.as_str());
+        e.set("type", cli::snake(&l.type_));
     }
     e.set("master", l.master.as_str());
     e.with(

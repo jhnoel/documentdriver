@@ -76,24 +76,27 @@ Fields of object.add and object.set, as {} shows them:
   or path: the SVG subset M L H V C Q Z (absolute or relative; no arcs),
   relative to the box, or a list of {{d, fill, stroke}}; custom (--detail
   full) sets the sites (cxn) and text rectangle (rect).
-  fill and line: "none", a colour {{"scheme": "accent1"}} or {{"hex":
-  "#FF0000"}}, line {{w, color, dash, cap, head, tail}}. mods changes a
-  scheme colour (or an rgb one), in order: {{"scheme": "accent1", "mods":
-  [{{"lumMod": 75000}}]}} is accent1 at 75% luminance. Its numbers are the
-  file's: a percentage in thousandths (75000 is 75%), a hue in 60000ths of
-  a degree; inv, gray, comp, gamma and invGamma are names without a number.
+  fill: "none" or a colour: "#FF0000", {{"scheme": "accent1"}}, or either
+  changed by mods, in order: {{"scheme": "accent1", "mods":
+  [{{"lum_mod": 75000}}]}} is accent1 at 75% luminance. A mod's number is
+  the file's: a percentage in thousandths (75000 is 75%), a hue in 60000ths
+  of a degree; inv, gray, comp, gamma and inv_gamma are names without a
+  number.
+  line: "none" or {{width, color, dash, cap, begin, end}}; begin and end are
+  the arrowheads, "triangle" or {{"arrow": "triangle", "size": "large"}}.
   Connectors: from, to (points), first (h or v), from_glue and to_glue
   ("s12:3": object on the same slide and site index; "$name:1"; "none").
   Pictures: image (a PNG, JPEG or GIF file, or a part as shown), svg (an
   SVG file with image as its fallback, or none), crop, fit, fill_rect,
   locks.
-  descr, title, hidden, tx_box (shapes), and text: the body properties
-  {} shows (anchor, wrap, insets, autofit
-  none|shape|shrink, vert, num_col, ...). insets is [left, top, right,
-  bottom] -- not CSS order -- or {{"left","top","right","bottom"}} with
-  any subset (the rest keep their shown values). Insets that leave no
-  room for text (left+right >= width or top+bottom >= height) apply
-  but report the inset-overflow hazard.
+  descr, title, hidden, tx_box (shapes), and text_block: the properties of
+  the text's frame {} shows (valign, wrap, insets,
+  autofit, vert, num_col, ...). Insets that leave no room for text
+  (left+right >= width or top+bottom >= height) apply but report the
+  inset-overflow hazard.
+  Four-sided values (insets, crop, fill_rect) are one number for all four
+  sides or {{"left", "top", "right", "bottom"}}; sides left out keep their
+  value.
 html is the text body in the HTML {} shows (<p>, <ul> with
 <li data-char="•">, <ol> with <li data-type="arabicPeriod">, <b>, <i>,
 <u>, <s>, <a href>, <br>, <span style>, lang and data-* attributes).
