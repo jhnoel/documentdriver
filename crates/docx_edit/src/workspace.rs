@@ -29,6 +29,9 @@ pub struct Workspace {
     pub(crate) joins: RefCell<Vec<Join>>,
     /// made are the keys of the parts this plan added (DropUnused).
     pub(crate) made: RefCell<HashSet<String>>,
+    /// released are the relationship ids of the headers and footers that
+    /// sections stopped naming (release_story).
+    pub(crate) released: RefCell<HashSet<String>>,
     /// implied are the elements operations made as side effects
     /// (MarkImplied).
     pub(crate) implied: RefCell<HashSet<Node>>,
@@ -75,6 +78,7 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         reg: OnceCell::new(),
         joins: Default::default(),
         made: Default::default(),
+        released: Default::default(),
         implied: Default::default(),
         splits: Default::default(),
         copied: Default::default(),
