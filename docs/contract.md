@@ -62,7 +62,9 @@ here as its exception.
   nonconformity (`invalid_output`) and nothing else (chapter 7).
 - **P4 One meaning.** An input form is accepted when it can mean one
   thing and refused when it can mean two; nothing is guessed. Every
-  value has one shown form. A name or selection that matches several
+  value has one shown form, and that form is the only one this page,
+  help and results use. Another spelling of it that an agent is likely
+  to write is an alias (3.6). A name or selection that matches several
   things is `ambiguous`, never "the first".
 - **P5 `read`'s forms are `apply`'s forms.** Whatever `read` shows, a
   plan takes in that form, and sending it back unchanged writes
@@ -363,6 +365,25 @@ for a value that is itself compound (`line`, `borders`, `text_block`).
   document. A stored link of another kind is shown as stored in a JSON
   field and kept when sent back unchanged where it is; as a new value it
   is `invalid_operation`. In HTML: 6.4.
+
+### 3.6 Aliases of spelling
+
+The contract is one model. An alias is another spelling of something it
+has: the name of an operation, field, flag, command or value, or a value
+written with other case, `-` for `_`, or without its `#` or leading
+slash.
+
+- An alias is taken silently where its meaning is certain, and replaced
+  by the standard form before anything else runs: the result is byte for
+  byte that of the standard form, and results, errors and help show only
+  the standard form.
+- What would need logic, a shape or a default of its own is not an alias
+  and is refused: another way to count, another shape for a value, a
+  form that could mean two things (a bare number for a slide, which
+  could be its address or its place).
+- Aliases are not taught: no help page or example uses one. `help
+  aliases` lists them, from the tables the program maps with. One that
+  is listed stays; adding one is a loosening (chapter 12).
 
 ## 4. Addresses
 
@@ -686,8 +707,7 @@ documentdriver docx xml      <file> [<part>|<address>]
   of than the original, the rule by which `apply` refuses. It exits 0
   whether or not the file is valid.
 - `xml` lists the parts (`{"base","parts":[{"name","content_type",
-  "size"}]}`), or prints one part's bytes (the part named with
-  its leading slash), or the `<w:p>` of the paragraph with that address.
+  "size"}]}`), or prints one part's bytes, or the `<w:p>` of the paragraph with that address.
 
 ### 8.3 Addresses
 
