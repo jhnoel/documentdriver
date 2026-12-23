@@ -183,6 +183,52 @@ fn a_shared_story_left_as_it_is_stays_shared() {
     }
 }
 
+/// A change of a footer whose paragraphs have no address is one of each
+/// section that names it, a copy made for one section of that one only.
+#[test]
+fn a_shared_story_is_reported_for_each_section() {
+    let foot = format!("<w:p><w:r><w:t>Foot</w:t></w:r>{LATE}</w:p>");
+    let boxed = format!(
+        r#"<w:p><w:r><w:t>Foot</w:t></w:r><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>{foot}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"#
+    );
+    // A text box that is the footer's second drawing until the first goes.
+    let second = r#"<w:p w14:paraId="1B000001"><w:ins w:id="41" w:author="Bea" w:date="2020-01-01T00:00:00Z"><w:r><w:pict/></w:r></w:ins><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent><w:p w14:paraId="1B000002"/></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"#.to_string();
+    let accept = r#""revision.accept","all":true"#;
+    for (foot, op, want) in [
+        (&foot, accept, &[1, 2, 3][..]),
+        (&boxed, accept, &[1, 2, 3]),
+        (&second, r#""revision.reject","all":true"#, &[1, 2, 3]),
+        (
+            &foot,
+            r#""footer.set","at":"section:1","html":"<p>Own</p>""#,
+            &[1],
+        ),
+        (
+            &foot,
+            r#""footer.set","at":"section:final","html":"<p>Own</p>""#,
+            &[3],
+        ),
+    ] {
+        let (_dir, input) = sections_doc(3, foot);
+        let base = docx_read::source_hash(&read_file(&input));
+        let plan = format!(
+            r#"{{"base":"{base}","author":"Ann","change_mode":"direct","ops":[{{"op":{op}}}]}}"#
+        );
+        let opt = crate::Options {
+            view: view_opt(),
+            ..Default::default()
+        };
+        let r = run_text(&input, &plan, opt).unwrap();
+        let (before, after) = (&r.stories_before, &r.stories_after);
+        assert!(
+            before.len() == 3 && before[&1] == before[&2] && before[&1] == before[&3],
+            "{op}: the sections do not show one story before: {before:x?}"
+        );
+        let changed: Vec<i64> = (1..=3).filter(|n| before.get(n) != after.get(n)).collect();
+        assert_eq!(changed, want, "{op}");
+    }
+}
+
 /// The copy made for a section the same plan split off goes with the split.
 #[test]
 fn a_copy_made_and_dropped_in_one_plan() {

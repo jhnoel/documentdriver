@@ -265,7 +265,17 @@ func partitionSections(b *tree.Node) [][]*tree.Node {
 	return sections
 }
 
-// emitChromeSlot writes slot's header or footer element and its region into out.
+// shownStory is a header or footer part the markup shows already: the
+// number of its element (SameStory), and whether the part is blank.
+type shownStory struct {
+	number int
+	blank  bool
+}
+
+// emitChromeSlot writes slot's header or footer element and its region into
+// out. Under Options.StoriesOnce, a part the markup shows already is not
+// rendered again: its element is empty, names the first one unless the part
+// is blank, its region lists no paragraphs, and no text boxes follow it.
 func (r *renderer) emitChromeSlot(slot ChromeSlot, n int, html *strings.Builder, out *Rendered) {
 	tag, kind := "header", RegionHeader
 	if slot.Scope != "hdr" {
@@ -275,22 +285,37 @@ func (r *renderer) emitChromeSlot(slot ChromeSlot, n int, html *strings.Builder,
 	if slot.Kind == "first" || slot.Kind == "even" {
 		kindAttr = ` data-kind="` + slot.Kind + `"`
 	}
-	inner, paras, blank, ctx := r.renderChromeInner(slot.Part)
-	var boxes string
+	var inner, boxes string
+	var paras []*tree.Node
 	var blocks []Block
-	if !blank {
-		boxes, blocks = ctx.boxAsides(paras, map[*tree.Node]bool{})
-		if r.agent {
-			r.docSink.add(ctx.sink)
+	first, again := r.stories[slot.Part]
+	blank := first.blank
+	if !again {
+		var ctx *partCtx
+		inner, paras, blank, ctx = r.renderChromeInner(slot.Part)
+		if !blank {
+			boxes, blocks = ctx.boxAsides(paras, map[*tree.Node]bool{})
+			if r.agent {
+				r.docSink.add(ctx.sink)
+			}
 		}
+	}
+	if !again || blank {
+		r.storyCount++
+	}
+	if r.opt.StoriesOnce && !again {
+		r.stories[slot.Part] = shownStory{r.storyCount, blank}
 	}
 	if html.Len() > 0 {
 		html.WriteByte('\n')
 	}
 	start := html.Len()
-	if blank {
+	switch {
+	case blank:
 		html.WriteString("<" + tag + kindAttr + "></" + tag + ">")
-	} else {
+	case again:
+		html.WriteString("<" + tag + kindAttr + " " + SameStory + `="` + itoa(first.number) + `"></` + tag + ">")
+	default:
 		html.WriteString("<" + tag + kindAttr + ">\n" + inner + "\n</" + tag + ">")
 	}
 	out.Regions = append(out.Regions, Region{Kind: kind, Start: start, End: html.Len(), Part: slot.Part, Section: n, Paragraphs: paras})

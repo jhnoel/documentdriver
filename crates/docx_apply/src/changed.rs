@@ -52,7 +52,9 @@ pub(crate) fn paragraphs_by_id(
     d: &Rc<docx_model::Document>,
     opt: &docx_view::Options,
 ) -> gostd::Result<(Paragraphs, Rc<Rendered>)> {
-    let r = docx_view::render_agent(d, docx_view::View::Markup, &agent_options(opt))?;
+    let mut opt = agent_options(opt);
+    opt.stories_once = true; // shownElements reads the others from it
+    let r = docx_view::render_agent(d, docx_view::View::Markup, &opt)?;
     let (shown, stories) = shown_elements(&r.html);
     let index = d.para_ids();
     let mut out = Paragraphs {
@@ -126,10 +128,12 @@ fn cut(html: &str, start: i64, end: i64) -> &[u8] {
 /// boxes that follow a note, header or footer count as part of it. The
 /// markup is parsed once by the shared HTML front end (htmlx, Aside for
 /// the notes), and each piece is the markup between a node's Start and
-/// its End or Off, so the tree needs no text nodes. A repeated address keeps its first element (a header
-/// rendered for each section that uses it). Markup the front end
-/// refuses, or a paragraph no end tag of its own closed, gives no entry,
-/// so it is judged by its bytes.
+/// its End or Off, so the tree needs no text nodes. A repeated address
+/// keeps its first element. What read shows of a header or footer is its
+/// tag, its data-kind and the hash of what is in it and its text boxes,
+/// which an element standing for one already shown (view.SameStory) takes
+/// from that one. Markup the front end refuses, or a paragraph no end tag
+/// of its own closed, gives no entry, so it is judged by its bytes.
 pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64, Sum>) {
     struct Frame {
         n: Rc<htmlx::Node>,
@@ -150,7 +154,10 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
     };
     let notes = note_reads(html, &root);
     let mut buf = Vec::new(); // reused: one paragraph's read at a time
-    let mut story: BTreeMap<i64, Vec<u8>> = BTreeMap::new();
+    // By section, the tag and kind of each header or footer it shows, with
+    // its story's index in inside.
+    let mut used: BTreeMap<i64, Vec<(String, Option<usize>)>> = BTreeMap::new();
+    let mut inside: Vec<Sum> = Vec::new(); // by the header's or footer's number less one
     let mut section = 0;
     let mut stack = vec![Frame {
         n: root,
@@ -165,17 +172,28 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
                 .unwrap_or(0);
         }
         if (is_tag(&n, "header") || is_tag(&n, "footer")) && section > 0 {
-            story
-                .entry(section)
-                .or_default()
-                .extend(unaddressed_read(html, &n, Some(&notes)));
+            let at = match n.attr(docx_view::SAME_STORY) {
+                None => {
+                    inside.push(read_sum(&unaddressed_read(html, &n, Some(&notes))));
+                    Some(inside.len() - 1)
+                }
+                Some(same) => gostd::strconv::atoi(same)
+                    .ok()
+                    .and_then(|i| (i as usize).checked_sub(1)),
+            };
+            let kind = n.attr("data-kind").unwrap_or_default();
+            let head = format!("{}\0{kind}\0", n.tag);
+            used.entry(section).or_default().push((head, at));
         }
-        if is_tag(&n, "aside") && parent.as_ref().is_some_and(|p| is_tag(p, "section")) {
+        if is_tag(&n, "aside")
+            && parent.as_ref().is_some_and(|p| is_tag(p, "section"))
+            && let Some(last) = inside.last_mut()
+        {
             // A text box of the header or footer before it.
-            story
-                .entry(section)
-                .or_default()
-                .extend(unaddressed_read(html, &n, None));
+            let mut read = Vec::new();
+            add_sum(&mut read, *last);
+            read.extend(unaddressed_read(html, &n, None));
+            *last = read_sum(&read);
         }
         if is_paragraph_tag(&n.tag)
             && let Some(id) = n.attr("id")
@@ -207,11 +225,26 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
     }
     (
         out,
-        story
-            .into_iter()
-            .map(|(n, read)| (n, read_sum(&read)))
+        used.into_iter()
+            .map(|(n, uses)| {
+                let mut read = Vec::new();
+                for (head, at) in uses {
+                    read.extend_from_slice(head.as_bytes());
+                    if let Some(sum) = at.and_then(|at| inside.get(at)) {
+                        add_sum(&mut read, *sum);
+                    }
+                }
+                (n, read_sum(&read))
+            })
             .collect(),
     )
+}
+
+/// Appends the hash sum to read.
+fn add_sum(read: &mut Vec<u8>, sum: Sum) {
+    for half in sum {
+        read.extend_from_slice(&half.to_ne_bytes());
+    }
 }
 
 /// noteReads returns, by note (noteKey), what read shows of each note
@@ -252,7 +285,8 @@ pub(crate) fn note_key(kind: &str, id: &str) -> String {
 }
 
 /// unaddressedRead is what read shows of element n of html outside its
-/// addressed paragraphs: its markup with each paragraph that has an id
+/// addressed paragraphs: its markup, a header's or footer's without its
+/// start tag, with each paragraph that has an id
 /// replaced by that id (the paragraph is judged under its own address),
 /// then the reads in notes of the notes referenced outside those
 /// paragraphs (appendNoteReads; none when notes is nil). An element
@@ -266,7 +300,11 @@ pub(crate) fn unaddressed_read(
         return b"unknown\0".to_vec();
     }
     let mut buf = b"story\0".to_vec();
-    let mut from = n.start;
+    let mut from = if is_tag(n, "header") || is_tag(n, "footer") {
+        n.off
+    } else {
+        n.start
+    };
     let mut stack = vec![n.clone()];
     while let Some(e) = stack.pop() {
         if !Rc::ptr_eq(&e, n)
