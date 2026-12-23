@@ -676,7 +676,8 @@ them per operation.
 - **Values that are not OOXML tokens**, matched exactly as spelled, as
   every enumerated value is: paragraph `alignment` `left`, `center`,
   `right`, `justify`; `line_spacing` `mode` `multiple`, `exact`,
-  `at_least`; `width` `unit` `auto`, `points`, `percent`; `height_rule`
+  `at_least`; `width` `unit` `auto`, `points`, `percent` (`pt` and
+  `percentage` are taken as `points` and `percent`); `height_rule`
   `auto`, `at_least`, `exact`; `page_size` `letter`, `legal`, `a4`, `a3`,
   `a5`; a header's or footer's `kind` `default` (the one meant when left
   out), `first`, `even`; a comment's `status` `open`, `resolved`.
