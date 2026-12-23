@@ -52,7 +52,7 @@ A plan for a new document:
   {{"op": "paragraph.insert", "at": "{BLANK_PARAGRAPH}", "position": "after",
    "html": ["First.", "Second."], "as": "text"}},
   {{"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
-   "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}}
+   "cells": [["Rent", "1200"]]}}
 ]}}
 
 --html takes the dialect {read} shows ({html}).

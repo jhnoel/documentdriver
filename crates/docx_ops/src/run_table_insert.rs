@@ -12,17 +12,37 @@ pub struct InsertTable {
     pub at: ParagraphAddress,
     #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "rows", doc = "1 to 100.")]
-    pub rows: Whole,
-    #[tag(json = "columns", doc = "1 to 100.")]
-    pub columns: Whole,
     #[tag(
         json = "cells",
         default_ = "null",
         chars = "xml",
-        doc = "The cells' content, a list for each row: inline HTML. Cells left out are empty."
+        doc = "The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty."
     )]
     pub cells: Option<Vec<Vec<String>>>,
+    #[tag(
+        json = "rows",
+        default_ = "null",
+        doc = "The number of rows of an empty table, 1 to 100. Leave it out with cells."
+    )]
+    pub rows: Option<Whole>,
+    #[tag(
+        json = "columns",
+        default_ = "null",
+        doc = "The number of columns of an empty table, 1 to 100. Leave it out with cells."
+    )]
+    pub columns: Option<Whole>,
+    #[tag(
+        json = "column_widths",
+        default_ = "null",
+        doc = "One width for each column, above 0, at most 1584."
+    )]
+    pub column_widths: Option<Vec<Points>>,
+    #[tag(
+        json = "header",
+        default_ = "null",
+        doc = "Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header)."
+    )]
+    pub header: Option<bool>,
     #[tag(
         json = "as",
         default_ = "null",
@@ -59,7 +79,20 @@ fn only_markers(ref_: Option<Node>) -> bool {
 }
 
 impl InsertTable {
-    /// Run inserts a rows x columns table before or after a paragraph of the
+    /// size is the number of rows and columns: those of cells, else those
+    /// given; 0 for one that neither says.
+    pub(crate) fn size(&self) -> (i64, i64) {
+        let given = |n: Option<Whole>| n.map_or(0, Whole::int);
+        match &self.cells {
+            Some(cells) => (
+                cells.len() as i64,
+                cells.iter().map(Vec::len).max().unwrap_or(0) as i64,
+            ),
+            None => (given(self.rows), given(self.columns)),
+        }
+    }
+
+    /// Run inserts a table (its size from cells, or rows and columns) before or after a paragraph of the
     /// body or of a table cell (table_structure.rs insert), its cells filled
     /// row by row with the inline content of cells (the build lowering,
     /// build.NewTable and build.Inline). Every cell paragraph gets its id at
@@ -93,7 +126,7 @@ impl InsertTable {
                 ));
             }
         };
-        let (rows, cols) = (self.rows.int(), self.columns.int());
+        let (rows, cols) = self.size();
         let mut contents = vec![ParagraphHTML::default(); (rows * cols) as usize];
         for (r, row) in self.cells.iter().flatten().enumerate() {
             for (k, s) in row.iter().enumerate() {
@@ -119,7 +152,9 @@ impl InsertTable {
         let core = ws.core();
         let label = format!("table.insert at {id}");
         let anchor = core.range(&part, &label, p, p)?;
-        let (tbl, paras) = docx_build::new_table(&anchor, c, rows, cols)?;
+        let widths: Vec<i64> = self.column_widths.iter().flatten().map(|w| w.0).collect();
+        let header = self.header == Some(true);
+        let (tbl, paras) = docx_build::new_table(&anchor, c, rows, cols, &widths, header)?;
         anchor
             .place_at(c, tbl, ref_)
             .map_err(|err| misplaced(err, &id, c))?;

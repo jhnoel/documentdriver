@@ -9,7 +9,7 @@
 {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "format": "decimal"}
 {"op": "equation.replace", "at": "0A1B2C3D/equation:1", "latex": "\\frac{a}{b}"}
 {"op": "equation.delete", "at": "0A1B2C3D/equation:1"}
-{"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
+{"op": "table.insert", "at": "0A1B2C3D", "position": "after", "cells": [["Item", "Cost"], ["Rent", "1200"]], "header": true}
 {"op": "table.delete", "at": "table:1"}
 {"op": "table.format", "at": "table:1", "alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}
 {"op": "row.insert", "at": "table:1/row:2", "position": "after", "count": 1}

@@ -85,6 +85,55 @@ fn copied_container_namespaces() {
     }
 }
 
+/// The counts of a new table come from its cells, and rows and columns may
+/// only repeat them.
+#[test]
+fn insert_table_counts_and_header() {
+    let op = |rest: &str| {
+        format!(r#"{{"op":"table.insert","at":"0000000A","position":"after",{rest}}}"#)
+    };
+    let new = |rest: &str| {
+        let got = after(GRID_BODY, DIRECT, &op(rest)).unwrap_or_else(|e| panic!("{rest}: {e}"));
+        got.split_once("</w:tbl>").unwrap().0.to_string()
+    };
+    let got = new(r#""cells":[["a","b"],["c"]],"column_widths":[72,144.5],"header":true"#);
+    assert_eq!(
+        (got.matches("<w:tr>").count(), got.matches("<w:tc>").count()),
+        (2, 4),
+        "{got}"
+    );
+    assert!(
+        got.contains(r#"<w:gridCol w:w="1440"/><w:gridCol w:w="2890"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>"#),
+        "{got}"
+    );
+    assert_eq!(got.matches("tblHeader").count(), 1, "{got}");
+    let got = new(r#""rows":3,"columns":1"#);
+    assert_eq!(got.matches("<w:tc>").count(), 3, "{got}");
+    new(r#""rows":1,"columns":2,"cells":[["a","b"]]"#);
+    for (rest, path) in [
+        (r#""rows":2"#, "ops[0].columns"),
+        (r#""header":true"#, "ops[0].cells"),
+        (r#""cells":[]"#, "ops[0].cells"),
+        (r#""cells":[[]]"#, "ops[0].cells"),
+        (r#""rows":3,"cells":[["a"]]"#, "ops[0].rows"),
+        (r#""columns":3,"cells":[["a"]]"#, "ops[0].columns"),
+        (
+            r#""cells":[["a"]],"column_widths":[1,2]"#,
+            "ops[0].column_widths",
+        ),
+        (
+            r#""cells":[["a"]],"column_widths":[0]"#,
+            "ops[0].column_widths[0]",
+        ),
+    ] {
+        assert_eq!(
+            after(GRID_BODY, DIRECT, &op(rest)),
+            Err(format!("invalid_operation {path}")),
+            "{rest}"
+        );
+    }
+}
+
 /// A table inserted after the last paragraph of a cell is followed by a
 /// new one, also with a bookmark's end behind the paragraph; tracked it is
 /// refused in both cases.

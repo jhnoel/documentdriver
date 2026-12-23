@@ -600,5 +600,9 @@ fn insert_table_mode_laws() {
             r#"{{"op":"table.insert","at":"{last}","position":"before","rows":1,"columns":1}}"#
         )];
         table_suite("table.insert before", ModeClass::AcceptAuthored, &before).check(input);
+        let header = [format!(
+            r#"{{"op":"table.insert","at":"{first}","position":"after","cells":[["one","two"],["three"]],"column_widths":[72,144.5],"header":true}}"#
+        )];
+        table_suite("table.insert header", ModeClass::AcceptAuthored, &header).check(input);
     });
 }

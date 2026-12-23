@@ -525,13 +525,31 @@ pub(crate) fn split_cell_rules() -> Vec<Rule> {
 pub(crate) fn insert_table_rules() -> Vec<Rule> {
     vec![
         rule_x(
-            "table.insert dimensions must be 1..100",
+            "table.insert needs cells, or rows and columns for an empty table: 1 to 100 of each",
             |t: &InsertTable| {
-                let msg = "table.insert dimensions must be 1..100";
-                if bad_count(t.rows) {
-                    return Some(fault(msg, "rows"));
+                let (rows, columns) = t.size();
+                let out = |n: i64| !(1..=100).contains(&n);
+                if t.cells.is_some() {
+                    return (out(rows) || out(columns)).then(|| {
+                        fault(
+                            format!("cells must have 1 to 100 rows of at most 100 cells, not {rows} rows and {columns} columns"),
+                            "cells",
+                        )
+                    });
                 }
-                bad_count(t.columns).then(|| fault(msg, "columns"))
+                if t.rows.is_none() && t.columns.is_none() {
+                    return Some(fault(
+                        "table.insert needs cells, a list of rows, or rows and columns for an empty table",
+                        "cells",
+                    ));
+                }
+                [("rows", t.rows, rows), ("columns", t.columns, columns)]
+                    .into_iter()
+                    .find(|&(_, _, n)| out(n))
+                    .map(|(field, given, _)| match given {
+                        Some(_) => fault(format!("{field} must be 1 to 100"), field),
+                        None => fault(format!("an empty table needs {field} too, 1 to 100"), field),
+                    })
             },
             r#"{"op":"table.insert","at":"0000000A","position":"after","rows":0,"columns":2}"#,
         ),
@@ -542,54 +560,47 @@ pub(crate) fn insert_table_rules() -> Vec<Rule> {
             r#"{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"as":"t/1"}"#,
         ),
         rule_x(
-            "cells has at most rows rows",
+            "rows and columns, when given with cells, are the numbers of rows and columns cells has",
             |t: &InsertTable| {
-                let n = t.cells.as_ref()?.len() as i64;
-                let rows = t.rows.int();
-                if n <= rows {
-                    return None;
-                }
-                let to = if n - rows > 1 {
-                    format!(" to row {n}")
-                } else {
-                    String::new()
-                };
-                Some(fault(
-                    format!(
-                        "cells has {n} rows but the table has {rows}: remove cells[{rows}..] (row {}{to})",
-                        rows + 1
-                    ),
-                    "cells",
-                ))
+                t.cells.as_ref()?;
+                let (rows, columns) = t.size();
+                [("rows", t.rows, rows), ("columns", t.columns, columns)]
+                    .into_iter()
+                    .find_map(|(field, given, has)| {
+                        let given = given?.int();
+                        (given != has).then(|| {
+                            fault(
+                                format!("{field} is {given}, but cells has {has} {field}: leave {field} out, or write the other cells"),
+                                field,
+                            )
+                        })
+                    })
             },
             r#"{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"cells":[["a"],["b"],["c"]]}"#,
         ),
         rule_x(
-            "each row of cells has at most columns cells",
+            "column_widths has one width, above 0 and at most 1584 points, for each column",
             |t: &InsertTable| {
-                let columns = t.columns.int();
-                let (i, row) = t
-                    .cells
-                    .as_ref()?
+                let widths = t.column_widths.as_ref()?;
+                let columns = t.size().1;
+                if widths.len() as i64 != columns {
+                    return Some(fault(
+                        format!(
+                            "column_widths has {} widths, but the table has {columns} columns",
+                            widths.len()
+                        ),
+                        "column_widths",
+                    ));
+                }
+                let i = widths
                     .iter()
-                    .enumerate()
-                    .find(|(_, row)| row.len() as i64 > columns)?;
-                let n = row.len() as i64;
-                let to = if n - columns > 1 {
-                    format!(" to column {n}")
-                } else {
-                    String::new()
-                };
+                    .position(|w| w.0 <= 0 || over_length(Some(w)))?;
                 Some(fault(
-                    format!(
-                        "cells[{i}] (row {}) has {n} cells but the table has {columns} columns: remove cells[{i}][{columns}..] (column {}{to})",
-                        i + 1,
-                        columns + 1
-                    ),
-                    format!("cells[{i}]"),
+                    "a column's width is above 0 and at most 1584 points",
+                    format!("column_widths[{i}]"),
                 ))
             },
-            r#"{"op":"table.insert","at":"0000000A","position":"after","rows":2,"columns":1,"cells":[["a"],["b","c"]]}"#,
+            r#"{"op":"table.insert","at":"0000000A","position":"after","cells":[["a","b"]],"column_widths":[72]}"#,
         ),
     ]
 }
