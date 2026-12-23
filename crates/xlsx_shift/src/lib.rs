@@ -58,3 +58,6 @@ pub use sqref::*;
 pub use table::*;
 pub use unlexed::*;
 pub use workbook::*;
+
+#[cfg(test)]
+mod sharedindex_test;

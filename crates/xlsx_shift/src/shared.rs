@@ -36,8 +36,9 @@ pub struct SharedCell {
 /// shifted master text and ref; Split gives the first part the group's si
 /// and each later part nextSI, nextSI+1, ... in group order, its own
 /// master (the part's first member in row-major order) with the part's
-/// text and ref (an si past the schema's unsigned 32 bits is Refused);
-/// Unshare and Split's Children become plain formulas.
+/// text and ref, or plain formulas when no si is left for it
+/// (sml.MaxSharedIndex); Unshare and Split's Children become plain
+/// formulas.
 /// Members a delete removes are absent from the answer. Stats.Adjusted
 /// counts the texts written that differ from what the member read
 /// before (a master's text, a child written out); RefErrors the cells
@@ -135,18 +136,21 @@ pub fn plan_shared(
             Ok(())
         };
         for (i, part) in d.parts.into_iter().enumerate() {
+            let gained = part.same.then_some(part.ref_error);
             let mut si = g.si;
             if i > 0 {
-                if !(0..=u32::MAX as i64).contains(&next_si) {
-                    return Err(Refused {
-                        construct:
-                            "a shared formula group, and no group index is left for its parts"
-                                .into(),
+                if !(0..=xlsx_sml::MAX_SHARED_INDEX).contains(&next_si) {
+                    for &c in &part.members {
+                        let cell = SharedCell {
+                            text: translate(&part.text, part.master, c)?,
+                            ..Default::default()
+                        };
+                        record(c, cell, gained)?;
                     }
-                    .into());
+                    continue;
                 }
                 si = next_si;
-                next_si += 1;
+                next_si = next_si.wrapping_add(1);
             }
             for &c in &part.members {
                 let mut cell = SharedCell {
@@ -159,7 +163,7 @@ pub fn plan_shared(
                     (cell.master, cell.ref_, cell.text) =
                         (true, part.ref_.string(), part.text.clone());
                 }
-                record(c, cell, part.same.then_some(part.ref_error))?;
+                record(c, cell, gained)?;
             }
         }
         for child in d.children {

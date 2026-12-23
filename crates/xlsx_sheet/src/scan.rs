@@ -574,7 +574,7 @@ impl<'a> Scanner<'_, 'a> {
                 }
                 "ref" => f.ref_ = value.into_owned(),
                 "si" => {
-                    let si = xlsx_sml::parse_index(&value);
+                    let si = xlsx_sml::parse_shared_index(&value);
                     (f.si, f.siok) = (si.unwrap_or(0), si.is_some());
                 }
                 "dt2D" => f.dt2_d = on(&value),
