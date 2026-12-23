@@ -115,7 +115,12 @@ impl DocumentSetProperties {
             ooxml_coreprops::relate(&pkg, &core, rel, name)
         };
         match ooxml_coreprops::set(&pkg, &core, &self.values(), &mut add_part) {
-            Ok(_) => Ok(()),
+            Ok(changed) => {
+                if changed {
+                    env.changed_document();
+                }
+                Ok(())
+            }
             Err(e) => {
                 let r = e.with_as(|ce: &cli::Error| Rejection {
                     detail: ce.detail.clone(),

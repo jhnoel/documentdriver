@@ -204,6 +204,7 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
     ),
     "xlsx": (
         ("`documentdriver xlsx help <op>`", "`xlsx.help(op)`"),
+        ("read --detail styles", "`read(detail=\"styles\")`"),
         ("read --kind comments", "`read(kind=\"comments\")`"),
     ),
 }

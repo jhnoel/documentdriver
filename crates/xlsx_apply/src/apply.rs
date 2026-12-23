@@ -236,7 +236,7 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
             first_op.entry(k).or_insert(i);
         }
         res.deleted
-            .append(&mut org.step(&op.name, &env, &ws, gone_tables)?);
+            .append(&mut org.step(&op.name, &env, gone_tables));
         let units = units.get_or_insert_with(|| {
             res.units
                 .iter()
@@ -248,6 +248,7 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
             if let Some(&j) = units.get(&u.id) {
                 // A range is link-only while every report of it is.
                 u.link = u.link && res.units[j].link;
+                u.shows = u.shows.or(res.units[j].shows);
                 res.units[j] = u;
                 continue;
             }
@@ -267,7 +268,7 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     // #REF! (ruling C15).
     let ref_errs = keep_held(&ws, ref_errs.into_ids());
     let (deleted, mut remade) = output_lacks(&ws, std::mem::take(&mut res.deleted))?;
-    res.deleted = shown_lines(&input, deleted)?;
+    res.deleted = deleted_in_order(&input, shown_lines(&input, deleted)?, &read_options())?;
     let dangling = dangling_hazards(&ws, &gone);
     opt.mark("operations done");
     ws.finish()
@@ -283,8 +284,9 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
         return Ok(res);
     }
     changed.sort();
-    let stale = ws.recalc_requested();
+    // The output asks for it when a plan or the input did.
     let input_stale = ws.input_full_calc();
+    let stale = ws.recalc_requested() || input_stale;
     let scope = Scope {
         parts: changed,
         copies,
@@ -293,12 +295,12 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     // report completes the result from the output's bytes. It runs before they
     // are written: when it fails, no file has changed.
     let mut report = |res: &mut ApplyResult, output: &Rc<Vec<u8>>| -> Result<()> {
-        finish_units(res, output)?;
+        finish_units(res, output, &input, &org)?;
         if moved && several {
             remade = with_moved(std::mem::take(&mut remade), &res.units);
         }
         if several {
-            drop_same_reads(res, &input, output)?;
+            drop_same_reads(res, &input, output, &org)?;
         }
         drop_unread(res, &input, &remade)
     };

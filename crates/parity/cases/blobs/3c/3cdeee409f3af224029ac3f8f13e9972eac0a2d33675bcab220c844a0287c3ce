@@ -1,0 +1,23 @@
+sheet.delete
+
+Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet, which stands for its names and tables; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
+
+example:
+  {"op": "sheet.delete", "at": "sheet:Notes"}
+
+fields:
+  at                 address, required. The sheet to delete: sheet:Budget, or $name.
+
+adjusts: references to the sheet in cell formulas on other sheets (#REF!), references to its tables (#REF!), 3-D spans with the sheet at an end (narrowed), defined names (#REF!; the sheet's own names are deleted), conditional formatting and data validation formulas, the active tab, the sheet's drawings, charts, images, comments and tables
+
+refuses (operation_failed at at, unless said):
+  the only sheet, or the last visible sheet
+  a workbook with a VBA project; detail: what was found
+  a sheet holding a pivot table, slicer, timeline or other unmodelled part; detail: the part
+  a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f); detail: the part
+  another table's calculated-column or totals-row formula that reads the sheet or its tables; detail: the table
+  a pivot cache whose source is the sheet or one of its tables; detail: the part
+  slicer or timeline caches, when the sheet has tables; detail: what was found
+  an extension list on another sheet that names the sheet (x14 formats, sparklines); detail: that sheet
+  a function qualified by the sheet's name, or a reference whose rewrite would not be a valid formula (an intersection with the sheet's range); detail: such as a reference (why)
+  a table, a relationships part or another part that cannot be read (what reads the sheet could go unseen) (unreadable_target); detail: what cannot be read

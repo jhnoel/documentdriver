@@ -304,7 +304,7 @@ class Plan(_Plan):
                    hidden: Optional[bool] = None) -> "Plan":
         r"""row.format
 
-        Sets the height of rows (points) or hides or shows them. The rows are not listed in changed.
+        Sets the height of rows (points, as `read(detail="styles")` shows them) or hides or shows them.
 
         example:
           plan.row_format(at="Budget!1:1", height=24)
@@ -324,7 +324,7 @@ class Plan(_Plan):
                       hidden: Optional[bool] = None) -> "Plan":
         r"""column.format
 
-        Sets the width of columns (Excel character widths, as read shows them) or hides or shows them. The columns are not listed in changed.
+        Sets the width of columns (Excel character widths, as `read(detail="styles")` shows them) or hides or shows them.
 
         example:
           plan.column_format(at="Budget!B:C", width=14)
@@ -738,7 +738,7 @@ class Plan(_Plan):
     def sheet_delete(self, *, at: str) -> "Plan":
         r"""sheet.delete
 
-        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet and its names; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
+        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet, which stands for its names and tables; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
 
         example:
           plan.sheet_delete(at="sheet:Notes")
@@ -800,7 +800,7 @@ class Plan(_Plan):
     def comment_add(self, *, at: str, text: str) -> "Plan":
         r"""comment.add
 
-        Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+        Adds a comment (a note, Excel's legacy comment) to a cell that has none. Its author is the plan's, which the plan must name beside ops: {"author": "Ann", "ops": [...]}. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
 
         example:
           plan.comment_add(at="Budget!C5", text="Check the total")

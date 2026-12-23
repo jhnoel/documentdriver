@@ -1,1 +1,0 @@
-{"format":"xlsx","base":"sha256:db4d107da404133674b8cf5d369d2eb52a79e013477e5d55db76ca2434572aea","new_base":"sha256:f09360db6cb5766fab014b69f2da07d3927b2ceb48ef9cac0ce93aa170bfceaa","dry_run":false,"saved":"out.xlsx","aliases":{},"changed":[{"id":"Budget!A2:A4","cells":{}}],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"],"unchanged":{"parts":15}}

@@ -147,7 +147,11 @@ impl Spec for RangeSetAutoFilter {
             .ws
             .set_filter_database(&s.name(), &filter_database_text(&s.name(), at))
             .map_err(|err| from_edit(err, "at"))?;
-        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        env.changed_facts(
+            &a.sheet,
+            [a.r1, a.c1, a.r2, a.c2],
+            xlsx_model::Shows::AUTO_FILTER,
+        );
         if changed {
             env.changed_name(&xlsx_model::name_id(&s.name(), xlsx_edit::FILTER_DATABASE));
         }

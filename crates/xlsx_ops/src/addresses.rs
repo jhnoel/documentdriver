@@ -145,8 +145,12 @@ pub(crate) fn bad_address(
             .unwrap_or_else(|| e.to_string()),
         None => format!("expected {want}"),
     };
+    let hint = match xlsx_model::quoted_form(&v.str) {
+        Some(form) => format!("write {form}"),
+        None => format!("write {want}"),
+    };
     d.add(
-        cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(format!("write {want}")),
+        cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(hint),
         v,
     );
 }
@@ -391,10 +395,7 @@ impl SheetAddress {
             };
             return;
         }
-        if !s.is_empty() && !s.contains([':', '!']) {
-            let want = "a sheet, such as sheet:Budget, or $name";
-            return write_address(d, v, path, want, &xlsx_model::sheet_id(&s));
-        }
+        let s = xlsx_model::sheet_written(&s).map_or(s, |name| xlsx_model::sheet_id(&name));
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_SHEET => {
                 *self = SheetAddress {

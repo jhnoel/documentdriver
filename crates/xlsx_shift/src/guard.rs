@@ -27,11 +27,14 @@ pub struct Parts<'a> {
 /// it): a pivot table on the sheet (a pivotTable relationship type in
 /// SheetRelTypes) or a pivot cache whose worksheetSource, or a rangeSet
 /// of whose consolidation, in this workbook, names the sheet at or after the point; drawing anchors (xdr:from/xdr:to rows or
-/// columns) at or after the point; VML anchors (x:Anchor, x:Row,
-/// x:Column) and comments (comment@ref, threaded comment@ref) at or
-/// after the point; an external link part whose sheetNames list the
+/// columns) at or after the point; VML anchors (x:Anchor) of what is not a
+/// comment's box at or after the point; an external link part whose sheetNames list the
 /// sheet. Nothing at or after the point is never a refusal.
-pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
+///
+/// Comments, their boxes and threads are no refusal: the result is whether
+/// one is at or after the point, for the caller to move.
+pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<bool> {
+    let mut comments = false;
     for rel in &p.sheet_rel_types {
         if rel == ooxml_ctypes::REL_PIVOT_TABLE {
             return Err(Refused {
@@ -40,10 +43,11 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
             .into());
         }
     }
-    let groups: [(&str, &[&'a str]); 5] = [
+    let groups: [(&str, &[&'a str]); 6] = [
         ("drawing", &[p.drawing]),
         ("VML drawing", &[p.vml]),
-        ("comments", &[p.comments, p.threaded_comments]),
+        ("threaded comment", &[p.threaded_comments]),
+        ("comment", &[p.comments]),
         ("pivot cache", &p.pivot_caches),
         ("external link", &p.external_links),
     ];
@@ -60,19 +64,32 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
                 stack: Vec::new(),
                 text: String::new(),
                 hit: false,
+                comments: false,
+                note: None,
             };
             if let Err(err) = ooxml_tree::scan_borrowed(src, &mut v) {
                 return Err(errorf!(wrap err; "checking {kind}: {err}"));
             }
+            comments |= v.comments;
             if v.hit {
+                let an = if kind == "external link" { "an" } else { "a" };
                 return Err(Refused {
-                    construct: format!("a {kind} on {sheet}"),
+                    construct: format!("{an} {kind} on {sheet}"),
                 }
                 .into());
             }
         }
     }
-    Ok(())
+    Ok(comments)
+}
+
+/// Note is what an x:ClientData of a comment's box has said so far: its cell,
+/// and whether that or the box reaches the point.
+#[derive(Default)]
+struct Note {
+    row: Option<i64>,
+    col: Option<i64>,
+    hit: bool,
 }
 
 pub(crate) struct GuardVisitor<'g, 'a> {
@@ -83,6 +100,11 @@ pub(crate) struct GuardVisitor<'g, 'a> {
     pub(crate) stack: Vec<&'a str>,
     pub(crate) text: String,
     pub(crate) hit: bool,
+    /// Whether a comment or a comment's box reaches the point.
+    pub(crate) comments: bool,
+    /// The comment whose box the open x:ClientData describes: its cell as far
+    /// as read, and whether the box or the cell reaches the point.
+    note: Option<Note>,
 }
 
 impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
@@ -104,10 +126,13 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
             "external link" if name == "sheetName" && self.parent() == "sheetNames" => {
                 self.hit |= strings::equal_fold(&n.attr("val").unwrap_or_default(), self.sheet);
             }
-            "comments" if name == "comment" || name == "threadedComment" => {
+            "comment" | "threaded comment" if matches!(name, "comment" | "threadedComment") => {
                 if let Some(ref_) = n.attr("ref") {
-                    self.hit |= self.range_hit(&ref_)?;
+                    self.comments |= self.range_hit(&ref_)?;
                 }
+            }
+            "VML drawing" if name == "ClientData" => {
+                self.note = (n.attr("ObjectType").as_deref() == Some("Note")).then(Note::default);
             }
             _ => {}
         }
@@ -136,6 +161,24 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
                 }
                 for i in if self.rows() { [2, 6] } else { [0, 4] } {
                     self.coordinate(strings::trim_space(fields[i]))?;
+                }
+            }
+            if let Some(note) = &mut self.note {
+                let cell = gostd::strconv::atoi(text).ok().map(|n| n + 1);
+                match name {
+                    "Row" => note.row = cell,
+                    "Column" => note.col = cell,
+                    _ => {}
+                }
+            }
+            if name == "ClientData"
+                && let Some(note) = self.note.take()
+                && note.hit
+            {
+                // A box that names no cell cannot follow it.
+                match (note.row, note.col) {
+                    (Some(_), Some(_)) => self.comments = true,
+                    _ => self.hit = true,
                 }
             }
         }
@@ -181,7 +224,10 @@ impl<'a> GuardVisitor<'_, 'a> {
         match gostd::strconv::atoi(s) {
             Ok(n) if n >= 0 => {
                 if n >= self.edit.at - 1 {
-                    self.hit = true;
+                    match &mut self.note {
+                        Some(note) => note.hit = true,
+                        None => self.hit = true,
+                    }
                 }
                 Ok(())
             }
@@ -207,14 +253,6 @@ mod tests {
                     ..Default::default()
                 },
                 false,
-            ),
-            (
-                "comment at",
-                Parts {
-                    threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#,
-                    ..Default::default()
-                },
-                true,
             ),
             (
                 "pivot before",
@@ -258,6 +296,33 @@ mod tests {
             let got = guard(&p, "Budget", &e);
             assert_eq!(got.is_err(), want, "{name}: {got:?}");
             assert!(!want || is_refused(got), "{name}");
+        }
+        // Comments and their boxes are the caller's to move.
+        let note = "<xml><ClientData ObjectType=\"Note\"><Anchor>0, 0, 0, 0, 1, 0, 2, 0</Anchor><Row>0</Row><Column>0</Column></ClientData></xml>";
+        for (p, want) in [
+            (
+                Parts {
+                    threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#,
+                    ..Default::default()
+                },
+                true,
+            ),
+            (
+                Parts {
+                    comments: r#"<comments><comment ref="A2"/></comments>"#,
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                Parts {
+                    vml: note,
+                    ..Default::default()
+                },
+                true,
+            ),
+        ] {
+            assert_eq!(guard(&p, "Budget", &e).unwrap(), want, "{p:?}");
         }
     }
 
