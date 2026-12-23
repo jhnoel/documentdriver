@@ -3096,12 +3096,12 @@ byte-for-byte unchanged (below).
   namespace instead of writing into it), `Repair`, and `SetCreatedAttr`
   (ids on created elements only).
 - **docx units** (`internal/docx/edit`): the body; every `w:p`, `w:tbl`,
-  `w:tr`, `w:tc`; `w:sectPr` outside `w:sectPrChange`; a `w:sdt` not
-  inside a paragraph, with its `w:sdtContent`; in the main document,
-  header and footer parts (other parts are declared whole). `Type` gives
-  the schema type by walking up to a paragraph, row, cell, body or part
-  root (`w:CT_Tbl` is untabulated; its own children are fixed by name);
-  `Bound` is any unit.
+  `w:tr`, `w:tc`; `w:sectPr` outside `w:sectPrChange`; a `w:sdt` (with
+  its `w:sdtContent`) or `w:customXml` not inside a paragraph; in the
+  main document, header and footer parts (other parts are declared
+  whole). `Type` gives the schema type by walking up to a paragraph,
+  row, cell, body or part root (`w:CT_Tbl` is untabulated; its own
+  children are fixed by name); `Bound` is any unit.
 - **Paragraph identity** is resolved once when the docx workspace opens
   (`edit.New(pkg, Options{Source})`), as the read model resolves it, and
   bound to the nodes; `Finish` (below) persists missing ids and gives a

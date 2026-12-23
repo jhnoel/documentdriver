@@ -37,6 +37,8 @@ mod chrome_share_test;
 #[cfg(test)]
 mod comment_run_test;
 #[cfg(test)]
+mod custom_xml_test;
+#[cfg(test)]
 mod delete_last_effects_test;
 #[cfg(test)]
 mod edits_test;
