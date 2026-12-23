@@ -344,3 +344,25 @@ fn section_first_page_laws() {
         r#"[{"op":"section.set_first_page","at":"section:final","enabled":false}]"#,
     ]);
 }
+
+/// break_type of a new boundary is how the section after it starts; the one
+/// before it starts as the section it was split from did.
+#[test]
+fn boundary_break_type() {
+    let (dir, src) = write_docx(r#"<w:p w14:paraId="0000000A"/><w:p w14:paraId="0000000B"/>"#);
+    let start = r#"[{"op":"section.set_layout","at":"section:1","break_type":"continuous"}]"#;
+    run_plan(&src, &src, laws::DIRECT, start).unwrap();
+    let out = dir.file("out.docx");
+    for (rest, want) in [
+        ("", ["continuous", "continuous"]),
+        (r#","break_type":"odd_page""#, ["continuous", "oddPage"]),
+    ] {
+        let op = format!(r#"[{{"op":"section.set_boundary","at":"0000000A"{rest}}}]"#);
+        run_plan(&src, &out, laws::DIRECT, &op).unwrap();
+        let xml = main_xml(&out);
+        let types: Vec<&str> = (xml.split(r#"<w:type w:val=""#).skip(1))
+            .filter_map(|s| s.split('"').next())
+            .collect();
+        assert_eq!(types, want, "{op}");
+    }
+}

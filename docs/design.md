@@ -4161,8 +4161,9 @@ The steps:
   content of the author's own inserted paragraph, so deleting it
   withdraws it whole as it does a paragraph of text.
 - section.set_boundary is direct only. Adding a boundary at X copies the
-  properties of the section it splits into `section:X`; removing one
-  merges into the next section, which takes the removed section's story
+  properties of the section it splits into `section:X`, and
+  `break_type` is how the section after the boundary starts, the rest of
+  the one that was split; removing one merges into the next section, which takes the removed section's story
   references of kinds it lacks; the removed address goes in
   `Env.Deleted`.
 

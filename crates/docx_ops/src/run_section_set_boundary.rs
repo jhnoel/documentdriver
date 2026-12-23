@@ -22,7 +22,7 @@ pub struct SetSectionBoundary {
         default_ = "null",
         enum_ = "next_page=nextPage,continuous,odd_page=oddPage,even_page=evenPage,next_column=nextColumn",
         schema = "w:ST_SectionMark",
-        doc = "Where the section that ends with this paragraph starts, on a new page or not; not where the one after it does. That is section.set_layout's break_type, with at the section after (section:final for the last)."
+        doc = "How the section after the boundary starts: on a new page, on the same page (continuous), and so on. Left out, as the section it was split from does. The section before the boundary starts as it did."
     )]
     pub break_type: Option<SectionBreak>,
 }
@@ -52,7 +52,8 @@ impl SetSectionBoundary {
     /// so track mode refuses. Adding a boundary at paragraph X splits the
     /// section holding X: the new section, section:X, ends at X and starts as
     /// a copy of the properties of the section it was split from (its
-    /// headers and footers included), with break_type as its w:type. Removing
+    /// headers and footers included). The rest of that section, the one after
+    /// the boundary, starts as break_type says (its w:type). Removing
     /// X's boundary merges its section into the one after it, which keeps
     /// its own properties and takes the removed section's header and footer
     /// references of the kinds it has none of, so its stories do not change;
@@ -166,7 +167,7 @@ impl SetSectionBoundary {
         let pp = h.ensure_in(p, &docx_edit::w("pPr"))?;
         h.place_new(pp, clone)?;
         if let Some(break_type) = &self.break_type {
-            set_val(&h, clone, "type", &break_type.0)?;
+            set_val(&h, following, "type", &break_type.0)?;
         }
         Ok(())
     }
