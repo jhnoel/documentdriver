@@ -89,10 +89,10 @@ fn render_replaces_its_output() {
 }
 
 /// Relationships and a content types stream that are not well-formed: those
-/// of the package are invalid_document; those of the document part, which
-/// name the page and master lists, are a note on read and unreadable_target
-/// for what asks for a page or a master; the content types stream is a note,
-/// and refuses only the operation that registers a part.
+/// of the package and of the document part, which name the lists of pages and
+/// masters, are invalid_document. A page list is a note on read, and
+/// unreadable_target for what asks for a page. The content types stream is a
+/// note, and refuses only the operation that registers or removes a part.
 #[test]
 fn damaged_relationships_and_content_types() {
     const BAD: Option<&str> = Some("<Relationships");
@@ -101,58 +101,95 @@ fn damaged_relationships_and_content_types() {
     let plan = |op: &str| temp_file("plan.json", format!("{{\"ops\":[{op}]}}").as_bytes());
     let set = plan(r#"{"op":"page.set","at":"page0","size":[700,800]}"#);
     let add = plan(r#"{"op":"page.add","name":"New"}"#);
-    let master = plan(r#"{"op":"object.add","at":"page0","master":"master2","box":[10,10,50,50]}"#);
     let title = plan(r#"{"op":"document.set_properties","title":"T"}"#);
 
-    let file = changed(&drawing(), &[("_rels/.rels", BAD)]);
-    for args in [
-        &["vsdx", "read", &file][..],
-        &["vsdx", "find", &file, "a"],
-        &["vsdx", "render", &file, "--page", "page0", "-o", &png],
-        &["vsdx", "apply", &file, &set, "-o", &out],
-    ] {
-        assert_eq!(fails("package", args).code, "invalid_document", "{args:?}");
+    for part in ["_rels/.rels", "visio/_rels/document.xml.rels"] {
+        let file = changed(&drawing(), &[(part, BAD)]);
+        let want = format!("/{part} is not well-formed XML (line 1: ");
+        for args in [
+            &["vsdx", "read", &file][..],
+            &["vsdx", "read", &file, "--page", "page0"],
+            &["vsdx", "find", &file, "a"],
+            &["vsdx", "xml", &file, "page0/s1"],
+            &["vsdx", "render", &file, "--page", "page0", "-o", &png],
+            &["vsdx", "apply", &file, &set, "-o", &out],
+        ] {
+            let e = fails(part, args);
+            assert_eq!(e.code, "invalid_document", "{args:?}");
+            assert!(e.message.starts_with(&want), "{args:?}: {}", e.message);
+        }
     }
 
-    let file = changed(&drawing(), &[("visio/_rels/document.xml.rels", BAD)]);
     let noted = |args: &[&str], at: &str| {
         let text = ok("noted", args);
         assert!(notes(&text).iter().any(|n| n.0 == at), "{args:?}: {text}");
     };
-    noted(&["vsdx", "read", &file], "/visio/_rels/document.xml.rels");
-    noted(
-        &["vsdx", "find", &file, "a"],
-        "/visio/_rels/document.xml.rels",
-    );
+    let refused = |args: &[&str], path: &str| {
+        let e = fails("refused", args);
+        let got = (&*e.code, &*e.path);
+        assert_eq!(got, ("unreadable_target", path), "{args:?}: {}", e.message);
+    };
+    let file = changed(&drawing(), &[("visio/pages/pages.xml", BAD)]);
+    noted(&["vsdx", "read", &file], "/visio/pages/pages.xml");
     ok("title", &["vsdx", "apply", &file, &title, "-o", &out]);
-    for (args, path) in [
-        (&["vsdx", "read", &file, "--page", "page0"][..], "--page"),
-        (&["vsdx", "read", &file, "--master", "master2"], "--master"),
-        (&["vsdx", "find", &file, "a", "--page", "page0"], "--page"),
-        (
-            &["vsdx", "render", &file, "--page", "page0", "-o", &png],
-            "--page",
-        ),
-        (&["vsdx", "xml", &file, "page0/s1"], ""),
-        (&["vsdx", "apply", &file, &set, "-o", &out], "ops[0]"),
-        (&["vsdx", "apply", &file, &add, "-o", &out], "ops[0]"),
-        (
-            &["vsdx", "apply", &file, &master, "-o", &out],
-            "ops[0].master",
-        ),
-    ] {
-        let e = fails("document", args);
-        assert_eq!(
-            (&*e.code, &*e.path),
-            ("unreadable_target", path),
-            "{args:?}"
-        );
-    }
+    refused(&["vsdx", "read", &file, "--page", "page0"], "--page");
+    refused(&["vsdx", "find", &file, "a", "--page", "page0"], "--page");
+    let render = ["vsdx", "render", &file, "--page", "page0", "-o", &png];
+    refused(&render, "--page");
+    refused(&["vsdx", "xml", &file, "page0/s1"], "");
+    refused(&["vsdx", "apply", &file, &set, "-o", &out], "ops[0]");
+    refused(&["vsdx", "apply", &file, &add, "-o", &out], "ops[0]");
 
-    let file = changed(&drawing(), &[("[Content_Types].xml", BAD)]);
+    // a drawing of two pages with custom properties
+    let two = format!("{}/two.vsdx", temp_dir());
+    let more = plan(
+        r#"{"op":"page.add","name":"Two"},{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50]},{"op":"object.move","at":"page0/s1","dx":9}"#,
+    );
+    ok("two", &["vsdx", "apply", &drawing(), &more, "-o", &two]);
+    let file = changed(&two, &[("[Content_Types].xml", BAD)]);
+    let delete = plan(r#"{"op":"page.delete","at":"page1"}"#);
+    let shape = plan(r#"{"op":"object.delete","at":"page0/s1"}"#);
     noted(&["vsdx", "read", &file], "[Content_Types].xml");
     ok("page", &["vsdx", "read", &file, "--page", "page0"]);
     ok("set", &["vsdx", "apply", &file, &set, "-o", &out]);
-    let e = fails("add", &["vsdx", "apply", &file, &add, "-o", &out]);
-    assert_eq!((&*e.code, &*e.path), ("unreadable_target", "ops[0]"));
+    ok("shape", &["vsdx", "apply", &file, &shape, "-o", &out]);
+    refused(&["vsdx", "apply", &file, &add, "-o", &out], "ops[0]");
+    refused(&["vsdx", "apply", &file, &delete, "-o", &out], "ops[0]");
+
+    // custom properties whose tags do not match are left as they are
+    let bad = "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\"><a></b></Properties>";
+    let file = changed(&two, &[("docProps/custom.xml", Some(bad))]);
+    ok("custom", &["vsdx", "apply", &file, &shape, "-o", &out]);
+}
+
+/// A page or a page list whose XML is damaged is named in words wherever it
+/// is reported: the note of a read or a search, and the error of a request
+/// for the page.
+#[test]
+fn damaged_parts_in_words() {
+    for part in ["visio/pages/page1.xml", "visio/pages/pages.xml"] {
+        let file = changed(
+            &drawing(),
+            &[(
+                part,
+                Some(
+                    "<PageContents xmlns=\"http://schemas.microsoft.com/office/visio/2012/main\"><b",
+                ),
+            )],
+        );
+        let want = format!("/{part} is not well-formed XML (line 1: ");
+        for args in [&["vsdx", "read", &file][..], &["vsdx", "find", &file, "a"]] {
+            let text = ok("noted", args);
+            let found = notes(&text).iter().any(|n| n.1.contains(&want));
+            assert!(found, "{args:?}: {text}");
+        }
+        for args in [
+            &["vsdx", "read", &file, "--page", "page0"][..],
+            &["vsdx", "find", &file, "a", "--page", "page0"],
+            &["vsdx", "xml", &file, "page0/s1"],
+        ] {
+            let e = fails("asked for", args);
+            assert_eq!(e.code, "unreadable_target", "{args:?}");
+        }
+    }
 }

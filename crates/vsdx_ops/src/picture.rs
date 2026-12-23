@@ -219,7 +219,7 @@ pub(crate) fn resolve_image(
     let unreadable = |e: Error| {
         Error::of(vsdx_edit::Unreadable {
             target: part.clone(),
-            detail: e.to_string(),
+            detail: vsdx_doc::why(&e),
         })
     };
     let mut buf = Vec::new();

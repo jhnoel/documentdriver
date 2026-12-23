@@ -186,7 +186,7 @@ pub(crate) fn load_picture(
     let t = ws.core().tree(&part).map_err(|e| {
         Error::of(vsdx_edit::Unreadable {
             target: addr.to_string(),
-            detail: e.to_string(),
+            detail: vsdx_doc::why(&e),
         })
     })?;
     let root = t.root().ok_or_else(missing)?;

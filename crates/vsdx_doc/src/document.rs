@@ -135,16 +135,11 @@ impl Document {
                 self.macro_.set(true);
             }
             _ => {
-                // Relationships that cannot be read name neither: list_root
-                // notes them, and the document is no stencil for it.
-                let related = |want| match pkg.rels(&part) {
-                    Ok(rels) => Ok(rel_by_type(&rels, want).is_some()),
-                    Err(err) if err.is(&opc::err_limit()) => Err(err),
-                    Err(_) => Ok(want == ooxml_ctypes::REL_PAGES),
-                };
-                let pages = related(ooxml_ctypes::REL_PAGES)?;
+                let doc_rels = pkg.rels(&part)?;
+                let pages = rel_by_type(&doc_rels, ooxml_ctypes::REL_PAGES).is_some();
                 self.kind.set(if pages { TEMPLATE } else { STENCIL });
-                self.macro_.set(related(ooxml_ctypes::REL_VBA_PROJECT)?);
+                self.macro_
+                    .set(rel_by_type(&doc_rels, ooxml_ctypes::REL_VBA_PROJECT).is_some());
             }
         }
         Ok(root)
@@ -173,26 +168,38 @@ pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::E
     })
 }
 
+/// part_error is err, a failure to read the part, as an error that names it
+/// and says in words what is wrong with its XML (why).
+pub fn part_error(part: &str, err: gostd::Error) -> gostd::Error {
+    let named = err.find::<opc::PartError>().is_some();
+    if named || err.find::<ooxml_tree::SyntaxError>().is_none() {
+        return err;
+    }
+    let name = part.to_string();
+    gostd::Error::of(opc::PartError { name, err })
+}
+
+/// why says in words what err says is wrong with a part of the drawing: the
+/// reason of a note, the detail of an unreadable_target.
+pub fn why(err: &gostd::Error) -> String {
+    let own = || {
+        let text = err.to_string();
+        text.strip_prefix("vsdx: ").unwrap_or(&text).to_string()
+    };
+    cli::explained(err).unwrap_or_else(own)
+}
+
 /// partTree parses the part's original bytes, never Part.Tree: a tree for
 /// reading only, which the packages Package::open_again gives share.
 pub(crate) fn part_tree(
     p: &Rc<opc::Package>,
     part: &str,
 ) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-    let Some(doc) = p.part(part)?.original_tree()? else {
+    let tree = p.part(part)?.original_tree();
+    let Some(doc) = tree.map_err(|err| part_error(part, err))? else {
         bail!("vsdx: {part} has no original bytes");
     };
     Ok(doc)
-}
-
-/// The part's original text, None for an added part. Bytes that are not
-/// UTF-8 give the bare syntax error parsing them gives, as Go does: the
-/// opc error would name the part a second time.
-pub fn original_text(pt: &opc::Part) -> std::result::Result<Option<&'static str>, gostd::Error> {
-    pt.original_string().map_err(|err| match pt.original() {
-        Ok(b) => ooxml_tree::check(&b).err().unwrap_or(err),
-        Err(_) => err,
-    })
 }
 
 /// relByType returns the first internal relationship of rels of type
@@ -249,8 +256,8 @@ impl Document {
     /// listRoot loads a list part of the document (pages.xml, masters.xml)
     /// related by want and checks its root local name, returning the root,
     /// the list part's own relationships and the part name. It is None
-    /// with a note when the list part is absent, missing or malformed, or
-    /// the document's own relationships are (one note for both lists).
+    /// with a note when the list part is absent, missing or malformed;
+    /// the document's own relationships failing to read is an error.
     #[allow(clippy::type_complexity)]
     pub(crate) fn list_root(
         &self,
@@ -267,23 +274,9 @@ impl Document {
             };
             list.replace(Some(why.to_string()));
         };
-        let doc_rels = match pkg.rels(&doc_part) {
-            Ok(rels) => rels,
-            Err(err) if err.is(&opc::err_limit()) => {
-                return Err(errorf!(wrap err; "vsdx: document relationships: {err}"));
-            }
-            Err(err) => {
-                let why = cli::explain(&err);
-                unlisted(&why);
-                if want == ooxml_ctypes::REL_PAGES {
-                    self.note(
-                        &opc::rels_name(&doc_part),
-                        format!("unreadable: {why}: no pages or masters can be found"),
-                    );
-                }
-                return Ok(None);
-            }
-        };
+        let doc_rels = pkg
+            .rels(&doc_part)
+            .map_err(|err| errorf!(wrap err; "vsdx: document relationships: {err}"))?;
         let Some(rel) = rel_by_type(&doc_rels, want) else {
             // A drawing's pages are found through the document part's
             // relationships: when that part is missing, say so once, so
@@ -308,7 +301,7 @@ impl Document {
         let doc = match part_tree(pkg, &part) {
             Ok(doc) => doc,
             Err(err) => {
-                let why = cli::explain(&err);
+                let why = why(&err);
                 unlisted(&why);
                 self.note(&part, format!("unreadable: {why}"));
                 return Ok(None);
@@ -321,7 +314,7 @@ impl Document {
         let rels = match pkg.rels(&part) {
             Ok(rels) => Some(rels),
             Err(err) => {
-                self.note(&part, format!("unreadable: {}", cli::explain(&err)));
+                self.note(&part, format!("unreadable: {}", why(&err)));
                 None
             }
         };

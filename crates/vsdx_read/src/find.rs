@@ -158,7 +158,7 @@ pub(crate) fn no_object(address: &str) -> Error {
 /// and whose detail is err's text.
 pub(crate) fn unreadable(path: &str, msg: &str, err: &Error) -> Error {
     cli::Error {
-        detail: err.to_string(),
+        detail: vsdx_doc::why(err),
         cause: Some(err.clone()),
         ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, path, msg)
     }
@@ -299,7 +299,7 @@ impl Finder {
                     .clone();
                 self.res.notes.push(Note {
                     at,
-                    reason: format!("unreadable: {err}"),
+                    reason: format!("unreadable: {}", vsdx_doc::why(&err)),
                 });
                 return Ok(());
             }
