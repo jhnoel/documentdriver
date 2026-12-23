@@ -1,1 +1,0 @@
-{"format":"xlsx","errors":[{"code":"invalid_plan","path":"ops[0].op","message":"unknown operation \"object.delete\"","hint":"run `documentdriver xlsx help ops` for the list","span":{"line":1,"column":96,"end_line":1,"end_column":111}}]}

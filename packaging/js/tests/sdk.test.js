@@ -192,9 +192,26 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
       assert.match(await help({ engine }), /usage: documentdriver/);
+      assert.equal(await help("docx", { engine }), await docx.help());
+      assert.equal(await help("docx", "find", { engine }), await docx.help("find", { engine }));
+      await assert.rejects(help("odt", { engine }), refusal("usage"));
+      await assert.rejects(docx.help("nope", { engine }), refusal("usage"));
+    });
+
+    it("says nothing in help() that only a command line takes", async () => {
+      for (const [format, sdk] of /** @type {[string, any][]} */ (Object.entries({ docx, pptx, vsdx, xlsx }))) {
+        const methods = (await sdk.help()).match(/^ {2}(?:doc|\w+)\.\w+(?=\()/gm).map((/** @type {string} */ m) => m.split(".")[1]);
+        const ops = (await sdk.help("ops", { engine })).match(/^\w+\.\w+/gm);
+        assert(methods.length > 4 && ops.length > 4, format);
+        for (const topic of [undefined, "ops", ...methods, ...ops]) {
+          const text = await sdk.help(topic, { engine });
+          assert.doesNotMatch(text, /(?<![\w-])(?<!var\()--[a-z]|\s-o\b|\bdocumentdriver \w|\bstdin\b/, `${format} ${topic}`);
+        }
+      }
     });
 
     it("says in help() how to work, with an example that runs and operations that exist", async () => {
+      const rename = /** @type {xlsx.Op} */ ({ op: "sheet.rename", at: "sheet:Sheet1", name: "Budget" });
       const box = /** @type {vsdx.Op} */ ({ op: "object.add", at: "page0", geom: "rect", box: [60, 60, 100, 50], name: "Web" });
       const deck = await pptx.open(deckPath, { engine }), { objects } = await deck.read({ slide: "slide1" });
       const shape = objects.find((/** @type {any} */ o) => o.kind === "shape" && o.html).id;
@@ -202,8 +219,13 @@ for (const [name, engine] of Object.entries(engines)) {
         docx: (await docx.create("<p>Mend teh roof.</p>", { engine })).document,
         pptx: (await deck.apply({ ops: [{ op: "object.set", at: shape, name: "API" }] })).document,
         vsdx: (await vsdx.create({ ops: [box] }, { engine })).document,
-        xlsx: (await xlsx.create({ ops: [{ op: "sheet.rename", at: "sheet:Sheet1", name: "Budget" }] }, { engine })).document,
+        xlsx: (await xlsx.create({ ops: [rename] }, { engine })).document,
       };
+      const plans = /** @type {Record<string, any>} */ ({
+        pptx: { ops: [{ op: "slide.add", layout: "slideLayout7", as: "s" }, { op: "object.add", at: "$s", kind: "shape", name: "API", geom: "rect", box: [90, 120, 120, 48], html: "<p>API</p>" }] },
+        vsdx: { ops: [box] },
+        xlsx: { ops: [rename] },
+      });
       const dir = await mkdtemp(join(tmpdir(), "documentdriver-help-"));
       try {
         for (const [format, sdk] of /** @type {[keyof typeof inputs, any][]} */ (Object.entries({ docx, pptx, vsdx, xlsx }))) {
@@ -212,10 +234,16 @@ for (const [name, engine] of Object.entries(engines)) {
           const file = example.match(/open\("(.*?)"\)/)[1];
           await inputs[format].save(join(dir, file));
           const code = example.replace(/"(\w+\.\w+)"(?=\))/g, (/** @type {string} */ _, /** @type {string} */ f) => JSON.stringify(join(dir, f)));
-          const run = new (/** @type {any} */ (async () => {}).constructor)(format, `${code}\nreturn r;`);
-          const r = await run({ ...sdk, open: (/** @type {string} */ path) => sdk.open(path, { engine }) });
-          assert.equal(r.written, true, format);
-          assert.equal((await sdk.open(join(dir, `out.${format}`), { engine })).base, r.new_base);
+          // What the comment on the first line gives as the other way to a document runs too.
+          const made = example.match(/\/\/ or (\(.*)/)?.[1];
+          assert.equal(made !== undefined, format in plans, format);
+          for (const start of made ? [code, code.replace(/await \w+\.open\(.*?\);/, () => `${made};`)] : [code]) {
+            const run = new (/** @type {any} */ (async () => {}).constructor)(format, "plan", `${start}\nreturn r;`);
+            const own = { open: (/** @type {string} */ path) => sdk.open(path, { engine }), create: (/** @type {any} */ plan) => sdk.create(plan, { engine }) };
+            const r = await run({ ...sdk, ...own }, plans[format]);
+            assert.equal(r.written, true, format);
+            assert.equal((await sdk.open(join(dir, `out.${format}`), { engine })).base, r.new_base);
+          }
           const listed = await sdk.help("ops", { engine });
           const named = text.split("Common operations:")[1].match(/\b[a-z]+\.[a-z_]+\b/g).filter((/** @type {string} */ n) => !n.startsWith(format));
           assert(named.length > 5);

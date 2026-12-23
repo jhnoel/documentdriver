@@ -720,8 +720,8 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The cell the comment is on: Budget!B2.
-          text               string, required. The comment's text, as read --kind comments shows it; new lines are kept.
-          author             string, required. The name the comment is by, as read --kind comments shows it.
+          text               string, required. The comment's text, as `read(kind="comments")` shows it; new lines are kept.
+          author             string, required. The name the comment is by, as `read(kind="comments")` shows it.
 
         rules:
           author must be a non-empty text without control characters
@@ -731,11 +731,11 @@ class Plan(_Plan):
     def comment_set(self, *, at: str, text: str) -> "Plan":
         r"""comment.set
 
-        Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text read --kind comments shows writes nothing.
+        Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text `read(kind="comments")` shows writes nothing.
 
         fields:
           at                 address, required. The cell whose comment changes: Budget!B2.
-          text               string, required. The comment's new text, as read --kind comments shows it.
+          text               string, required. The comment's new text, as `read(kind="comments")` shows it.
         """
         return self._op("comment.set", ("at", at), ("text", text))
 

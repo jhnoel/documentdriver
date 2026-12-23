@@ -32,7 +32,7 @@ class Path(_PathRequired, total=False):
 class ObjectAddCustom(TypedDict, total=False):
     r"""The object custom in object.add
 
-    A freeform's connection sites and text rectangle, as read --detail full shows custom.
+    A freeform's connection sites and text rectangle, as `read(detail="full")` shows custom.
 
     fields:
       av                 list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
@@ -173,7 +173,7 @@ class ColorType(_ColorTypeRequired, total=False):
 
     fields:
       type               string, required. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-      xml                string, optional. That fill's XML, as read --detail full shows it.
+      xml                string, optional. That fill's XML, as `read(detail="full")` shows it.
     """
 
     xml: str
@@ -198,7 +198,7 @@ class Line(TypedDict, total=False):
         color.mods       list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
         color.hex        string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
         color.type       string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-        color.xml        string, optional. That fill's XML, as read --detail full shows it.
+        color.xml        string, optional. That fill's XML, as `read(detail="full")` shows it.
       dash               solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
       cap                rnd|sq|flat, optional. How dashes end: round, square or flat.
       head               arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
@@ -284,7 +284,7 @@ class ObjectAddText(TypedDict, total=False):
 class ObjectSetCustom(TypedDict, total=False):
     r"""The object custom in object.set
 
-    A freeform's connection sites and text rectangle, as read --detail full shows custom.
+    A freeform's connection sites and text rectangle, as `read(detail="full")` shows custom.
 
     fields:
       av                 list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
@@ -407,7 +407,7 @@ class Plan(_Plan):
           rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
           flip_h             boolean, optional. Mirrored left to right.
           flip_v             boolean, optional. Mirrored top to bottom.
-          custom             object, optional. A freeform's connection sites and text rectangle, as read --detail full shows custom.
+          custom             object, optional. A freeform's connection sites and text rectangle, as `read(detail="full")` shows custom.
             custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
             custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
             custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
@@ -423,7 +423,7 @@ class Plan(_Plan):
             fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
             fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
             fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-            fill.xml         string, optional. That fill's XML, as read --detail full shows it.
+            fill.xml         string, optional. That fill's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
             line.w           number, optional. The width, in the plan's units.
             line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
@@ -436,7 +436,7 @@ class Plan(_Plan):
               line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
               line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
               line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-              line.color.xml string, optional. That fill's XML, as read --detail full shows it.
+              line.color.xml string, optional. That fill's XML, as `read(detail="full")` shows it.
             line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
             line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
@@ -513,7 +513,7 @@ class Plan(_Plan):
                    tx_box: Optional[bool] = None) -> "Plan":
         r"""object.set
 
-        Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `documentdriver pptx read` shows.
+        Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `read()` shows.
 
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
@@ -528,7 +528,7 @@ class Plan(_Plan):
             path[].d         string, required. The path as SVG path text.
             path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
             path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
-          custom             object, optional. A freeform's connection sites and text rectangle, as read --detail full shows custom.
+          custom             object, optional. A freeform's connection sites and text rectangle, as `read(detail="full")` shows custom.
             custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
             custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
             custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
@@ -544,7 +544,7 @@ class Plan(_Plan):
             fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
             fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
             fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-            fill.xml         string, optional. That fill's XML, as read --detail full shows it.
+            fill.xml         string, optional. That fill's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
             line.w           number, optional. The width, in the plan's units.
             line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
@@ -557,7 +557,7 @@ class Plan(_Plan):
               line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
               line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
               line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
-              line.color.xml string, optional. That fill's XML, as read --detail full shows it.
+              line.color.xml string, optional. That fill's XML, as `read(detail="full")` shows it.
             line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
             line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).

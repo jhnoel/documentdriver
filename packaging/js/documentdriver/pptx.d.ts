@@ -12,27 +12,14 @@ export class Document extends Base {
   /**
    * List the slides, or show one slide's objects.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
-   *
-   * Without --slide, lists the slides in presentation order with part names,
+   * Without `slide`, lists the slides in presentation order with part names,
    * titles and object counts, each slide's speaker notes (the text of its notes
-   * slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when it has a
-   * notes slide (slide.set_speaker_notes takes that value), and the slide layouts
-   * slide.add makes slides from. With --slide, prints the slide's objects in
-   * paint order (first is bottom). Every result starts with base, the deck's
-   * hash, and has notes: what the tool left out or could not read (a list,
-   * beside the slides). Read never writes.
-   *
-   * flags:
-   *   --slide <slideN>             show this slide's objects (a part name such as slide3)
-   *   --format json|svg            the view: JSON (default) or SVG
-   *   --detail sites|full          add connection sites, or every modelled property with its origin
-   *   --ids <ids>                  only these objects and their descendants (slide3/s12,slide3/s13)
-   *   --region <x,y,w,h>           only objects whose box intersects this one
-   *   --units pt|emu               units of lengths (default pt)
-   *   --pretty                     indent the JSON
+   * slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when
+   * it has a notes slide (slide.set_speaker_notes takes that value), and the slide
+   * layouts slide.add makes slides from. With `slide`, returns the slide's objects
+   * in paint order (first is bottom). Every result starts with base, the deck's
+   * hash, and has notes: what the tool left out or could not read (a list, beside
+   * the slides). Read never writes.
    */
   read(options?: ReadOptions): Promise<Result>;
 
@@ -42,29 +29,20 @@ export class Document extends Base {
   /**
    * Apply a plan of operations, all or nothing.
    *
-   * The result's document is a new one; this one never changes. The program's help follows; its flags are this method's options.
+   * The result's document is a new one; this one never changes.
    *
-   * usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
-   *
-   * Applies a plan (a JSON file, or - for stdin) to the deck and prints the
-   * edit result: base and new_base (the deck's hash before and after), the
-   * addresses given to aliases, every changed object as documentdriver pptx read shows it,
-   * deleted addresses, the hazards on the slides after the plan (new marks
-   * those the plan introduced) and the parts touched. Without -o the deck is
-   * replaced in place, atomically; --dry-run prints the result and writes
-   * nothing. A plan that fails changes no file.
+   * Applies a plan to the deck and returns the edit result: base and new_base (the
+   * deck's hash before and after), the addresses given to aliases, every changed
+   * object as `read()` shows it, deleted addresses, the hazards on the slides
+   * after the plan (new marks those the plan introduced) and the parts touched.
+   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
+   * nothing.
    *
    * plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
-   * optional plan fields: base (the hash documentdriver pptx read shows: the plan is refused
-   * if the deck has changed), units (pt, the default, or emu).
+   * optional plan fields: base (the hash `read()` shows: the plan is refused if
+   * the deck has changed), units (pt, the default, or emu).
    *
-   * `documentdriver pptx help ops` lists the operations; `documentdriver pptx help <op>` gives one.
-   *
-   * flags:
-   *   --dry-run                    do everything except write
-   *   -o <file>                    write to this file (-o)
-   *   --changed ids|full           show changed objects as addresses only, or in full (default)
-   *   --pretty                     indent the JSON
+   * `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -72,16 +50,12 @@ export class Document extends Base {
   applyDryRun(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<EditResult>;
 
   /**
-   * Print the source XML of one object.
+   * Get the source XML of one object.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver pptx xml <deck.pptx> <address>
-   *
-   * Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
-   * it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
-   * object inside mc:AlternateContent prints the whole AlternateContent
-   * element. The output is XML, not JSON.
+   * Returns the exact source bytes of one object, addressed as `read()` shows it
+   * (slide3/s17, or slide3/s17~2 for the second object with id 17). An object
+   * inside mc:AlternateContent returns the whole AlternateContent element. The
+   * output is XML, not JSON.
    */
   xml(address: string, options?: CallOptions): Promise<string>;
 
@@ -91,25 +65,14 @@ export class Document extends Base {
   /**
    * Rasterise a slide to a PNG, with optional overlays.
    *
-   * The result's content is the file made. The program's help follows; its flags are this method's options.
+   * The result's content is the file made.
    *
-   * usage: documentdriver pptx render <deck.pptx> --slide <slideN> [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
-   *
-   * Rasterises one slide through headless LibreOffice to the PNG named by -o
-   * (required). Overlays are drawn in slide coordinates: ids tags each object
-   * (dense slides get numbers, listed in the result's key), sites dots each
-   * connection site with its index, glue rings each glued connector end. Marks
-   * come from the read model, so site labels equal the indices documentdriver pptx read
-   * --detail sites reports. The result says what was written: saved, px, size
-   * (points), scale, hidden, key.
-   *
-   * flags:
-   *   --slide <slideN>             the slide (required)
-   *   -o <file>                    write to this file (-o)
-   *   --overlay <ids,sites,glue>   marks to draw
-   *   --ids <ids>                  limit the marks to these objects and their descendants
-   *   --scale <n>                  pixels per point (default 1.5)
-   *   --pretty                     indent the JSON
+   * Rasterises one slide through headless LibreOffice to a PNG, the result's
+   * content. Overlays are drawn in slide coordinates: ids tags each object (dense
+   * slides get numbers, listed in the result's key), sites dots each connection
+   * site with its index, glue rings each glued connector end. Marks come from the
+   * read model, so site labels equal the indices `read({ detail: "sites" })`
+   * reports. The result also has px, size (points), scale, hidden, key.
    */
   render(options: RenderOptions): Promise<Output>;
 }
@@ -117,21 +80,19 @@ export class Document extends Base {
 /** Opens a document: reads the whole source, once. */
 export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;
 
-/** What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic ("ops" lists the operations) or an operation it is the program's help. */
+/** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 
 /**
- * Write a new deck, optionally with a plan applied.
+ * Make a new deck, optionally with a plan applied.
  *
- * The result's document is the new one. The program's help follows; its flags are this method's options.
+ * The result's document is the new one.
  *
- * usage: documentdriver pptx create [<plan.json|->] [--dry-run] -o <file> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>] [--pretty]
- *
- * Writes a new deck and applies the plan to it when one is given. The deck
- * starts with no slides: each slide.add of the plan makes one, in order.
- * Without a plan it has one empty title slide. Prints new_base, dry_run and
- * saved, and with a plan its units, aliases, changed, deleted, hazards and
- * parts. The plan must not have base.
+ * Makes a new deck and applies the plan to it when one is given. The deck starts
+ * with no slides: each slide.add of the plan makes one, in order. Without a plan
+ * it has one empty title slide. Returns new_base and dry_run, and with a plan
+ * its units, aliases, changed, deleted, hazards and parts. The plan must not
+ * have base.
  *
  * Layouts, as slide.add takes them, with the placeholders of the new slide:
  *   slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -144,31 +105,31 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
  *   slideLayout8  Content with Caption  s2 title, s3 bullets, s4 caption
  *   slideLayout9  Picture with Caption  s2 title, s3 picture, s4 caption
  *
- * Fill a placeholder with text.set. In one with bullets each <p> is a bullet
- * of the layout, <p data-level="2"> one of the second level (up to 5); do not
- * write <ul>. A title has room for two lines, content for eight bullets of
- * one line. Delete a placeholder you leave empty (object.delete): it does not
- * show in the slide show, but in the editor it does.
+ * Fill a placeholder with text.set. In one with bullets each <p> is a bullet of
+ * the layout, <p data-level="2"> one of the second level (up to 5); do not write
+ * <ul>. A title has room for two lines, content for eight bullets of one line.
+ * Delete a placeholder you leave empty (object.delete): it does not show in the
+ * slide show, but in the editor it does.
  *
  * Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
- * content [48, 114, 864, 368], columns [48, 114, 416, 368] and
- * [496, 114, 416, 368]. With --size 4:3, title [48, 28, 624, 70], content
- * [48, 114, 624, 368], columns [48, 114, 296, 368] and [376, 114, 296, 368].
+ * content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
+ * 368]. With `size` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368],
+ * columns [48, 114, 296, 368] and [376, 114, 296, 368].
  *
  * Shapes and pictures are object.add. A new shape has no fill and no line, and
- * its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"}
- * and in html <p style="text-align:center">, <span
+ * its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"} and
+ * in html <p style="text-align:center">, <span
  * style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
  * tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is
  * readable on tx2 and on the default accents. Columns of figures are one text
- * with tab characters and data-tabs="250pt:r 370pt:r", the stops from the
- * left of the text; a column too narrow for its text breaks the line.
- * To put a picture on slideLayout9, add it over the placeholder s3 and delete
- * s3: {"op": "object.add", "at": "$photo", "kind": "picture", "name": "Site",
- * "image": "site.png", "box": [376, 0, 584, 540], "descr": "The new site"}. The
- * box does not crop: give an image of its proportions, or crop.
+ * with tab characters and data-tabs="250pt:r 370pt:r", the stops from the left
+ * of the text; a column too narrow for its text breaks the line. To put a
+ * picture on slideLayout9, add it over the placeholder s3 and delete s3: {"op":
+ * "object.add", "at": "$photo", "kind": "picture", "name": "Site", "image":
+ * "site.png", "box": [376, 0, 584, 540], "descr": "The new site"}. The box does
+ * not crop: give an image of its proportions, or crop.
  *
- * A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes as it is:
+ * A complete plan:
  *
  * {"ops": [
  * {"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"},
@@ -198,14 +159,6 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
  * {"op": "text.set", "at": "$plan/s5", "html": "Keep costs flat"},
  * {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
  * ]}
- *
- * flags:
- *   --dry-run                    check and write nothing
- *   -o <file>                    write to this file (-o)
- *   --size 16:9|4:3              the slide size: 960 x 540 pt (default) or 720 x 540 pt
- *   --accents <colours>          the theme's accent colours from accent1 on, one to six, comma-separated: "#1F4E79,#C55A11"
- *   --fonts <names>              the theme's font, or the titles' and the text's: "Georgia,Calibri" (default Calibri)
- *   --pretty                     indent the JSON
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -313,7 +266,7 @@ export type Op =
  *   rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
  *   flip_h             boolean, optional. Mirrored left to right.
  *   flip_v             boolean, optional. Mirrored top to bottom.
- *   custom             object, optional. A freeform's connection sites and text rectangle, as read --detail full shows custom.
+ *   custom             object, optional. A freeform's connection sites and text rectangle, as `read({ detail: "full" })` shows custom.
  *     custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
  *     custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
  *     custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
@@ -329,7 +282,7 @@ export type Op =
  *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
  *     fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
  *     fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
- *     fill.xml         string, optional. That fill's XML, as read --detail full shows it.
+ *     fill.xml         string, optional. That fill's XML, as `read({ detail: "full" })` shows it.
  *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
  *     line.w           number, optional. The width, in the plan's units.
  *     line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
@@ -342,7 +295,7 @@ export type Op =
  *       line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
  *       line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
  *       line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
- *       line.color.xml string, optional. That fill's XML, as read --detail full shows it.
+ *       line.color.xml string, optional. That fill's XML, as `read({ detail: "full" })` shows it.
  *     line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
  *     line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
  *     line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
@@ -411,7 +364,7 @@ export interface ObjectAdd {
   flip_h?: boolean;
   /** Mirrored top to bottom. */
   flip_v?: boolean;
-  /** A freeform's connection sites and text rectangle, as read --detail full shows custom. */
+  /** A freeform's connection sites and text rectangle, as `read({ detail: "full" })` shows custom. */
   custom?: ObjectAddCustom;
   /** "none", or a colour: {"scheme": "accent1"}, {"hex": "#FF0000"}. */
   fill?: "none" | Color;
@@ -611,7 +564,7 @@ export interface ColorScrgb {
 export interface ColorType {
   /** A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged. */
   type: string;
-  /** That fill's XML, as read --detail full shows it. */
+  /** That fill's XML, as `read({ detail: "full" })` shows it. */
   xml?: string;
   scheme?: never;
   rgb?: never;
@@ -699,7 +652,7 @@ export interface Insets {
 /**
  * object.set
  *
- * Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `documentdriver pptx read` shows.
+ * Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `read()` shows.
  *
  * fields:
  *   at                 string, required. The object, as read shows its id (slide3/s17), or $name.
@@ -714,7 +667,7 @@ export interface Insets {
  *     path[].d         string, required. The path as SVG path text.
  *     path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
  *     path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
- *   custom             object, optional. A freeform's connection sites and text rectangle, as read --detail full shows custom.
+ *   custom             object, optional. A freeform's connection sites and text rectangle, as `read({ detail: "full" })` shows custom.
  *     custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
  *     custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
  *     custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
@@ -730,7 +683,7 @@ export interface Insets {
  *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
  *     fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
  *     fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
- *     fill.xml         string, optional. That fill's XML, as read --detail full shows it.
+ *     fill.xml         string, optional. That fill's XML, as `read({ detail: "full" })` shows it.
  *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
  *     line.w           number, optional. The width, in the plan's units.
  *     line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
@@ -743,7 +696,7 @@ export interface Insets {
  *       line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
  *       line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
  *       line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
- *       line.color.xml string, optional. That fill's XML, as read --detail full shows it.
+ *       line.color.xml string, optional. That fill's XML, as `read({ detail: "full" })` shows it.
  *     line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
  *     line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
  *     line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
@@ -810,7 +763,7 @@ export interface ObjectSet {
   adj?: { readonly [key: string]: number | string };
   /** A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box. */
   path?: string | readonly Path[];
-  /** A freeform's connection sites and text rectangle, as read --detail full shows custom. */
+  /** A freeform's connection sites and text rectangle, as `read({ detail: "full" })` shows custom. */
   custom?: ObjectSetCustom;
   /** "none", or a colour: {"scheme": "accent1"}, {"hex": "#FF0000"}. */
   fill?: "none" | Color;

@@ -7,16 +7,23 @@ or class, and the public names speak of documents, not processes.
 import importlib
 import inspect
 import keyword
+import os
+import re
+import tempfile
 import unittest
 
 import documentdriver
 from documentdriver import _document, _engine, _formats, _plan, _results, _spec, errors
+
+from .helpers import DECK
 
 # Flags with no parameter: the method's shape supplies them, or they change whitespace only.
 IMPLIED_FLAGS = {"out", "dry-run", "pretty", "help"}
 
 # Words of the process underneath, which only the low-level API (run, EngineError.exit_code) may use.
 PROCESS_WORDS = ("argv", "stdin", "stdout", "subprocess", "exit")
+# What only a command line takes: a flag, -o, a spelled-out command, standard input.
+COMMAND_LINE = r"(?<![\w-])(?<!var\()--[a-z]|\s-o\b|\bdocumentdriver \w|\bstdin\b"
 LOW_LEVEL = {"run", "Run", "binary", "command", "names", "EngineError", "DEFAULT_TIMEOUT", "STDOUT_CAP", "STDERR_CAP"}
 
 
@@ -100,6 +107,59 @@ class SurfaceTest(unittest.TestCase):
             for topic in tuple(_spec.COMMANDS[name]) + _spec.TOPICS[name] + _spec.OPS[name]:
                 with self.subTest(format=name, topic=topic):
                     self.assertTrue(module(name).help(topic).strip())
+
+    def test_help_speaks_python(self):
+        """No help, docstring or plan docstring says what only a command line takes."""
+        for name in _spec.FORMATS:
+            sdk = module(name)
+            texts = {"overview": sdk.help()}
+            topics = tuple(_spec.COMMANDS[name]) + _spec.TOPICS[name] + _spec.OPS[name]
+            texts.update((topic, sdk.help(topic)) for topic in topics if topic != "schema")
+            for owner in (sdk.Document, sdk.Plan):
+                texts.update((str(call), call.__doc__ or "") for call in vars(owner).values() if callable(call))
+            for topic, text in texts.items():
+                with self.subTest(format=name, topic=topic):
+                    self.assertNotRegex(text, COMMAND_LINE)
+
+    def test_overview_example_runs(self):
+        """The example of each overview runs, and the operations it names exist."""
+        box = {"op": "object.add", "at": "page0", "geom": "rect", "box": [60, 60, 100, 50], "name": "Web"}
+        deck = documentdriver.pptx.open(DECK)
+        shape = next(o["id"] for o in deck.read(slide="slide1")["objects"] if o["kind"] == "shape" and o.get("html"))
+        rename = {"op": "sheet.rename", "at": "sheet:Sheet1", "name": "Budget"}
+        slide = {"op": "slide.add", "layout": "slideLayout7", "as": "s"}
+        shape_of = {"op": "object.add", "at": "$s", "kind": "shape", "name": "API", "geom": "rect"}
+        api = dict(shape_of, box=[90, 120, 120, 48], html="<p>API</p>")
+        plans = {"pptx": {"ops": [slide, api]}, "vsdx": {"ops": [box]}, "xlsx": {"ops": [rename]}}
+        inputs = {
+            "docx": documentdriver.docx.create("<p>Mend teh roof.</p>"),
+            "pptx": deck.apply({"ops": [{"op": "object.set", "at": shape, "name": "API"}]}),
+            "vsdx": documentdriver.vsdx.create(plans["vsdx"]),
+            "xlsx": documentdriver.xlsx.create(plans["xlsx"]),
+        }
+        for name, made in inputs.items():
+            with self.subTest(format=name), tempfile.TemporaryDirectory() as folder:
+                text = module(name).help()
+                example = re.search(r"^doc = .*?\n\n", text, re.M | re.S).group()
+                source = re.search(r'open\("(.*?)"\)', example).group(1)
+                made.document.save(os.path.join(folder, source))
+                for file in (source, "out." + name):
+                    example = example.replace('"%s"' % file, repr(os.path.join(folder, file)))
+                # What the comment on the first line gives as the other way to a document runs too.
+                other = re.search(r"# or (.*)", example.split("\n")[0])
+                self.assertEqual(other is not None, name in plans)
+                starts = [example]
+                if other:
+                    starts.append("doc = %s\n%s" % (other.group(1), example.split("\n", 1)[1]))
+                for start in starts:
+                    scope = {name: module(name), "plan": plans.get(name)}
+                    exec(start, scope)
+                    self.assertTrue(scope["r"].written)
+                    self.assertEqual(module(name).open(os.path.join(folder, "out." + name)).base, scope["r"].new_base)
+                named = re.findall(r"\b[a-z]+\.[a-z_]+\b", text.split("Common operations:")[1])
+                named = [op for op in named if not op.startswith(name)]
+                self.assertGreater(len(named), 5)
+                self.assertLessEqual(set(named), set(_spec.OPS[name]))
 
     def test_error_codes(self):
         """Each error code has an EngineError class, reachable by its code."""

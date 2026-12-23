@@ -12,97 +12,68 @@ export class Document extends Base {
   /**
    * Show the document, or one kind of thing in it.
    *
-   * The program's help follows; its flags are this method's options.
+   * Returns the document as JSON: markup (HTML, with each paragraph's address in
+   * its id), and the tables, sections, styles, equations and comments the markup
+   * refers to. `kind` lists one kind of thing instead: comments, revisions,
+   * bookmarks, styles or assets. Every result starts with base, the file's hash,
+   * and has notes: the parts that could not be read. Read never writes.
    *
-   * usage: documentdriver docx read <file.docx> [--kind document|comments|revisions|bookmarks|styles|assets] [--view markup|final|original] [--pretty]
+   * selections.paragraphs lists [at, selectable_text] pairs: the body's in
+   * document order, then those of headers, footers, footnotes and endnotes, in
+   * find's order. sections carries page layout. A story with explicit=false is
+   * inherited. same_as_row points to an earlier row layout in this table
+   * (1-based). Each row retains its own text and addresses in markup. A cell's
+   * properties are inline or a zero-based index into cell_properties. HTML retains
+   * direct formatting and names paragraph and character styles with data-style.
+   * `kind: "styles"` lists their resolved CSS.
    *
-   * Prints the document as JSON: markup (HTML, with each paragraph's address
-   * in its id), and the tables, sections, styles, equations and comments the
-   * markup refers to. --kind lists one kind of thing instead: comments,
-   * revisions, bookmarks, styles or assets. Every result starts with base,
-   * the file's hash, and has notes: the parts that could not be read. Read
-   * never writes.
-   *
-   * selections.paragraphs lists [at, selectable_text] pairs: the body's in document order,
-   * then those of headers, footers, footnotes and endnotes, in find's order.
-   * sections carries page layout. A story with explicit=false is inherited.
-   * same_as_row points to an earlier row layout in this table (1-based).
-   * Each row retains its own text and addresses in markup.
-   * A cell's properties are inline or a zero-based index into cell_properties.
-   * HTML retains direct formatting and names paragraph and character styles
-   * with data-style. --kind styles lists their resolved CSS.
-   *
-   * read is a projection of the package's XML. Each paragraph's id is its
-   * address in the XML: documentdriver docx xml <file> <id> prints that <w:p> as the file
-   * holds it, and documentdriver docx xml <file> lists the parts.
-   *
-   * flags:
-   *   --kind document|comments|revisions|bookmarks|styles|assets what to list (default document)
-   *   --view markup|final|original the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)
-   *   --pretty                     indent the JSON
+   * read is a projection of the package's XML. Each paragraph's id is its address
+   * in the XML: `xml(id)` returns that <w:p> as the file holds it, and `xml()`
+   * lists the parts.
    */
   read(options?: ReadOptions): Promise<Result>;
 
   /**
    * List the paragraphs whose text contains the query.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--view markup|final|original] [--pretty]
-   *
-   * Prints {"base", "matches", "notes"}: one entry per paragraph whose text
-   * contains the query, with its address (id), its text in the view and, only when different,
-   * selectable_text. Use selectable_text when present (even if empty), otherwise
-   * text, for select. The empty query matches
-   * every paragraph. Body matches come first, then those of headers and
-   * footers, then footnotes and endnotes; those have "story" (header, footer,
-   * footnote, endnote) and no index.
-   *
-   * flags:
-   *   --ignore-case                match letters of either case
-   *   --view markup|final|original the text to search (default markup)
-   *   --pretty                     indent the JSON
+   * Returns {"base", "matches", "notes"}: one entry per paragraph whose text
+   * contains the query, with its address (id), its text in the view and, only when
+   * different, selectable_text. Use selectable_text when present (even if empty),
+   * otherwise text, for select. The empty query matches every paragraph. Body
+   * matches come first, then those of headers and footers, then footnotes and
+   * endnotes; those have "story" (header, footer, footnote, endnote) and no index.
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
   /**
    * Apply a plan of operations, all or nothing.
    *
-   * The result's document is a new one; this one never changes. The program's help follows; its flags are this method's options.
+   * The result's document is a new one; this one never changes.
    *
-   * usage: documentdriver docx apply <file.docx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
-   *
-   * Applies a plan (a JSON file, or - for stdin) to the document and prints
-   * the edit result: base and new_base (the file's hash before and after), the
-   * addresses given to aliases, every changed unit as documentdriver docx read shows it (a
-   * paragraph as its id and html, a table, a section, a comment thread),
-   * deleted addresses, hazards (the findings of the integrity check on the
-   * parts the plan touched) and the parts changed. Without -o the document is
-   * replaced in place, atomically; --dry-run prints the result and writes
-   * nothing. A plan that fails changes no file.
+   * Applies a plan to the document and returns the edit result: base and new_base
+   * (the file's hash before and after), the addresses given to aliases, every
+   * changed unit as `read()` shows it (a paragraph as its id and html, a table, a
+   * section, a comment thread), deleted addresses, hazards (the findings of the
+   * integrity check on the parts the plan touched) and the parts changed.
+   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
+   * nothing.
    *
    * plan: {"author": "Ada", "change_mode": "track",
    *        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
-   * change_mode is track (record revisions) or direct. author is required when
-   * the plan tracks changes or adds a comment. base is optional: the hash docx
-   * read shows; the plan is refused if the document has changed.
+   * change_mode is track (record revisions) or direct. author is required when the
+   * plan tracks changes or adds a comment. base is optional: the hash read shows;
+   * the plan is refused if the document has changed.
    *
    * A direct plan can add persistent styles before its operations:
    * "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
-   * Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
-   * paragraph.format at accepts one address or a nonempty list. Use based_on to
-   * inherit from an existing or earlier style of the same type. For inline styles
-   * use type "character" with text.format style or <span data-style="Key">.
-   * Existing direct formatting takes precedence.
+   * Use a new name. Reuse it with paragraph.format style or <p
+   * data-style="Callout">. paragraph.format at accepts one address or a nonempty
+   * list. Use based_on to inherit from an existing or earlier style of the same
+   * type. For inline styles use type "character" with text.format style or <span
+   * data-style="Key">. Existing direct formatting takes precedence.
    *
-   * `documentdriver docx help ops` lists the operations; `documentdriver docx help <op>` gives one;
-   * `documentdriver docx help schema` prints the plan's JSON Schema.
-   *
-   * flags:
-   *   --dry-run                    do everything except write
-   *   -o <file>                    write to this file (-o)
-   *   --changed ids|full           show changed units as addresses only, or as read shows them (default)
-   *   --pretty                     indent the JSON
+   * `docx.help("ops")` lists the operations; `docx.help(op)` gives one;
+   * `docx.help("schema")` returns the plan's JSON Schema.
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -112,74 +83,53 @@ export class Document extends Base {
   /**
    * Show what turns one document into the other.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver docx diff <file.docx> <other.docx> [--changed ids|full] [--pretty]
-   *
-   * Compares two documents and prints what turns the first into the second,
-   * in the edit result's fields: base and other (the two files' hashes),
-   * every unit new or changed in other as documentdriver docx read shows it there, the
-   * paragraphs and comment threads of the first that other lacks (deleted),
-   * the parts that differ (parts), and how many paragraphs, tables, sections,
-   * comment threads and parts are the same (unchanged). Paragraphs are
-   * matched by address: the copy apply writes keeps them, and so does Word,
-   * so diff of a document and its edited copy lists exactly what changed.
-   * A paragraph that only gained its address counts as unchanged. diff never
-   * writes.
-   *
-   * flags:
-   *   --changed ids|full           show changed units as addresses only, or as read shows them (default)
-   *   --pretty                     indent the JSON
+   * Compares two documents and returns what turns the first into the second, in
+   * the edit result's fields: base and other (the two files' hashes), every unit
+   * new or changed in other as `read()` shows it there, the paragraphs and comment
+   * threads of the first that other lacks (deleted), the parts that differ
+   * (parts), and how many paragraphs, tables, sections, comment threads and parts
+   * are the same (unchanged). Paragraphs are matched by address: the copy apply
+   * writes keeps them, and so does Word, so diff of a document and its edited copy
+   * lists exactly what changed. A paragraph that only gained its address counts as
+   * unchanged. diff never writes.
    */
   diff(other: Document | Source, options?: DiffOptions): Promise<Result>;
 
   /**
    * List every fault in the document.
    *
-   * The program's help follows; its flags are this method's options.
+   * Runs on the whole file the check apply runs on its output and lists every
+   * fault it finds, whoever made it: XML that does not parse, markup the schema
+   * does not allow (a w:ins without w:author, w:t inside a deletion), broken
+   * references between parts, duplicate ids, and faults of the package. Each
+   * finding is one kind of fault in one part, with how often it occurs and up to
+   * five places: the element's name and the byte offset in the part where its
+   * start tag begins (for XML that does not parse, where parsing stopped). valid
+   * is true when there are none.
    *
-   * usage: documentdriver docx validate <file.docx> [--against <original.docx>] [--pretty]
+   * With `against`, each finding also says whether it is new: whether the file has
+   * more of it than the original. That is the rule apply refuses an edit by;
+   * validate reports old faults too, so that a document edited by other means,
+   * such as its XML by hand, can be repaired there.
    *
-   * Runs on the whole file the check apply runs on its output and lists
-   * every fault it finds, whoever made it: XML that does not parse, markup
-   * the schema does not allow (a w:ins without w:author, w:t inside a
-   * deletion), broken references between parts, duplicate ids, and faults
-   * of the package. Each finding is one kind of fault in one part, with how
-   * often it occurs and up to five places: the element's name and the byte
-   * offset in the part where its start tag begins (for XML that does not
-   * parse, where parsing stopped). valid is true when there are none.
-   *
-   * With --against, each finding also says whether it is new: whether the
-   * file has more of it than the original. That is the rule apply refuses an
-   * edit by; validate reports old faults too, so that a document edited by
-   * other means, such as its XML by hand, can be repaired there.
-   *
-   * validate never writes and exits 0 whether or not the file is valid.
-   *
-   * flags:
-   *   --against <original.docx>    mark the faults the file has more of than this one as new
-   *   --pretty                     indent the JSON
+   * A file that is not valid is no error: the result says so.
    */
   validate(options?: ValidateOptions): Promise<Result>;
 
   /**
-   * List the parts, or print the XML of a part or a paragraph.
+   * List the parts, or get the XML of a part or a paragraph.
    *
-   * The program's help follows; its flags are this method's options.
+   * Without an argument, lists the package's parts as JSON text: name, content
+   * type and size in bytes. With a part's name (word/document.xml), returns the
+   * part's bytes exactly as the file holds them. With a paragraph's address, the
+   * id `read()` shows in the main document, a header, a footer or a note
+   * (02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
+   * paragraph whose address the file does not hold yet is shown without
+   * w14:paraId; the tool writes it on the first save.
    *
-   * usage: documentdriver docx xml <file.docx> [<part|address>]
-   *
-   * With the file alone, lists the package's parts as JSON: name, content
-   * type and size in bytes. With a part's name (word/document.xml), prints
-   * the part's bytes exactly as the file holds them. With a paragraph's
-   * address, the id documentdriver docx read shows in the main document, a header, a
-   * footer or a note (02ADD37D), prints that paragraph's <w:p> element as
-   * the part writes it. A paragraph whose address the file does not hold
-   * yet prints without w14:paraId; the tool writes it on the first save.
-   *
-   * documentdriver docx read is a projection of this XML: each id in its markup is a
-   * paragraph here, so a fact read leaves out can be looked up in the XML
-   * without unzipping the file. The output is the XML itself, not JSON.
+   * `read()` is a projection of this XML: each id in its markup is a paragraph
+   * here, so a fact read leaves out can be looked up in the XML without unzipping
+   * the file. The output is the XML itself, not JSON.
    */
   xml(partOrAddress?: string, options?: CallOptions): Promise<string>;
 
@@ -190,60 +140,52 @@ export class Document extends Base {
 /** Opens a document: reads the whole source, once. */
 export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;
 
-/** What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic ("ops" lists the operations) or an operation it is the program's help. */
+/** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 
 /**
  * Make a new document from HTML.
  *
- * The result's document is the new one. The program's help follows; its flags are this method's options.
+ * The result's document is the new one.
  *
- * usage: documentdriver docx create <doc.html|-> [-o <file>] [--dry-run] [--pretty]
+ * Makes a new Word document whose body is the HTML. The HTML is the dialect
+ * `read()` shows (`docx.help("html")`). The result holds the document and its
+ * hash, new_base; use it as the base of a plan on the new document.
  *
- * Makes a new Word document whose body is the HTML (a file, or - for
- * stdin) and writes it to the file named by -o, which is required unless
- * --dry-run. The HTML is the dialect documentdriver docx read shows (documentdriver docx help html). The
- * result names the file and its hash: {"dry_run", "saved", "new_base"};
- * use new_base as the base of a plan on the new document.
- *
- * Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
- * the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
- * CSS (text-align, margins, text-indent, line-height) and data-indent-chars
- * (indents in characters), inline content (formatted runs, links, line
- * breaks, tabs, equations, page-number and page-count fields), lists
- * (<ol start type>, <ul>, nested; data-list, data-level, data-format and
- * data-level-text as read shows them: the lists of one data-list are one
- * numbering, its number the data-list, continuing from list to list,
- * data-level its level and data-level-text its level's number text; a
- * list without data-list takes the lowest number no data-list names, and
- * one without data-level-text the template's; a level of a numbering no
- * list of its data-list is at takes the kind of the data-list's first
- * list (a bullet, or its number format), that kind's template text and
- * start 1; in a level text, % and one digit n stands for level
- * n's number, so %10 is level 1's number and a 0; data-marker is derived
- * from the level text and ignored), sections
- * (<section/>, <section first-page/>) with their headers and footers
- * (<header>, <header first>, <header even>, likewise <footer>), and
- * tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
- * the style read writes on a table, row or cell: width, table-layout,
- * margin-left/right as alignment, background-color, vertical-align,
- * height, break-inside, border-spacing, padding-*, border-*), and images
- * (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
- * CSS pixels; with neither size the image's own, with one its aspect), and
- * footnotes and endnotes (<footnote>, <endnote>, inline in a body
- * paragraph or table cell; its content, inline content without an image,
- * is the note's text: a reference where it stands and a note in the
- * "footnote text" or "endnote text" style). A
+ * Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
+ * document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
+ * (text-align, margins, text-indent, line-height) and data-indent-chars (indents
+ * in characters), inline content (formatted runs, links, line breaks, tabs,
+ * equations, page-number and page-count fields), lists (<ol start type>, <ul>,
+ * nested; data-list, data-level, data-format and data-level-text as read shows
+ * them: the lists of one data-list are one numbering, its number the data-list,
+ * continuing from list to list, data-level its level and data-level-text its
+ * level's number text; a list without data-list takes the lowest number no
+ * data-list names, and one without data-level-text the template's; a level of a
+ * numbering no list of its data-list is at takes the kind of the data-list's
+ * first list (a bullet, or its number format), that kind's template text and
+ * start 1; in a level text, % and one digit n stands for level n's number, so
+ * %10 is level 1's number and a 0; data-marker is derived from the level text
+ * and ignored), sections (<section/>, <section first-page/>) with their headers
+ * and footers (<header>, <header first>, <header even>, likewise <footer>), and
+ * tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
+ * read writes on a table, row or cell: width, table-layout, margin-left/right as
+ * alignment, background-color, vertical-align, height, break-inside,
+ * border-spacing, padding-*, border-*), and images (<img
+ * src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
+ * with neither size the image's own, with one its aspect), and footnotes and
+ * endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
+ * content, inline content without an image, is the note's text: a reference
+ * where it stands and a note in the "footnote text" or "endnote text" style). A
  * top-level <equation display="block"> is a paragraph of its own.
  *
  * read's markup of a whole document is accepted unchanged: its <section>
- * wrappers and derived attributes (ids, data-section, the page
- * attributes, data-ref on an equation or a page field, and data-marker) are
- * ignored. An
- * image read shows is an asset address (src="assets/i1.png"): put the
- * asset's data_url from documentdriver docx read --kind assets in src.
+ * wrappers and derived attributes (ids, data-section, the page attributes,
+ * data-ref on an equation or a page field, and data-marker) are ignored. An
+ * image read shows is an asset address (src="assets/i1.png"): put the asset's
+ * data_url from `read({ kind: "assets" })` in src.
  *
- * Refused, with nothing written (invalid_operation; path names what is
+ * Refused, with no document made (invalid_operation; path names what is
  * refused):
  *   html<img>                an image whose src is not a data: URL of a
  *                            PNG, JPEG or GIF (read's asset address
@@ -285,13 +227,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
  *                            other than page-number and page-count, a link
  *                            in a link, table structure out of place or
  *                            wider than 63 grid columns, HTML that does not
- *                            parse (strict HTML5: documentdriver docx help html), and no
+ *                            parse (strict HTML5: `docx.help("html")`), and no
  *                            paragraph at all.
- *
- * flags:
- *   -o <file>                    write to this file (-o)
- *   --dry-run                    check the HTML and write nothing
- *   --pretty                     indent the JSON
  */
 export function create(html: string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -1893,16 +1830,16 @@ export interface BookmarkAdd {
  * Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).
  *
  * fields:
- *   at                 address, required. The bookmark, bookmark:Name as read --kind bookmarks shows it.
+ *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
  *   name               string, required. The new name.
  *
  * rules:
- *   at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
+ *   at must name an existing bookmark as bookmark:Name; `read({ kind: "bookmarks" })` lists them
  *   name: a bookmark name starts with a letter, continues with letters, digits or underscores, and has at most 40 characters (for example "Clause_4_2")
  */
 export interface BookmarkRename {
   op: "bookmark.rename";
-  /** The bookmark, bookmark:Name as read --kind bookmarks shows it. */
+  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it. */
   at: string;
   /** The new name. */
   name: string;
@@ -1914,20 +1851,20 @@ export interface BookmarkRename {
  * Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).
  *
  * fields:
- *   at                 address, required. The bookmark, bookmark:Name as read --kind bookmarks shows it.
+ *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
  *   to                 address, required. The paragraph the bookmark moves to.
  *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *
  * rules:
- *   at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
+ *   at must name an existing bookmark as bookmark:Name; `read({ kind: "bookmarks" })` lists them
  *   select must be non-empty; omit it to bookmark the whole paragraph
  *   occurrence must be positive
  *   occurrence requires select
  */
 export interface BookmarkMove {
   op: "bookmark.move";
-  /** The bookmark, bookmark:Name as read --kind bookmarks shows it. */
+  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it. */
   at: string;
   /** The paragraph the bookmark moves to. */
   to: string;
@@ -1943,21 +1880,21 @@ export interface BookmarkMove {
  * Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).
  *
  * fields:
- *   at                 address, required. The bookmark, bookmark:Name as read --kind bookmarks shows it.
+ *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
  *
  * rules:
- *   at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
+ *   at must name an existing bookmark as bookmark:Name; `read({ kind: "bookmarks" })` lists them
  */
 export interface BookmarkDelete {
   op: "bookmark.delete";
-  /** The bookmark, bookmark:Name as read --kind bookmarks shows it. */
+  /** The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it. */
   at: string;
 }
 
 /**
  * revision.accept
  *
- * Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
+ * Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read({ kind: "revisions" })` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
@@ -1986,7 +1923,7 @@ export interface RevisionAccept {
 /**
  * revision.reject
  *
- * Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
+ * Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read({ kind: "revisions" })` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
@@ -2015,7 +1952,7 @@ export interface RevisionReject {
 /**
  * revision.convert_to_formatting
  *
- * Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions, so it writes none of its own in either change mode.
+ * Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. When the file holds an id on more than one revision, `read({ kind: "revisions" })` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions, so it writes none of its own in either change mode.
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.

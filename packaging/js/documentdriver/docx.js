@@ -3,16 +3,260 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help, create, createDryRun } = /** @type {any} */ (defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]] },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]] },
-  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]] },
-  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"] },
-  { name: "diff", command: "diff", shape: "json", args: [["other", "document"]], flags: [["changed", "changed", "string"]] },
-  { name: "validate", command: "validate", shape: "json", args: [], flags: [["against", "against", "document"]] },
-  { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [] },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [] },
-  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [] },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"] },
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]],
+    help: `doc.read({ kind?, view? })
+
+Show the document, or one kind of thing in it.
+
+Returns the document as JSON: markup (HTML, with each paragraph's address in
+its id), and the tables, sections, styles, equations and comments the markup
+refers to. \`kind\` lists one kind of thing instead: comments, revisions,
+bookmarks, styles or assets. Every result starts with base, the file's hash,
+and has notes: the parts that could not be read. Read never writes.
+
+selections.paragraphs lists [at, selectable_text] pairs: the body's in
+document order, then those of headers, footers, footnotes and endnotes, in
+find's order. sections carries page layout. A story with explicit=false is
+inherited. same_as_row points to an earlier row layout in this table
+(1-based). Each row retains its own text and addresses in markup. A cell's
+properties are inline or a zero-based index into cell_properties. HTML retains
+direct formatting and names paragraph and character styles with data-style.
+\`kind: "styles"\` lists their resolved CSS.
+
+read is a projection of the package's XML. Each paragraph's id is its address
+in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
+lists the parts.
+
+options:
+  kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
+      "assets" - what to list (default document)
+  view: "markup" | "final" | "original" - the text with tracked changes
+      shown (markup, the default), accepted (final) or rejected (original)
+` },
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]],
+    help: `doc.find(query, { ignoreCase?, view? })
+
+List the paragraphs whose text contains the query.
+
+Returns {"base", "matches", "notes"}: one entry per paragraph whose text
+contains the query, with its address (id), its text in the view and, only when
+different, selectable_text. Use selectable_text when present (even if empty),
+otherwise text, for select. The empty query matches every paragraph. Body
+matches come first, then those of headers and footers, then footnotes and
+endnotes; those have "story" (header, footer, footnote, endnote) and no index.
+
+options:
+  ignoreCase: boolean - match letters of either case
+  view: "markup" | "final" | "original" - the text to search (default
+      markup)
+` },
+  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
+    help: `doc.apply(plan, { changed? })
+
+Apply a plan of operations, all or nothing.
+
+The result's document is a new one; this one never changes.
+
+Applies a plan to the document and returns the edit result: base and new_base
+(the file's hash before and after), the addresses given to aliases, every
+changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
+section, a comment thread), deleted addresses, hazards (the findings of the
+integrity check on the parts the plan touched) and the parts changed.
+\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
+nothing.
+
+plan: {"author": "Ada", "change_mode": "track",
+       "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
+change_mode is track (record revisions) or direct. author is required when the
+plan tracks changes or adds a comment. base is optional: the hash read shows;
+the plan is refused if the document has changed.
+
+A direct plan can add persistent styles before its operations:
+"styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
+Use a new name. Reuse it with paragraph.format style or <p
+data-style="Callout">. paragraph.format at accepts one address or a nonempty
+list. Use based_on to inherit from an existing or earlier style of the same
+type. For inline styles use type "character" with text.format style or <span
+data-style="Key">. Existing direct formatting takes precedence.
+
+\`docx.help("ops")\` lists the operations; \`docx.help(op)\` gives one;
+\`docx.help("schema")\` returns the plan's JSON Schema.
+
+options:
+  changed: "ids" | "full" - show changed units as addresses only, or as
+      read shows them (default)
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"],
+    help: `doc.applyDryRun(plan, { changed? })
+
+Checks what apply would do and makes no document. See help("apply").
+` },
+  { name: "diff", command: "diff", shape: "json", args: [["other", "document"]], flags: [["changed", "changed", "string"]],
+    help: `doc.diff(other, { changed? })
+
+Show what turns one document into the other.
+
+Compares two documents and returns what turns the first into the second, in
+the edit result's fields: base and other (the two files' hashes), every unit
+new or changed in other as \`read()\` shows it there, the paragraphs and comment
+threads of the first that other lacks (deleted), the parts that differ
+(parts), and how many paragraphs, tables, sections, comment threads and parts
+are the same (unchanged). Paragraphs are matched by address: the copy apply
+writes keeps them, and so does Word, so diff of a document and its edited copy
+lists exactly what changed. A paragraph that only gained its address counts as
+unchanged. diff never writes.
+
+options:
+  changed: "ids" | "full" - show changed units as addresses only, or as
+      read shows them (default)
+` },
+  { name: "validate", command: "validate", shape: "json", args: [], flags: [["against", "against", "document"]],
+    help: `doc.validate({ against? })
+
+List every fault in the document.
+
+Runs on the whole file the check apply runs on its output and lists every
+fault it finds, whoever made it: XML that does not parse, markup the schema
+does not allow (a w:ins without w:author, w:t inside a deletion), broken
+references between parts, duplicate ids, and faults of the package. Each
+finding is one kind of fault in one part, with how often it occurs and up to
+five places: the element's name and the byte offset in the part where its
+start tag begins (for XML that does not parse, where parsing stopped). valid
+is true when there are none.
+
+With \`against\`, each finding also says whether it is new: whether the file has
+more of it than the original. That is the rule apply refuses an edit by;
+validate reports old faults too, so that a document edited by other means,
+such as its XML by hand, can be repaired there.
+
+A file that is not valid is no error: the result says so.
+
+options:
+  against: Document | Source - mark the faults the file has more of than
+      this one as new
+` },
+  { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [],
+    help: `doc.xml(partOrAddress?)
+
+List the parts, or get the XML of a part or a paragraph.
+
+Without an argument, lists the package's parts as JSON text: name, content
+type and size in bytes. With a part's name (word/document.xml), returns the
+part's bytes exactly as the file holds them. With a paragraph's address, the
+id \`read()\` shows in the main document, a header, a footer or a note
+(02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
+paragraph whose address the file does not hold yet is shown without
+w14:paraId; the tool writes it on the first save.
+
+\`read()\` is a projection of this XML: each id in its markup is a paragraph
+here, so a fact read leaves out can be looked up in the XML without unzipping
+the file. The output is the XML itself, not JSON.
+` },
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
+    help: `doc.xmlBytes(partOrAddress?)
+
+The same as xml, as undecoded bytes. See help("xml").
+` },
+  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [],
+    help: `docx.create(html)
+
+Make a new document from HTML.
+
+The result's document is the new one.
+
+Makes a new Word document whose body is the HTML. The HTML is the dialect
+\`read()\` shows (\`docx.help("html")\`). The result holds the document and its
+hash, new_base; use it as the base of a plan on the new document.
+
+Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
+document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
+(text-align, margins, text-indent, line-height) and data-indent-chars (indents
+in characters), inline content (formatted runs, links, line breaks, tabs,
+equations, page-number and page-count fields), lists (<ol start type>, <ul>,
+nested; data-list, data-level, data-format and data-level-text as read shows
+them: the lists of one data-list are one numbering, its number the data-list,
+continuing from list to list, data-level its level and data-level-text its
+level's number text; a list without data-list takes the lowest number no
+data-list names, and one without data-level-text the template's; a level of a
+numbering no list of its data-list is at takes the kind of the data-list's
+first list (a bullet, or its number format), that kind's template text and
+start 1; in a level text, % and one digit n stands for level n's number, so
+%10 is level 1's number and a 0; data-marker is derived from the level text
+and ignored), sections (<section/>, <section first-page/>) with their headers
+and footers (<header>, <header first>, <header even>, likewise <footer>), and
+tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
+read writes on a table, row or cell: width, table-layout, margin-left/right as
+alignment, background-color, vertical-align, height, break-inside,
+border-spacing, padding-*, border-*), and images (<img
+src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
+with neither size the image's own, with one its aspect), and footnotes and
+endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
+content, inline content without an image, is the note's text: a reference
+where it stands and a note in the "footnote text" or "endnote text" style). A
+top-level <equation display="block"> is a paragraph of its own.
+
+read's markup of a whole document is accepted unchanged: its <section>
+wrappers and derived attributes (ids, data-section, the page attributes,
+data-ref on an equation or a page field, and data-marker) are ignored. An
+image read shows is an asset address (src="assets/i1.png"): put the asset's
+data_url from \`read({ kind: "assets" })\` in src.
+
+Refused, with no document made (invalid_operation; path names what is
+refused):
+  html<img>                an image whose src is not a data: URL of a
+                           PNG, JPEG or GIF (read's asset address
+                           among them), or whose bytes are not that image
+  html<footnote>           a footnote in a header or footer, or inside
+                           a footnote's or an endnote's content
+  html<endnote>            likewise an endnote
+  html<comment-start>      comment markers
+  html@data-style          a span's data-style that names no character
+                           style of the new document
+  html@class               a class that names no style of the new document
+  html@data-style          likewise a data-style (read's form of class)
+  html@style               a table, row or cell style read does not write;
+                           run CSS on a paragraph with no content
+  html@data-indent-chars  a value that is not left, right and
+                           first-line in characters, or an indent CSS
+                           also gives
+  html@data-level          a level that is not 0 to 8
+  html@data-list           a value that is not a decimal from 1 to
+                           2147483647, or lists of one data-list with
+                           different formats at one level
+  html@data-level-text     a % other than %1 up to the list's own level
+                           (%0, a deeper level, a % before no digit or
+                           at the end), a character a document cannot
+                           store, or lists of one data-list with
+                           different level texts at one level
+  html@data-format         a value that is not a number format, bullet on
+                           an <ol>, a number format on a <ul>, or one
+                           type contradicts
+  html@start               a list continuing its data-list whose start is
+                           not the number it continues with
+  html                     a placeholder read wrote (data-ref) for
+                           content HTML cannot express; and the rest:
+                           revision markup (<ins>, <del>,
+                           data-break-ins, data-break-del, <format pending>),
+                           list markers (data-num), a class on <h1>..<h6>,
+                           a list item of several paragraphs, text or an
+                           inline equation outside a paragraph, a field
+                           other than page-number and page-count, a link
+                           in a link, table structure out of place or
+                           wider than 63 grid columns, HTML that does not
+                           parse (strict HTML5: \`docx.help("html")\`), and no
+                           paragraph at all.
+
+options:
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"],
+    help: `docx.createDryRun(html)
+
+Checks what create would do and makes no document. See help("create").
+` },
 ], `docx reads, edits and creates Word documents. What an edit does not target stays as it was.
 
 Work in this order: open, read or find to get addresses, apply one plan with every
@@ -38,7 +282,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
-  doc.xml(partOrAddress?) - List the parts, or print the XML of a part or a paragraph
+  doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
   docx.create(html) - Make a new document from HTML
   docx.createDryRun(html) - Checks what create would do and makes no document
 
@@ -52,6 +296,11 @@ Common operations:
 
 docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
 look up the fields of an operation before you use it. docx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.
-`));
+`, [
+  ["`documentdriver docx help <op>`", "`docx.help(op)`"],
+  ["documentdriver docx read", "`read()`"],
+  ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
+  ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
+]));

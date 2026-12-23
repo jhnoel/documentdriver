@@ -1,6 +1,7 @@
 //! The generated Python files, and each format's __init__.py.
 use crate::py_methods::{Method, Param, methods};
 use crate::pytext::{doc, quote};
+use crate::speech::Lang;
 use crate::tables::Format;
 use crate::*;
 use std::collections::HashSet;
@@ -46,6 +47,7 @@ const IMPORTS: [(&str, &[&str]); 7] = [
 /// Returns the generated files, by repository-relative path.
 pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
     let codes = tables::error_codes();
+    let own = speech::translate(Lang::Python, formats)?;
     let mut files = vec![
         (format!("{DIR}errors.py"), py_spec::errors_module(&codes)?),
         (
@@ -57,17 +59,24 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
             py_spec::formats_module(formats),
         ),
     ];
-    for f in formats {
+    let mut help = Vec::new();
+    for (f, program) in own.iter().zip(formats) {
         let named = |e| format!("{}: {e}", f.name);
         files.push((
             format!("{DIR}{}/__init__.py", f.name),
             document_module(f).map_err(named)?,
+        ));
+        help.push((
+            f.name,
+            py_help::overview(f)?,
+            speech::pairs(Lang::Python, program)?,
         ));
         files.push((
             format!("{DIR}{}/plan.py", f.name),
             py_plan::module(f).map_err(named)?,
         ));
     }
+    files.push((format!("{DIR}_help.py"), py_help::module(&help)));
     Ok(files)
 }
 
@@ -117,9 +126,6 @@ fn param_doc(p: &Param) -> &'static str {
     }
 }
 
-/// Stands before the program's help text in a docstring.
-const HELP_INTRO: &str = "The program's help for the command follows. The flags that choose what is done or shown are this method's keyword arguments; where the command writes a file, or replaces one in place, the method returns the result instead:";
-
 /// Breaks text at spaces into lines of at most DOC.
 fn fill(text: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
@@ -132,13 +138,29 @@ fn fill(text: &str) -> String {
     lines.join("\n")
 }
 
+/// Returns the type of a keyword argument as its docstring lists it.
+fn shown(p: &Param) -> String {
+    let typ = (p.typ.strip_prefix("Optional[")).map_or(p.typ.as_str(), |t| &t[..t.len() - 1]);
+    match typ.strip_prefix("Literal[") {
+        Some(values) => values[..values.len() - 1].replace(", ", " | "),
+        None => typ.replace("\"Document\"", "Document"),
+    }
+}
+
 /// Returns the docstring of m; see, unless "", is where the help is.
 fn docstring(m: &Method, see: &str) -> Result<String> {
     let about: String = std::iter::once(shape_doc(m.call)?)
         .chain(m.keywords.iter().map(param_doc))
         .collect();
     let end = if see.is_empty() {
-        format!("{}\n\n{}", fill(HELP_INTRO), m.help)
+        let given = m.keywords.iter().filter(|p| !p.flag.is_empty());
+        let options = speech::options(given.map(|p| (p.name.as_str(), shown(p), p.doc.as_str())));
+        let list = if options.is_empty() {
+            String::new()
+        } else {
+            format!("\n\nKeyword arguments:\n{options}")
+        };
+        m.help.clone() + &list
     } else {
         format!("See {see}.")
     };
@@ -257,13 +279,19 @@ fn check_names(ms: &[Method]) -> Result<()> {
     Ok(())
 }
 
-/// Returns <format>/__init__.py: the Document class with the methods of
-/// every command that is not hidden, and the module-level functions.
-fn document_module(f: &Format) -> Result<String> {
+/// Returns the methods of every command of a format that is not hidden.
+pub fn format_methods(f: &Format) -> Result<Vec<Method>> {
     let mut ms = Vec::new();
     for c in f.app.commands.iter().filter(|c| !c.hidden) {
         ms.extend(methods(f.name, c).map_err(|e| format!("command {}: {e}", c.name))?);
     }
+    Ok(ms)
+}
+
+/// Returns <format>/__init__.py: the Document class with the methods of
+/// every command that is not hidden, and the module-level functions.
+fn document_module(f: &Format) -> Result<String> {
+    let ms = format_methods(f)?;
     check_names(&ms)?;
     let mut body = Source::default();
     body.code("\n\nclass Document(_Document):\n");
@@ -300,7 +328,7 @@ an edit returns a new one.",
     );
     body.text += &doc(
         "    ",
-        "Return the format's help text: its overview, or a command's, a topic's or an operation's.",
+        "Return how to work with the format, or what a method, a topic (\"ops\" lists the operations) or an operation does.",
     );
     body.code("    return Document.help(topic, engine=engine)\n");
     Ok(MARKER.to_string()

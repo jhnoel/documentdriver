@@ -39,13 +39,23 @@ differs, and why.
    gives an overview for the SDK: the order of work, an example that a
    test runs, the methods (generated) and the common operations. Its text
    is in `packaging/js/overview`, and the generators put it into
-   `<format>.js` and `embed.js`. With a topic it is the program's help,
-   unchanged. Agents were measured with both (18 tasks, two models, no
+   `<format>.js` and `embed.js`. With a method it is what the method does
+   and its options, and with another topic or an operation the program's
+   help with the calls and options in place of its command lines. Nothing
+   of this is written by hand per command: the generators derive it from
+   the command and operation tables, and
+   `packaging/sdk-phrases.txt` says what stands for the sentences about
+   files, standard input and `-o`. Generation fails on a command line it
+   has no words for, and on a phrase no help has any more. The JSON Schema
+   (`docx.help("schema")`) and `engine.help` are the program's text. The
+   comments of the `.d.ts` files, and the docstrings and `help()` of the
+   Python SDK, are made the same way. Agents were measured with both (18 tasks, two models, no
    files or types at hand): with only the program's overview, which says
    `-o` and not `document.save`, the smaller model solved 34 of 42 and
    needed about four times the calls; with this one it solved 42 of 42. The
    other topics in JavaScript words made no difference that could be
-   measured, so they are not translated.
+   measured there; they are translated because they named flags the methods
+   refuse (`--pretty`, `--dry-run`, `-o`).
    A document also prints as something that has `save()` and `toBytes()`:
    without the overview, agents listed its properties, did not find a way
    to save, and gave up.

@@ -19,7 +19,7 @@ export function open(source: Source, options?: CallOptions & { engine?: Engine }
 export function recognise(source: Source, options?: CallOptions & { engine?: Engine }): Promise<string>;
 /** The program's version, the contract's, and the formats. */
 export function version(options?: CallOptions & { engine?: Engine }): Promise<{ tool: string; version: string; contract: number; formats: string[] }>;
-/** The program's help: of itself, of a format, or of a command, a topic or an operation of one. */
+/** The help of a format's module, `docx.help(topic)`, or without a format the program's own, which is of its command line. */
 export function help(options?: CallOptions & { engine?: Engine }): Promise<string>;
 export function help(format: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 export function help(format?: string, topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;

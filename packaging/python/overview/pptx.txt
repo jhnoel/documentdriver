@@ -1,0 +1,34 @@
+pptx reads, edits and creates PowerPoint decks. What an edit does not target stays as it was.
+
+Work in this order: open, read to get addresses, apply one plan with every edit,
+look at hazards, save.
+
+doc = pptx.open("deck.pptx")                          # or pptx.create(plan).document
+slides = doc.read()["slides"]                         # [{"slide": "slide1", "title": "..."}]
+objects = doc.read(slide=slides[0]["slide"])["objects"]
+box = next(o for o in objects if o.get("name") == "API")  # {"id": "slide1/s10", "box": [x, y, w, h], "html", "fill"}
+r = doc.apply({"ops": [{"op": "object.set", "at": box["id"], "fill": {"hex": "#FFC000"}, "html": "<p>API v2</p>"}]})
+r.document.save("out.pptx")                           # r["hazards"] lists what the edit left wrong
+
+A document never changes: apply returns the result, a mapping that also has .document,
+all or nothing. .document is the new one: save that, for doc is still the old one.
+document.save(path) writes it and document.to_bytes() gives its bytes. A refusal
+raises an EngineError with code, path and message.
+
+Methods:
+{methods}
+
+Common operations:
+  change text: text.replace, text.set (html)
+  colour, size, place, name: object.set (fill, line, box), object.move
+  new box, arrow or picture: object.add with kind shape, connector or picture
+  attach an arrow: from_glue, to_glue: "s12:3" is shape s12, site 3; give from and to as well
+  move a box that has arrows: object.move, then object.set from or to of each arrow; hazards names the stale ones
+  slides: slide.add, slide.duplicate, slide.reorder, slide.delete
+  new deck: pptx.create(plan): it starts with no slides, and each slide.add makes one; pptx.help("create") lists the layouts
+
+pptx.help("ops") lists every operation of a plan and pptx.help("object.set") explains one:
+look up the fields of an operation before you use it. pptx.help("read") explains a
+method and its options.
+"html" is the HTML that read shows and plans take.
+A plan is this mapping, its JSON, or a pptx.Plan() with a method per operation.

@@ -29,5 +29,5 @@ Common operations:
 
 pptx.help("ops") lists every operation of a plan and pptx.help("object.set") explains one:
 look up the fields of an operation before you use it. pptx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.

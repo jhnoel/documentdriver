@@ -529,8 +529,9 @@ class CommandTest(ScratchTest):
     def test_help_and_version(self) -> None:
         """Help and version come from the program."""
         self.assertEqual(documentdriver.version()["formats"], documentdriver.names())
-        self.assertIn("usage: documentdriver docx find", documentdriver.help("docx", "find"))
-        self.assertEqual(Doc.help("find"), documentdriver.help("docx", "find"))
+        self.assertTrue(documentdriver.help("docx", "find").startswith("find(query, *, ignore_case=False"))
+        self.assertIn("usage: documentdriver docx find", self.engine.help("docx", "find"))
+        self.assertEqual(Doc.help("ops"), documentdriver.help("docx", "ops"))
         self.assertIn("documentdriver", documentdriver.help())
         with self.assertRaises(errors.UsageError):
             documentdriver.help(topic="ops")

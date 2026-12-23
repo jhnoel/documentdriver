@@ -34,29 +34,23 @@ class Document(_Document):
         Returns a Result, a read-only mapping of the program's JSON object. This
         document never changes. A refused call raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
-
-        Without --slide, lists the slides in presentation order with part names,
+        Without `slide`, lists the slides in presentation order with part names,
         titles and object counts, each slide's speaker notes (the text of its notes
-        slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when it has a
-        notes slide (slide.set_speaker_notes takes that value), and the slide layouts
-        slide.add makes slides from. With --slide, prints the slide's objects in
-        paint order (first is bottom). Every result starts with base, the deck's
-        hash, and has notes: what the tool left out or could not read (a list,
-        beside the slides). Read never writes.
+        slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when
+        it has a notes slide (slide.set_speaker_notes takes that value), and the slide
+        layouts slide.add makes slides from. With `slide`, returns the slide's objects
+        in paint order (first is bottom). Every result starts with base, the deck's
+        hash, and has notes: what the tool left out or could not read (a list, beside
+        the slides). Read never writes.
 
-        flags:
-          --slide <slideN>             show this slide's objects (a part name such as slide3)
-          --format json|svg            the view: JSON (default) or SVG
-          --detail sites|full          add connection sites, or every modelled property with its origin
-          --ids <ids>                  only these objects and their descendants (slide3/s12,slide3/s13)
-          --region <x,y,w,h>           only objects whose box intersects this one
-          --units pt|emu               units of lengths (default pt)
-          --pretty                     indent the JSON
+        Keyword arguments:
+          slide: str - show this slide's objects (a part name such as slide3)
+          detail: "sites" | "full" - add connection sites, or every modelled
+              property with its origin
+          ids: Union[str, Sequence[str]] - only these objects and their
+              descendants (slide3/s12,slide3/s13)
+          region: Sequence[float] - only objects whose box intersects this one
+          units: "pt" | "emu" - units of lengths (default pt)
         """
         return self._json("read", (("--slide", slide), ("--detail", detail), ("--ids", ids), ("--region", region),
                           ("--units", units)))
@@ -69,29 +63,23 @@ class Document(_Document):
         Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
         replaced. This document never changes. A refused call raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
-
-        Without --slide, lists the slides in presentation order with part names,
+        Without `slide`, lists the slides in presentation order with part names,
         titles and object counts, each slide's speaker notes (the text of its notes
-        slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when it has a
-        notes slide (slide.set_speaker_notes takes that value), and the slide layouts
-        slide.add makes slides from. With --slide, prints the slide's objects in
-        paint order (first is bottom). Every result starts with base, the deck's
-        hash, and has notes: what the tool left out or could not read (a list,
-        beside the slides). Read never writes.
+        slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when
+        it has a notes slide (slide.set_speaker_notes takes that value), and the slide
+        layouts slide.add makes slides from. With `slide`, returns the slide's objects
+        in paint order (first is bottom). Every result starts with base, the deck's
+        hash, and has notes: what the tool left out or could not read (a list, beside
+        the slides). Read never writes.
 
-        flags:
-          --slide <slideN>             show this slide's objects (a part name such as slide3)
-          --format json|svg            the view: JSON (default) or SVG
-          --detail sites|full          add connection sites, or every modelled property with its origin
-          --ids <ids>                  only these objects and their descendants (slide3/s12,slide3/s13)
-          --region <x,y,w,h>           only objects whose box intersects this one
-          --units pt|emu               units of lengths (default pt)
-          --pretty                     indent the JSON
+        Keyword arguments:
+          slide: str - show this slide's objects (a part name such as slide3)
+          detail: "sites" | "full" - add connection sites, or every modelled
+              property with its origin
+          ids: Union[str, Sequence[str]] - only these objects and their
+              descendants (slide3/s12,slide3/s13)
+          region: Sequence[float] - only objects whose box intersects this one
+          units: "pt" | "emu" - units of lengths (default pt)
         """
         return self._text("read", (("--slide", slide), ("--format", "svg"), ("--detail", detail), ("--ids", ids),
                           ("--region", region), ("--units", units)))
@@ -106,31 +94,22 @@ class Document(_Document):
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
-
-        Applies a plan (a JSON file, or - for stdin) to the deck and prints the
-        edit result: base and new_base (the deck's hash before and after), the
-        addresses given to aliases, every changed object as documentdriver pptx read shows it,
-        deleted addresses, the hazards on the slides after the plan (new marks
-        those the plan introduced) and the parts touched. Without -o the deck is
-        replaced in place, atomically; --dry-run prints the result and writes
-        nothing. A plan that fails changes no file.
+        Applies a plan to the deck and returns the edit result: base and new_base (the
+        deck's hash before and after), the addresses given to aliases, every changed
+        object as `read()` shows it, deleted addresses, the hazards on the slides
+        after the plan (new marks those the plan introduced) and the parts touched.
+        `apply_dry_run()` checks a plan and makes no document. A plan that fails
+        changes nothing.
 
         plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
-        optional plan fields: base (the hash documentdriver pptx read shows: the plan is refused
-        if the deck has changed), units (pt, the default, or emu).
+        optional plan fields: base (the hash `read()` shows: the plan is refused if
+        the deck has changed), units (pt, the default, or emu).
 
-        `documentdriver pptx help ops` lists the operations; `documentdriver pptx help <op>` gives one.
+        `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
 
-        flags:
-          --dry-run                    do everything except write
-          -o <file>                    write to this file (-o)
-          --changed ids|full           show changed objects as addresses only, or in full (default)
-          --pretty                     indent the JSON
+        Keyword arguments:
+          changed: "ids" | "full" - show changed objects as addresses only, or in
+              full (default)
         """
         return self._apply(plan, (("--changed", changed),), files=files)
 
@@ -151,7 +130,7 @@ class Document(_Document):
     def create(cls, plan: Optional[PlanInput] = None, *, size: Optional[Literal["16:9", "4:3"]] = None,
                accents: Optional[Union[str, Sequence[str]]] = None, fonts: Optional[Union[str, Sequence[str]]] = None,
                files: Optional[Files] = None, engine: Optional[Engine] = None) -> "Created[Document]":
-        r"""Write a new deck, optionally with a plan applied.
+        r"""Make a new deck, optionally with a plan applied.
 
         Returns a Created: the result, whose document is the new document, held as a
         snapshot; its save() writes it to a path. Refused input raises EngineError and
@@ -159,17 +138,11 @@ class Document(_Document):
         each its bytes, or a path object to copy it from. engine is the settings to
         run with, which a document made keeps; None is Engine().
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver pptx create [<plan.json|->] [--dry-run] -o <file> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>] [--pretty]
-
-        Writes a new deck and applies the plan to it when one is given. The deck
-        starts with no slides: each slide.add of the plan makes one, in order.
-        Without a plan it has one empty title slide. Prints new_base, dry_run and
-        saved, and with a plan its units, aliases, changed, deleted, hazards and
-        parts. The plan must not have base.
+        Makes a new deck and applies the plan to it when one is given. The deck starts
+        with no slides: each slide.add of the plan makes one, in order. Without a plan
+        it has one empty title slide. Returns new_base and dry_run, and with a plan
+        its units, aliases, changed, deleted, hazards and parts. The plan must not
+        have base.
 
         Layouts, as slide.add takes them, with the placeholders of the new slide:
           slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -182,31 +155,31 @@ class Document(_Document):
           slideLayout8  Content with Caption  s2 title, s3 bullets, s4 caption
           slideLayout9  Picture with Caption  s2 title, s3 picture, s4 caption
 
-        Fill a placeholder with text.set. In one with bullets each <p> is a bullet
-        of the layout, <p data-level="2"> one of the second level (up to 5); do not
-        write <ul>. A title has room for two lines, content for eight bullets of
-        one line. Delete a placeholder you leave empty (object.delete): it does not
-        show in the slide show, but in the editor it does.
+        Fill a placeholder with text.set. In one with bullets each <p> is a bullet of
+        the layout, <p data-level="2"> one of the second level (up to 5); do not write
+        <ul>. A title has room for two lines, content for eight bullets of one line.
+        Delete a placeholder you leave empty (object.delete): it does not show in the
+        slide show, but in the editor it does.
 
         Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
-        content [48, 114, 864, 368], columns [48, 114, 416, 368] and
-        [496, 114, 416, 368]. With --size 4:3, title [48, 28, 624, 70], content
-        [48, 114, 624, 368], columns [48, 114, 296, 368] and [376, 114, 296, 368].
+        content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
+        368]. With `size` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368],
+        columns [48, 114, 296, 368] and [376, 114, 296, 368].
 
         Shapes and pictures are object.add. A new shape has no fill and no line, and
-        its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"}
-        and in html <p style="text-align:center">, <span
+        its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"} and
+        in html <p style="text-align:center">, <span
         style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
         tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is
         readable on tx2 and on the default accents. Columns of figures are one text
-        with tab characters and data-tabs="250pt:r 370pt:r", the stops from the
-        left of the text; a column too narrow for its text breaks the line.
-        To put a picture on slideLayout9, add it over the placeholder s3 and delete
-        s3: {"op": "object.add", "at": "$photo", "kind": "picture", "name": "Site",
-        "image": "site.png", "box": [376, 0, 584, 540], "descr": "The new site"}. The
-        box does not crop: give an image of its proportions, or crop.
+        with tab characters and data-tabs="250pt:r 370pt:r", the stops from the left
+        of the text; a column too narrow for its text breaks the line. To put a
+        picture on slideLayout9, add it over the placeholder s3 and delete s3: {"op":
+        "object.add", "at": "$photo", "kind": "picture", "name": "Site", "image":
+        "site.png", "box": [376, 0, 584, 540], "descr": "The new site"}. The box does
+        not crop: give an image of its proportions, or crop.
 
-        A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes as it is:
+        A complete plan:
 
         {"ops": [
         {"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"},
@@ -237,13 +210,13 @@ class Document(_Document):
         {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
         ]}
 
-        flags:
-          --dry-run                    check and write nothing
-          -o <file>                    write to this file (-o)
-          --size 16:9|4:3              the slide size: 960 x 540 pt (default) or 720 x 540 pt
-          --accents <colours>          the theme's accent colours from accent1 on, one to six, comma-separated: "#1F4E79,#C55A11"
-          --fonts <names>              the theme's font, or the titles' and the text's: "Georgia,Calibri" (default Calibri)
-          --pretty                     indent the JSON
+        Keyword arguments:
+          size: "16:9" | "4:3" - the slide size: 960 x 540 pt (default) or 720 x
+              540 pt
+          accents: Union[str, Sequence[str]] - the theme's accent colours from
+              accent1 on, one to six, comma-separated: "#1F4E79,#C55A11"
+          fonts: Union[str, Sequence[str]] - the theme's font, or the titles' and
+              the text's: "Georgia,Calibri" (default Calibri)
         """
         return cls._create(None if plan is None else plan_bytes(plan, "pptx"), (("--size", size),
                            ("--accents", accents), ("--fonts", fonts)), files=files, engine=engine)
@@ -266,21 +239,15 @@ class Document(_Document):
                                    ("--accents", accents), ("--fonts", fonts)), files=files, engine=engine)
 
     def xml(self, address: str) -> str:
-        r"""Print the source XML of one object.
+        r"""Get the source XML of one object.
 
         Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
         replaced. This document never changes. A refused call raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver pptx xml <deck.pptx> <address>
-
-        Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
-        it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
-        object inside mc:AlternateContent prints the whole AlternateContent
-        element. The output is XML, not JSON.
+        Returns the exact source bytes of one object, addressed as `read()` shows it
+        (slide3/s17, or slide3/s17~2 for the second object with id 17). An object
+        inside mc:AlternateContent returns the whole AlternateContent element. The
+        output is XML, not JSON.
         """
         return self._text("xml", (), (address,))
 
@@ -290,16 +257,10 @@ class Document(_Document):
         Returns the bytes as the program gives them, for text in another encoding than
         UTF-8. This document never changes. A refused call raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver pptx xml <deck.pptx> <address>
-
-        Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
-        it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
-        object inside mc:AlternateContent prints the whole AlternateContent
-        element. The output is XML, not JSON.
+        Returns the exact source bytes of one object, addressed as `read()` shows it
+        (slide3/s17, or slide3/s17~2 for the second object with id 17). An object
+        inside mc:AlternateContent returns the whole AlternateContent element. The
+        output is XML, not JSON.
         """
         return self._bytes("xml", (), (address,))
 
@@ -311,27 +272,19 @@ class Document(_Document):
         save() writes them to a path. This document never changes. A refused call
         raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
+        Rasterises one slide through headless LibreOffice to a PNG, the result's
+        content. Overlays are drawn in slide coordinates: ids tags each object (dense
+        slides get numbers, listed in the result's key), sites dots each connection
+        site with its index, glue rings each glued connector end. Marks come from the
+        read model, so site labels equal the indices `read(detail="sites")` reports.
+        The result also has px, size (points), scale, hidden, key.
 
-        usage: documentdriver pptx render <deck.pptx> --slide <slideN> [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
-
-        Rasterises one slide through headless LibreOffice to the PNG named by -o
-        (required). Overlays are drawn in slide coordinates: ids tags each object
-        (dense slides get numbers, listed in the result's key), sites dots each
-        connection site with its index, glue rings each glued connector end. Marks
-        come from the read model, so site labels equal the indices documentdriver pptx read
-        --detail sites reports. The result says what was written: saved, px, size
-        (points), scale, hidden, key.
-
-        flags:
-          --slide <slideN>             the slide (required)
-          -o <file>                    write to this file (-o)
-          --overlay <ids,sites,glue>   marks to draw
-          --ids <ids>                  limit the marks to these objects and their descendants
-          --scale <n>                  pixels per point (default 1.5)
-          --pretty                     indent the JSON
+        Keyword arguments:
+          slide: str - the slide (required)
+          overlay: Union[str, Sequence[str]] - marks to draw
+          ids: Union[str, Sequence[str]] - limit the marks to these objects and
+              their descendants
+          scale: float - pixels per point (default 1.5)
         """
         return self._file("render", (("--slide", slide), ("--overlay", overlay), ("--ids", ids), ("--scale", scale)))
 
@@ -347,7 +300,7 @@ def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
 def create(plan: Optional[PlanInput] = None, *, size: Optional[Literal["16:9", "4:3"]] = None,
            accents: Optional[Union[str, Sequence[str]]] = None, fonts: Optional[Union[str, Sequence[str]]] = None,
            files: Optional[Files] = None, engine: Optional[Engine] = None) -> Created[Document]:
-    r"""Write a new deck, optionally with a plan applied.
+    r"""Make a new deck, optionally with a plan applied.
 
     Returns a Created: the result, whose document is the new document, held as a
     snapshot; its save() writes it to a path. Refused input raises EngineError and
@@ -377,5 +330,5 @@ def create_dry_run(plan: Optional[PlanInput] = None, *, size: Optional[Literal["
 
 
 def help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
-    r"""Return the format's help text: its overview, or a command's, a topic's or an operation's."""
+    r"""Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
     return Document.help(topic, engine=engine)

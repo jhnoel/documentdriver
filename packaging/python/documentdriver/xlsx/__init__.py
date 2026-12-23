@@ -33,57 +33,55 @@ class Document(_Document):
         Returns a Result, a read-only mapping of the program's JSON object. This
         document never changes. A refused call raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
+        Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
+        (id, name, state, stored dimension, tables), defined names, tables and notes.
+        With `sheet="Budget"` (its used range) or `range`: the cells, keyed by address
+        ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+        rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+        hidden; only rows and columns marked hidden are listed.
 
-        usage: documentdriver xlsx read <file.xlsx> [--sheet <sheet:Name>] [--range <address>] [--view cells|values|formulas] [--group] [--limit <n>] [--kind workbook|names|tables|styles|comments] [--detail styles] [--pretty]
+        `view="cells"` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
+        v is the value the file stored, left out when it stored none. `view="values"`
+        shows the stored values only, `view="formulas"` the formulas only. With
+        `view="formulas"`, `group` lists each shared formula that fills a rectangle
+        once, in groups ({"at":"Budget!D2:D100","f":"=B2+C2"}, f written for the
+        top-left cell), and leaves its cells out; the other shared-formula cells then
+        come after the rest, so under `group` cells are not in row-major order.
+        Formulas are shown as Excel shows them (A1#, @, Table[@Col], no _xlfn.); a
+        cell that shares a formula shows its own formula written out. A cell filled by
+        a dynamic-array formula is {"v":3,"spill":"Budget!A1"}, naming the formula's
+        cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
+        own cell included, also have "array":"cse", and those of a data table
+        "array":"data_table".
 
-        Prints JSON. With neither --sheet nor --range: the workbook summary,
-        sheets (id, name, state, stored dimension, tables), defined names, tables
-        and notes. With --sheet Budget (its used range) or --range: the
-        cells, keyed by address ("B2": 1200), with the range read, the sheet's
-        used range, merges, and hidden rows and columns ("Budget!5:7",
-        "Budget!C:C"). A row of height zero is not hidden; only rows and columns
-        marked hidden are listed.
+        At most `limit` cells (default 10000; 0 is no limit), cut at a whole row: a
+        cut read has truncated.next, the range to read next. values_stale says the
+        workbook asks Excel to recalculate when it opens, so stored values may be out
+        of date; read never calculates. `detail="styles"` adds styles: rectangles of
+        stored cells that share a format, each
+        {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
+        sending one back as range.format changes nothing. Default fields are left out;
+        a format these fields cannot show (a theme colour, a pattern fill, edges that
+        differ, a row's or column's own format) is left out with a note.
+        `xlsx.help("values")` lists the value forms. Every result starts with base,
+        the file's hash, and has notes: what could not be read or shown. Read never
+        writes.
 
-        --view cells (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
-        v is the value the file stored, left out when it stored none. --view
-        values shows the stored values only, --view formulas the formulas only.
-        With --view formulas, --group lists each shared formula that fills a
-        rectangle once, in groups ({"at":"Budget!D2:D100","f":"=B2+C2"}, f
-        written for the top-left cell), and leaves its cells out; the other
-        shared-formula cells then come after the rest, so under --group cells
-        are not in row-major order.
-        Formulas are shown as Excel shows them (A1#, @, Table[@Col], no _xlfn.);
-        a cell that shares a formula shows its own formula written out. A cell
-        filled by a dynamic-array formula is {"v":3,"spill":"Budget!A1"}, naming
-        the formula's cell; the cells of a legacy array formula (entered with
-        Ctrl+Shift+Enter), its own cell included, also have "array":"cse", and
-        those of a data table "array":"data_table".
-
-        At most --limit cells (default 10000; 0 is no limit), cut at a whole
-        row: a cut read has truncated.next, the range to read next. values_stale
-        says the workbook asks Excel to recalculate when it opens, so stored
-        values may be out of date; read never calculates. --detail styles adds
-        styles: rectangles of stored cells that share a format, each
-        {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's
-        fields, so sending one back as range.format changes nothing. Default
-        fields are left out; a format these fields cannot show (a theme colour,
-        a pattern fill, edges that differ, a row's or column's own format) is
-        left out with a note. `documentdriver xlsx help values` lists
-        the value forms. Every result starts with base, the file's hash, and has
-        notes: what could not be read or shown. Read never writes.
-
-        flags:
-          --sheet <sheet:Name>         read a sheet's used range (Budget or sheet:Budget)
-          --range <address>            read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C
-          --view cells|values|formulas cells (default): values and formulas; values: stored values only; formulas: formulas only
-          --group                      with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)
-          --limit <n>                  at most n cells, cut at a whole row (default 10000; 0 is no limit)
-          --kind workbook|names|tables|styles|comments what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)
-          --detail styles              with --sheet or --range: add styles, the stored cells' formats in range.format's fields
-          --pretty                     indent the JSON
+        Keyword arguments:
+          sheet: str - read a sheet's used range (Budget or sheet:Budget)
+          range: str - read a range: Budget!A1:D10, Budget!5:7, Budget!C:E,
+              name:X, table:T, table:T/column:C
+          view: "cells" | "values" | "formulas" - cells (default): values and
+              formulas; values: stored values only; formulas: formulas only
+          group: bool - with `view="formulas"`: list each shared formula filling a
+              rectangle once, in groups (cells are then not in row order)
+          limit: int - at most n cells, cut at a whole row (default 10000; 0 is no
+              limit)
+          kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
+              list (default workbook; comments: every cell comment, with `sheet` one
+              sheet's; names, tables and styles are not yet supported)
+          detail: "styles" - with `sheet` or `range`: add styles, the stored
+              cells' formats in range.format's fields
         """
         return self._json("read", (("--sheet", sheet), ("--range", range), ("--view", view), ("--group", group),
                           ("--limit", limit), ("--kind", kind), ("--detail", detail)))
@@ -95,28 +93,23 @@ class Document(_Document):
         Returns a Result, a read-only mapping of the program's JSON object. This
         document never changes. A refused call raises EngineError.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
+        Returns {"base", "matches", "notes"}: one entry per cell whose value
+        (`view="values"`, the default) or formula (`view="formulas"`) contains the
+        query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
+        formula as "=..."). Values match as read returns them: numbers in their
+        shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
+        booleans as true and false, errors as #N/A. The empty query matches every cell
+        with a value (or formula). At most `limit` matches (default 10000; 0 is no
+        limit); a cut search has truncated.after, the last cell matched.
 
-        usage: documentdriver xlsx find <file.xlsx> <query> [--ignore-case] [--sheet <sheet:Name>] [--view values|formulas] [--limit <n>] [--pretty]
-
-        Prints {"base", "matches", "notes"}: one entry per cell whose value
-        (--view values, the default) or formula (--view formulas) contains the
-        query, as {"cell":"Budget!B2","value":...}, the value as read shows it
-        (a formula as "=..."). Values match as read prints them: numbers in their
-        shortest form (1200, 0.5), dates and times as their ISO text
-        (2024-03-01), booleans as true and false, errors as #N/A. The empty
-        query matches every cell with a value (or formula). At most --limit
-        matches (default 10000; 0 is no limit); a cut search has
-        truncated.after, the last cell matched.
-
-        flags:
-          --ignore-case                match letters of either case (simple Unicode case folding)
-          --sheet <sheet:Name>         search one sheet, Budget or sheet:Budget (default every worksheet, in tab order)
-          --view values|formulas       search the values (default) or the formulas
-          --limit <n>                  at most n matches (default 10000; 0 is no limit)
-          --pretty                     indent the JSON
+        Keyword arguments:
+          ignore_case: bool - match letters of either case (simple Unicode case
+              folding)
+          sheet: str - search one sheet, Budget or sheet:Budget (default every
+              worksheet, in tab order)
+          view: "values" | "formulas" - search the values (default) or the
+              formulas
+          limit: int - at most n matches (default 10000; 0 is no limit)
         """
         return self._json("find", (("--ignore-case", ignore_case), ("--sheet", sheet), ("--view", view),
                           ("--limit", limit)), (query,))
@@ -131,29 +124,34 @@ class Document(_Document):
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
-
-        usage: documentdriver xlsx apply <file.xlsx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--recalc] [--pretty]
-
-        Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards and parts.
+        Applies a plan to the workbook and returns the edit result: base and new_base
+        (the file's hash before and after), dry_run, aliases, changed, deleted,
+        hazards and parts.
 
         plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-        The plan envelope has ops, and optionally base (the hash read shows) and contract. A plan that fails changes no file.
+        The plan envelope has ops, and optionally base (the hash read shows) and
+        contract. A plan that fails changes nothing.
 
-        Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale-values hazard still apply.
+        `apply_dry_run()` checks a plan and makes no document (with `recalc`
+        LibreOffice still runs). `changed="ids"` returns each changed unit's id only;
+        full (the default) returns each unit as read shows it. `recalc` computes
+        formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores
+        them; without it a call with `recalc` is refused (operation_failed), and
+        fullCalcOnLoad and the stale-values hazard still apply.
 
-        Hazards are stale-values (the save asks Excel to recalculate), ref-error (a delete turned a reference into #REF!), and the findings of the integrity check on the parts the plan touched. Parts are package part names, as docx and pptx list them (/xl/worksheets/sheet1.xml).
+        Hazards are stale-values (the save asks Excel to recalculate), ref-error (a
+        delete turned a reference into #REF!), and the findings of the integrity check
+        on the parts the plan touched. Parts are package part names, as docx and pptx
+        list them (/xl/worksheets/sheet1.xml).
 
-        `documentdriver xlsx help ops` lists the operations; `documentdriver xlsx help values` lists the cell value forms.
+        `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
+        value forms.
 
-        flags:
-          --dry-run                    do everything except write
-          -o <file>                    write to this file (-o)
-          --changed ids|full           show changed units as addresses only, or as read shows them (default)
-          --recalc                     compute formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and store them
-          --pretty                     indent the JSON
+        Keyword arguments:
+          changed: "ids" | "full" - show changed units as addresses only, or as
+              read shows them (default)
+          recalc: bool - compute formula values with LibreOffice (soffice from
+              DD_SOFFICE or PATH) and store them
         """
         return self._apply(plan, (("--changed", changed), ("--recalc", recalc)), files=files)
 
@@ -173,7 +171,7 @@ class Document(_Document):
     @classmethod
     def create(cls, plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None,
                engine: Optional[Engine] = None) -> "Created[Document]":
-        r"""Write a new workbook, optionally with a plan applied.
+        r"""Make a new workbook, optionally with a plan applied.
 
         Returns a Created: the result, whose document is the new document, held as a
         snapshot; its save() writes it to a path. Refused input raises EngineError and
@@ -181,19 +179,12 @@ class Document(_Document):
         each its bytes, or a path object to copy it from. engine is the settings to
         run with, which a document made keeps; None is Engine().
 
-        The program's help for the command follows. The flags that choose what is done
-        or shown are this method's keyword arguments; where the command writes a file,
-        or replaces one in place, the method returns the result instead:
+        Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
+        when one is given.
 
-        usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
-
-        Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
-
-        flags:
-          --dry-run                    check and write nothing
-          -o <file>                    write to this file (-o)
-          --recalc                     compute formula values with LibreOffice, as apply --recalc
-          --pretty                     indent the JSON
+        Keyword arguments:
+          recalc: bool - compute formula values with LibreOffice, as
+              `apply(recalc=True)`
         """
         return cls._create(None if plan is None else plan_bytes(plan, "xlsx"), (("--recalc", recalc),), files=files,
                            engine=engine)
@@ -224,7 +215,7 @@ def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
 
 def create(plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None,
            engine: Optional[Engine] = None) -> Created[Document]:
-    r"""Write a new workbook, optionally with a plan applied.
+    r"""Make a new workbook, optionally with a plan applied.
 
     Returns a Created: the result, whose document is the new document, held as a
     snapshot; its save() writes it to a path. Refused input raises EngineError and
@@ -252,5 +243,5 @@ def create_dry_run(plan: Optional[PlanInput] = None, *, recalc: bool = False, fi
 
 
 def help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
-    r"""Return the format's help text: its overview, or a command's, a topic's or an operation's."""
+    r"""Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
     return Document.help(topic, engine=engine)

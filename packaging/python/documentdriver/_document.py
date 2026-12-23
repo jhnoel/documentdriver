@@ -2,11 +2,13 @@
 """
 
 import contextlib
+import inspect
 import shutil
 import weakref
 from types import TracebackType
 from typing import Any, ClassVar, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Type, TypeVar, Union
 
+from . import _help
 from ._engine import Engine, Snapshot
 from ._plan import PlanInput, plan_bytes
 from ._results import Applied, Created, EditResult, Output, Result, write_atomically
@@ -225,8 +227,20 @@ class Document:
 
     @classmethod
     def help(cls, topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
-        """Return the format's help text: its overview, or a command's, a topic's or an operation's."""
-        return (engine or Engine()).help(cls.format, topic)
+        """Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
+        if topic is None:
+            return _help.OVERVIEWS[cls.format]
+        method = getattr(cls, topic) if topic in vars(cls) else None
+        if callable(method) and method.__doc__:  # python -OO leaves out the docstrings
+            sign = inspect.signature(method)
+            names = [p.replace(annotation=p.empty) for name, p in sign.parameters.items() if name != "self"]
+            call = sign.replace(parameters=names, return_annotation=sign.empty)
+            return "%s%s\n\n%s\n" % (topic, call, inspect.cleandoc(method.__doc__))
+        text = (engine or Engine()).help(cls.format, topic)
+        # A schema is JSON, and its texts stay the program's.
+        for said, words in () if text.startswith("{") else _help.WORDS[cls.format]:
+            text = text.replace(said, words)
+        return text
 
     def _send(self, command: str, flags: Sequence[Flag], args: Sequence[Arg], *, json: bool = True,
               stdin: Optional[bytes] = None, files: Optional[Files] = None, output: Optional[str] = None) -> Response:

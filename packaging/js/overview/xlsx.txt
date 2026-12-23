@@ -27,5 +27,5 @@ Common operations:
 
 xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
 look up the fields of an operation before you use it. xlsx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "values" lists the forms of a cell value.

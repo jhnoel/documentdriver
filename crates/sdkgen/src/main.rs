@@ -12,12 +12,14 @@ mod js;
 mod js_embed;
 mod js_overview;
 mod js_types;
+mod py_help;
 mod py_methods;
 mod py_module;
 mod py_plan;
 mod py_spec;
 mod pytext;
 mod skills;
+mod speech;
 mod tables;
 #[cfg(test)]
 mod tables_test;

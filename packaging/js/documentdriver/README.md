@@ -23,7 +23,8 @@ await document.save("report-edited.docx"); // or document.toBytes(); doc never c
 
 `await docx.help()` says how to work with a format, for a person or an
 agent: the order of work, an example, the methods and the common
-operations. `docx.help("ops")` lists every operation and
+operations. `docx.help("read")` explains a method and its options,
+`docx.help("ops")` lists every operation and
 `docx.help("text.replace")` explains one. Where an agent writes JavaScript
 in a tool of yours, put the first text in the tool's description.
 
