@@ -84,8 +84,12 @@ Fields of object.add and object.set, as {} shows them:
   number.
   line: "none" or {{width, color, dash, cap, begin, end}}; begin and end are
   the arrowheads, "triangle" or {{"arrow": "triangle", "size": "large"}}.
-  Connectors: from, to (points), first (h or v), from_glue and to_glue
-  ("s12:3": object on the same slide and site index; "$name:1"; "none").
+  Connectors: from, to (points), first (h or v), from_glue and to_glue:
+  "s12:top", the connection site nearest the middle of that side (or
+  right, bottom, left) of an object on the same slide; "s12:3", the site
+  by its number, from 0; "$name:right"; "none". A new connector's end
+  that is glued needs no point; object.set of glue leaves the end where
+  it is, so give from or to with it.
   Pictures: image (a PNG, JPEG or GIF file, or a part as shown), svg (an
   SVG file with image as its fallback, or none), crop, fit, fill_rect,
   locks.

@@ -276,7 +276,7 @@ export type Op =
 /**
  * object.add
  *
- * Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue ("s12:3", "$name:1" or "none"); a picture takes image and box. name is required ("" allowed).
+ * Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), its ends (from_glue or from, to_glue or to), and first (h or v) for elbow presets; a picture takes image and box. name is required ("" allowed).
  *
  * example:
  *   {"op": "object.add", "at": "slide3", "kind": "shape", "name": "Note", "geom": "round_rect", "box": [72, 72, 200, 60], "fill": {"scheme": "accent1"}, "html": "<p>Next steps</p>"}
@@ -351,8 +351,8 @@ export type Op =
  *     text_block.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
  *     text_block.from_word_art boolean, optional. The text came from WordArt.
  *     text_block.force_aa boolean, optional. The text is always drawn with smooth edges.
- *   from_glue          string, optional. What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too.
- *   to_glue            string, optional. The same for a connector's end; give to too.
+ *   from_glue          string, optional. What a connector's start is glued to: "s12:top" (the connection site of object s12, on the same slide, nearest the middle of its top; or right, bottom, left), "s12:3" (the site by its number, from 0, as `read({ detail: "sites" })` shows n), "$name:right", or "none". from is then that site's point, unless given.
+ *   to_glue            string, optional. The same for a connector's end.
  *   from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
  *   to                 list of 2 numbers, optional. [x, y], a connector's end on the slide.
  *   first              h|v, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
@@ -400,9 +400,9 @@ export interface ObjectAdd {
   html?: string;
   /** Properties of the text's frame; those left out keep their value. */
   text_block?: ObjectAddTextBlock;
-  /** What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too. */
+  /** What a connector's start is glued to: "s12:top" (the connection site of object s12, on the same slide, nearest the middle of its top; or right, bottom, left), "s12:3" (the site by its number, from 0, as `read({ detail: "sites" })` shows n), "$name:right", or "none". from is then that site's point, unless given. */
   from_glue?: string;
-  /** The same for a connector's end; give to too. */
+  /** The same for a connector's end. */
   to_glue?: string;
   /** [x, y], a connector's start on the slide. */
   from?: readonly number[];
@@ -753,7 +753,7 @@ export interface Sides {
  *     text_block.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
  *     text_block.from_word_art boolean, optional. The text came from WordArt.
  *     text_block.force_aa boolean, optional. The text is always drawn with smooth edges.
- *   from_glue          string, optional. What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too.
+ *   from_glue          string, optional. What a connector's start is glued to: "s12:top" (the connection site of object s12, on the same slide, nearest the middle of its top; or right, bottom, left), "s12:3" (the site by its number, from 0, as `read({ detail: "sites" })` shows n), "$name:right", or "none". It does not move the end: give from too.
  *   to_glue            string, optional. The same for a connector's end; give to too.
  *   from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
  *   to                 list of 2 numbers, optional. [x, y], a connector's end on the slide.
@@ -800,7 +800,7 @@ export interface ObjectSet {
   html?: string;
   /** Properties of the text's frame; those left out keep their value. */
   text_block?: ObjectSetTextBlock;
-  /** What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too. */
+  /** What a connector's start is glued to: "s12:top" (the connection site of object s12, on the same slide, nearest the middle of its top; or right, bottom, left), "s12:3" (the site by its number, from 0, as `read({ detail: "sites" })` shows n), "$name:right", or "none". It does not move the end: give from too. */
   from_glue?: string;
   /** The same for a connector's end; give to too. */
   to_glue?: string;

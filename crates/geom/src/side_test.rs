@@ -1,5 +1,4 @@
-use crate::side;
-use geom::{GeomBox, Pt};
+use crate::{GeomBox, Pt, side};
 
 /// The middle of each edge of a box is on the side it faces, whatever the
 /// box's rotation and flips, and some points are on no side.

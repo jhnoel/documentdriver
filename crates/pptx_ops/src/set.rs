@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::fmt::{q, v_f64};
 use gostd::json::Value;
-use gostd::{Result, bail, errorf, strconv, strings};
+use gostd::{Result, bail, errorf, strings};
 use pptx_derive::{Adjust, Autofit};
 use pptx_ops_edit as edit;
 use pptx_ops_edit::Handle;
@@ -318,7 +318,12 @@ impl Fields {
             if spec.set {
                 self.kept_field(
                     h,
-                    &mut || prop::set(h, &prop::glue(el), &t.glue_end(field, slide, &spec.v)?),
+                    &mut || {
+                        let c = prop::glue(el);
+                        let held = (c.read)(h, 0).get().flatten();
+                        let want = t.glue_end(field, slide, &spec.v, held.as_ref())?;
+                        prop::set(h, &c, &want.map(|g| g.end))
+                    },
                     &[field],
                 )
                 .map_err(|e| at(field, e))?;
@@ -523,54 +528,6 @@ pub(crate) fn elbows(h: &Handle) -> Result<Vec<geom::Pt>> {
     Ok(pptx_derive::connector_geom(&g.preset, &g.adj, w, ht, m)?.elbows)
 }
 
-impl Tx {
-    /// glueEnd parses a glue reference as the views show it ("s12:3",
-    /// "$cache:1") or "none", resolving the object on the slide; an object
-    /// the slide lacks is not_found at field (from_glue or to_glue).
-    pub(crate) fn glue_end(
-        &self,
-        field: &str,
-        slide: &str,
-        s: &str,
-    ) -> Result<Option<prop::GlueEnd>> {
-        if s == "none" {
-            return Ok(None);
-        }
-        let Some((obj, site)) = s.rsplit_once(':') else {
-            bail!(
-                "glue {}: want object:site, such as s12:3 or $cache:1, or none",
-                q(s)
-            );
-        };
-        // A negative site is a schema fault checkFields records: kept where
-        // the connector holds it.
-        let Ok(site) = strconv::atoi(site) else {
-            bail!("glue {}: site {} is not a site index", q(s), q(site));
-        };
-        if let Some(raw) = obj.strip_prefix('#') {
-            // A glue id as the views show it when it names no single object
-            // (dangling or shared): written as is.
-            if raw.is_empty() {
-                bail!("glue {}: empty id", q(s));
-            }
-            return Ok(Some(prop::GlueEnd {
-                raw_id: raw.into(),
-                site,
-                ..Default::default()
-            }));
-        }
-        let r = self
-            .resolve_at(field, slide, obj)
-            .map_err(|e| errorf!(wrap e; "glue {}: {e}", q(s)))?;
-        let raw_id = self.ws.glue_id(&r)?;
-        Ok(Some(prop::GlueEnd {
-            raw_id,
-            site,
-            short: r.short(),
-        }))
-    }
-}
-
 /// Templates for new objects, trimmed from a PowerPoint-authored deck: the
 /// LibreOffice test file sd/qa/unit/data/pptx/connectors.pptx (MPL-2.0;
 /// written by Microsoft Office PowerPoint 16.0000, listed powerpoint_native
@@ -648,7 +605,16 @@ impl Op for Add {
         let h = t.ws.target(&r).map_err(|e| refuse_at("at", "", e))?;
         t.bind(&s.alias, &r).map_err(|e| refuse_at("as", "", e))?;
         let who = format!("the new {}", s.kind);
-        s.fields().write(t, &h, &self.slide, &self.units, &who)?;
+        let mut fields = s.fields();
+        for (field, name, spec, end) in [
+            ("from_glue", "from", &s.start, &mut fields.from),
+            ("to_glue", "to", &s.end, &mut fields.to),
+        ] {
+            if spec.set && !end.set {
+                *end = t.glued_point(&self.slide, &self.units, (field, name), &spec.v)?;
+            }
+        }
+        fields.write(t, &h, &self.slide, &self.units, &who)?;
         // The template has no text body: text.Set gives the shape a p:txBody
         // with an empty a:bodyPr through Ensure, then its paragraphs.
         if s.html.set {
@@ -660,6 +626,34 @@ impl Op for Add {
                 .map_err(|e| refuse_at("text_block", &who, e))?;
         }
         Ok(())
+    }
+}
+
+impl Tx {
+    /// glued_point returns the point, in the plan's units, of an end of a new
+    /// connector that is glued with s and given no point: its site's. fields
+    /// are the plan's fields for the glue and for the point.
+    fn glued_point(
+        &self,
+        slide: &str,
+        u: &Units,
+        fields: (&str, &str),
+        s: &str,
+    ) -> Result<Opt<[f64; 2]>> {
+        let (glue, name) = fields;
+        let end = self.glue_end(glue, slide, s, None);
+        let Some(end) = end.map_err(|e| refuse_at(glue, "", e))? else {
+            return Ok(Opt::default());
+        };
+        match end.site {
+            Ok(site) => Ok(some([u.of_emu(site.pt.x), u.of_emu(site.pt.y)])),
+            Err(err) => Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                glue,
+                "give {name}, the end's point: {err}"
+            )
+            .into()),
+        }
     }
 }
 

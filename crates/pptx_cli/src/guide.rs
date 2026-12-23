@@ -66,8 +66,8 @@ its place: it stays when slides are moved.",
    "geom": "rect", "box": [300, 420, 120, 48], "html": "<p>Ship</p>",
    "fill": {"scheme": "accent1"}},
   {"op": "object.add", "at": "slide1", "kind": "connector", "name": "Order to Ship",
-   "geom": "straight_connector1", "from": [210, 444], "to": [300, 444],
-   "from_glue": "$a:3", "to_glue": "$b:1", "line": {"width": 1.5, "end": "triangle"}}
+   "geom": "straight_connector1", "from_glue": "$a:right", "to_glue": "$b:left",
+   "line": {"width": 1.5, "end": "triangle"}}
 ]}"#,
         },
         Example {
@@ -89,7 +89,7 @@ its place: it stays when slides are moved.",
     mistakes: &[
         "Lengths are points from the slide's top left corner, y down; box is\n[x, y, width, height]. The size read shows is the slide's: something\nplaced outside it is not reported.",
         "A colour is \"#FF0000\" or {\"scheme\": \"accent1\"}; the scheme's\ncolours follow the deck's theme.",
-        "A rectangle's glue sites are 0 top, 1 left, 2 bottom, 3 right. A new\nconnector also takes from and to, the points of those sites; the\narrowhead there is the line's end.",
+        "A glued end of a new connector needs no from or to. The arrowhead at\nits end, where it points, is the line's end.",
         "Every <li> names its bullet: <ul><li data-char=\"•\">. A deeper level is\ndata-level=\"2\" on the <li>, not a list in a list.",
         "text.set replaces the whole text and its formatting; text.replace keeps\nthe formatting.",
     ],

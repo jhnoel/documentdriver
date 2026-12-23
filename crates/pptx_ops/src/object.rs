@@ -391,6 +391,8 @@ impl Compiler {
                 None,
             ));
             let (slide, id) = at?;
+            self.glue("from_glue", &s.start, &slide);
+            self.glue("to_glue", &s.end, &slide);
             if !id.is_empty() {
                 s.parent = some(id);
             }
@@ -414,6 +416,8 @@ impl Compiler {
                 Some(&mut kept),
             ));
             let (slide, id) = at?;
+            self.glue("from_glue", &s.start, &slide);
+            self.glue("to_glue", &s.end, &slide);
             s.target = id;
             return Some(Box::new(Set {
                 slide,
@@ -797,8 +801,14 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
             if s.non_visual.tx_box.set {
                 bail!("tx_box: only for shapes");
             }
-            if !s.from.set || !s.to.set {
-                return missing("from", "from and to are the connector's endpoints");
+            for (end, name, glue, field) in [
+                (s.from, "from", &s.start, "from_glue"),
+                (s.to, "to", &s.end, "to_glue"),
+            ] {
+                if !end.set && (!glue.set || glue.v == "none") {
+                    let why = format!("the end's point, [x, y]; not needed with {field}");
+                    return missing(name, &why);
+                }
             }
             if s.geom.v.starts_with("bentConnector") && !s.first.set {
                 return missing(

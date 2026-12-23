@@ -9,5 +9,9 @@
 mod geom;
 #[cfg(test)]
 mod geom_test;
+mod side;
+#[cfg(test)]
+mod side_test;
 
 pub use geom::*;
+pub use side::*;

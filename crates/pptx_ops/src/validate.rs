@@ -263,38 +263,6 @@ pub(crate) fn check_chars(field: &str, s: &str) -> Result<()> {
     }
 }
 
-/// checkGlue checks a glue reference's syntax and site index; the object
-/// it names resolves when the operation runs.
-pub(crate) fn check_glue(s: &str) -> Result<()> {
-    if s == "none" {
-        return Ok(());
-    }
-    let Some((obj, site)) = s.rsplit_once(':') else {
-        bail!(
-            "{}: want object:site, such as s12:3 or $cache:1, or none",
-            q(s)
-        );
-    };
-    if let Err(err) = check_attr("a:CT_Connection", "idx", site) {
-        bail!(wrap err; "{} is not a site of {obj}: want its index, from 0", q(site));
-    }
-    if let Some(raw) = obj.strip_prefix('#') {
-        if let Err(err) = check_attr("a:CT_Connection", "id", raw) {
-            bail!(wrap err; "{} is not an object's id", q(raw));
-        }
-        return Ok(());
-    }
-    if pptx_ops_edit::parse_alias(obj).is_none() && !pptx_ops_edit::valid_object_id(obj) {
-        bail!(
-            "{}: {} is not an object on the connector's slide; want object:site as {} shows it, such as s12:3, s12~2:3 or $cache:1, or none",
-            q(s),
-            q(obj),
-            cli::spell("pptx", "read")
-        );
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -412,7 +380,7 @@ mod tests {
             ),
             (
                 set(r#""from_glue": "s11:-1""#),
-                r##"from_glue: "-1" is not a site of s11: want its index, from 0"##,
+                r##"from_glue: "-1" is not a site of s11: want its number, from 0, or its side: top, right, bottom or left"##,
             ),
             (
                 set(r#""box": [0, 0, -5, 10]"#),

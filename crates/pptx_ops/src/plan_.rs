@@ -64,7 +64,7 @@ fn def<T: PlanOp + Default>(name: &'static str, summary: String, pending: bool) 
 /// Ops is the operation table.
 pub static OPS: LazyLock<Vec<OpDef>> = LazyLock::new(|| {
     vec![
-        def::<AddSpec>("object.add", "Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue (\"s12:3\", \"$name:1\" or \"none\"); a picture takes image and box. name is required (\"\" allowed).".into(), false),
+        def::<AddSpec>("object.add", "Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), its ends (from_glue or from, to_glue or to), and first (h or v) for elbow presets; a picture takes image and box. name is required (\"\" allowed).".into(), false),
         def::<SetSpec>("object.set", format!("Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `{}` shows.", cli::spell("pptx", "read")), false),
         def::<MoveSpec>("object.move", "Translate the object by dx, dy, applied to the exact stored position.".into(), false),
         def::<DeleteSpec>("object.delete", "Delete the object.".into(), false),
@@ -237,13 +237,12 @@ pub struct AddSpec {
         doc = "Properties of the text's frame; those left out keep their value."
     )]
     pub text_block: Opt<BodySpec>,
-    /// glue: "s12:3" or "$name:1"
     #[tag(
         json = "from_glue",
-        doc = "What a connector's start is glued to: \"s12:3\" (object s12 of the same slide, site 3, counted from 0 as read lists sites), \"$name:1\", or \"none\". It does not move the end: give from too."
+        doc = "What a connector's start is glued to: \"s12:top\" (the connection site of object s12, on the same slide, nearest the middle of its top; or right, bottom, left), \"s12:3\" (the site by its number, from 0, as read --detail sites shows n), \"$name:right\", or \"none\". from is then that site's point, unless given."
     )]
     pub start: Opt<String>,
-    #[tag(json = "to_glue", doc = "The same for a connector's end; give to too.")]
+    #[tag(json = "to_glue", doc = "The same for a connector's end.")]
     pub end: Opt<String>,
     #[tag(json = "from", doc = "[x, y], a connector's start on the slide.")]
     pub from: Opt<[f64; 2]>,
@@ -400,7 +399,7 @@ pub struct SetSpec {
     pub text_block: Opt<BodySpec>,
     #[tag(
         json = "from_glue",
-        doc = "What a connector's start is glued to: \"s12:3\" (object s12 of the same slide, site 3, counted from 0 as read lists sites), \"$name:1\", or \"none\". It does not move the end: give from too."
+        doc = "What a connector's start is glued to: \"s12:top\" (the connection site of object s12, on the same slide, nearest the middle of its top; or right, bottom, left), \"s12:3\" (the site by its number, from 0, as read --detail sites shows n), \"$name:right\", or \"none\". It does not move the end: give from too."
     )]
     pub start: Opt<String>,
     #[tag(json = "to_glue", doc = "The same for a connector's end; give to too.")]

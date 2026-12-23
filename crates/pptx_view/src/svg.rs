@@ -383,6 +383,11 @@ impl Svgw {
             if let Some(g) = &c.end {
                 self.attr("data-to-glue", &glue_string(g));
             }
+            for (name, g) in [("data-from-side", &c.start), ("data-to-side", &c.end)] {
+                if let Some(side) = glue_side(g.as_deref()) {
+                    self.attr(name, side);
+                }
+            }
             let first = get(&c.first);
             if !first.is_empty() && first != "?" {
                 self.attr("data-first", &first);
@@ -664,6 +669,10 @@ impl Svgw {
             for s in &get(&ob.sites) {
                 self.b += "    <circle";
                 self.attr("data-site", &s.index.to_string());
+                let side = ob.side(s.pt);
+                if !side.is_empty() {
+                    self.attr("data-side", side);
+                }
                 self.num_attr("cx", s.pt.x);
                 self.num_attr("cy", s.pt.y);
                 self.b += " r=\"1.5\" fill=\"red\"/>\n";

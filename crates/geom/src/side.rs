@@ -1,4 +1,4 @@
-use geom::{GeomBox, Pt};
+use crate::{GeomBox, Pt};
 use gostd::math;
 
 /// sideTolerance is the slack, as a part of a box's width or height or as
@@ -6,8 +6,8 @@ use gostd::math;
 /// two sides.
 const SIDE_TOLERANCE: f64 = 1e-6;
 
-/// Side returns which side of a shape's view box (Box) the view point pt
-/// (Site) is on, "top", "right", "bottom" or "left", and how far it is from
+/// Side returns which side of a shape's view box the view point pt, one of
+/// its connection sites, is on, "top", "right", "bottom" or "left", and how far it is from
 /// the middle of that side. The sides are those of the box as it stands:
 /// top is the one that faces up once the box is flipped and rotated, and
 /// at 45 degrees the one that faces up and right. A point nearer the

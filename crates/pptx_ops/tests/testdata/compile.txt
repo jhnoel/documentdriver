@@ -21,7 +21,7 @@ invalid_plan ops[0].html: missing field "html" (text_block needs a text, which h
 {"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "bent_connector3", "from": [0,0], "to": [1,1]}
 invalid_plan ops[0].first: missing field "first" (h or v: the direction of an elbow connector's first segment)
 {"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "straight_connector1", "from": [0,0]}
-invalid_plan ops[0].from: missing field "from" (from and to are the connector's endpoints)
+invalid_plan ops[0].to: missing field "to" (the end's point, [x, y]; not needed with to_glue)
 {"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "rect", "from": [0,0], "to": [1,1]}
 invalid_operation ops[0].geom: "rect" is not a connector preset (line, straight_connector1, bent_connector2 to 5, curved_connector2 to 5)
 {"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0,0], "to": [1,1], "rot": 4}

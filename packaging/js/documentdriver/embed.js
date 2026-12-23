@@ -1119,6 +1119,7 @@ method and its options.
   ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
   ["`documentdriver pptx read`", "`read()`"],
   ["documentdriver pptx read", "`read()`"],
+  ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
 ], {
