@@ -60,6 +60,7 @@ impl Handle {
         moves: &[Option<usize>],
     ) -> std::result::Result<(), gostd::Error> {
         let mut edges = Vec::new();
+        let ends = run_ends(moves);
         for &t in targets {
             let Some((first, last)) = paragraph_range(t).filter(|(_, last)| *last < moves.len())
             else {
@@ -68,7 +69,7 @@ impl Handle {
             let Some(to) = moves[first] else {
                 return Ok(());
             };
-            if (first..=last).any(|i| moves[i] != Some(to + (i - first))) {
+            if last > ends[first] {
                 return Ok(());
             }
             if to != first {
@@ -89,6 +90,18 @@ impl Handle {
     }
 }
 
+/// runEnds returns, for each paragraph i of moves with a known place, the
+/// last one of the run from i on that is still side by side in its order.
+fn run_ends(moves: &[Option<usize>]) -> Vec<usize> {
+    let mut out: Vec<usize> = (0..moves.len()).collect();
+    for i in (1..moves.len()).rev() {
+        if moves[i].is_some() && moves[i] == moves[i - 1].map(|to| to + 1) {
+            out[i - 1] = out[i];
+        }
+    }
+    out
+}
+
 /// paragraphRange returns the first and the last paragraph a p:pRg names,
 /// when both are stated and in order.
 fn paragraph_range(prg: Node) -> Option<(usize, usize)> {
@@ -99,4 +112,22 @@ fn paragraph_range(prg: Node) -> Option<(usize, usize)> {
     };
     let (first, last) = (edge("st")?, edge("end")?);
     (first <= last).then_some((first, last))
+}
+
+/// A run ends where the next paragraph is not kept, or not just after the
+/// one before it.
+#[test]
+fn run_ends_at_each_break() {
+    let at = |v: &[i64]| -> Vec<Option<usize>> { v.iter().map(|m| (*m).try_into().ok()).collect() };
+    let cases: [(&[i64], &[usize]); 6] = [
+        (&[], &[]),
+        (&[0], &[0]),
+        (&[1, 2, 3], &[2, 2, 2]),
+        (&[0, 2, 3, -1, 4, 5], &[0, 2, 2, 3, 5, 5]),
+        (&[0, 1, -1, -1], &[1, 1, 2, 3]),
+        (&[2, 1, 0], &[0, 1, 2]),
+    ];
+    for (moves, want) in cases {
+        assert_eq!(run_ends(&at(moves)), want, "{moves:?}");
+    }
 }
