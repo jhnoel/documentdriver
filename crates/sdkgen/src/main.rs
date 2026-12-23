@@ -10,6 +10,7 @@
 
 mod js;
 mod js_embed;
+mod js_overview;
 mod js_types;
 mod py_methods;
 mod py_module;

@@ -35,7 +35,21 @@ differs, and why.
    contract's codes: JavaScript has no `catch` by class.
 7. **ES modules, no dependencies, no build step.** The published files
    are the sources: JavaScript checked by `tsc`, and `.d.ts` files.
-8. **Generated surface**: `tools/jssdkgen` writes `<format>.js`,
+8. **`help()` speaks JavaScript.** Without a topic a format's `help`
+   gives an overview for the SDK: the order of work, an example that a
+   test runs, the methods (generated) and the common operations. Its text
+   is in `packaging/js/overview`, and the generators put it into
+   `<format>.js` and `embed.js`. With a topic it is the program's help,
+   unchanged. Agents were measured with both (18 tasks, two models, no
+   files or types at hand): with only the program's overview, which says
+   `-o` and not `document.save`, the smaller model solved 34 of 42 and
+   needed about four times the calls; with this one it solved 42 of 42. The
+   other topics in JavaScript words made no difference that could be
+   measured, so they are not translated.
+   A document also prints as something that has `save()` and `toBytes()`:
+   without the overview, agents listed its properties, did not find a way
+   to save, and gave up.
+9. **Generated surface**: `tools/jssdkgen` writes `<format>.js`,
    `<format>.d.ts` and `lib/codes.d.ts` from the program's tables;
    `TestCommittedOutputs` fails on drift. Hand-written JavaScript names
    no command's options, operation or plan field.
@@ -45,7 +59,7 @@ differs, and why.
 | File | Holds |
 | --- | --- |
 | `index.js` | The formats, `open`, `recognise`, `help`, `version`, `Engine`, the errors |
-| `<format>.js` | Generated: the format's methods as a table |
+| `<format>.js` | Generated: the format's methods as a table, and its overview |
 | `lib/core.js` | `Engine`, documents, and the one function that makes a call from a table row |
 | `lib/host-node.js`, `lib/host-web.js` | What the platform has; `package.json` `imports` chooses one as `#host` |
 | `lib/native.js` | A call as a process |

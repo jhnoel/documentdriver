@@ -21,6 +21,12 @@ const { document } = await doc.apply({
 await document.save("report-edited.docx"); // or document.toBytes(); doc never changes
 ```
 
+`await docx.help()` says how to work with a format, for a person or an
+agent: the order of work, an example, the methods and the common
+operations. `docx.help("ops")` lists every operation and
+`docx.help("text.replace")` explains one. Where an agent writes JavaScript
+in a tool of yours, put the first text in the tool's description.
+
 `docx`, `pptx`, `vsdx` and `xlsx` each have `open`, `help` and
 `create`. A document has one method per command. A plan is the
 program's own JSON, and TypeScript knows every operation and field of it.

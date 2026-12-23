@@ -154,7 +154,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         + "export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;\n\n"
         + &comment(
             "",
-            "The program's help for the format, or for a command, a topic or an operation of it.",
+            "What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic (\"ops\" lists the operations) or an operation it is the program's help.",
         )
         + "export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n"
         + &format!(

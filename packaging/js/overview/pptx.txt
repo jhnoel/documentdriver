@@ -1,0 +1,33 @@
+pptx reads, edits and creates PowerPoint decks. What an edit does not target stays as it was.
+
+Work in this order: open, read to get addresses, apply one plan with every edit,
+look at hazards, save.
+
+const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
+const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
+const { objects } = await doc.read({ slide: slides[0].slide });
+const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
+const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
+await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+{methods}
+
+Common operations:
+  change text: text.replace, text.set (html)
+  colour, size, place, name: object.set (fill, line, box), object.move
+  new box, arrow or picture: object.add with kind shape, connector or picture
+  attach an arrow: from_glue, to_glue: "s12:3" is shape s12, site 3; give from and to as well
+  move a box that has arrows: object.move, then object.set from or to of each arrow; hazards names the stale ones
+  slides: slide.add, slide.duplicate, slide.reorder, slide.delete
+  new deck: pptx.create(plan): it starts with no slides, and each slide.add makes one; pptx.help("create") lists the layouts
+
+pptx.help("ops") lists every operation of a plan and pptx.help("object.set") explains one:
+look up the fields of an operation before you use it. pptx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.

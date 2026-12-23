@@ -13,4 +13,45 @@ export const { Document, open, help, create, createDryRun } = /** @type {any} */
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [] },
   { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [] },
   { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"] },
-]));
+], `docx reads, edits and creates Word documents. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await docx.open("report.docx");
+const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const r = await doc.apply({
+  change_mode: "track", author: "Ada",                // or change_mode: "direct"
+  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+});
+await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ kind?, view? }) - Show the document, or one kind of thing in it
+  doc.find(query, { ignoreCase?, view? }) - List the paragraphs whose text contains the query
+  doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
+  doc.diff(other, { changed? }) - Show what turns one document into the other
+  doc.validate({ against? }) - List every fault in the document
+  doc.xml(partOrAddress?) - List the parts, or print the XML of a part or a paragraph
+  docx.create(html) - Make a new document from HTML
+  docx.createDryRun(html) - Checks what create would do and makes no document
+
+Common operations:
+  change words, keep formatting: text.replace, text.format
+  add, rewrite or remove a paragraph: paragraph.insert, paragraph.replace, paragraph.delete
+  tracked changes: change_mode: "track" and author in the plan; revision.accept, revision.reject
+  comments: comment.add, comment.reply
+  tables: row.insert, column.insert, cell.format; a cell's text is a paragraph with an id of its own
+  page and header: section.set_layout, section.set_margins, header.set, footer.set
+
+docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
+look up the fields of an operation before you use it. docx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.
+`));

@@ -29,7 +29,7 @@ pub fn embed(formats: &[(&str, Vec<js::Method>)]) -> Result<String> {
     for (name, ms) in formats {
         b += &format!(
             "const {name} = Object.freeze({});\n",
-            js::definition(name, ms)
+            js::definition(name, ms)?
         );
     }
     let names: Vec<&str> = formats.iter().map(|f| f.0).collect();

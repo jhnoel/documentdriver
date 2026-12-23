@@ -1,0 +1,31 @@
+xlsx reads, edits and creates Excel workbooks. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await xlsx.open("book.xlsx");             // or (await xlsx.create(plan)).document
+const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
+const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
+const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });
+await r.document.save("out.xlsx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+{methods}
+
+Common operations:
+  values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
+  look of cells: range.format (bold, fill: "FFFF00", number_format: "0.0%")
+  rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
+  sheets: sheet.add, sheet.rename, sheet.set (freeze)
+  dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
+  new workbook: xlsx.create(plan): it starts with one sheet, Sheet1
+
+xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
+look up the fields of an operation before you use it. xlsx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"values" lists the forms of a cell value.

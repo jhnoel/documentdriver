@@ -14,4 +14,44 @@ export const { Document, open, help, create, createDryRun } = /** @type {any} */
   { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [] },
   { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [], fixed: ["--dry-run"] },
   { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]] },
-]));
+], `vsdx reads, edits and creates Visio drawings. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await vsdx.open("drawing.vsdx");         // or (await vsdx.create(plan)).document
+const { objects } = await doc.read({ page: "page0" });
+const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
+const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
+await r.document.save("out.vsdx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
+  doc.readSvg({ page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
+  doc.xml(address) - Print the source XML of one shape
+  doc.media(address) - Write the bytes of one image to a file
+  doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
+  vsdx.create(plan?) - Write a new drawing, optionally with a plan applied
+  vsdx.createDryRun(plan?) - Checks what create would do and makes no document
+  doc.render({ page?, overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+
+Common operations:
+  change text: text.set (html), text.replace
+  fill, line, place: object.set, object.move
+  new shape or connector: object.add with geom "rect", or kind "connector"
+  attach a connector: from_glue, to_glue: "s1:2" is shape s1, connection point 2 (read with detail: "sites" lists them)
+  shape data: prop.add, prop.set
+  pages: page.add, page.rename, page.set
+
+vsdx.help("ops") lists every operation of a plan and vsdx.help("object.add") explains one:
+look up the fields of an operation before you use it. vsdx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.
+`));
