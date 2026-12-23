@@ -272,7 +272,7 @@ class Plan(_Plan):
           paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
             paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
             paths[].closed   boolean, optional. The path returns to its first point.
-          box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+          box                list of 4 numbers, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
           pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
           name               string, optional. The shape's name, as read shows name.
           html               string, optional. The shape's text as HTML (help html), as read shows html.
@@ -549,7 +549,7 @@ class Plan(_Plan):
           as                 string, optional. A name for the new page; later operations write $name for it.
           to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
           position           before|after, optional. Before or after to.
-          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.
+          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
           background         boolean, optional. true: a background page; false or left out: a foreground page.
           background_page    string, optional. A background page's address for this page to use, as read shows background_page.
@@ -601,7 +601,7 @@ class Plan(_Plan):
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
           background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
           background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
-          layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer.
+          layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out.
             layers[].id      string, optional. The address read shows; taken and not used.
             layers[].name    string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
             layers[].index   integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
@@ -657,8 +657,8 @@ class Plan(_Plan):
         """
         return self._op("object.delete", ("at", at))
 
-    def object_duplicate(self, *, at: str, as_: Optional[str] = None, dx: Optional[float] = None,
-                         dy: Optional[float] = None) -> "Plan":
+    def object_duplicate(self, *, at: str, as_: Optional[str] = None, name: Optional[str] = None,
+                         dx: Optional[float] = None, dy: Optional[float] = None) -> "Plan":
         r"""object.duplicate
 
         copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy
@@ -667,8 +667,9 @@ class Plan(_Plan):
           plan.object_duplicate(at="page0/s5", dx=0, dy=108, as_="copy")
 
         fields:
-          at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
+          at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
           as                 string, optional. A name for the copy; later operations write $name for it.
+          name               string, optional. The copy's name, as read shows name; left out, the original's.
           dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
           dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
 
@@ -676,7 +677,8 @@ class Plan(_Plan):
           at must be a shape address or $name
           as must match [A-Za-z_][A-Za-z0-9_]*
         """
-        return self._op("object.duplicate", ("at", at), ("as", as_), ("dx", dx), ("dy", dy))
+        return self._op("object.duplicate", ("at", at), ("as", as_), ("name", name), ("dx", dx),
+                        ("dy", dy))
 
     def object_reorder(self, *, at: str, to: str,
                        position: Optional[Literal["before", "after"]] = None) -> "Plan":
@@ -689,8 +691,8 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
-          position           before|after, optional. Before or after the shape in to; with front or back it is refused.
+          to                 string, required. front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top.
+          position           before|after, optional. after: next in front of the shape in to; before: next behind it. With front or back it is refused.
 
         rules:
           at must be a shape address or $name

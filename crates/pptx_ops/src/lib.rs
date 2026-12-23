@@ -1,6 +1,6 @@
 //! Package ops applies plans: ordered operations run against an in-memory
 //! working copy, all or nothing. Each plan returns the changed objects, the
-//! hazards (stale_connector, dangling_glue, group_frame, inset_overflow,
+//! hazards (stale_connector, dangling_glue, group_frame, text_overflow,
 //! stale_picture) and the parts touched.
 //! Hazards are reported, never fixed.
 #![forbid(unsafe_code)]

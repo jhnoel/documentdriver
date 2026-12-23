@@ -73,7 +73,7 @@ impl Workspace {
         let frag =
             entry(&rel_id).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let nodes = self
-            .parse(root, &frag)
+            .parse(root, &self.styled(&frag)?)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let page_node = match nodes[..] {
             [n] if is_elem(n, vsdx_vsd::ELEM_PAGE) => n,

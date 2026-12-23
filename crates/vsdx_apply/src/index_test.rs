@@ -84,6 +84,7 @@ fn an_op(
             Rc::new(ObjectDuplicateSpec {
                 at,
                 as_,
+                name: None,
                 dx: 4.0,
                 dy: 3.0,
             }),

@@ -25,6 +25,9 @@ pub struct Options {
 pub struct Summary {
     #[tag(json = "base")]
     pub base: String,
+    /// Units are the units of the page sizes, points.
+    #[tag(json = "units")]
+    pub units: &'static str,
     #[tag(json = "pages")]
     pub pages: Vec<PageEntry>,
     #[tag(json = "masters")]
@@ -110,6 +113,7 @@ pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> 
     let (pkg, d, r) = open_doc(input)?;
     let mut sum = Summary {
         base: base.into(),
+        units: "pt",
         ..Summary::default()
     };
     if d.recalc.get() {

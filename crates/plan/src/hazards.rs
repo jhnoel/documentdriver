@@ -27,6 +27,12 @@ pub const DEFECT_REASONS: [(&str, &str); 4] = [
     ),
 ];
 
+/// The reason of a text_overflow whose text box would do but for its insets.
+const INSETS: (&str, &str) = (
+    "insets",
+    "the insets of its text box leave no room for text",
+);
+
 /// HazardKind is one kind of hazard: the formats that report it, whether
 /// their read does too (else only an edit result), what it says, and its
 /// reasons where it has several causes.
@@ -115,11 +121,24 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         reasons: &[],
     },
     HazardKind {
-        kind: "inset_overflow",
+        kind: "text_overflow",
         formats: &["pptx"],
         on_read: false,
-        doc: "the text insets of an object the plan changed leave no room for its text",
-        reasons: &[],
+        doc: "an object the plan changed cannot hold its text",
+        reasons: &[INSETS],
+    },
+    HazardKind {
+        kind: "text_overflow",
+        formats: &["vsdx"],
+        on_read: false,
+        doc: "an object the plan changed cannot hold its text",
+        reasons: &[
+            INSETS,
+            (
+                "box",
+                "its text box is lower than one line or narrower than one character, taken as half its font size",
+            ),
+        ],
     },
     HazardKind {
         kind: "stale_picture",

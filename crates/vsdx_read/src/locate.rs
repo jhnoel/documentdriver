@@ -92,6 +92,56 @@ pub fn glued_ends<'a>(
     Ok(ends.collect())
 }
 
+/// overflow is why the text block text cannot hold its text, and the numbers
+/// in words, or None when it can or has none.
+pub(crate) fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
+    // The font size of the lowest line and of the largest character. A
+    // character counts as half as wide as its font is high: an edit does not
+    // read the fonts.
+    let (mut line, mut wide) = (f64::INFINITY, 0.0f64);
+    for para in &text.paras {
+        let shown = |run: &&vsdx_model::TextRun| !run.text.trim().is_empty();
+        let sizes = para.runs.iter().filter(shown).map(|run| run.style.size);
+        let high = sizes.fold(0.0, f64::max);
+        if high > 0.0 {
+            line = line.min(high);
+        }
+        wide = wide.max(high / 2.0);
+    }
+    if line == f64::INFINITY {
+        return None;
+    }
+    let n = geom::format_num;
+    if text.h < line {
+        let detail = format!("text box {} pt high, a line {} pt", n(text.h), n(line));
+        return Some(("box", detail));
+    }
+    if text.w < wide {
+        let detail = format!(
+            "text box {} pt wide, a character about {} pt",
+            n(text.w),
+            n(wide)
+        );
+        return Some(("box", detail));
+    }
+    let [left, top, right, bottom] = text.margin;
+    let full = |side: &str, a: f64, b: f64, size: f64| {
+        (a + b >= size).then(|| {
+            (
+                "insets",
+                format!(
+                    "{side} insets {} + {} pt, text box {} pt",
+                    n(a),
+                    n(b),
+                    n(size)
+                ),
+            )
+        })
+    };
+    full("left and right", left, right, text.w)
+        .or_else(|| full("top and bottom", top, bottom, text.h))
+}
+
 /// PageModel returns the read model of one page (or master) of input,
 /// with its objects kept by o.IDs and o.Region, as Page shows them but
 /// without the JSON. An unknown address is not_found; a page that

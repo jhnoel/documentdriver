@@ -9,6 +9,7 @@ use std::rc::Rc;
 /// Options control a create.
 #[derive(Clone, Default)]
 pub struct Options {
+    /// The file to write; a dry run needs none.
     pub out: String,
     pub dry_run: bool,
     /// the clock of docProps/core.xml; nil: ids.Default()

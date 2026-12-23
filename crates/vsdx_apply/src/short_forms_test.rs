@@ -7,6 +7,10 @@ use crate::*;
 /// that give it in the standard form.
 const FORMS: &[[&str; 2]] = &[
     [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-weight:bold;font-style:italic'>a</span><span style='text-decoration:underline line-through'>b</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><b><i>a</i></b><u><s>b</s></u></p>"}"#,
+    ],
+    [
         r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:left","to_glue":"s2:right"}"#,
         r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}"#,
     ],
@@ -664,4 +668,234 @@ fn links_without_a_name_are_kept() {
     let d = patched("v20-refs", &[("visio/pages/page1.xml", row, &bound)]);
     let got = set(&d, "[]").unwrap_err();
     assert!(got.contains("Hyperlink.Row_2.Address"), "{got}");
+}
+
+/// object.duplicate names the copy, whatever it is; without name it has the
+/// original's. A connector and a group show no fill, and a group no line,
+/// that only a style gives them, and the ones they are given.
+#[test]
+fn named_copies_and_unpainted_objects() {
+    let page = |more: &str| {
+        let ops = format!(
+            r#"{{"op":"object.add","at":"page0","geom":"rect","box":[9,9,50,50],"name":"Box","as":"r"}},
+            {{"op":"object.duplicate","at":"$r","as":"d"}},
+            {{"op":"object.duplicate","at":"$r","name":"Copy","dx":9}},
+            {{"op":"object.add","at":"page0","kind":"connector","from":[80,80],"to":[90,90],"name":"Wire","as":"c"}},
+            {{"op":"object.group","at":["$r","$d"],"name":"Pair","as":"g"}}{more}"#
+        );
+        crate::numbers_test::read_page(&form_run("v5-glue", &ops).unwrap())
+    };
+    let object = |page: &str, name: &str| {
+        let from = page.find(&format!(r#""name":"{name}""#)).expect(name);
+        let end = page[from..]
+            .find(r#"},{"id""#)
+            .map_or(page.len(), |n| from + n);
+        page[from..end].to_string()
+    };
+    let plain = page("");
+    assert_eq!(plain.matches(r#""name":"Box""#).count(), 2, "{plain}");
+    assert!(object(&plain, "Copy").contains(r#""box":[18,9,50,50],"fill""#));
+    assert!(!object(&plain, "Wire").contains("fill"), "{plain}");
+    let pair = object(&plain, "Pair");
+    assert!(!pair.contains("fill") && !pair.contains("line"), "{pair}");
+    let set = page(
+        r##",{"op":"object.set","at":"$g","fill":"#010203","line":{"width":3}},{"op":"object.set","at":"$c","fill":"#040506"}"##,
+    );
+    assert!(object(&set, "Pair").contains(r##""fill":"#010203","line":{"width":3"##));
+    assert!(object(&set, "Wire").contains(r##""fill":"#040506""##));
+    for (name, want) in [("Photo", 1), ("", 0)] {
+        let ops = format!(r#"{{"op":"object.duplicate","at":"page1/s1","name":"{name}"}}"#);
+        let bytes = form_run("v20-refs", &ops).unwrap();
+        let mut page = Vec::new();
+        let o = vsdx_read::Options::default();
+        vsdx_read::write_page(&mut page, &bytes, "", "page1", &o).unwrap();
+        let page = String::from_utf8(page).unwrap();
+        let shown = page.matches(r#""name":"Photo""#).count();
+        assert_eq!(shown, want, "{page}");
+    }
+}
+
+/// changed has everything read shows differently, once, as read shows it, and
+/// nothing else; deleted has what the input had and the plan removed.
+#[test]
+fn what_an_edit_result_holds() {
+    let (dir, lists) = (fixture("v5-glue"), |s: &str| s.replace('\'', "\""));
+    let run = |input: &[u8], ops: &str| {
+        let (plan, errs) = vsdx_ops::parse_plan(format!(r#"{{"ops":[{ops}]}}"#).as_bytes());
+        assert!(errs.is_empty(), "{errs}");
+        let (path, out) = (dir.dir.file("in.vsdx"), dir.dir.file("out.vsdx"));
+        std::fs::write(&path, input).unwrap();
+        let opt = Options {
+            out: out.clone(),
+            ..Default::default()
+        };
+        let res = crate::run(&path, plan.as_ref(), &opt).unwrap();
+        let changed: Vec<String> = res
+            .changed
+            .iter()
+            .map(|raw| {
+                let entry = gostd::json::raw_object(raw).unwrap();
+                let show = |k| {
+                    entry
+                        .get(k)
+                        .map(|v| String::from_utf8_lossy(v).into_owned())
+                };
+                let was = show("was").map_or(String::new(), |was| format!("<{was}"));
+                (show("id").unwrap() + &was).replace('"', "")
+            })
+            .collect();
+        (changed.join(" "), res.deleted.join(" "), out)
+    };
+    let glue = std::fs::read(fixture("v5-glue").path).unwrap();
+    let layered = run(
+        &glue,
+        &lists(
+            "{'op':'page.set','at':'page0','layers':[{'name':'A'},{'name':'B'},{'name':'C'}]},{'op':'object.set','at':'page0/s1','layers':['page0/layer:A']},{'op':'prop.add','at':'page0/s1','name':'P','type':'string','value':'1'}",
+        ),
+    );
+    assert_eq!(
+        (&*layered.0, &*layered.1),
+        (
+            "page0/layer:A page0/layer:B page0/layer:C page0/s1 page0/s1/prop:P",
+            ""
+        )
+    );
+    let layered = std::fs::read(layered.2).unwrap();
+    for (ops, changed, deleted) in [
+        // A rename has was; the object on the layer shows its new name.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0,'name':'Z'},{'index':1},{'index':2}]}",
+            "page0/layer:Z<page0/layer:A page0/s1",
+            "",
+        ),
+        // Names exchanged, then one layer renamed again.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0,'name':'B'},{'index':1,'name':'A'},{'index':2}]},{'op':'page.set','at':'page0','layers':[{'index':0,'name':'D'},{'index':1},{'index':2}]}",
+            "page0/layer:D<page0/layer:A page0/layer:A<page0/layer:B page0/s1",
+            "",
+        ),
+        // One removed, and another takes its name.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0},{'index':2,'name':'B'}]}",
+            "page0/layer:B<page0/layer:C",
+            "page0/layer:B",
+        ),
+        // A new one made and removed.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0},{'index':1},{'index':2},{'name':'N'}]},{'op':'page.set','at':'page0','layers':[{'index':0},{'index':1},{'index':2}]},{'op':'object.set','at':'page0/s2','name':'X'}",
+            "page0/s2",
+            "",
+        ),
+        (
+            "{'op':'prop.set','at':'page0/s1/prop:P','value':'2'}",
+            "page0/s1/prop:P",
+            "",
+        ),
+        (
+            "{'op':'prop.delete','at':'page0/s1/prop:P'}",
+            "",
+            "page0/s1/prop:P",
+        ),
+        (
+            "{'op':'object.set','at':'page0/s1','name':'X'},{'op':'object.move','at':'page0/s1','dx':3}",
+            "page0/s1 page0/s5",
+            "",
+        ),
+        // The connectors a removed shape was glued to.
+        (
+            "{'op':'object.delete','at':'page0/s2'}",
+            "page0/s3 page0/s6",
+            "page0/s2",
+        ),
+        (
+            "{'op':'document.set_properties','title':'T'}",
+            "document",
+            "",
+        ),
+        (
+            "{'op':'page.add','name':'New','as':'n'},{'op':'object.add','at':'$n','geom':'rect','box':[1,1,9,9]},{'op':'object.add','at':'$n','geom':'rect','box':[1,1,9,9],'as':'x'},{'op':'object.delete','at':'$x'}",
+            "page1 page1/s1",
+            "",
+        ),
+        // In the order read shows them, whatever the plan's.
+        (
+            "{'op':'prop.add','at':'page0/s2','name':'Q','type':'string'},{'op':'object.move','at':'page0/s2','dx':3},{'op':'object.set','at':'page0/s1','name':'X'},{'op':'object.delete','at':'page0/s6'},{'op':'object.delete','at':'page0/s4'},{'op':'document.set_properties','title':'T'}",
+            "document page0/s1 page0/s2 page0/s2/prop:Q page0/s3",
+            "page0/s4 page0/s6",
+        ),
+        (
+            "{'op':'page.set','at':'page0','size':[612,700]}",
+            "page0 page0/s1 page0/s2 page0/s3 page0/s4 page0/s5 page0/s6",
+            "",
+        ),
+    ] {
+        let got = run(&layered, &lists(ops));
+        assert_eq!((&*got.0, &*got.1), (changed, deleted), "{ops}");
+    }
+    let refs = std::fs::read(fixture("v20-refs").path).unwrap();
+    for (ops, changed) in [
+        (
+            "{'op':'page.rename','at':'page1','name':'Zed'}",
+            "page0/s2 page1 page2/s1",
+        ),
+        (
+            "{'op':'page.reorder','at':'page0','to':'page1','position':'after'}",
+            "page0",
+        ),
+        (
+            "{'op':'object.reorder','at':'page0/s1','to':'front'}",
+            "page0/s1",
+        ),
+    ] {
+        assert_eq!(run(&refs, &lists(ops)).0, changed, "{ops}");
+    }
+}
+
+/// An object the plan changed whose text box is lower than a line or narrower
+/// than a character, or whose insets fill it, is a hazard; one with room and
+/// a connector are not.
+#[test]
+fn text_that_cannot_fit() {
+    let shape = |w: f64, h: f64, more: &str| {
+        format!(
+            r#"{{"op":"object.add","at":"page0","geom":"rect","box":[9,9,{w},{h}],"html":"<p>Wide</p>"{more}}}"#
+        )
+    };
+    let found = |ops: &str| {
+        let (res, _) = crate::refs_test::run_on(fixture("v5-glue"), ops).unwrap();
+        let kinds = res
+            .hazards
+            .into_iter()
+            .filter(|h| h.kind == "text_overflow");
+        kinds.map(|h| (h.at, h.reason, h.new)).collect::<Vec<_>>()
+    };
+    let hazard = |reason: &str| vec![("page0/s10".to_string(), reason.to_string(), true)];
+    assert_eq!(found(&shape(80.0, 40.0, "")), []);
+    assert_eq!(found(&shape(80.0, 5.0, "")), hazard("box"));
+    assert_eq!(found(&shape(3.0, 40.0, "")), hazard("box"));
+    let insets = r#","text_block":{"insets":{"left":40,"right":40,"top":0,"bottom":0}}"#;
+    assert_eq!(found(&shape(80.0, 40.0, insets)), hazard("insets"));
+    let wire = r#"{"op":"object.add","at":"page0","kind":"connector","from":[80,80],"to":[90,80]},{"op":"text.set","at":"page0/s10","html":"<p>Wide</p>"}"#;
+    assert_eq!(found(wire), []);
+}
+
+/// A shape without connection points says how a connector can end at it; one
+/// that has points lists them.
+#[test]
+fn glue_where_there_is_no_point() {
+    for (glue, want) in [
+        ("s6:1", r#""page0/s6" glues to the whole shape"#),
+        ("s6:left", r#"given in "to""#),
+        ("s2:9", ""),
+    ] {
+        let op = format!(r#"{{"op":"object.set","at":"page0/s5","to_glue":"{glue}"}}"#);
+        let err = crate::refs_test::run_on(fixture("v5-glue"), &op)
+            .err()
+            .unwrap();
+        let (code, hint) = err
+            .with_as(|e: &cli::Error| (e.code.to_string(), e.hint.clone()))
+            .unwrap();
+        assert_eq!((&*code, hint.is_empty()), ("not_found", want.is_empty()));
+        assert!(hint.contains(want), "{hint}");
+    }
 }

@@ -7,7 +7,9 @@ pub(crate) fn apply_command() -> cli::Command {
     let help = [
         "Applies a plan (a JSON file, or - for stdin) to the drawing and prints
 the edit result: base and new_base (the drawing's hash before and after),
-the addresses given to aliases, every changed object as ",
+the addresses given to aliases, everything that is new or reads
+differently (pages, layers, objects, shape data, and the document for its
+properties), once, as ",
         &cli::spell("vsdx", "read"),
         r#" shows
 it, deleted addresses, the hazards on the drawing after the plan (new

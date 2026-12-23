@@ -594,7 +594,7 @@ pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
     out
 }
 
-/// insetHazards returns the inset_overflow hazard of an object whose text
+/// insetHazards returns the text_overflow hazard of an object whose text
 /// insets leave no room for text: left + right at least the box width, or
 /// top + bottom at least its height (both in slide space). It is checked
 /// only on objects a plan changed, so it is reported at apply time, never
@@ -627,7 +627,8 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
         return None;
     }
     Some(Hazard {
-        kind: "inset_overflow".into(),
+        kind: "text_overflow".into(),
+        reason: "insets".into(),
         at: format!("{slide}/{}", o.id),
         detail: format!(
             "{}: no room for text (insets are [left, top, right, bottom], not CSS order)",
@@ -830,7 +831,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             (h.kind.as_str(), h.at.as_str(), h.new),
-            ("inset_overflow", "slide1/s4", false)
+            ("text_overflow", "slide1/s4", false)
         );
         assert_eq!(
             h.detail,

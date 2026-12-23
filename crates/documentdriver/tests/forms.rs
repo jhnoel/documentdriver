@@ -124,26 +124,6 @@ fn refused_forms() {
     for (format, op, hint) in [
         (
             "xlsx",
-            r##""op":"row.insert","at":"Sheet1!2","position":"before""##,
-            r##"write Sheet1!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"row.delete","at":"'Q1 A'!2""##,
-            r##"write 'Q1 A'!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"column.format","at":"Sheet1!B","width":20"##,
-            r##"write Sheet1!B:B"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"sheet.rename","at":"Sheet1","name":"Data""##,
-            r##"write sheet:Sheet1"##,
-        ),
-        (
-            "xlsx",
             r##""op":"range.set_validation","at":"Sheet1!A1:A2","type":"none","show_input_message":true,"prompt":"Pick one""##,
             r##""##,
         ),

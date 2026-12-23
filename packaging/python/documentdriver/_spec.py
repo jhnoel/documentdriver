@@ -210,11 +210,14 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             },
         },
         "xml": {
-            "args": ("drawing.vsdx", "address"),
+            "args": ("drawing.vsdx",),
             "optional": (),
             "json": False,
             "no_document": False,
-            "flags": {},
+            "flags": {
+                "page": {"value": "pageN", "enum": (), "hidden": False, "required": False},
+                "master": {"value": "masterN", "enum": (), "hidden": False, "required": False},
+            },
         },
         "media": {
             "args": ("drawing.vsdx", "address"),
@@ -260,6 +263,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "overlay": {"value": "ids,sites,glue", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},
+                "region": {"value": "content", "enum": ("content",), "hidden": False, "required": False},
                 "scale": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "renderer": {"value": "auto|libreoffice|svg", "enum": ("auto", "libreoffice", "svg"), "hidden": False, "required": False},
             },

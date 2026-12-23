@@ -94,6 +94,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     opc::write_file(out, &buf, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
     let b = res.image.bounds();
     let result = render::RenderResult {
+        region: Vec::new(),
         saved: out.into(),
         px: [b.dx(), b.dy()],
         size: [

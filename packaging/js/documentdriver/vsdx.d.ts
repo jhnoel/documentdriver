@@ -103,16 +103,17 @@ export class Document extends Base {
   find(query: string, options?: FindOptions): Promise<Result>;
 
   /**
-   * Get the source XML of one shape.
+   * Get the source XML of one shape, a page or a master.
    *
    * Returns the exact source bytes of one shape, addressed as `read()` shows it
-   * (page0/s17, master2/s5), its nested shapes included. The output is XML, not
-   * JSON.
+   * (page0/s17, master2/s5), its nested shapes included, or of all that is on a
+   * page or in a master (page0, master2; `page` and `master` name one too). The
+   * output is XML, not JSON.
    */
-  xml(address: string, options?: CallOptions): Promise<string>;
+  xml(...given: [options?: XmlOptions] | [pageOrMaster: string, options?: XmlOptions]): Promise<string>;
 
   /** The same as xml, as undecoded bytes. See {@link xml}. */
-  xmlBytes(address: string, options?: CallOptions): Promise<Uint8Array>;
+  xmlBytes(...given: [options?: XmlOptions] | [pageOrMaster: string, options?: XmlOptions]): Promise<Uint8Array>;
 
   /**
    * Get the bytes of one image.
@@ -134,13 +135,14 @@ export class Document extends Base {
    * The result's document is a new one; this one never changes.
    *
    * Applies a plan to the drawing and returns the edit result: base and new_base
-   * (the drawing's hash before and after), the addresses given to aliases, every
-   * changed object as `read()` shows it, deleted addresses, the hazards on the
-   * drawing after the plan (new marks those the plan introduced), the parts
-   * touched and unchanged ({"parts": n}, the parts that are as they were).
-   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
-   * nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
-   * read only.
+   * (the drawing's hash before and after), the addresses given to aliases,
+   * everything that is new or reads differently (pages, layers, objects, shape
+   * data, and the document for its properties), once, as `read()` shows it,
+   * deleted addresses, the hazards on the drawing after the plan (new marks those
+   * the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
+   * that are as they were). `applyDryRun()` checks a plan and makes no document. A
+   * plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
+   * stencils (.vssx, .vssm) are read only.
    *
    * plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -183,6 +185,10 @@ export class Document extends Base {
    *                                           end is glued cannot be derived
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   off_page         (read) an object lies wholly outside its page
+   *   text_overflow    an object the plan changed cannot hold its text
+   *                    insets  the insets of its text box leave no room for text
+   *                    box     its text box is lower than one line or narrower
+   *                            than one character, taken as half its font size
    *   dead_reference   a formula, a link or a form control still names a shape,
    *                    page or sheet the plan deleted; at is the object or cell
    *                    that names it, or the sheet of a drawing or form control
@@ -237,9 +243,10 @@ export class Document extends Base {
    * coordinates.
    *
    * The result: saved, px [width, height] in pixels, size [width, height] in
-   * points, scale, hidden, key [{n, id}] (the number each marked object has in the
-   * picture), renderer, notes [{at, reason}] (what svg left out; always empty for
-   * libreoffice).
+   * points (the page's), region [x, y, width, height] in points with
+   * `region: "content"`, scale, hidden, key [{n, id}] (the number each marked
+   * object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+   * always empty for libreoffice).
    */
   render(...given: [options: RenderOptions] | [page: string, options?: Omit<RenderOptions, "page">]): Promise<Output>;
 }
@@ -260,12 +267,13 @@ export * as vsdx from "./vsdx.js";
  *
  * The result's document is the new one.
  *
- * Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
- * masters, and applies the plan to it when one is given. Returns dry_run and
- * new_base, and with a plan its aliases, changed, deleted, hazards and parts,
- * and units when the plan sets it. The plan must not have base. The page is
+ * Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
+ * masters, and applies the plan to it when one is given. Returns what apply
+ * returns, without base and unchanged. The plan must not have base. The page is
  * page0; object.add with a master is not_found until there is one, which only a
- * drawing that has masters can give.
+ * drawing that has masters can give. A box is [x, y, width, height] in points
+ * (72 to an inch) from the page's top left corner, y down, unless the plan sets
+ * units.
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -296,6 +304,13 @@ export interface FindOptions extends CallOptions {
   limit?: number;
 }
 
+export interface XmlOptions extends CallOptions {
+  /** print all of the page */
+  page?: string;
+  /** print all of the master */
+  master?: string;
+}
+
 export interface ApplyOptions extends CallOptions {
   /** show changed units as addresses only, or as read shows them (default) */
   changed?: "ids" | "full";
@@ -317,6 +332,8 @@ export interface RenderOptions extends CallOptions {
   overlay?: string | readonly string[];
   /** limit the marks to these objects and their descendants */
   ids?: string | readonly string[];
+  /** content: cut the picture to what is drawn, with a small margin (default: the whole page); the result's region [x, y, width, height] says which part of the page it is, in points */
+  region?: "content";
   /** pixels per point (default 1.5) */
   scale?: number;
   /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the `readSvg()` drawing, which needs no other program) */
@@ -376,7 +393,7 @@ export type Op =
  *   paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
  *     paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
  *     paths[].closed   boolean, optional. The path returns to its first point.
- *   box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+ *   box                list of 4 numbers, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
  *   pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
  *   name               string, optional. The shape's name, as read shows name.
  *   html               string, optional. The shape's text as HTML (help html), as read shows html.
@@ -488,7 +505,7 @@ export interface ObjectAdd {
   closed?: boolean;
   /** Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads. */
   paths?: readonly Path[];
-  /** [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it. */
+  /** [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it. */
   box?: readonly number[];
   /** [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box. */
   pin?: readonly number[];
@@ -866,7 +883,7 @@ export interface PropSet {
  *   as                 string, optional. A name for the new page; later operations write $name for it.
  *   to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
  *   position           before|after, optional. Before or after to.
- *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.
+ *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
  *   background         boolean, optional. true: a background page; false or left out: a foreground page.
  *   background_page    string, optional. A background page's address for this page to use, as read shows background_page.
@@ -889,7 +906,7 @@ export interface PageAdd {
   to?: string;
   /** Before or after to. */
   position?: "before" | "after";
-  /** [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given. */
+  /** [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given. */
   size?: readonly number[];
   /** portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. */
   orientation?: "portrait" | "landscape";
@@ -937,7 +954,7 @@ export interface PageRename {
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
  *   background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
  *   background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
- *   layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer.
+ *   layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out.
  *     layers[].id      string, optional. The address read shows; taken and not used.
  *     layers[].name    string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
  *     layers[].index   integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
@@ -966,7 +983,7 @@ export interface PageSet {
   background?: boolean;
   /** The address of the background page this page uses, as read shows background_page, or "none". Applied after background. */
   background_page?: string;
-  /** The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer. */
+  /** The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out. */
   layers?: readonly Layer[];
 }
 
@@ -1049,8 +1066,9 @@ export interface ObjectDelete {
  *   {"op": "object.duplicate", "at": "page0/s5", "dx": 0, "dy": 108, "as": "copy"}
  *
  * fields:
- *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
+ *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
  *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   name               string, optional. The copy's name, as read shows name; left out, the original's.
  *   dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
  *   dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
  *
@@ -1060,10 +1078,12 @@ export interface ObjectDelete {
  */
 export interface ObjectDuplicate {
   op: "object.duplicate";
-  /** A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is. */
+  /** A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is. */
   at: string;
   /** A name for the copy; later operations write $name for it. */
   as?: string;
+  /** The copy's name, as read shows name; left out, the original's. */
+  name?: string;
   /**
    * Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
    * Default: 0.
@@ -1086,8 +1106,8 @@ export interface ObjectDuplicate {
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
- *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
- *   position           before|after, optional. Before or after the shape in to; with front or back it is refused.
+ *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top.
+ *   position           before|after, optional. after: next in front of the shape in to; before: next behind it. With front or back it is refused.
  *
  * rules:
  *   at must be a shape address or $name
@@ -1099,9 +1119,9 @@ export interface ObjectReorder {
   op: "object.reorder";
   /** A shape address as read shows it (page0/s1), or $name. */
   at: string;
-  /** front, back, or a shape address of the same parent, as read shows paint order. */
+  /** front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top. */
   to: string;
-  /** Before or after the shape in to; with front or back it is refused. */
+  /** after: next in front of the shape in to; before: next behind it. With front or back it is refused. */
   position?: "before" | "after";
 }
 
