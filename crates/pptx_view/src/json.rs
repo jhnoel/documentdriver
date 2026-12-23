@@ -160,7 +160,7 @@ pub fn json(s: &pptx_model::Slide, o: &Options) -> gostd::Result<Vec<u8>> {
     }
     let mut colors = Obj::default();
     for (k, v) in &get(&s.colors) {
-        colors.set(k, v.as_str());
+        colors.set(&cli::snake(k), v.as_str());
     }
     root.set("colors", colors);
     let mut fonts = Obj::default();
@@ -272,7 +272,7 @@ pub(crate) fn props(ob: &Object) -> Option<Obj> {
 pub(crate) fn placeholder(type_: &str, idx: &str) -> Obj {
     let mut ph = Obj::default();
     if !type_.is_empty() {
-        ph.set("type", type_);
+        ph.set("type", cli::snake(type_));
     }
     if !idx.is_empty() {
         ph.set("idx", idx);
@@ -287,7 +287,7 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
     j.set("id", o.addr(&ob.id));
     j.set("kind", ob.kind.as_str());
     for (k, v) in [
-        ("type", &ob.type_),
+        ("type", &cli::snake(&ob.type_)),
         ("name", &ob.name),
         ("descr", &ob.descr),
         ("title", &ob.title),
@@ -309,14 +309,7 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
         j.set("ph", placeholder(&ph.type_, &ph.idx));
     }
     if let Some(g) = get(&ob.geom).as_deref() {
-        j.set(
-            "geom",
-            if g.preset.is_empty() {
-                "custom"
-            } else {
-                &g.preset
-            },
-        );
+        j.set("geom", geom_name(g));
         if !g.adj.is_empty() {
             j.set("adj", pptx_show::adj(&g.adj));
         }
@@ -364,6 +357,11 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
         if let Some(g) = &c.end {
             j.set("to_glue", glue_string(g));
         }
+        for (key, g) in [("from_side", &c.start), ("to_side", &c.end)] {
+            if let Some(side) = glue_side(g.as_deref()) {
+                j.set(key, side);
+            }
+        }
     }
     if let Some(f) = &ob.fill {
         j.set("fill", pptx_show::fill(f, o.full()));
@@ -381,6 +379,9 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
     let text = get(&ob.text);
     if let Some(t) = &text {
         j.set("html", t.html.as_str());
+        if !t.plain.is_empty() {
+            j.set("text", t.plain.as_str());
+        }
     }
     if let Some(t) = get(&ob.table).as_deref() {
         json_table(&mut j, t, o);
@@ -388,13 +389,16 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
     if o.sites() && !ob.sites.borrow().is_empty() {
         j.set(
             "sites",
-            Val::Points(get(&ob.sites).iter().map(|s| o.pt(s.pt)).collect()),
+            get(&ob.sites)
+                .iter()
+                .map(|s| json_site(ob, s, o))
+                .collect::<Vec<Obj>>(),
         );
     }
     if o.full() {
         j.set("z", ob.z);
         if let Some(t) = &text {
-            j.set("text", body_json(t, o));
+            j.set("text_block", body_json(t, o));
         }
         if let Some(org) = origins(ob) {
             j.set("origins", org);
@@ -414,6 +418,11 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
         }
     }
     Ok(j)
+}
+
+/// geom_name shows an object's geometry: a preset's name, or custom.
+pub(crate) fn geom_name(g: &pptx_model::Geometry) -> String {
+    pptx_show::geom(g.preset.is_empty(), &g.preset)
 }
 
 /// bodyJSON shows the text body properties (show.BodyJSON, shared with the
@@ -505,9 +514,23 @@ pub(crate) fn json_table(j: &mut Obj, t: &pptx_model::Table, o: &Options) {
     );
 }
 
-/// insets shows the four body insets when all are derived.
-pub(crate) fn insets(t: &pptx_model::Text, o: &Options) -> Option<Vec<String>> {
-    t.insets.iter().map(|v| v.map(|v| o.num(v))).collect()
+/// json_site is one connection site of an object: its number, its point and
+/// the side of the object's box it is on.
+fn json_site(ob: &pptx_model::Object, s: &pptx_derive::Site, o: &Options) -> Obj {
+    let mut j = Obj::default();
+    j.set("n", s.index);
+    j.set("at", Val::Nums(o.pt(s.pt)));
+    let side = ob.side(s.pt);
+    if !side.is_empty() {
+        j.set("side", side);
+    }
+    j
+}
+
+/// glue_side is the side of its object that a glued end is on, None when
+/// the end is not glued or its site is on no side.
+pub(crate) fn glue_side(g: Option<&pptx_model::Glue>) -> Option<&'static str> {
+    g.map(|g| g.side.get()).filter(|side| !side.is_empty())
 }
 
 /// glueString is "s12:3", or "#17:3" when id 17 does not name exactly one

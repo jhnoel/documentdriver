@@ -14,9 +14,9 @@ commands:
   apply    apply a plan of operations, all or nothing
   diff     show what turns one document into the other
   validate list every fault in the document
-  xml      list the parts, or print the XML of a part or a paragraph
+  xml      list the parts, or print the XML of a part, a paragraph or a table
   create   make a new document from HTML
-  help     help [<command>|html|ops|schema|<op>]...
+  help     help [<command>|aliases|html|ops|schema|<op>]...
 
 How to work:
   1. documentdriver docx read in.docx
@@ -95,6 +95,6 @@ Where to go next:
   documentdriver docx help <op>       one operation: its fields and what it refuses
   documentdriver docx help <command>  one command and its flags
 
-documentdriver docx --version prints the tool, release and contract version.
-The contract is docs/contract.md: one JSON result on stdout; on failure
-one errors object on stderr and exit 1 (2 for a wrong command line).
+documentdriver docx --version prints the tool, its release and the formats.
+A command prints one JSON result on stdout; on failure one errors object
+on stderr and exit 1 (2 for a wrong command line).

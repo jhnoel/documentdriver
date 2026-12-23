@@ -93,7 +93,7 @@ impl Tx {
 /// layoutAt resolves the layout field: the listed layout whose part name
 /// is arg (with or without the leading slash), or whose address (the
 /// part's file name without .xml, as read lists it) or file name is. A
-/// name two listed layouts share refuses the operation.
+/// name two listed layouts share is ambiguous.
 pub(crate) fn layout_at(list: &[LayoutRef], arg: &str) -> gostd::Result<LayoutRef> {
     let mut found = Vec::new();
     let slashed = format!("/{arg}");
@@ -121,14 +121,18 @@ pub(crate) fn layout_at(list: &[LayoutRef], arg: &str) -> gostd::Result<LayoutRe
         ))
         .into()),
         [l] => Ok(l.clone()),
-        _ => Err(refuse(
-            "layout",
-            "give the layout's part name",
-            format!(
+        _ => {
+            let parts: Vec<&str> = found.iter().take(20).map(|l| l.part.as_str()).collect();
+            let mut e = cli::err!(
+                cli::CODE_AMBIGUOUS,
+                "layout",
                 "{} layouts are named {arg}; the tool does not choose one",
                 found.len()
-            ),
-        )),
+            )
+            .with_hint(format!("name the layout's part: {}", parts.join(", ")));
+            e.matches = found.len() as i64;
+            Err(e.into())
+        }
     }
 }
 
@@ -219,7 +223,7 @@ impl Op for SlideAdd {
         } else {
             t.ws.slides_changed();
         }
-        t.created_slides.borrow_mut().push(slide_name(&name));
+        t.slide_made(&name)?;
         t.bind_slide(&self.alias, &name);
         Ok(())
     }
@@ -469,10 +473,16 @@ mod tests {
             assert_eq!(layout_at(&list, arg).unwrap(), list[0], "{arg}");
         }
         assert_eq!(layout_at(&list, "other/slideLayout2.xml").unwrap(), list[2]);
-        let err = layout_at(&list, "slideLayout2").unwrap_err().to_string();
+        let err = layout_at(&list, "slideLayout2").unwrap_err();
+        let (matches, hint) = err
+            .with_as(|e: &cli::Error| (e.matches, e.hint.clone()))
+            .unwrap();
+        let want =
+            "name the layout's part: /ppt/slideLayouts/slideLayout2.xml, /other/slideLayout2.xml";
+        assert_eq!((matches, hint.as_str()), (2, want));
         assert_eq!(
-            err,
-            "operation_failed layout: 2 layouts are named slideLayout2; the tool does not choose one"
+            err.to_string(),
+            "ambiguous layout: 2 layouts are named slideLayout2; the tool does not choose one"
         );
         let err = layout_at(&list, "x").unwrap_err().to_string();
         assert_eq!(err, "not_found layout: the deck has no slide layout \"x\"");

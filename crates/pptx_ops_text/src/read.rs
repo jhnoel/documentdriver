@@ -408,7 +408,7 @@ pub(crate) fn link_shown(h: Node, ctx: Option<&dyn Ctx>) -> Link {
     };
     let action = attr_or_empty(h, "action");
     if !action.is_empty() {
-        l.other = action;
+        l.href = action;
         return l;
     }
     let rid = attr_ns(h, REL, "id").unwrap_or_default();
@@ -416,9 +416,9 @@ pub(crate) fn link_shown(h: Node, ctx: Option<&dyn Ctx>) -> Link {
         .filter(|_| !rid.is_empty())
         .and_then(|ctx| ctx.link(&rid))
     {
-        None => l.other = "unresolved".into(),
-        Some((_, false)) => l.other = "internal".into(),
-        Some((target, true)) if target.is_empty() => l.other = "unresolved".into(),
+        None => l.href = "unresolved".into(),
+        Some((_, false)) => l.href = "internal".into(),
+        Some((target, true)) if target.is_empty() => l.href = "unresolved".into(),
         Some((target, true)) => l.href = target,
     }
     l

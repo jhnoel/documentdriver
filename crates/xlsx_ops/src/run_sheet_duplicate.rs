@@ -37,10 +37,10 @@ pub struct SheetDuplicate {
 pub(crate) fn op_sheet_duplicate() -> OpDef {
     OpDef {
         rules: sheet_duplicate_rules(),
-        refuses: texts(DUPLICATE_REFUSES),
+        refuses: DUPLICATE_REFUSES.to_vec(),
         ..new_op::<SheetDuplicate>(
             "sheet.duplicate",
-            "Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to.",
+            "Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.",
         )
     }
 }
@@ -109,19 +109,8 @@ impl Spec for SheetDuplicate {
             )
             .into());
         }
-        let (mut to, mut after) = (ref_.index, true);
-        if let Some(next) = &self.to {
-            let Some(found) = ws.sheet_ref(&next.name) else {
-                return Err(refuse(
-                    cli::CODE_NOT_FOUND,
-                    "to",
-                    format!("sheet {} not found", next.name),
-                )
-                .into());
-            };
-            to = found.index;
-            after = self.position.as_ref().is_some_and(|p| p.0 == AFTER);
-        }
+        let place =
+            place_of(env, &self.to, &self.position)?.unwrap_or_else(|| Place::after(ref_.index));
         let Some(vba) = ws.rel_targets(&[ooxml_ctypes::REL_VBA_PROJECT]) else {
             return Err(refusal_at(
                 cli::CODE_UNREADABLE_TARGET,
@@ -159,13 +148,13 @@ impl Spec for SheetDuplicate {
                 continue;
             }
             let Some(text) = duplicate_name_text(&n.text, &ref_.name, &self.name) else {
-                return Err(refused(format!(
+                return Err(unreadable(format!(
                     "the formula of the sheet's name {} names the sheet and cannot be rewritten for the copy",
                     n.name
                 )));
             };
             if !scoped.insert(casefold::simple(&n.name)) {
-                return Err(refused(format!(
+                return Err(unreadable(format!(
                     "the sheet has two names {}, ignoring case",
                     n.name
                 )));
@@ -194,13 +183,7 @@ impl Spec for SheetDuplicate {
             .collect();
         ws.copy_defined_names(&nref.name, &nc)
             .map_err(|e| from_edit(e, "at"))?;
-        let perm = ws
-            .move_sheet(nref.index, to, after)
-            .map_err(|e| from_edit(e, "at"))?;
-        // When the copy is not last, a 3-D span may now cover it.
-        if perm[nref.index as usize] != nref.index && spans_moved(env, &before, &ws.order())? {
-            ws.mark_values();
-        }
+        place.put(env, nref.index, &before, "at")?;
         if had_formulas {
             ws.drop_calc_chain();
         }

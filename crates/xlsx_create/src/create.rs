@@ -10,6 +10,8 @@ pub struct Options {
     pub dry_run: bool,
     /// Recalc, when set, is apply's --recalc step (create --recalc).
     pub recalc: Option<Rc<xlsx_apply::RecalcOptions>>,
+    /// IDs supplies fresh ids and the clock (None: the real ones).
+    pub ids: Option<Rc<dyn ids::Source>>,
 }
 
 /// Run writes the blank workbook, with plan p applied when p is not nil
@@ -28,7 +30,7 @@ pub fn run(
     if p.as_ref().is_some_and(|p| !p.base.is_empty()) {
         return Err(cli::err!(CODE_INVALID_PLAN, "base", "a new workbook has no base").into());
     }
-    if opt.out.is_empty() {
+    if opt.out.is_empty() && !opt.dry_run {
         return Err(cli::err!(CODE_USAGE, "out", "an output path is required").into());
     }
     let template = template()?;
@@ -38,6 +40,7 @@ pub fn run(
     apply_opt.out = opt.out.clone();
     apply_opt.dry_run = opt.dry_run;
     apply_opt.recalc = opt.recalc.clone();
+    apply_opt.ids = opt.ids.clone();
     let mut res = xlsx_apply::run(&f.path, p.unwrap_or(&mut blank), &apply_opt)?;
     res.base.clear();
     if opt.dry_run || !res.saved.is_empty() {

@@ -29,7 +29,7 @@ const ONE_SLIDE: &[u8] = br#"{"ops":[{"op":"slide.add","layout":"slideLayout1"}]
 /// The result has no base; its parts are what the plan changed in the
 /// template.
 pub fn run(plan_text: Option<&[u8]>, opt: &Options) -> Result<ApplyResult> {
-    if opt.out.is_empty() {
+    if opt.out.is_empty() && !opt.dry_run {
         return Err(cli::err!(cli::CODE_USAGE, "out", "an output path is required").into());
     }
     let text = plan_text.unwrap_or(ONE_SLIDE);

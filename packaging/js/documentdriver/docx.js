@@ -3,57 +3,189 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help, create, createDryRun } = /** @type {any} */ (defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]],
-    help: `doc.read({ kind?, view? })
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
+    help: `doc.read({ kind?, view?, limit? })
 
 Show the document, or one kind of thing in it.
 
 Returns the document as JSON: markup (HTML, with each paragraph's address in
 its id), and the tables, sections, styles, equations and comments the markup
-refers to. \`kind\` lists one kind of thing instead: comments, revisions,
-bookmarks, styles or assets. Every result starts with base, the file's hash,
-and has notes: the parts that could not be read. Read never writes.
+refers to. \`kind\` lists one kind of thing instead: sections, tables, comments,
+revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or the
 header, footer or note) that holds it, each with its id. data-box is the
 placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in
-document order, then those of text boxes, headers, footers, footnotes and
-endnotes, in find's order. sections carries page layout. A story with
-explicit=false is inherited. same_as_row points to an earlier row layout in
-this table (1-based). Each row retains its own text and addresses in markup. A
-cell's properties are inline or a zero-based index into cell_properties. HTML
-retains direct formatting and names paragraph and character styles with
-data-style. \`kind: "styles"\` lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character styles
+with data-style. A header, footer or note paragraph whose id the file does not
+store has none. A text box Word stores in two forms is shown once; a note says
+where the two read differently.
+
+\`limit\` n keeps the first n paragraphs of the markup, headers and table cells
+counted, and the tables, equations, selections, images and comments that
+belong to them; sections and styles are the whole document's. With another
+\`kind\` it keeps the first n entries.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
 lists the parts.
 
+result (a key with nothing to say is left out):
+  base                      the file's hash, for a plan's base
+  kind, view                document, and the \`view\` shown
+  markup                    the document as HTML
+  properties                the document's properties the file stores (title,
+                            creator, ...), as document.set_properties takes
+                            them
+  tables[]                  id; grid_twips, the column widths in twips;
+                            properties; rows[]
+  tables[].rows[]           properties, cells[]; or same_as_row alone, the
+                            number of an earlier row of this table with the
+                            same layout
+  tables[].rows[].cells[]   grid_column, its first grid column from 1;
+                            grid_span, when over 1; vertical_merge, restart or
+                            continue; logical, false for a cell merged into the
+                            one above; properties
+  properties (of a table, row or cell)
+                            the stored properties by their OOXML names in
+                            snake_case, with their attributes as stored (sz in
+                            eighths of a point), enumerated values in
+                            snake_case and colours as #RRGGBB:
+                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
+  shared_cell_properties[]  properties several cells have, once; such a cell
+                            has shared_properties, the index here from 0, in
+                            place of properties
+  sections[]                id; index, from 1; final; implicit, when the file
+                            stores no properties for it; boundary_after, the
+                            paragraph that ends it; paragraph_start,
+                            paragraph_end, its body paragraphs, from 0, the end
+                            not in it
+  sections[].page_size      w and h in points; orient
+  sections[].margins        top, right, bottom, left, header, footer, gutter,
+                            in points
+  sections[].columns        num; space, in points; sep; equal_width;
+                            definitions[]: width and spacing of each column, in
+                            points
+  sections[]                break_type (next_page, continuous, even_page,
+                            odd_page, next_column); first_page; page_numbering:
+                            fmt, start
+  sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
+                            (default, first, even), part, and explicit, false
+                            for one inherited
+  styles, default_style     the styles the markup names and the default, by id,
+                            each its resolved CSS
+  other_styles[]            the ids of the others; \`kind: "styles"\` describes them
+  equations[]               id; at, its paragraph; display, true for a block;
+                            editable, whether equation.replace takes it
+  comments[]                the threads, as \`kind: "comments"\` lists them
+  assets[]                  the images: url, as the markup's src; asset_url;
+                            mime; size; parts
+  selections.paragraphs[]   [at, text]: the paragraphs whose text may read
+                            differently in the markup (tracked changes,
+                            placeholders, notes), with the text select matches
+  selection_space           view, final: selections and anchors count the text
+                            with tracked changes accepted; offset_unit,
+                            unicode_scalar
+  id_repairs_needed         how many paragraphs have an id the file does not
+                            store yet; the first apply stores them
+  truncated.after           the last paragraph with an address, or the last
+                            entry of another \`kind\`, when \`limit\` cut the
+                            result
+  notes[]                   at, reason: each thing left out or not read
+
+result with another \`kind\` (and base, kind, notes):
+  sections[]                as above
+  tables[], shared_cell_properties[]
+                            as above; \`limit\` counts tables
+  comments[]                id; status, open or resolved; root and replies[],
+                            each author, date, text and the stored para_id and
+                            durable_id, a reply also id
+  comments[].anchor.ranges[]
+                            the text the thread is on: at, select and
+                            occurrence as a plan takes them; start and end, for
+                            reading only; marked_text, when the marked text
+                            holds deleted text
+  revisions[]               in document order (a change of a paragraph's mark
+                            or format before those of its text), the body's
+                            first, then headers and footers, then notes: id;
+                            kind, the element's name (ins, del, move_from,
+                            move_to, r_pr_change, p_pr_change, sect_pr_change,
+                            tbl_pr_change, tr_pr_change, tc_pr_change,
+                            cell_ins, cell_del, cell_merge, ...); author; date
+  revisions[].at            the address of what it changes: a paragraph's id,
+                            or a table, row, cell or section; missing for what
+                            has no address
+  revisions[].target        what of it changed: text, paragraph_mark (its end:
+                            a paragraph split or joined), paragraph (its
+                            format), numbering, row, cell, table or section
+  revisions[].text          the text inserted, deleted, moved or reformatted;
+                            empty for another target
+  revisions[].part          the part, when not the main one
+  bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
+                            start and end, paragraph ids; text, at most 200
+                            characters; part
+  styles[]                  id; type; name; based_on; next; default, when it
+                            is; css, resolved, of a paragraph or character
+                            style
+  assets[]                  url; mime; size; parts; data_url, the image's bytes
+
 options:
-  kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
-      "assets" - what to list (default document)
+  kind: "document" | "sections" | "tables" | "comments" | "revisions" |
+      "bookmarks" | "styles" | "assets" - what to list (default document)
   view: "markup" | "final" | "original" - the text with tracked changes
       shown (markup, the default), accepted (final) or rejected (original)
+  limit: number - at most n paragraphs of the document, or entries of
+      another \`kind\` (default 10000; 0 is no limit)
 ` },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]],
-    help: `doc.find(query, { ignoreCase?, view? })
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, limit? })
 
 List the paragraphs whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when
-different, selectable_text. Use selectable_text when present (even if empty),
-otherwise text, for select. The empty query matches every paragraph. Body
-matches come first, then those of its text boxes, then headers and footers,
-then footnotes and endnotes; those have "story" (text_box, header, footer,
-footnote, endnote) and no index.
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at
+0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why:
+  field              it touches a field
+  ruby               it touches a ruby (text with a reading above it)
+  drawing            it touches a drawing
+  note               it touches a footnote's or endnote's mark
+  comment            it crosses the edge of a comment's range
+  content_control    it touches a content control
+  direction          it crosses the edge of a text direction
+  alternate_content  it touches content stored in several forms
+                     (mc:AlternateContent)
+  unreadable         it touches content no operation edits
+With "change_mode": "direct" text in a tracked change or a comment is refused
+too. Matches in the body come first and have index, the paragraph's place in
+it; then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section order;
+notes those the text refers to, in that order. Comments are not searched. In
+text an equation, image or other object is one character, U+FFFC, and its own
+content is not searched; a text.replace across one keeps that character in
+with. The empty query matches every paragraph with text.
+
+result:
+  base                      the file's hash
+  matches[].at              the paragraph's address
+  matches[].text            its whole text
+  matches[].index           a body paragraph's place, from 1
+  matches[].story           of any other paragraph: text_box, header, footer,
+                            footnote or endnote
+  matches[].not_replaceable
+                            why text.replace would refuse the match
+  truncated.after           the last at, when \`limit\` cut the search
+  notes[]                   at, reason: each thing not searched
 
 options:
-  ignoreCase: boolean - match letters of either case
-  view: "markup" | "final" | "original" - the text to search (default
-      markup)
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -65,10 +197,11 @@ The result's document is a new one; this one never changes.
 Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
 changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
-section, a comment thread), deleted addresses, hazards, the parts changed and
-unchanged (how many paragraphs, tables, sections, comments and parts are as
-they were). \`applyDryRun()\` checks a plan and makes no document. A plan that
-fails changes nothing.
+section, a comment thread, a bookmark; a renamed one with was, its old
+address), deleted addresses, hazards, the parts changed and unchanged (how
+many paragraphs, tables, sections, comments, bookmarks and parts are as they
+were). \`applyDryRun()\` checks a plan and makes no document. A plan that fails
+changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -124,14 +257,24 @@ Checks what apply would do and makes no document. See help("apply").
 Show what turns one document into the other.
 
 Compares two documents and returns what turns the first into the second, in
-the edit result's fields: base and other (the two files' hashes), every unit
-new or changed in other as \`read()\` shows it there, the paragraphs and comment
-threads of the first that other lacks (deleted), the parts that differ
-(parts), and how many paragraphs, tables, sections, comment threads and parts
-are the same (unchanged). Paragraphs are matched by address: the copy apply
-writes keeps them, and so does Word, so diff of a document and its edited copy
-lists exactly what changed. A paragraph that only gained its address counts as
-unchanged. diff never writes.
+the edit result's fields. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word, so
+diff of a document and its edited copy lists exactly what changed. A paragraph
+that only gained its address counts as unchanged. diff never writes.
+
+result:
+  base, other               the two files' hashes
+  changed[]                 every unit of other that is new or not as in the
+                            first, as read shows it: a paragraph id and html,
+                            tables, sections, comments and bookmarks as in
+                            read; was, the old address of a bookmark that looks
+                            renamed: another name, but the id, part and
+                            paragraphs of one that is gone
+  deleted[]                 the paragraphs, comment threads and bookmarks other
+                            lacks
+  parts[]                   the parts that differ, and those only one file has
+  unchanged                 how many paragraphs, tables, sections, comments,
+                            bookmarks and parts are the same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -156,7 +299,20 @@ more of it than the original. That is the rule apply refuses an edit by;
 validate reports old faults too, so that a document edited by other means,
 such as its XML by hand, can be repaired there.
 
-A file that is not valid is no error: the result says so.
+A file that is not valid is no error: the result says so. A file that is not a
+package at all is a finding too.
+
+result:
+  base                      the file's hash
+  valid                     true when there is no finding
+  findings[].part           the part; empty for the package as a whole
+  findings[].message        what is wrong
+  findings[].count          how often it occurs in the part
+  findings[].at[]           up to five places: element (empty for XML that does
+                            not parse) and offset, in bytes; none for a fault
+                            of a whole part or the package
+  findings[].new            with \`against\`: true when the file has more of it
+                            than the original
 
 options:
   against: Document | Source - mark the faults the file has more of than
@@ -165,19 +321,28 @@ options:
   { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xml(partOrAddress?)
 
-List the parts, or get the XML of a part or a paragraph.
+List the parts, or get the XML of a part, a paragraph or a table.
 
-Without an argument, lists the package's parts as JSON text: name, content
-type and size in bytes. With a part's name (/word/document.xml), returns the
-part's bytes exactly as the file holds them. With a paragraph's address, the
-id \`read()\` shows in the main document, a header, a footer or a note
-(02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
-paragraph whose address the file does not hold yet is shown without
-w14:paraId; the tool writes it on the first save.
+Without an argument, lists the package's parts as JSON text: the result below.
+With a part's name (/word/document.xml; the slash may be left out, case is
+ignored), returns the part's bytes exactly as the file holds them. With a
+paragraph's address, the id \`read()\` shows in the main document, a header, a
+footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
+part writes it. A paragraph whose address the file does not hold yet is shown
+without w14:paraId; the tool writes it on the first save. The namespaces its
+prefixes stand for are declared on the part's root, not here. The address of a
+table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+<w:tbl>, <w:tr> or <w:tc>.
 
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
 the file. The output is the XML itself, not JSON.
+
+result with the file alone:
+  base                      the file's hash
+  parts[].name              with its leading slash
+  parts[].content_type      empty when the package gives none
+  parts[].size              in bytes
 ` },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xmlBytes(partOrAddress?)
@@ -215,13 +380,14 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding, border), and images (<img
-src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
-with neither size the image's own, with one its aspect), and footnotes and
-endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
-content, inline content without an image, is the note's text: a reference
-where it stands and a note in the "footnote text" or "endnote text" style). A
-top-level <equation display="block"> is a paragraph of its own.
+border-spacing, padding, border; \`docx.help("html")\` gives their values), and
+images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
+CSS pixels; with neither size the image's own, with one its aspect), and
+footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
+table cell; its content, inline content without an image, is the note's text:
+a reference where it stands and a note in the "footnote text" or "endnote
+text" style). A top-level <equation display="block"> is a paragraph of its
+own.
 
 read's markup of a whole document is accepted unchanged: its <section>
 wrappers and derived attributes (ids, data-section, the page attributes,
@@ -247,7 +413,7 @@ refused):
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
                            also gives
-  html@data-level          a level that is not 0 to 8
+  html@data-level          a level that is not 1 to 9
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
@@ -264,7 +430,7 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del, <format pending>),
+                           data-break-ins, data-break-del),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field
@@ -289,10 +455,10 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
 
@@ -302,13 +468,13 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ kind?, view? }) - Show the document, or one kind of thing in it
-  doc.find(query, { ignoreCase?, view? }) - List the paragraphs whose text contains the query
+  doc.read({ kind?, view?, limit? }) - Show the document, or one kind of thing in it
+  doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
-  doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
+  doc.xml(partOrAddress?) - List the parts, or get the XML of a part, a paragraph or a table
   docx.create(html) - Make a new document from HTML
   docx.createDryRun(html) - Checks what create would do and makes no document
 

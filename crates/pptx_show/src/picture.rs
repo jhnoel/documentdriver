@@ -19,10 +19,9 @@ pub fn percent(v: i64) -> String {
 }
 
 /// Rect shows a CT_RelativeRect (a picture's crop or fill rectangle) as
-/// the view's [l, t, r, b] in percent.
+/// the view's {"left", "top", "right", "bottom"} in percent.
 pub fn rect(r: [i64; 4]) -> RawMessage {
-    let parts: Vec<String> = r.iter().map(|v| percent(*v)).collect();
-    format!("[{}]", parts.join(",")).into()
+    sides_of(r.map(|v| percent(v).into()))
 }
 
 /// Locks shows the picture locks that are set as the view's "locks"

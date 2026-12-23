@@ -5,15 +5,13 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
 // testNpmFiles returns the npm packages of a release with stand-ins for
 // the programs.
 func testNpmFiles(t *testing.T) map[string][]byte {
 	t.Helper()
-	root, err := repo.Root()
+	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +68,7 @@ func TestNpmPackages(t *testing.T) {
 // TestNpmLicences checks that verifyNpm refuses a package that lacks any
 // one of the licence files.
 func TestNpmLicences(t *testing.T) {
-	root, err := repo.Root()
+	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +124,7 @@ func TestVerifyWasm(t *testing.T) {
 // TestNpmDependencies checks that the SDK's manifest names every package
 // that carries the program, so a new target cannot be left out.
 func TestNpmDependencies(t *testing.T) {
-	root, err := repo.Root()
+	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
 	}

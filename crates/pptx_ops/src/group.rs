@@ -14,7 +14,7 @@ use std::rc::Rc;
 /// and chExt equal to ext. Kept: the non-visual properties (cNvPr,
 /// cNvGrpSpPr, nvPr) and grpSpPr with its a:xfrm (off, ext, chOff,
 /// chExt). Removed: the children; the id, name and the frame's values are
-/// set by group.create.
+/// set by object.group.
 pub(crate) const GRP_SP_TEMPLATE: &[u8] = include_bytes!("../fragments/grpSp.xml");
 
 /// ErrInexpressible is returned when an operation's result cannot be
@@ -24,7 +24,7 @@ pub fn err_inexpressible() -> gostd::Error {
     prop::err_inexpressible()
 }
 
-/// GroupCreate is group.create: the named objects, all in one container
+/// GroupCreate is object.group: the named objects, all in one container
 /// (the slide or one group), become the children of a new group, placed
 /// where the frontmost of them was. The group's frame encloses the
 /// children's boxes (derive.BoundsBox, the group_frame hazard's rule) with
@@ -39,7 +39,7 @@ pub struct GroupCreate {
 
 impl Op for GroupCreate {
     fn name(&self) -> String {
-        "group.create".into()
+        "object.group".into()
     }
 
     /// apply groups the named objects into a new group with the enclosing frame.
@@ -75,7 +75,11 @@ impl Op for GroupCreate {
         t.mark_made(&g, false); // the group only: its children are the input's
         t.bind(&self.spec.alias, &g)?;
         let h = t.ws.target(&g)?;
-        prop::set(&h, &prop::name(), &self.spec.name.v)?;
+        let name = match &self.spec.name {
+            given if given.set => given.v.clone(),
+            _ => numbered_name("Group", &g),
+        };
+        prop::set(&h, &prop::name(), &name)?;
         let (x, y) = (EMU(b.x0), EMU(b.y0));
         let (w, ht) = (EMU(b.x1.wrapping_sub(b.x0)), EMU(b.y1.wrapping_sub(b.y0)));
         let f = pptx_derive::StoredGroupXfrm {
@@ -95,7 +99,7 @@ impl Op for GroupCreate {
     }
 }
 
-/// GroupUngroup is group.ungroup: the group's children move to the
+/// GroupUngroup is object.ungroup: the group's children move to the
 /// group's container, at the group's place in the paint order, and the
 /// group is removed. Each child's transform is baked into the container's
 /// space (derive.Place under the group, derive.Unplace under the
@@ -112,7 +116,7 @@ pub struct GroupUngroup {
 
 impl Op for GroupUngroup {
     fn name(&self) -> String {
-        "group.ungroup".into()
+        "object.ungroup".into()
     }
 
     /// apply dissolves the group, moving its children to the group's
@@ -224,7 +228,7 @@ pub(crate) fn takes_group_fill(o: Node) -> bool {
     found
 }
 
-/// GroupFit is group.fit: the group's frame is recomputed from its
+/// GroupFit is object.fit: the group's frame is recomputed from its
 /// children (their bounds in the group's child space become chOff and
 /// chExt; off and ext become those bounds' image under the group's
 /// current map), so that no child moves (within prop.FitTolerance, the
@@ -238,7 +242,7 @@ pub struct GroupFit {
 
 impl Op for GroupFit {
     fn name(&self) -> String {
-        "group.fit".into()
+        "object.fit".into()
     }
 
     /// apply refits the group's frame to its children, leaving a fitting

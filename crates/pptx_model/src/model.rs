@@ -1,6 +1,6 @@
 use ooxml_tree::Node;
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// EMUPerPoint is the number of EMU in one point.
@@ -155,6 +155,13 @@ pub struct Object {
 }
 
 impl Object {
+    /// side returns the side of the object's box that pt, one of its
+    /// connection sites, is on (geom::side), "" for none.
+    pub fn side(&self, pt: geom::Pt) -> &'static str {
+        let on = self.box_.as_deref().and_then(|b| geom::side(b, pt));
+        on.map_or("", |(side, _)| side)
+    }
+
     /// XML returns the exact current bytes of the object's source: its element,
     /// or the whole enclosing mc:AlternateContent when it sits in one. The
     /// slice is a copy.
@@ -226,6 +233,8 @@ pub type Arrow = pptx_derive::Arrow;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Text {
     pub html: String,
+    /// The plain text, as find gives it and text.replace searches it.
+    pub plain: String,
     /// Insets are lIns, tIns, rIns, bIns in EMU; nil where not derived.
     pub insets: [Option<f64>; 4],
     pub anchor: Cow<'static, str>,
@@ -333,6 +342,9 @@ pub struct Glue {
     /// or more than one does (see Candidates).
     pub id: RefCell<String>,
     pub site: i64,
+    /// The side of the object's box the site is on (geom::side), "" for
+    /// none and for a site that is not derived.
+    pub side: Cell<&'static str>,
     /// Candidates lists the short ids of every object with the glue id when
     /// there is more than one. The glue is then ambiguous and resolved to
     /// none of them: PowerPoint's choice is not known.

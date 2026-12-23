@@ -24,7 +24,7 @@ impl Spec for RowFormat {
 pub(crate) fn op_row_format() -> OpDef {
     let op = new_op::<RowFormat>(
         "row.format",
-        "Sets the height of rows (points) or hides or shows them.",
+        "Sets the height of rows (points, as read --detail styles shows them) or hides or shows them.",
     );
     OpDef {
         rules: row_format_rules(),
@@ -37,8 +37,7 @@ impl RowFormat {
     /// is ht with customHeight="1"; hidden is hidden="1" (false removes it).
     /// A row the sheet does not hold is created empty. A value the row
     /// already has (rowHolds) is not written again, so a row that has them
-    /// all keeps its bytes. Changed: none (rows are not units); the result's
-    /// parts show the sheet.
+    /// all keeps its bytes. Changed: the rows, when one changed.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let set = |name: &str, value: String| AttrEdit {
             name: name.into(),
@@ -46,6 +45,7 @@ impl RowFormat {
             ..AttrEdit::default()
         };
         let s = env.sheet(&self.at.sheet, "at")?;
+        let mut changed = false;
         for row in self.at.from..=self.at.to {
             let have = s
                 .row_attrs(row)
@@ -69,9 +69,14 @@ impl RowFormat {
                 });
             }
             if !attrs.is_empty() {
+                changed = true;
                 s.set_row_attrs(row, &attrs)
                     .map_err(|e| from_edit(e, "at"))?;
             }
+        }
+        if changed {
+            let run = [self.at.from, self.at.to];
+            env.changed_lines(&s.name(), Lines::Rows, run, xlsx_model::Shows::SIZES);
         }
         Ok(())
     }

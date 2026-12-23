@@ -415,13 +415,13 @@ mod tests {
     #[test]
     fn agent_drops_repeats() {
         let html = concat!(
-            r#"<ol data-list="1" data-level="0" start="1" type="1"><li data-marker="1."><p id="A" data-number="1.">x"#,
+            r#"<ol data-list="1" data-level="1" start="1" type="1"><li data-marker="1."><p id="A" data-number="1.">x"#,
             r##"<sup data-note="footnote" data-note-id="7"><a href="#docx-0a-footnote-7">1</a></sup></p>"##,
             r##"<p id="B" data-number="9.">kept</p><a href="#docx-literal">link</a></li></ol>"##,
             r#"<aside data-notes="footnote"><div id="docx-0a-footnote-7" data-note-body="footnote" data-note-id="7"><p>n</p></div></aside>"#
         );
         let want = concat!(
-            r#"<ol data-list="1" data-level="0" start="1" type="1"><li data-marker="1."><p id="A">x"#,
+            r#"<ol data-list="1" data-level="1" start="1" type="1"><li data-marker="1."><p id="A">x"#,
             r#"<sup data-note="footnote" data-note-id="7"><a>1</a></sup></p>"#,
             r##"<p id="B" data-number="9.">kept</p><a href="#docx-literal">link</a></li></ol>"##,
             r#"<aside data-notes="footnote"><div data-note-body="footnote" data-note-id="7"><p>n</p></div></aside>"#

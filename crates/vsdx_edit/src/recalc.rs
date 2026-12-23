@@ -71,6 +71,8 @@ impl Workspace {
         ooxml_tree::check(&cur).map_err(|_| err_custom_unreadable())?;
         let (next, changed) = recalc_edit_bytes(&cur).map_err(|_| err_custom_unreadable())?;
         if changed {
+            // The walk above reads no further than it must.
+            ooxml_tree::check(&cur).map_err(|_| err_custom_unreadable())?;
             self.core.declare_part(&part);
             pt.set_bytes(&next);
         }

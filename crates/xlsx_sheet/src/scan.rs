@@ -232,6 +232,7 @@ impl<'o> Scanner<'o, '_> {
         }
         self.ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
         self.ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
+        self.ix.sized_cols.borrow_mut().sort_by_key(|run| run.from);
         Ok(self.ix)
     }
 }
@@ -300,10 +301,11 @@ impl<'a> Scanner<'_, 'a> {
             (D_VALUE, "is") => {
                 self.cell.has_is = true;
                 self.cell.is.clear();
+                self.cell.rich = false;
             }
             (D_RUN, "t") if parent == "is" => self.into = Collect::CIS,
             (D_RUN_T, "t") if parent == "r" => self.into = Collect::CIS,
-            (D_RUN, "r") if parent == "is" => {}
+            (D_RUN, "r") if parent == "is" => self.cell.rich = true,
             // Anything else: another root, a part element read nowhere, the
             // text of <v> or <f> holding elements, rPh, rPr, phoneticPr, an
             // extension list. Its subtree is ignored.
@@ -386,6 +388,7 @@ impl<'a> Scanner<'_, 'a> {
     pub(crate) fn start_row(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         let mut num = self.last_row + 1;
         let (mut hidden, mut custom, mut styled) = (false, false, false);
+        let (mut height, mut by_hand) = (None, false);
         for (name, value) in n.attrs_seq() {
             match name {
                 "r" => match xlsx_sml::parse_index(&value) {
@@ -402,6 +405,8 @@ impl<'a> Scanner<'_, 'a> {
                 },
                 "hidden" => hidden = on(&value),
                 "customFormat" => custom = on(&value),
+                "ht" => height = Some(value),
+                "customHeight" => by_hand = on(&value),
                 "s" => styled = !value.is_empty() && value != "0",
                 _ => {}
             }
@@ -433,6 +438,9 @@ impl<'a> Scanner<'_, 'a> {
             e.num |= HIDDEN_BIT;
         }
         self.ix.rows.borrow_mut().push(e);
+        if let Some(height) = height.filter(|_| by_hand) {
+            push_sized(&self.ix.sized_rows, num, num, &height);
+        }
         (self.last_row, self.last_col) = (num, 0);
         self.act.advance(num);
         (self.row.num, self.row.hidden, self.row.styled) = (num, hidden, custom && styled);
@@ -659,6 +667,9 @@ impl<'a> Scanner<'_, 'a> {
         }
         if on(&attr(n, "hidden")) {
             self.ix.hidden_cols.borrow_mut().push([lo, hi]);
+        }
+        if on(&attr(n, "customWidth")) {
+            push_sized(&self.ix.sized_cols, lo, hi, &attr(n, "width"));
         }
         let style = attr(n, "style");
         if !style.is_empty() && style != "0" {

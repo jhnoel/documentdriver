@@ -85,12 +85,34 @@ fn signature(fields: &[FieldDoc]) -> String {
     line
 }
 
-/// The first sentence of a text, on one line and without its full stop.
+/// The longest caption, in bytes.
+const CAPTION_LONGEST: usize = 80;
+
+/// The first sentence of a text, on one line and without its full stop; of a
+/// long one the first clauses, or the first words and "...".
 fn sentence(text: &str) -> String {
     let first = text.trim().split("\n\n").next().unwrap_or("");
     let line = first.split_whitespace().collect::<Vec<_>>().join(" ");
     let end = line.find(". ").unwrap_or(line.len());
-    line[..end].trim_end_matches(['.', ':']).to_string()
+    let line = line[..end].trim_end_matches(['.', ':']);
+    if line.len() <= CAPTION_LONGEST {
+        return line.to_string();
+    }
+    let most = line.floor_char_boundary(CAPTION_LONGEST - "...".len());
+    let clause = [": ", "; ", " ("]
+        .iter()
+        .filter_map(|c| line[..most].rfind(c))
+        .filter(|i| *i > CAPTION_LONGEST / 2 && !open(&line[..*i]))
+        .max();
+    match clause {
+        Some(i) => line[..i].to_string(),
+        None => format!("{}...", &line[..line[..most].rfind(' ').unwrap_or(most)]),
+    }
+}
+
+/// Whether a bracket of text is not closed.
+fn open(text: &str) -> bool {
+    text.matches('(').count() > text.matches(')').count()
 }
 
 /// What the suggestions of an error say and how many it has.
@@ -247,6 +269,14 @@ mod tests {
     fn sentences() {
         assert_eq!(sentence("Inserts a\nrow. More."), "Inserts a row");
         assert_eq!(sentence("Row 1.5 is\n\nnext"), "Row 1.5 is");
+        let long = |mark: &str| format!("{}{mark}{}", "é ".repeat(20), "word ".repeat(20));
+        assert_eq!(sentence(&long("end; ")), "é ".repeat(20) + "end");
+        assert_eq!(sentence(&long("(a; ")), ["é"; 20].join(" "));
+        let words = sentence(&long("[a "));
+        assert!(
+            words.len() <= CAPTION_LONGEST && words.ends_with("word..."),
+            "{words}"
+        );
         assert_eq!(
             beside("edits[12].line.colour", "color"),
             "edits[].line.color"

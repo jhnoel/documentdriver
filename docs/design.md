@@ -438,10 +438,12 @@ specs and table in `plan.go`; see the pptx paragraph below). Decisions:
   added through the format's own part writer (the `coreprops.AddPart`
   callback), since only the formats' edit layers may add parts.
 - **Values.** Only title, subject, creator, keywords, description,
-  category and content_status are written; `created`, `modified`,
-  `last_modified_by` and `revision` are read only and never updated on
-  save (a tool that set `modified` would decide a fact; owner
-  question). `""` writes an empty element (Office's form for an unset
+  category and content_status are written by a plan; `created`,
+  `modified`, `last_modified_by` and `revision` are read only. A save
+  that changes the document sets `modified` to the time of the save
+  (owner decision; `docs/contract.md`, 5.7), in every format through
+  `ooxml_coreprops::stamp_modified`, called once the operations have run
+  and only when they changed a part; the other three are never updated. `""` writes an empty element (Office's form for an unset
   property); there is no removal. An unchanged value declares nothing,
   so identity writes no part.
 - **Defects.** A part that is not well formed, has another root, or a
@@ -5961,6 +5963,23 @@ Agents kept calling `pptx find`; the contract section is in section 8.
   `speaker_notes`: only `slide.set_speaker_notes` writes them.
 - **Not searched**: names, alternative text, charts, SmartArt, layouts and
   masters. `read` shows none of them as text a plan can change in place.
+
+## Aliases of spelling (all formats)
+
+A name that agents write for something there is, with one certain meaning,
+is taken without a word: `cli::Alias` rows in `crates/<format>_ops/src/aliases.rs`
+(`ALIASES`), one per operation, field, value, flag or command. The shared
+plan decoder and command grammar replace each by the standard name before
+anything else reads it, so results, errors and paths know the standard name
+only. A field row has a scope, the operation or the object it is in
+(`line`); a flag row its command, and it may give the flag's value
+(`--plain` is `format=text`). Without rows, any name may be written in other
+case or with `-` for `_`. Two spellings of one field together are
+invalid_plan. `help aliases` lists the rows from the tables; no other page
+shows one. `crates/documentdriver/tests/aliases.rs` compares every row and
+every spelling with its standard form, so a row needs no test of its own.
+A form that needs code, another shape or another address grammar is no
+alias.
 
 ## Names near a wrong one (all formats)
 

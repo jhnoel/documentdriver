@@ -72,7 +72,7 @@ pub(crate) fn plan_filter_columns(cols: &[FilterColumn]) -> Vec<xlsx_sheet::Show
                 .iter()
                 .flatten()
                 .map(|cf| ShownCustom {
-                    operator: cf.operator.clone(),
+                    operator: cf.operator.to_string(),
                     value: cf.value.clone(),
                 })
                 .collect(),

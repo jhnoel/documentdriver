@@ -16,10 +16,13 @@ impl Builder {
         let e = cli::err!(
             cli::CODE_INVALID_OPERATION,
             "html",
-            "<a href={}>: a new link target must be an http, https, mailto or tel URL; a target with no scheme (a relative, drive or UNC path) is refused",
-            q(href)
+            "{} is not a target the text links to: {}",
+            q(href),
+            linkurl::NEW_TARGET
         );
-        Err(e.with_hint("send a link the text body already has as read shows it, or use an http, https, mailto or tel URL").into())
+        Err(e
+            .with_hint("a link the text has stays where it is when sent back as read shows it")
+            .into())
     }
 
     /// storedLink reports whether an a:hlinkClick of the body being replaced

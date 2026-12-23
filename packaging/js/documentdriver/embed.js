@@ -610,57 +610,189 @@ async function release(v) {
   }
 }
 const docx = Object.freeze(defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]],
-    help: `doc.read({ kind?, view? })
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
+    help: `doc.read({ kind?, view?, limit? })
 
 Show the document, or one kind of thing in it.
 
 Returns the document as JSON: markup (HTML, with each paragraph's address in
 its id), and the tables, sections, styles, equations and comments the markup
-refers to. \`kind\` lists one kind of thing instead: comments, revisions,
-bookmarks, styles or assets. Every result starts with base, the file's hash,
-and has notes: the parts that could not be read. Read never writes.
+refers to. \`kind\` lists one kind of thing instead: sections, tables, comments,
+revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or the
 header, footer or note) that holds it, each with its id. data-box is the
 placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in
-document order, then those of text boxes, headers, footers, footnotes and
-endnotes, in find's order. sections carries page layout. A story with
-explicit=false is inherited. same_as_row points to an earlier row layout in
-this table (1-based). Each row retains its own text and addresses in markup. A
-cell's properties are inline or a zero-based index into cell_properties. HTML
-retains direct formatting and names paragraph and character styles with
-data-style. \`kind: "styles"\` lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character styles
+with data-style. A header, footer or note paragraph whose id the file does not
+store has none. A text box Word stores in two forms is shown once; a note says
+where the two read differently.
+
+\`limit\` n keeps the first n paragraphs of the markup, headers and table cells
+counted, and the tables, equations, selections, images and comments that
+belong to them; sections and styles are the whole document's. With another
+\`kind\` it keeps the first n entries.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
 lists the parts.
 
+result (a key with nothing to say is left out):
+  base                      the file's hash, for a plan's base
+  kind, view                document, and the \`view\` shown
+  markup                    the document as HTML
+  properties                the document's properties the file stores (title,
+                            creator, ...), as document.set_properties takes
+                            them
+  tables[]                  id; grid_twips, the column widths in twips;
+                            properties; rows[]
+  tables[].rows[]           properties, cells[]; or same_as_row alone, the
+                            number of an earlier row of this table with the
+                            same layout
+  tables[].rows[].cells[]   grid_column, its first grid column from 1;
+                            grid_span, when over 1; vertical_merge, restart or
+                            continue; logical, false for a cell merged into the
+                            one above; properties
+  properties (of a table, row or cell)
+                            the stored properties by their OOXML names in
+                            snake_case, with their attributes as stored (sz in
+                            eighths of a point), enumerated values in
+                            snake_case and colours as #RRGGBB:
+                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
+  shared_cell_properties[]  properties several cells have, once; such a cell
+                            has shared_properties, the index here from 0, in
+                            place of properties
+  sections[]                id; index, from 1; final; implicit, when the file
+                            stores no properties for it; boundary_after, the
+                            paragraph that ends it; paragraph_start,
+                            paragraph_end, its body paragraphs, from 0, the end
+                            not in it
+  sections[].page_size      w and h in points; orient
+  sections[].margins        top, right, bottom, left, header, footer, gutter,
+                            in points
+  sections[].columns        num; space, in points; sep; equal_width;
+                            definitions[]: width and spacing of each column, in
+                            points
+  sections[]                break_type (next_page, continuous, even_page,
+                            odd_page, next_column); first_page; page_numbering:
+                            fmt, start
+  sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
+                            (default, first, even), part, and explicit, false
+                            for one inherited
+  styles, default_style     the styles the markup names and the default, by id,
+                            each its resolved CSS
+  other_styles[]            the ids of the others; \`kind: "styles"\` describes them
+  equations[]               id; at, its paragraph; display, true for a block;
+                            editable, whether equation.replace takes it
+  comments[]                the threads, as \`kind: "comments"\` lists them
+  assets[]                  the images: url, as the markup's src; asset_url;
+                            mime; size; parts
+  selections.paragraphs[]   [at, text]: the paragraphs whose text may read
+                            differently in the markup (tracked changes,
+                            placeholders, notes), with the text select matches
+  selection_space           view, final: selections and anchors count the text
+                            with tracked changes accepted; offset_unit,
+                            unicode_scalar
+  id_repairs_needed         how many paragraphs have an id the file does not
+                            store yet; the first apply stores them
+  truncated.after           the last paragraph with an address, or the last
+                            entry of another \`kind\`, when \`limit\` cut the
+                            result
+  notes[]                   at, reason: each thing left out or not read
+
+result with another \`kind\` (and base, kind, notes):
+  sections[]                as above
+  tables[], shared_cell_properties[]
+                            as above; \`limit\` counts tables
+  comments[]                id; status, open or resolved; root and replies[],
+                            each author, date, text and the stored para_id and
+                            durable_id, a reply also id
+  comments[].anchor.ranges[]
+                            the text the thread is on: at, select and
+                            occurrence as a plan takes them; start and end, for
+                            reading only; marked_text, when the marked text
+                            holds deleted text
+  revisions[]               in document order (a change of a paragraph's mark
+                            or format before those of its text), the body's
+                            first, then headers and footers, then notes: id;
+                            kind, the element's name (ins, del, move_from,
+                            move_to, r_pr_change, p_pr_change, sect_pr_change,
+                            tbl_pr_change, tr_pr_change, tc_pr_change,
+                            cell_ins, cell_del, cell_merge, ...); author; date
+  revisions[].at            the address of what it changes: a paragraph's id,
+                            or a table, row, cell or section; missing for what
+                            has no address
+  revisions[].target        what of it changed: text, paragraph_mark (its end:
+                            a paragraph split or joined), paragraph (its
+                            format), numbering, row, cell, table or section
+  revisions[].text          the text inserted, deleted, moved or reformatted;
+                            empty for another target
+  revisions[].part          the part, when not the main one
+  bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
+                            start and end, paragraph ids; text, at most 200
+                            characters; part
+  styles[]                  id; type; name; based_on; next; default, when it
+                            is; css, resolved, of a paragraph or character
+                            style
+  assets[]                  url; mime; size; parts; data_url, the image's bytes
+
 options:
-  kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
-      "assets" - what to list (default document)
+  kind: "document" | "sections" | "tables" | "comments" | "revisions" |
+      "bookmarks" | "styles" | "assets" - what to list (default document)
   view: "markup" | "final" | "original" - the text with tracked changes
       shown (markup, the default), accepted (final) or rejected (original)
+  limit: number - at most n paragraphs of the document, or entries of
+      another \`kind\` (default 10000; 0 is no limit)
 ` },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]],
-    help: `doc.find(query, { ignoreCase?, view? })
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, limit? })
 
 List the paragraphs whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when
-different, selectable_text. Use selectable_text when present (even if empty),
-otherwise text, for select. The empty query matches every paragraph. Body
-matches come first, then those of its text boxes, then headers and footers,
-then footnotes and endnotes; those have "story" (text_box, header, footer,
-footnote, endnote) and no index.
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at
+0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why:
+  field              it touches a field
+  ruby               it touches a ruby (text with a reading above it)
+  drawing            it touches a drawing
+  note               it touches a footnote's or endnote's mark
+  comment            it crosses the edge of a comment's range
+  content_control    it touches a content control
+  direction          it crosses the edge of a text direction
+  alternate_content  it touches content stored in several forms
+                     (mc:AlternateContent)
+  unreadable         it touches content no operation edits
+With "change_mode": "direct" text in a tracked change or a comment is refused
+too. Matches in the body come first and have index, the paragraph's place in
+it; then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section order;
+notes those the text refers to, in that order. Comments are not searched. In
+text an equation, image or other object is one character, U+FFFC, and its own
+content is not searched; a text.replace across one keeps that character in
+with. The empty query matches every paragraph with text.
+
+result:
+  base                      the file's hash
+  matches[].at              the paragraph's address
+  matches[].text            its whole text
+  matches[].index           a body paragraph's place, from 1
+  matches[].story           of any other paragraph: text_box, header, footer,
+                            footnote or endnote
+  matches[].not_replaceable
+                            why text.replace would refuse the match
+  truncated.after           the last at, when \`limit\` cut the search
+  notes[]                   at, reason: each thing not searched
 
 options:
-  ignoreCase: boolean - match letters of either case
-  view: "markup" | "final" | "original" - the text to search (default
-      markup)
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -672,10 +804,11 @@ The result's document is a new one; this one never changes.
 Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
 changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
-section, a comment thread), deleted addresses, hazards, the parts changed and
-unchanged (how many paragraphs, tables, sections, comments and parts are as
-they were). \`applyDryRun()\` checks a plan and makes no document. A plan that
-fails changes nothing.
+section, a comment thread, a bookmark; a renamed one with was, its old
+address), deleted addresses, hazards, the parts changed and unchanged (how
+many paragraphs, tables, sections, comments, bookmarks and parts are as they
+were). \`applyDryRun()\` checks a plan and makes no document. A plan that fails
+changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -731,14 +864,24 @@ Checks what apply would do and makes no document. See help("apply").
 Show what turns one document into the other.
 
 Compares two documents and returns what turns the first into the second, in
-the edit result's fields: base and other (the two files' hashes), every unit
-new or changed in other as \`read()\` shows it there, the paragraphs and comment
-threads of the first that other lacks (deleted), the parts that differ
-(parts), and how many paragraphs, tables, sections, comment threads and parts
-are the same (unchanged). Paragraphs are matched by address: the copy apply
-writes keeps them, and so does Word, so diff of a document and its edited copy
-lists exactly what changed. A paragraph that only gained its address counts as
-unchanged. diff never writes.
+the edit result's fields. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word, so
+diff of a document and its edited copy lists exactly what changed. A paragraph
+that only gained its address counts as unchanged. diff never writes.
+
+result:
+  base, other               the two files' hashes
+  changed[]                 every unit of other that is new or not as in the
+                            first, as read shows it: a paragraph id and html,
+                            tables, sections, comments and bookmarks as in
+                            read; was, the old address of a bookmark that looks
+                            renamed: another name, but the id, part and
+                            paragraphs of one that is gone
+  deleted[]                 the paragraphs, comment threads and bookmarks other
+                            lacks
+  parts[]                   the parts that differ, and those only one file has
+  unchanged                 how many paragraphs, tables, sections, comments,
+                            bookmarks and parts are the same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -763,7 +906,20 @@ more of it than the original. That is the rule apply refuses an edit by;
 validate reports old faults too, so that a document edited by other means,
 such as its XML by hand, can be repaired there.
 
-A file that is not valid is no error: the result says so.
+A file that is not valid is no error: the result says so. A file that is not a
+package at all is a finding too.
+
+result:
+  base                      the file's hash
+  valid                     true when there is no finding
+  findings[].part           the part; empty for the package as a whole
+  findings[].message        what is wrong
+  findings[].count          how often it occurs in the part
+  findings[].at[]           up to five places: element (empty for XML that does
+                            not parse) and offset, in bytes; none for a fault
+                            of a whole part or the package
+  findings[].new            with \`against\`: true when the file has more of it
+                            than the original
 
 options:
   against: Document | Source - mark the faults the file has more of than
@@ -772,19 +928,28 @@ options:
   { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xml(partOrAddress?)
 
-List the parts, or get the XML of a part or a paragraph.
+List the parts, or get the XML of a part, a paragraph or a table.
 
-Without an argument, lists the package's parts as JSON text: name, content
-type and size in bytes. With a part's name (/word/document.xml), returns the
-part's bytes exactly as the file holds them. With a paragraph's address, the
-id \`read()\` shows in the main document, a header, a footer or a note
-(02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
-paragraph whose address the file does not hold yet is shown without
-w14:paraId; the tool writes it on the first save.
+Without an argument, lists the package's parts as JSON text: the result below.
+With a part's name (/word/document.xml; the slash may be left out, case is
+ignored), returns the part's bytes exactly as the file holds them. With a
+paragraph's address, the id \`read()\` shows in the main document, a header, a
+footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
+part writes it. A paragraph whose address the file does not hold yet is shown
+without w14:paraId; the tool writes it on the first save. The namespaces its
+prefixes stand for are declared on the part's root, not here. The address of a
+table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+<w:tbl>, <w:tr> or <w:tc>.
 
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
 the file. The output is the XML itself, not JSON.
+
+result with the file alone:
+  base                      the file's hash
+  parts[].name              with its leading slash
+  parts[].content_type      empty when the package gives none
+  parts[].size              in bytes
 ` },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xmlBytes(partOrAddress?)
@@ -822,13 +987,14 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding, border), and images (<img
-src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
-with neither size the image's own, with one its aspect), and footnotes and
-endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
-content, inline content without an image, is the note's text: a reference
-where it stands and a note in the "footnote text" or "endnote text" style). A
-top-level <equation display="block"> is a paragraph of its own.
+border-spacing, padding, border; \`docx.help("html")\` gives their values), and
+images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
+CSS pixels; with neither size the image's own, with one its aspect), and
+footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
+table cell; its content, inline content without an image, is the note's text:
+a reference where it stands and a note in the "footnote text" or "endnote
+text" style). A top-level <equation display="block"> is a paragraph of its
+own.
 
 read's markup of a whole document is accepted unchanged: its <section>
 wrappers and derived attributes (ids, data-section, the page attributes,
@@ -854,7 +1020,7 @@ refused):
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
                            also gives
-  html@data-level          a level that is not 0 to 8
+  html@data-level          a level that is not 1 to 9
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
@@ -871,7 +1037,7 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del, <format pending>),
+                           data-break-ins, data-break-del),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field
@@ -896,10 +1062,10 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
 
@@ -909,13 +1075,13 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ kind?, view? }) - Show the document, or one kind of thing in it
-  doc.find(query, { ignoreCase?, view? }) - List the paragraphs whose text contains the query
+  doc.read({ kind?, view?, limit? }) - Show the document, or one kind of thing in it
+  doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
-  doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
+  doc.xml(partOrAddress?) - List the parts, or get the XML of a part, a paragraph or a table
   docx.create(html) - Make a new document from HTML
   docx.createDryRun(html) - Checks what create would do and makes no document
 
@@ -955,6 +1121,24 @@ in paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list, beside
 the slides). Read never writes.
 
+The list: base, units, slides (id, index, part, title, objects,
+speaker_notes), layouts (id, part, name, type, master, placeholders),
+properties (the core properties the deck stores: title, subject, creator,
+keywords, description, category, content_status, last_modified_by, revision,
+created, modified), hazards (always empty here: a slide's come with \`slide\`)
+and notes. A slide or layout that cannot be read is left out, with a note, and
+the others keep their index.
+
+A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
+object has id, kind (shape, connector, picture, group, other), name and what
+applies of parent, ph, box, rot, flip_h, flip_v, geom, fill, line, html, text,
+from, to, from_glue, to_glue, from_side, to_side, image, crop, hidden. html is
+what text.set takes; text is the plain text text.replace searches. A table is
+kind other with cols, rows and cells: {"html"}, with column_span and row_span,
+{"merged": true} for a cell another covers, {} for one without text. A value
+the file stores outside its range is shown as stored. An object whose id is
+empty or holds /, #, : or ~ has no address and is left out, with a note.
+
 options:
   slide: string - show this slide's objects (a part name such as slide3)
   detail: "sites" | "full" - add connection sites, or every modelled
@@ -979,10 +1163,21 @@ Returns {"base", "matches", "notes"}: one entry per text that contains the
 query, as {"at", "text"}. text.replace at that address takes the query,
 spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
   {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-A match with not_replaceable is one text.replace refuses, and why: it touches
-a field, an equation, a line_break, a paragraph_break or alternate_content, or
-is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
-cut search has truncated.after, the last match returned.
+A match with not_replaceable is one text.replace refuses, and why:
+  field              it touches a field
+  equation           it touches an equation
+  line_break         it touches a line break
+  paragraph_break    it goes from one paragraph into the next
+  alternate_content  it touches content stored in several forms
+                     (mc:AlternateContent)
+  speaker_notes      in a slide's notes; slide.set_speaker_notes writes them
+A cut search has truncated.after, the last match returned.
+
+Matches are in the order of the slides, on each in paint order, then its
+speaker notes. text is the whole text there: a paragraph or line break is a
+line feed, a field the text it shows, an equation U+FFFC, whose content is not
+searched. The empty query matches every text that is not empty. What cannot be
+read is left out, with a note.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -1007,7 +1202,18 @@ checks a plan and makes no document. A plan that fails changes nothing.
 
 plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
 optional plan fields: base (the hash \`read()\` shows: the plan is refused if
-the deck has changed), units (pt, the default, or emu).
+the deck has changed), units (pt, the default, or emu). ops holds at least one
+operation; an unknown or repeated key and null are errors.
+
+A plan that changes nothing leaves the document as it is: parts is empty and
+new_base is base.
+
+result: format, base, units, new_base (not on a dry run), dry_run, aliases (of
+what still exists), changed (each object the plan made or changed; each slide
+added, copied or moved, or whose notes changed, before its objects; first
+document, with the properties that changed), deleted (slides, objects, rows,
+columns, equations, fields; both lists in document order), hazards, parts and
+unchanged (how many parts are as they were).
 
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a
@@ -1047,9 +1253,11 @@ The result's document is the new one.
 
 Makes a new deck and applies the plan to it when one is given. The deck starts
 with no slides: each slide.add of the plan makes one, in order. Without a plan
-it has one empty title slide. Returns new_base and dry_run, and with a plan
-its units, aliases, changed, deleted, hazards and parts. The plan must not
-have base.
+it has one empty title slide. Returns units, new_base, dry_run, aliases,
+changed, deleted, hazards and parts. The plan must not have base. Accent
+colours not given keep their defaults; accent1 also colours the bullets. Fonts
+are neither checked nor embedded. The deck has one slide master and a notes
+master, so slide.set_speaker_notes works on every slide.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
   slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -1070,12 +1278,16 @@ slide show, but in the editor it does.
 
 Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
 content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
-368]. With \`size\` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368],
-columns [48, 114, 296, 368] and [376, 114, 296, 368].
+368]; on slideLayout1 title [48, 132, 704, 154] and subtitle [48, 298, 704,
+84]; on slideLayout3 title [80, 150, 832, 120] and text [80, 280, 832, 90].
+With \`size\` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368], columns
+[48, 114, 296, 368] and [376, 114, 296, 368]; on slideLayout1 [48, 132, 504,
+154] and [48, 298, 504, 84]; on slideLayout3 [80, 150, 592, 120] and [80, 280,
+592, 90]. A closing slide is slideLayout1 or slideLayout3 again.
 
 Shapes and pictures are object.add. A new shape has no fill and no line, and
-its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"} and
-in html <p style="text-align:center">, <span
+its text is 18 pt, dark, at the top left: set fill, text_block {"valign":
+"middle"} and in html <p style="text-align:center">, <span
 style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
 tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is
 readable on tx2 and on the default accents. Columns of figures are one text
@@ -1102,11 +1314,10 @@ A complete plan:
 
 {"op": "slide.add", "layout": "slideLayout6", "as": "regions"},
 {"op": "text.set", "at": "$regions/s2", "html": "North and West carry the growth"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text": {"anchor": "ctr", "insets": [12, 0, 12, 0]}, "html": "<p data-tabs=\\"250pt:r 370pt:r\\"><b><span style=\\"color:var(--bg1)\\">Region\\tRevenue\\tGrowth</span></b></p>"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text": {"anchor": "ctr", "insets": [12, 0, 12, 0]}, "html": "<p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">North\\t4.1 M\\t18%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">West\\t3.6 M\\t14%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">South\\t2.9 M\\t9%</p><p style=\\"margin-top:12pt\\" data-tabs=\\"250pt:r 370pt:r\\">East\\t1.7 M\\t3%</p>"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 174, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 208, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
-{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 242, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
+{"op": "table.add", "at": "$regions", "name": "Regions", "box": [48, 126, 380, 180], "column_widths": [140, 120, 120], "cells": [["Region", "<p style=\\"text-align:right\\">Revenue</p>", "<p style=\\"text-align:right\\">Growth</p>"], ["North", "<p style=\\"text-align:right\\">4.1 M</p>", "<p style=\\"text-align:right\\">18%</p>"], ["West", "<p style=\\"text-align:right\\">3.6 M</p>", "<p style=\\"text-align:right\\">14%</p>"], ["South", "<p style=\\"text-align:right\\">2.9 M</p>", "<p style=\\"text-align:right\\">9%</p>"], ["East", "<p style=\\"text-align:right\\">1.7 M</p>", "<p style=\\"text-align:right\\">3%</p>"]]},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 168, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 204, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 240, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
 {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar East", "geom": "rect", "box": [460, 276, 72, 24], "fill": {"scheme": "accent2"}, "descr": "East: 3%"},
 
 {"op": "slide.add", "layout": "slideLayout5", "as": "plan"},
@@ -1175,7 +1386,7 @@ look at hazards, save.
 
 const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
 const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
-const { objects } = await doc.read(slides[0].slide);
+const { objects } = await doc.read(slides[0].id);
 const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
 const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
 await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong
@@ -1214,6 +1425,7 @@ method and its options.
   ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
   ["`documentdriver pptx read`", "`read()`"],
   ["documentdriver pptx read", "`read()`"],
+  ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
 ], {
@@ -1288,7 +1500,7 @@ The drawing's limits:
   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
   - dashes follow LibreOffice's LinePattern table, multiples of the line weight
   - arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note
-  - patterns 9 to 18, which the contract does not name, are drawn as dots
+  - patterns 9 to 18, which have no name in fill.pattern, are drawn as dots
   - PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points
   - a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied
   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
@@ -1427,10 +1639,12 @@ had it. read lists those marked (read) too, without new.
   off_page         (read) an object lies wholly outside its page
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
-                   box     inside its insets its text box is lower than its
-                           smallest font size or narrower than a quarter of it
-  dead_reference   a formula or hyperlink still names a shape or page the plan
-                   deleted
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
+  dead_reference   a formula, a link or a form control still names a shape,
+                   page or sheet the plan deleted; at is the object or cell
+                   that names it, or the sheet of a drawing or form control
   defect           a fault the input already had in a part the plan touched; a
                    plan that would add one is refused (invalid_output)
                    schema     an element or value the format's schema does not
@@ -1589,11 +1803,19 @@ const xlsx = Object.freeze(defineFormat("xlsx", [
 Show the workbook, or the cells of a sheet or range.
 
 Returns JSON. With neither \`sheet\` nor \`range\`: the workbook summary, sheets
-(id, name, state, stored dimension, tables), defined names, tables and notes.
-With \`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by
-address ("B2": 1200), with the range read, the sheet's used range, merges, and
-hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is
-not hidden; only rows and columns marked hidden are listed.
+(id, name, state, stored dimension, freeze, tables), names (name, scope,
+refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
+and notes. freeze is the first cell that scrolls, left out when nothing is
+frozen; comments is how many a sheet has, left out when none. With
+\`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by address
+("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+hidden; only rows and columns marked hidden are listed. hyperlinks,
+validations and conditional_formats are those that meet the range, whole, each
+with at and the fields of the operation that sets it; auto_filter is the
+sheet's filter when it meets the range; comments are those on its cells, as
+\`kind: "comments"\` shows them. A chartsheet, dialog or macro sheet has no
+cells, and a note.
 
 \`view: "cells"\` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
 v is the value the file stored, left out when it stored none. \`view: "values"\`
@@ -1609,17 +1831,26 @@ cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
 own cell included, also have "array":"cse", and those of a data table
 "array":"data_table".
 
-At most \`limit\` cells (default 10000; 0 is no limit), cut at a whole row: a
-cut read has truncated.next, the range to read next. values_stale says the
-workbook asks Excel to recalculate when it opens, so stored values may be out
-of date; read never calculates. \`detail: "styles"\` adds styles: rectangles of
-stored cells that share a format, each
-{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
-sending one back as range.format changes nothing. Default fields are left out;
-a format these fields cannot show (a theme colour, a pattern fill, edges that
-differ, a row's or column's own format) is left out with a note.
-\`xlsx.help("values")\` lists the value forms. Every result starts with base,
-the file's hash, and has notes: what could not be read or shown. Read never
+\`kind: "comments"\` returns {"comments"}: at, author and text of each, with
+threaded and replies for a threaded comment.
+
+At most \`limit\` cells (default 10000; 0 is no limit), cut at a whole row, and
+at most 64 MiB: a cut read has truncated.next, the range to read next, and a
+note. A first row longer than the limit is read whole; one past 64 MiB is
+operation_failed. merges are shown whole, hidden only within the range.
+hazards has stale_values when the workbook asks Excel to recalculate when it
+opens, so stored values may be out of date; read never calculates.
+\`detail: "styles"\` adds styles: rectangles of stored cells that share a
+format, each {"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in
+range.format's fields, so sending one back as range.format changes nothing.
+Default fields are left out; a format these fields cannot show (a theme
+colour, a pattern fill, edges that differ, a row's or column's own format) is
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in characters)
+and rows ({"at":"Budget!5:7","height":30}, in points) are the widths and
+heights set by hand, in column.format's and row.format's fields; one Excel
+sizes by itself is not listed. \`xlsx.help("values")\` lists the value forms.
+Every result starts with base, the file's hash, and has notes
+({"at","reason"}, at most 1,000): what could not be read or shown. Read never
 writes.
 
 options:
@@ -1636,7 +1867,8 @@ options:
       names and tables; comments: every cell comment, with \`sheet\` one
       sheet's)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
-      cells' formats in range.format's fields
+      cells' formats in range.format's fields, and columns and rows, the
+      widths and heights set by hand
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, sheet?, view?, limit? })
@@ -1645,12 +1877,21 @@ List the cells whose value or formula contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per cell whose value
 (\`view: "values"\`, the default) or formula (\`view: "formulas"\`) contains the
-query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
-formula as "=..."). Values match as read returns them: numbers in their
-shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
-booleans as true and false, errors as #N/A. The empty query matches every cell
-with a value (or formula). At most \`limit\` matches (default 10000; 0 is no
-limit); a cut search has truncated.after, the last cell matched.
+query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
+was found in, and the value as read shows it (a formula as "=..."). A match
+with not_replaceable is one text.replace refuses, and why:
+  formula       a formula's result, or with \`view: "formulas"\` the formula
+  not_text      a number, boolean, date, time or error
+  table_header  in the header row of a table
+  rich_text     a cell whose text has parts with formats of their own
+
+Values match as read returns them: numbers in their shortest form (1200, 0.5),
+dates and times as their ISO text (2024-03-01), booleans as true and false,
+errors as #N/A. The empty query matches every cell with a value (or formula).
+At most \`limit\` matches (default 10000; 0 is no limit); a cut search has
+truncated.after, the last cell matched, and a note. Exactly \`limit\` matches
+are not cut. A search also stops at 64 MiB of output. Hidden sheets are
+searched.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -1675,7 +1916,8 @@ parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
 The plan envelope has ops, and optionally base (the hash read shows) and
-contract. A plan that fails changes nothing.
+author (the name comments are by; required when the plan adds one). A plan
+that fails changes nothing.
 
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
@@ -1684,25 +1926,52 @@ with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
 a call with \`recalc\` is refused (operation_failed), and fullCalcOnLoad and the
 stale_values hazard still apply.
 
+changed has one unit for each thing the plan changed, at its address in the
+saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
+truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+validations, conditional_formats, auto_filter, comments, styles; an empty
+list, or an empty auto_filter, says there is none now); rows and columns that
+got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+sheet, a name and a table as read lists them, with an id, a sheet also with
+formulas_adjusted; the workbook's properties that changed,
+{"id":"document","properties"}. A sheet that was renamed, and a name that
+belongs to it, has also was, its old address; deleted does not list it.
+Comments, hyperlinks, validations, merges, conditional formats and filters
+have no address of their own: one that was removed is missing from the entry
+of its cells, and deleted lists only sheets, names, tables, rows and columns
+(a deleted sheet stands for what was on it). Both lists are in the workbook's
+order, a sheet before what is on it. A range inside another one listed is part
+of that entry, and everything is shown as the plan leaves it. What a later
+operation deleted is left out, and a plan that changes nothing has "changed":
+[]. aliases gives the address of each sheet a plan named with as (sheet.add,
+sheet.duplicate); $name follows its sheet through renames. A VBA project is
+copied as it is.
+
+An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
+in the name doubled), has no $, and is not name: or a table's range.
+Operations run in order: after a row.insert the next operation sees the new
+row numbers.
+
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a
 part name or "document"; new is true when the plan made the hazard, false when
-the input had it.
-  stale_values   at "document": stored results of formulas may be out of date
-                 until Office opens the file and recalculates
-  ref_error      at the cell or name: a delete turned a reference in its
-                 formula into #REF!
-  dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
-                 control: its link still names a sheet the plan deleted
-  defect         a fault the input already had in a part the plan touched; a
-                 plan that would add one is refused (invalid_output)
-                 schema     an element or value the format's schema does not
-                            allow there
-                 xml        a part that is not well-formed XML
-                 integrity  an id, name, count or reference that does not
-                            agree with the rest
-                 package    a part, content type or relationship that is
-                            missing or wrong
+the input had it. read lists those marked (read) too, without new.
+  stale_values    (read) at "document": stored results of formulas may be out
+                  of date until Office opens the file and recalculates
+  dead_reference  a formula, a link or a form control still names a shape,
+                  page or sheet the plan deleted; at is the object or cell
+                  that names it, or the sheet of a drawing or form control
+  ref_error       at the cell or name: a delete turned a reference in its
+                  formula into #REF!
+  defect          a fault the input already had in a part the plan touched; a
+                  plan that would add one is refused (invalid_output)
+                  schema     an element or value the format's schema does not
+                             allow there
+                  xml        a part that is not well-formed XML
+                  integrity  an id, name, count or reference that does not
+                             agree with the rest
+                  package    a part, content type or relationship that is
+                             missing or wrong
 
 \`xlsx.help("ops")\` lists the operations; \`xlsx.help("values")\` lists the cell
 value forms.
@@ -1728,7 +1997,10 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given.
+when one is given (a plan of apply's form, without base).
+
+The result has dry_run, saved and new_base (the new file's hash); with a plan
+also its aliases, changed, deleted and hazards, as apply returns them.
 
 options:
   recalc: boolean - compute formula values with LibreOffice, as
@@ -1767,7 +2039,7 @@ Methods, each giving a promise:
 
 Common operations:
   values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
-  look of cells: range.format (bold, fill: "FFFF00", number_format: "0.0%")
+  look of cells: range.format (bold, fill: "#FFFF00", number_format: "0.0%")
   rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
   sheets: sheet.add, sheet.rename, sheet.set (freeze)
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
@@ -1779,6 +2051,7 @@ method and its options.
 "values" lists the forms of a cell value.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
 ], {
   diff: "compare what `read()` shows of each document",

@@ -16,7 +16,8 @@ impl Tx {
     pub(crate) fn write_picture(self: &Rc<Self>, h: &Handle, p: &PictureFields) -> Result<()> {
         if h.kind() != "pic" {
             bail!(
-                "image, svg, crop, fit, fill_rect and locks are for pictures, not a {}",
+                "{}: only for pictures, not a {}",
+                p.field(),
                 pptx_ops_edit::kind_name(&h.kind())
             );
         }
@@ -31,8 +32,10 @@ impl Tx {
                 bail!(wrap e; "crop: {e}: {}", cur.reason());
             };
             if p.crop.set {
-                want.crop =
-                    Some(percents(p.crop.v).map_err(|err| errorf!(wrap err; "crop: {err}"))?);
+                let sides = sides_over(&p.crop.v, want.crop)
+                    .map_err(|err| errorf!(wrap err; "crop: {err}"))?;
+                check_room("crop", want.crop, sides)?;
+                want.crop = Some(sides);
             }
             if p.fit.set {
                 // A new stretch is written as PowerPoint writes an uncropped
@@ -43,9 +46,10 @@ impl Tx {
                 want.fit = p.fit.v.clone();
             }
             if p.fill_rect.set {
-                want.fill_rect = Some(
-                    percents(p.fill_rect.v).map_err(|err| errorf!(wrap err; "fill_rect: {err}"))?,
-                );
+                let sides = sides_over(&p.fill_rect.v, want.fill_rect)
+                    .map_err(|err| errorf!(wrap err; "fill_rect: {err}"))?;
+                check_room("fill_rect", want.fill_rect, sides)?;
+                want.fill_rect = Some(sides);
             }
             set(h, &c, &want)?;
         }

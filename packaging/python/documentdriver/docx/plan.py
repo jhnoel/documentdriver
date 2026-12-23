@@ -76,13 +76,13 @@ _ListSetLevelsRequired = TypedDict("_ListSetLevelsRequired", {
 class ListSetLevels(_ListSetLevelsRequired, total=False):
     r"""One object of levels in list.set
 
-    A new list with a format of its own for each level, the first item for level 0; in place of format.
+    A new list with a format of its own for each level, the first item for level 1; in place of format.
 
     fields:
       format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
-      label              string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+      label              string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
       start              integer, optional. The level's first number.
-      restart_after      integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
+      restart_after      integer, optional. Restart after an item of this level, one above its own; omitted uses Word's default.
       indent_left        points, optional. From the left margin, -1584 to 1584.
       indent_right       points, optional. From the right margin, -1584 to 1584.
       first_line_indent  points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -560,17 +560,15 @@ class Plan(_Plan):
         styles[].based_on string, optional. Existing or earlier style id of the same type.
         styles[].css     string, required. Paragraph and run CSS declarations.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "docx"
 
     def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None,
                  redline: Optional[Literal["auto", "exact"]] = None,
-                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
+                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None) -> None:
         super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
-                         base=base, contract=contract)
+                         base=base)
 
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None,
@@ -829,11 +827,11 @@ class Plan(_Plan):
           plan.list_set(at=["0A1B2C3D", "0A1B2C3E"], levels=[{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}])
 
         fields:
-          levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
+          levels             list of object, optional. A new list with a format of its own for each level, the first item for level 1; in place of format.
             levels[].format  bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
-            levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+            levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
             levels[].start   integer, optional. The level's first number.
-            levels[].restart_after integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
+            levels[].restart_after integer, optional. Restart after an item of this level, one above its own; omitted uses Word's default.
             levels[].indent_left points, optional. From the left margin, -1584 to 1584.
             levels[].indent_right points, optional. From the right margin, -1584 to 1584.
             levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -844,14 +842,14 @@ class Plan(_Plan):
           at                 list of address, required. The body paragraphs that become list items, in order.
           num_id             integer, optional. An existing list to join: the number in read's data-list.
           format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, optional. A new list: bullets, or numbers of this kind.
-          level              integer, default 0. The level of the items, counting from 0 (0 to 8).
+          level              integer, default 1. The level of the items, 1 to 9.
           start              integer, optional. The number the list starts at.
           remove             boolean, default false. Take the paragraphs out of their list; with at alone.
 
         rules:
           levels requires a new list with 1..9 definitions covering the selected level
           each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color
-          list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
+          list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647
           list.set remove cannot be combined with list settings
           unsupported list.set format
           format cannot restyle an existing list; create a new list
@@ -1336,7 +1334,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
 
         example:
           plan.document_set_properties(title="Supply agreement", creator="Legal")

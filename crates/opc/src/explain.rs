@@ -77,7 +77,8 @@ pub(crate) fn limitf(msg: impl Into<String>) -> LimitError {
 
 /// PartError is a part that cannot be read: its zip member cannot be
 /// decompressed, reading it trips a safety limit (Err is a *LimitError),
-/// or its XML is not well formed (Err is a *tree.SyntaxError). Error
+/// its XML is not well formed (Err is a *tree.SyntaxError), or it is a
+/// relationships part with another root (Err is a *RelsRootError). Error
 /// keeps the Go form ("opc: <part>: <cause>"); Explain says what is wrong
 /// in words for a reader of the contract's errors.
 #[derive(Clone, Debug)]
@@ -111,9 +112,29 @@ impl ErrorValue for PartError {
             Some(s) => s,
             None => match limit() {
                 Some(why) => format!("{name} cannot be read: {why}"),
+                None if self.err.with_as(|_: &RelsRootError| ()).is_some() => {
+                    format!("{name} {}", self.err)
+                }
                 None => format!("{name} cannot be read: its zip member is damaged"),
             },
         })
+    }
+}
+
+/// RelsRootError is a well-formed relationships part whose root element is
+/// not Relationships of the package relationships namespace.
+#[derive(Clone, Debug)]
+pub struct RelsRootError {
+    /// Root is the root element's name as written.
+    pub root: String,
+}
+
+impl ErrorValue for RelsRootError {
+    fn message(&self) -> String {
+        if self.root.rsplit(':').next() == Some("Relationships") {
+            return "has a root outside the namespace of package relationships".into();
+        }
+        format!("has the root {}, not Relationships", self.root)
     }
 }
 

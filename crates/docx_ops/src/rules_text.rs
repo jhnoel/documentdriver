@@ -451,7 +451,7 @@ pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
     if l.label.is_empty() || l.label.len() > 255 {
         return level("label");
     }
-    if l.restart_after.is_some_and(|r| r.int() >= i) {
+    if l.restart_after.is_some_and(|r| r.0 == 0 || r.int() > i) {
         return level("restart_after");
     }
     if let Some(field) = bad_indent(
@@ -496,9 +496,9 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
                     || l.num_id.is_some()
                     || l.remove
                     || l.format.is_some()
-                    || l.level.0 >= n as u64
+                    || l.level.0 > n as u64
             },
-            r#"{"op":"list.set","at":["0000000A"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}"#,
+            r#"{"op":"list.set","at":["0000000A"],"level":2,"levels":[{"format":"decimal","label":"%1."}]}"#,
         ),
         rule_x(
             "each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color",
@@ -512,13 +512,13 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
             r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_color":"red"},{"format":"roman","label":"%2"}]}"#,
         ),
         rule_x(
-            "list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647",
+            "list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647",
             |l: &SetList| {
-                let msg = "list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647";
+                let msg = "list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647";
                 if l.at.is_empty() {
                     return Some(fault(msg, "at"));
                 }
-                if l.level.0 > 8 {
+                if !(1..=9).contains(&l.level.0) {
                     return Some(fault(msg, "level"));
                 }
                 if bad_start(l.start.as_ref()) {
@@ -536,9 +536,9 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
                     && (l.num_id.is_some()
                         || l.format.is_some()
                         || l.start.is_some()
-                        || l.level.0 != 0)
+                        || l.level.0 != 1)
             },
-            r#"{"op":"list.set","at":["0000000A"],"remove":true,"level":1}"#,
+            r#"{"op":"list.set","at":["0000000A"],"remove":true,"level":2}"#,
         ),
         rule(
             "unsupported list.set format",

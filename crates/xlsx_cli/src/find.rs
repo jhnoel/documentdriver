@@ -38,14 +38,17 @@ pub(crate) fn find_command() -> cli::Command {
         ],
         help: r##"Prints {"base", "matches", "notes"}: one entry per cell whose value
 (--view values, the default) or formula (--view formulas) contains the
-query, as {"cell":"Budget!B2","value":...}, the value as read shows it
-(a formula as "=..."). Values match as read prints them: numbers in their
-shortest form (1200, 0.5), dates and times as their ISO text
-(2024-03-01), booleans as true and false, errors as #N/A. The empty
-query matches every cell with a value (or formula). At most --limit
-matches (default 10000; 0 is no limit); a cut search has
-truncated.after, the last cell matched."##
-            .into(),
+query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the
+query was found in, and the value as read shows it (a formula as "=...").
+{REASONS}
+Values match as read prints them: numbers in their shortest form (1200,
+0.5), dates and times as their ISO text (2024-03-01), booleans as true and
+false, errors as #N/A. The empty query matches every cell with a value (or
+formula). At most --limit matches (default 10000; 0 is no limit); a cut
+search has truncated.after, the last cell matched, and a note. Exactly
+--limit matches are not cut. A search also stops at 64 MiB of output.
+Hidden sheets are searched."##
+            .replace("{REASONS}", &plan::not_replaceable_help("xlsx")),
         ..Default::default()
     }
 }
@@ -67,22 +70,8 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let res = xlsx_read::find(&input, &req, &Default::default())
         .map_err(|err| with_there_at_flag(p, err))?;
     if p.is_text() {
-        let texts: Vec<String> = res.matches.iter().map(|m| text_of(&m.value)).collect();
-        let cells = res.matches.iter().map(|m| m.cell.as_str());
-        return p.write_matches(
-            stdout,
-            cells.zip(texts.iter().map(String::as_str)),
-            res.truncated.as_ref(),
-        );
+        let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
+        return p.write_matches(stdout, lines, res.truncated.as_ref());
     }
     print(p, stdout, &res)
-}
-
-/// The text of a cell's value as find's lines show it: a string without its
-/// quotes, anything else as its JSON.
-fn text_of(value: &xlsx_read::RawJSON) -> String {
-    match gostd::json::parse(&value.0) {
-        Ok(gostd::json::Value::String(s)) => s,
-        _ => String::from_utf8_lossy(&value.0).into_owned(),
-    }
 }

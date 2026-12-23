@@ -93,9 +93,7 @@ programs are built by the compiler `rust-toolchain.toml` pins, with this
 machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
 
-The programs are the Rust ones; the Go sources stay the reference their
-output is compared with (`make parity`). A release needs
-`rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
+A release needs `rustup`, Go for the tool that packs it, and a Mac: only Apple's linker makes the macOS program. Elsewhere
 `make release` stops at once. To put a release together from programs built
 on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
 each, collect the files in one directory, and run

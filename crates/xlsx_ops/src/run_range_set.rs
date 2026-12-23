@@ -11,7 +11,7 @@ pub struct RangeSet {
     pub at: RangeAddress,
     #[tag(
         json = "values",
-        doc = "Rows of values, top row first, all the same length; null leaves a cell empty, \"\" writes an empty string."
+        doc = "Rows of values, top row first, all the same length, one row and one value or more; null leaves a cell empty, \"\" writes an empty string."
     )]
     pub values: Grid,
 }
@@ -30,6 +30,14 @@ pub(crate) fn op_range_set() -> OpDef {
     );
     OpDef {
         rules: range_set_rules(),
+        refuses: vec![
+            no("a range that cuts an array formula, a dynamic-array spill or a data table")
+                .detail("an array formula at Budget!B2:B5"),
+            IN_ARRAY,
+            IN_HEADER,
+            SHARED_FORMULA,
+            NO_STYLES,
+        ],
         ..op
     }
 }

@@ -4,10 +4,10 @@ use docx_model::new_twips;
 use ooxml_tree::Node;
 use std::collections::HashMap;
 
-/// scope is the element a style belongs to.
+/// Scope is the element a style belongs to.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
-pub(crate) enum Scope {
+pub enum Scope {
     #[default]
     Table = 0,
     Row = 1,
@@ -127,18 +127,6 @@ impl CssWriter<'_> {
         errs.take(if first { 1 } else { usize::MAX }).collect()
     }
 
-    /// in refuses name unless the element is one of scopes.
-    pub(crate) fn in_(
-        &self,
-        name: &str,
-        scopes: &[Scope],
-    ) -> std::result::Result<(), gostd::Error> {
-        if !scopes.contains(&self.sc) {
-            return Err(refused_property(name, self.sc));
-        }
-        Ok(())
-    }
-
     /// decl applies one CSS declaration to the current table, row or cell
     /// scope; a length or percentage is written in the form of the part's
     /// conformance class (model.NewTwips, model.FormatPercent).
@@ -148,13 +136,12 @@ impl CssWriter<'_> {
         v: &str,
         all: &CssDecls,
     ) -> std::result::Result<(), gostd::Error> {
+        if !takes_property(name, self.sc) {
+            return Err(refused_property(name, self.sc));
+        }
         match name {
-            "width" => {
-                self.in_(name, &[Table, Cell])?;
-                self.width(if self.sc == Cell { "tcW" } else { "tblW" }, v)
-            }
+            "width" => self.width(if self.sc == Cell { "tcW" } else { "tblW" }, v),
             "table-layout" => {
-                self.in_(name, &[Table])?;
                 let t = match v {
                     "fixed" => "fixed",
                     "auto" => "autofit",
@@ -163,7 +150,6 @@ impl CssWriter<'_> {
                 self.attrs("tblLayout", &[("type", t)])
             }
             "margin-left" | "margin-right" => {
-                self.in_(name, &[Table, Row])?;
                 if name == "margin-right" {
                     return Ok(()); // written with margin-left
                 }
@@ -180,7 +166,6 @@ impl CssWriter<'_> {
                 self.attrs("jc", &[("val", jc)])
             }
             "background-color" => {
-                self.in_(name, &[Table, Cell])?;
                 let fill = hex_color(v).ok_or_else(|| {
                     style_err(format!("background-color must be #RRGGBB, not {v}"))
                 })?;
@@ -190,7 +175,6 @@ impl CssWriter<'_> {
                 )
             }
             "vertical-align" => {
-                self.in_(name, &[Cell])?;
                 let a = match v {
                     "top" => "top",
                     "middle" => "center",
@@ -200,12 +184,10 @@ impl CssWriter<'_> {
                 self.attrs("vAlign", &[("val", a)])
             }
             "height" => {
-                self.in_(name, &[Row])?;
                 let tw = points(name, v)?;
                 self.attrs("trHeight", &[("val", &new_twips(self.bag(), tw))])
             }
             "break-inside" => {
-                self.in_(name, &[Row])?;
                 if v != "avoid" {
                     return Err(style_err("break-inside must be avoid"));
                 }
@@ -213,7 +195,6 @@ impl CssWriter<'_> {
                 Ok(())
             }
             "border-collapse" => {
-                self.in_(name, &[Table, Row])?;
                 if v != "collapse" && (v != "separate" || all.value("border-spacing").is_empty()) {
                     return Err(style_err(
                         "border-collapse must be collapse, or separate with border-spacing",
@@ -222,7 +203,6 @@ impl CssWriter<'_> {
                 Ok(()) // collapse is what Word does; separate is written with border-spacing
             }
             "border-spacing" => {
-                self.in_(name, &[Table, Row])?;
                 if all.value("border-collapse") != "separate" {
                     return Err(style_err("border-spacing needs border-collapse:separate"));
                 }
@@ -233,11 +213,9 @@ impl CssWriter<'_> {
                 )
             }
             "padding" | "padding-top" | "padding-left" | "padding-bottom" | "padding-right" => {
-                self.in_(name, &[Table, Cell])?;
                 self.padding(name, v, all)
             }
             "border" | "border-top" | "border-left" | "border-bottom" | "border-right" => {
-                self.in_(name, &[Table, Cell])?;
                 let b = border(name, v)?;
                 let mut kv = vec![("val", b.val)];
                 kv.extend(b.color.as_deref().map(|c| ("color", c)));
@@ -247,7 +225,6 @@ impl CssWriter<'_> {
                 })
             }
             "text-align" => {
-                self.in_(name, &[Cell])?;
                 if !TEXT_ALIGNS.contains(&v) {
                     return Err(style_err(
                         "text-align must be left, center, right or justify",

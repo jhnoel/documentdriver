@@ -18,6 +18,10 @@ impl Spec for NameSet {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         NameSet::run(self, env)
     }
+
+    fn respell(&mut self) {
+        respell_formula(&mut self.refers_to);
+    }
 }
 
 /// opNameSet is name.set's entry in the operation table.

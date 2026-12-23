@@ -62,11 +62,11 @@ impl Package {
     }
 
     /// Notes returns the package's leniency notes (opc.Package.Notes, at
-    /// "package") and then the notes recorded so far, in the order first
+    /// "document") and then the notes recorded so far, in the order first
     /// recorded.
     pub fn notes(&self) -> Vec<Note> {
         let opened = self.opc.notes().into_iter().map(|reason| Note {
-            at: "package".to_string(),
+            at: "document".to_string(),
             reason,
         });
         let mut out: Vec<Note> = opened.collect();

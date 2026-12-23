@@ -16,13 +16,34 @@ pub struct SheetAdd {
         doc = "A name for the new sheet; later operations write $name for it."
     )]
     pub as_: Option<String>,
+    #[tag(
+        json = "to",
+        doc = "The sheet the new one goes next to, with position; left out, the new sheet is the last."
+    )]
+    pub to: Option<SheetAddress>,
+    #[tag(
+        json = "position",
+        doc = "Before or after to; given with to only.",
+        enum_ = "before,after"
+    )]
+    pub position: Option<Position>,
 }
 
 /// opSheetAdd is sheet.add's entry in the operation table.
 pub(crate) fn op_sheet_add() -> OpDef {
     OpDef {
         rules: sheet_add_rules(),
-        ..new_op::<SheetAdd>("sheet.add", "Adds an empty worksheet after the last sheet.")
+        refuses: vec![
+            no("a name another sheet has, ignoring case").at("name"),
+            no("a to naming no sheet")
+                .code(cli::CODE_NOT_FOUND)
+                .at("to"),
+            CONTENT_TYPES,
+        ],
+        ..new_op::<SheetAdd>(
+            "sheet.add",
+            "Adds an empty worksheet after the last sheet, or before or after to.",
+        )
     }
 }
 
@@ -35,7 +56,9 @@ impl Spec for SheetAdd {
     /// part), its content-type override (ctypes.CTSpreadsheetmlWorksheet),
     /// a workbook relationship (ctypes.RelWorksheet, Rels.Add) and
     /// <sheet name sheetId r:id> appended to sheets (sheetId the largest plus
-    /// one), then ReloadBook. Created: "sheet:Name". Changed: the sheet.
+    /// one), then ReloadBook. With to the entry is moved beside that sheet's
+    /// (not_found at to when there is none), and a 3-D span that now covers
+    /// it goes stale, as for sheet.duplicate. Created: "sheet:Name". Changed: the sheet.
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         if env.ws.sheet_ref(&self.name).is_some() {
             return Err(refuse(
@@ -45,7 +68,12 @@ impl Spec for SheetAdd {
             )
             .into());
         }
+        let place = place_of(env, &self.to, &self.position)?;
+        let before = env.ws.order();
         let ref_ = env.ws.add_sheet(&self.name).map_err(|e| from_edit(e, ""))?;
+        if let Some(place) = place {
+            place.put(env, ref_.index, &before, "to")?;
+        }
         env.created.replace(xlsx_model::sheet_id(&ref_.name));
         env.changed_sheet(&ref_.name, 0);
         Ok(())

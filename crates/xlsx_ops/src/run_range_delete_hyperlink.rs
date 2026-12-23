@@ -15,9 +15,11 @@ pub struct RangeDeleteHyperlink {
 pub(crate) fn op_range_delete_hyperlink() -> OpDef {
     OpDef {
         rules: delete_hyperlink_rules(),
-        refuses: texts(&[
-            "a range that cuts a hyperlink (one that covers cells inside and outside it)",
-        ]),
+        refuses: vec![
+            no("a range that cuts a hyperlink (one that covers cells inside and outside it)")
+                .detail("the link's range"),
+            no("hyperlinks that cannot be read").unreadable(),
+        ],
         ..new_op::<RangeDeleteHyperlink>(
             "range.delete_hyperlink",
             "Removes the hyperlinks of a cell or area. The cells' values and formats are not changed; a range without hyperlinks is left as it is.",
@@ -42,7 +44,11 @@ impl Spec for RangeDeleteHyperlink {
         let out = splice_links(&xml, &list, &inside, "", "")?;
         s.set_element("hyperlinks", &out)?;
         drop_unused_link_rels(&s, &list, &inside, "")?;
-        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        env.changed_facts(
+            &a.sheet,
+            [a.r1, a.c1, a.r2, a.c2],
+            xlsx_model::Shows::HYPERLINKS,
+        );
         Ok(())
     }
 }

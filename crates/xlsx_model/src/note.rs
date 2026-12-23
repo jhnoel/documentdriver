@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 /// shape docx and pptx print, {"at","reason"} (approved for xlsx).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Note {
-    /// At is an address the agent can use: "package", "sheet:Budget", a
+    /// At is an address the agent can use: "document", "sheet:Budget", a
     /// sheet-qualified cell or range, "name:X", "table:T", or a part name
     /// ("/xl/styles.xml") when the note is about a part with no address.
     #[tag(json = "at")]
@@ -91,8 +91,12 @@ pub const NOTE_GRID: &str = "grid";
 /// NoteTruncated: read or find stopped at --limit (decision 6).
 pub const NOTE_TRUNCATED: &str = "truncated";
 
-/// NoteStale: values_stale is set (decision 7).
-pub const NOTE_STALE: &str = "stale";
+/// STALE_VALUES is the kind of the hazard, at the document, of a workbook
+/// that asks Excel to recalculate when it opens (decision 7), and
+/// STALE_VALUES_DETAIL its detail; read and apply say the same.
+pub const STALE_VALUES: &str = "stale_values";
+
+pub const STALE_VALUES_DETAIL: &str = "the workbook asks Excel to recalculate on open: stored values of formula cells may be out of date until then";
 
 /// NoteName: a defined name whose scope cannot be resolved.
 pub const NOTE_NAME: &str = "name";
@@ -264,7 +268,7 @@ impl Notes {
             kinds.sort();
             let total: i64 = dropped.values().sum();
             out.push(Note {
-                at: "package".into(),
+                at: "document".into(),
                 kind: NOTE_MORE.into(),
                 reason: format!("{total} more notes left out ({})", kinds.join(", ")),
             });
@@ -330,7 +334,7 @@ mod tests {
         let last = l.last().unwrap();
         assert_eq!(
             (last.kind.as_str(), last.at.as_str()),
-            (NOTE_MORE, "package")
+            (NOTE_MORE, "document")
         );
         assert_eq!(last.reason, "5 more notes left out (part 3, value 2)");
     }

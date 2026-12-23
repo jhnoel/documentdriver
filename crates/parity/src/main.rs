@@ -1,4 +1,5 @@
-//! `parity --bin <path> --cases <dir>`: replays recorded cases.
+//! `parity --bin <path> --cases <dir>`: replays recorded cases, or records
+//! them.
 
 #![forbid(unsafe_code)]
 
@@ -13,6 +14,8 @@ const USAGE: &str =
     "usage: parity --bin <path> --cases <dir> [--filter substr]... [--jobs N] [--limit N]
               [--shard i/n] [--show K] [--soffice] [--skip id]... [--failed file] [--list]
        parity --cases <dir> --extract <case id> --to <dir>
+       parity --bin <path> --cases <dir> --record [--files <dir>] [--stdin <file>] -- <argument>...
+       parity --bin <path> --cases <dir> --update --filter substr [--filter substr]...
 
 --filter   run the cases whose id, command line or op names hold the text (all given must match)
 --limit    run at most N cases, spread evenly over the selection
@@ -22,6 +25,8 @@ const USAGE: &str =
 --failed   write the failing case ids to this file
 --list     print the selected cases instead of running them
 --extract  write a case's inputs, streams and expected files into a directory
+--record   add the case of this command line; --files holds its input files
+--update   run the selected cases, show what differs and record it as expected
 ";
 
 #[derive(Default)]
@@ -39,6 +44,11 @@ struct Options {
     list: bool,
     extract: Option<String>,
     to: Option<PathBuf>,
+    record: bool,
+    update: bool,
+    files: Option<PathBuf>,
+    stdin: Option<PathBuf>,
+    args: Vec<String>,
 }
 
 fn parse() -> Result<Options, String> {
@@ -76,6 +86,11 @@ fn parse() -> Result<Options, String> {
             "--list" => o.list = true,
             "--extract" => o.extract = Some(value()?),
             "--to" => o.to = Some(value()?.into()),
+            "--record" => o.record = true,
+            "--update" => o.update = true,
+            "--files" => o.files = Some(value()?.into()),
+            "--stdin" => o.stdin = Some(value()?.into()),
+            "--" => o.args.extend(args.by_ref()),
             _ => return Err(format!("unknown argument {a}")),
         }
     }
@@ -117,6 +132,71 @@ fn extract(store: &Store, id: &str, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Adds the case of a command line, and shows what it recorded.
+fn add(o: &Options, store: &Store, bin: &Path, scratch: &Path) -> Result<(), String> {
+    if o.args.is_empty() {
+        return Err("--record needs the command line after --".into());
+    }
+    let c = new_case(store, o.files.as_deref(), o.stdin.as_deref(), &o.args)?;
+    let mut blobs: Vec<String> = c.inputs.iter().map(|(_, h)| h.clone()).collect();
+    blobs.extend(c.stdin.clone());
+    let done = if store.root.join(&c.id).exists() {
+        Err(format!("the case {} is there; --update changes it", c.id))
+    } else {
+        record(bin, store, &c, scratch)
+    };
+    let c = match done {
+        Ok(c) => c,
+        Err(e) => {
+            drop_unused(store, &blobs)?;
+            return Err(e);
+        }
+    };
+    let text = |h: &str| {
+        let b = store.blob(h).map_err(|e| e.to_string())?;
+        Ok::<_, String>(String::from_utf8_lossy(&b).into_owned())
+    };
+    println!("{}\n  $ {}\n  exit {}", c.id, c.command_line(), c.exit);
+    println!(
+        "stdout:\n{}\nstderr:\n{}",
+        text(&c.stdout)?,
+        text(&c.stderr)?
+    );
+    c.outputs
+        .iter()
+        .for_each(|(n, h)| println!("wrote {n} (sha256 {h})"));
+    Ok(())
+}
+
+/// Records again the cases that differ, and shows how each did.
+fn update(store: &Store, cases: &[Case], bin: &Path, scratch: &Path) -> Result<(), String> {
+    let mut changed = 0;
+    for c in cases {
+        let diffs = run_case(bin, store, c, scratch).map_err(|e| e.to_string())?;
+        if diffs.is_empty() {
+            continue;
+        }
+        println!("{}\n  $ {}", c.id, c.command_line());
+        diffs.iter().for_each(|d| println!("  {d}"));
+        record(bin, store, c, scratch).map_err(|e| format!("{}: {e}", c.id))?;
+        drop_unused(store, &[c.stdout.clone(), c.stderr.clone()])?;
+        changed += 1;
+    }
+    println!("{changed} of {} cases recorded again", cases.len());
+    Ok(())
+}
+
+/// The program under test.
+fn binary(o: &Options) -> Result<PathBuf, String> {
+    let bin = o.bin.as_ref();
+    let bin = std::path::absolute(bin.ok_or_else(|| format!("--bin is required\n{USAGE}"))?)
+        .map_err(|e| e.to_string())?;
+    if !bin.is_file() {
+        return Err(format!("{}: no such binary", bin.display()));
+    }
+    Ok(bin)
+}
+
 fn run() -> Result<bool, String> {
     let o = parse().map_err(|e| format!("{e}\n{USAGE}"))?;
     let root = o
@@ -128,6 +208,18 @@ fn run() -> Result<bool, String> {
     };
     if let Some(id) = &o.extract {
         return extract(&store, id, o.to.as_deref().ok_or("--extract needs --to")?).map(|()| true);
+    }
+    let scratch = std::env::temp_dir().join(format!("parity-{}", std::process::id()));
+    let clean = || match scratch.exists() {
+        true => std::fs::remove_dir_all(&scratch).map_err(|e| e.to_string()),
+        false => Ok(()),
+    };
+    if o.record {
+        let done = add(&o, &store, &binary(&o)?, &scratch);
+        return clean().and(done).map(|()| true);
+    }
+    if o.update && o.filter.is_empty() {
+        return Err("--update needs --filter: look at each case it changes".into());
     }
     let mut cases = store.load()?;
     cases.retain(|c| {
@@ -151,11 +243,7 @@ fn run() -> Result<bool, String> {
             .for_each(|c| println!("{}  [{}]  {}", c.id, c.ops.join(" "), c.command_line()));
         return Ok(true);
     }
-    let bin = std::path::absolute(o.bin.ok_or_else(|| format!("--bin is required\n{USAGE}"))?)
-        .map_err(|e| e.to_string())?;
-    if !bin.is_file() {
-        return Err(format!("{}: no such binary", bin.display()));
-    }
+    let bin = binary(&o)?;
     let all = cases.len();
     let soffice = o.soffice && find_soffice().is_some();
     cases.retain(|c| soffice || !c.soffice);
@@ -184,9 +272,13 @@ fn run() -> Result<bool, String> {
         );
     }
 
+    if o.update {
+        let done = update(&store, &cases, &bin, &scratch);
+        return clean().and(done).map(|()| true);
+    }
+
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<(usize, Vec<String>)>> = Mutex::new(Vec::new());
-    let scratch = std::env::temp_dir().join(format!("parity-{}", std::process::id()));
     std::thread::scope(|s| {
         for w in 0..o.jobs.min(cases.len().max(1)) {
             let (next, results, cases, store, bin, dir) = (
@@ -211,9 +303,7 @@ fn run() -> Result<bool, String> {
             });
         }
     });
-    if scratch.exists() {
-        std::fs::remove_dir_all(&scratch).map_err(|e| e.to_string())?;
-    }
+    clean()?;
     let mut results = results.into_inner().unwrap_or_else(|p| p.into_inner());
     results.sort();
 

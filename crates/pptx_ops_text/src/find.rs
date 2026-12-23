@@ -1,14 +1,13 @@
 use crate::*;
 use ooxml_tree::Node;
+use plan::refused;
 use pptx_derive::{DML, is};
 
-// Why text.replace refuses a match that Find reports (contract section 8,
-// pptx find's not_replaceable).
-pub const REFUSED_FIELD: &str = "field";
-pub const REFUSED_EQUATION: &str = "equation";
-pub const REFUSED_LINE_BREAK: &str = "line_break";
-pub const REFUSED_PARAGRAPH_BREAK: &str = "paragraph_break";
-pub const REFUSED_ALTERNATE_CONTENT: &str = "alternate_content";
+/// plain is a text body's plain text, as find gives it: a paragraph or line
+/// break a line feed, an equation U+FFFC, a field the text it shows.
+pub fn plain(body: Node) -> String {
+    find(body, "", None).map_or(String::new(), |(text, _)| text)
+}
 
 /// Find searches the text body for query, which the caller has passed
 /// through fold, as text.replace searches it. None when the body's text does
@@ -72,16 +71,16 @@ impl Seg {
             return "";
         }
         match self.kind {
-            SEG_PARA => return REFUSED_PARAGRAPH_BREAK,
-            SEG_BREAK => return REFUSED_LINE_BREAK,
-            SEG_EQ => return REFUSED_EQUATION,
+            SEG_PARA => return refused::PARAGRAPH_BREAK,
+            SEG_BREAK => return refused::LINE_BREAK,
+            SEG_EQ => return refused::EQUATION,
             _ => {}
         }
         let it = &its[self.para as usize][self.item as usize];
         if it.mc.is_some() {
-            REFUSED_ALTERNATE_CONTENT
+            refused::ALTERNATE_CONTENT
         } else if is_field(it.el) {
-            REFUSED_FIELD
+            refused::FIELD
         } else {
             ""
         }

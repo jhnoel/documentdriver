@@ -2,6 +2,7 @@
 //! `<cases>/<group>/<command>/<id>/`, naming blobs by SHA-256 in
 //! `<cases>/blobs/<first two hex digits>/<hash>`.
 
+use crate::sha256_hex;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -33,7 +34,8 @@ pub struct Case {
     pub soffice: bool,
 }
 
-/// Undoes the escapes of a case file's values: `\\`, `\n`, `\r`, `\t`.
+/// Undoes the escapes of a case file's values: `\\`, `\n`, `\r`, `\t`, and
+/// `\s` for a space.
 fn unescape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut it = s.chars();
@@ -46,6 +48,7 @@ fn unescape(s: &str) -> String {
             Some('n') => out.push('\n'),
             Some('r') => out.push('\r'),
             Some('t') => out.push('\t'),
+            Some('s') => out.push(' '),
             Some(c) => out.push(c),
             None => {}
         }
@@ -53,7 +56,68 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// Puts in the escapes unescape undoes. A space at the end is one too: no
+/// line may depend on white space at its end, which editors and merges drop.
+fn escape(s: &str) -> String {
+    let mut out = s
+        .replace('\\', "\\\\")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t");
+    if out.ends_with(' ') {
+        out.pop();
+        out.push_str("\\s");
+    }
+    out
+}
+
 impl Case {
+    /// The case file's text, which parse reads.
+    pub fn text(&self) -> String {
+        let mut s = self.input_text();
+        if !self.ops.is_empty() {
+            s.push_str(&format!("ops {}\n", self.ops.join(" ")));
+        }
+        s.push_str(&format!(
+            "exit {}\nstdout {}\nstderr {}\n",
+            self.exit, self.stdout, self.stderr
+        ));
+        for (name, h) in &self.outputs {
+            s.push_str(&format!("out {h} {}\n", escape(name)));
+        }
+        s
+    }
+
+    /// The part of the text that says what to run, and so which case it is.
+    pub fn input_text(&self) -> String {
+        let mut s = String::new();
+        for a in &self.args {
+            // An empty argument is the key alone.
+            s.push_str(format!("arg {}", escape(a)).trim_end_matches(' '));
+            s.push('\n');
+        }
+        let mut names: Vec<(&str, Option<&str>)> = self
+            .inputs
+            .iter()
+            .map(|(n, h)| (n.as_str(), Some(h.as_str())))
+            .chain(self.dirs.iter().map(|d| (d.as_str(), None)))
+            .collect();
+        names.sort();
+        for (name, h) in names {
+            match h {
+                Some(h) => s.push_str(&format!("in {h} {}\n", escape(name))),
+                None => s.push_str(&format!("dir {}\n", escape(name))),
+            }
+        }
+        if let Some(h) = &self.stdin {
+            s.push_str(&format!("stdin {h}\n"));
+        }
+        if self.soffice {
+            s.push_str("soffice\n");
+        }
+        s
+    }
+
     /// Parses a case file's text; `id` is its directory below the root.
     pub fn parse(id: &str, text: &str) -> Result<Case, String> {
         let mut c = Case {
@@ -132,6 +196,24 @@ impl Store {
     pub fn blob(&self, hash: &str) -> io::Result<Vec<u8>> {
         fs::read(self.blob_path(hash))
             .map_err(|e| io::Error::new(e.kind(), format!("blob {hash}: {e}")))
+    }
+
+    /// Writes a blob, unless it is there, and returns its hash.
+    pub fn put(&self, b: &[u8]) -> io::Result<String> {
+        let hash = sha256_hex(b);
+        let path = self.blob_path(&hash);
+        if !path.exists() {
+            fs::create_dir_all(path.parent().unwrap_or(&self.root))?;
+            fs::write(&path, b)?;
+        }
+        Ok(hash)
+    }
+
+    /// Writes a case file.
+    pub fn save(&self, c: &Case) -> io::Result<()> {
+        let dir = self.root.join(&c.id);
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("case"), c.text())
     }
 
     /// Every case below the root, in id order.

@@ -323,7 +323,7 @@ export function shortcut(name) {
   };
 }
 
-/** A document's base, as the contract defines it. @param {Content} bytes */
+/** A document's base, the hash that results show. @param {Content} bytes */
 async function baseOf(bytes) {
   return "sha256:" + (await host.sha256(bytes));
 }

@@ -105,7 +105,7 @@ pub(crate) fn with_there(err: gostd::Error, input: &[u8], address: &str) -> gost
 /// text.Render; docs/contract.md, section 7).
 pub(crate) fn html_help() -> String {
     [
-        "HTML in vsdx results and plans (docs/contract.md, section 7).
+        "HTML in vsdx results and plans.
 
 ",
         &cli::spell("vsdx", "read"),

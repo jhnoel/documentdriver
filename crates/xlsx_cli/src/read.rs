@@ -58,17 +58,25 @@ pub(crate) fn read_command() -> cli::Command {
                 "detail",
                 "detail",
                 &["styles"],
-                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields",
+                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand",
             ),
         ],
         help: [
             r##"Prints JSON. With neither --sheet nor --range: the workbook summary,
-sheets (id, name, state, stored dimension, tables), defined names, tables
-and notes. With --sheet Budget (its used range) or --range: the
+sheets (id, name, state, stored dimension, freeze, tables), names (name,
+scope, refers_to, hidden), tables (name, sheet, ref, columns), properties,
+hazards and notes. freeze is the first cell that scrolls, left out when
+nothing is frozen; comments is how many a sheet has, left out when none.
+With --sheet Budget (its used range) or --range: the
 cells, keyed by address ("B2": 1200), with the range read, the sheet's
 used range, merges, and hidden rows and columns ("Budget!5:7",
 "Budget!C:C"). A row of height zero is not hidden; only rows and columns
-marked hidden are listed.
+marked hidden are listed. hyperlinks, validations and
+conditional_formats are those that meet the range, whole, each with at and
+the fields of the operation that sets it; auto_filter is the sheet's
+filter when it meets the range; comments are those on its cells, as
+--kind comments shows them. A chartsheet, dialog or macro sheet has no
+cells, and a note.
 
 --view cells (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
 v is the value the file stored, left out when it stored none. --view
@@ -85,22 +93,31 @@ the formula's cell; the cells of a legacy array formula (entered with
 Ctrl+Shift+Enter), its own cell included, also have "array":"cse", and
 those of a data table "array":"data_table".
 
+--kind comments prints {"comments"}: at, author and text of each, with
+threaded and replies for a threaded comment.
+
 At most --limit cells (default 10000; 0 is no limit), cut at a whole
-row: a cut read has truncated.next, the range to read next. values_stale
-says the workbook asks Excel to recalculate when it opens, so stored
-values may be out of date; read never calculates. --detail styles adds
+row, and at most 64 MiB: a cut read has truncated.next, the range to read
+next, and a note. A first row longer than the limit is read whole; one
+past 64 MiB is operation_failed. merges are shown whole, hidden only
+within the range. hazards has
+stale_values when the workbook asks Excel to recalculate when it opens, so
+stored values may be out of date; read never calculates. --detail styles adds
 styles: rectangles of stored cells that share a format, each
-{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's
+{"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in range.format's
 fields, so sending one back as range.format changes nothing. Default
 fields are left out; a format these fields cannot show (a theme colour,
 a pattern fill, edges that differ, a row's or column's own format) is
-left out with a note. "##,
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in
+characters) and rows ({"at":"Budget!5:7","height":30}, in points) are the
+widths and heights set by hand, in column.format's and row.format's
+fields; one Excel sizes by itself is not listed. "##,
             "`",
             &cli::spell("xlsx", "help values"),
             "`",
             r##" lists
 the value forms. Every result starts with base, the file's hash, and has
-notes: what could not be read or shown. Read never writes."##,
+notes ({"at","reason"}, at most 1,000): what could not be read or shown. Read never writes."##,
         ]
         .concat(),
         ..Default::default()

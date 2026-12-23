@@ -13,7 +13,7 @@ pub struct RangeSetConditionalFormat {
     pub at: SqrefAddress,
     #[tag(
         json = "rules",
-        doc = "The rules, in order, as read lists them: [{\"type\":\"cell_is\",\"operator\":\"greater_than\",\"formulas\":[\"=100\"],\"dxf\":{\"fill\":\"FFC7CE\",\"color\":\"9C0006\"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true."
+        doc = "The rules, in order, as read lists them: [{\"type\":\"cell_is\",\"operator\":\"greater_than\",\"formulas\":[\"=100\"],\"dxf\":{\"fill\":\"#FFC7CE\",\"color\":\"#9C0006\"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true."
     )]
     pub rules: Vec<CondRule>,
 }
@@ -26,7 +26,7 @@ pub struct CondRule {
         doc = "cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).",
         enum_ = "cell_is,expression,contains_text,not_contains_text,begins_with,ends_with,contains_blanks,not_contains_blanks,top10,above_average,duplicate_values,unique_values"
     )]
-    pub type_: String,
+    pub type_: CondType,
     #[tag(
         json = "priority",
         doc = "The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last."
@@ -37,7 +37,7 @@ pub struct CondRule {
         doc = "For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.",
         enum_ = "less_than,less_than_or_equal,equal,not_equal,greater_than_or_equal,greater_than,between,not_between"
     )]
-    pub operator: Option<String>,
+    pub operator: Option<CondOperator>,
     #[tag(
         json = "formulas",
         plan = "optional",
@@ -96,18 +96,21 @@ pub struct CondDxf {
     pub italic: Option<bool>,
     #[tag(json = "underline", doc = "Single underline on or off.")]
     pub underline: Option<bool>,
-    #[tag(json = "color", doc = "Font colour, RRGGBB.")]
-    pub color: Option<String>,
-    #[tag(json = "fill", doc = "Solid fill colour, RRGGBB.")]
-    pub fill: Option<String>,
+    #[tag(json = "color", doc = "Font colour: #RRGGBB, RRGGBB or #RGB.")]
+    pub color: Option<cli::Rgb>,
+    #[tag(json = "fill", doc = "Solid fill colour: #RRGGBB, RRGGBB or #RGB.")]
+    pub fill: Option<cli::Rgb>,
     #[tag(
         json = "border",
         doc = "Line style of all four edges (thin, medium, dashed, ...).",
-        enum_ = "thin,medium,dashed,dotted,thick,double,hair,mediumDashed,dashDot,mediumDashDot,dashDotDot,mediumDashDotDot,slantDashDot"
+        enum_ = "thin,medium,dashed,dotted,thick,double,hair,medium_dashed,dash_dot,medium_dash_dot,dash_dot_dot,medium_dash_dot_dot,slant_dash_dot"
     )]
-    pub border: Option<String>,
-    #[tag(json = "border_color", doc = "Edge colour, RRGGBB; with border.")]
-    pub border_color: Option<String>,
+    pub border: Option<Border>,
+    #[tag(
+        json = "border_color",
+        doc = "Edge colour, #RRGGBB, RRGGBB or #RGB; with border."
+    )]
+    pub border_color: Option<cli::Rgb>,
 }
 
 /// opRangeSetConditionalFormat is range.set_conditional_format's entry
@@ -115,16 +118,19 @@ pub struct CondDxf {
 pub(crate) fn op_range_set_conditional_format() -> OpDef {
     OpDef {
         rules: set_cond_format_rules(),
-        refuses: texts(&[
-            "a range that cuts a conditional format (one that covers cells inside and outside it)",
-            "a range with cells of an extension-list (x14) conditional format, which is read-only",
-            "replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format",
-            "a priority another rule on the sheet has",
-            "priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is",
-        ]),
+        refuses: vec![
+        no("a range that cuts a conditional format (one that covers cells inside and outside it)").detail("the conditional format's range"),
+        no("a range with cells of an extension-list (x14) conditional format, which is read-only").detail("its range"),
+        no("replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format").detail("its range"),
+        no("a priority another rule on the sheet has").at("rules[i].priority"),
+        no("priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is").at("rules").detail("the range"),
+        no("a changed rule with a formula, a number of formulas or a priority the rules above do not allow (one kept as read shows it may have them)").code(cli::CODE_INVALID_OPERATION).at("rules"),
+        no("a dxf in a workbook without styles, or whose dxfs cannot be read").unreadable().at("rules[i].dxf"),
+        no("conditional formats that cannot be read").unreadable(),
+    ],
         ..new_op::<RangeSetConditionalFormat>(
             "range.set_conditional_format",
-            "Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed.",
+            "Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed. An entry of read's conditional_formats sent back writes nothing.",
         )
     }
 }
@@ -260,7 +266,7 @@ impl Spec for RangeSetConditionalFormat {
         )?;
         let out = splice_cond_formats(&xml, &blocks, &inside, &elem)?;
         s.set_element("conditionalFormatting", &out)?;
-        changed_areas(env, a);
+        changed_areas(env, a, xlsx_model::Shows::CONDITIONAL_FORMATS);
         Ok(())
     }
 }
@@ -357,8 +363,8 @@ impl CondRule {
     /// aside).
     pub(crate) fn view(&self) -> xlsx_sheet::RuleView {
         xlsx_sheet::RuleView {
-            type_: self.type_.clone(),
-            operator: self.operator.clone().unwrap_or_default(),
+            type_: self.type_.to_string(),
+            operator: self.operator.as_deref().unwrap_or_default().into(),
             formulas: self.formulas.clone(),
             text: self.text.clone().unwrap_or_default(),
             rank: self.rank,
@@ -373,7 +379,7 @@ impl CondRule {
     }
 
     /// stored converts r, rule i of the plan, to its stored form at
-    /// priority: the type and operator through sheet.StoredEnum, formulas
+    /// priority: the type and operator as OOXML spells them, formulas
     /// through storeValidationFormula (was the replaced rule's stored
     /// texts), a text or blank rule's formula from sheet.RuleFormula at
     /// (row, col), the dxf through edit.Styles.WithDxf. old_dxf, when there
@@ -392,7 +398,6 @@ impl CondRule {
         env: &Env,
     ) -> gostd::Result<CFRule> {
         let field = format!("rules[{i}]");
-        let stored = |typ: &str, v: &str| xlsx_sheet::stored_enum(typ, v).unwrap_or_default();
         let mut out = CFRule {
             priority,
             has_priority: true,
@@ -401,11 +406,11 @@ impl CondRule {
             percent: deref_bool(self.percent),
             bottom: deref_bool(self.bottom),
             equal_average: deref_bool(self.equal_average),
-            type_: stored(xlsx_sheet::CF_TYPE_ENUM, &self.type_),
+            type_: self.type_.stored().into(),
             operator: self
                 .operator
                 .as_ref()
-                .map(|op| stored(xlsx_sheet::CF_OPERATOR_ENUM, op))
+                .map(|op| op.stored().into())
                 .unwrap_or_default(),
             rank: self.rank.unwrap_or_default(),
             has_rank: self.rank.is_some(),
@@ -453,10 +458,10 @@ impl CondDxf {
             bold: self.bold,
             italic: self.italic,
             underline: self.underline,
-            color: upper(self.color.as_deref()),
-            fill: upper(self.fill.as_deref()),
-            border: self.border.clone(),
-            border_color: upper(self.border_color.as_deref()),
+            color: rgb(&self.color),
+            fill: rgb(&self.fill),
+            border: self.border.as_ref().map(|b| b.stored().into()),
+            border_color: rgb(&self.border_color),
             ..Default::default()
         }
     }
@@ -505,12 +510,6 @@ impl CondDxf {
             Err(refuse(cli::CODE_INVALID_OPERATION, field, err.to_string()).into())
         })
     }
-}
-
-/// upper returns p in upper case, None for None (RRGGBB colours compare
-/// as cellfmt shows them).
-pub(crate) fn upper(p: Option<&str>) -> Option<String> {
-    p.map(|c| gostd::strings::to_upper(rgb(c)))
 }
 
 /// replacedWritable refuses replacing a rule the tool cannot write back:

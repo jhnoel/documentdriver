@@ -6,15 +6,15 @@ use gostd::strings::equal_fold;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
-use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
-use xlsx_ops::{Unit, UnitKind};
+use xlsx_model::{REF_NAME, REF_TABLE, Ref, Shows, parse_ref};
+use xlsx_ops::{Lines, Unit, UnitKind};
 use xlsx_read::{
-    BookReader, CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions,
-    RangesRequest, SheetEntry, TableEntry, WorkbookResult,
+    BookReader, CellsReader, CellsRequest, CommentEntry, DEFAULT_LIMIT, NameEntry,
+    Options as ReadOptions, RangeRead, RangeRequest, SheetEntry, TableEntry, WorkbookResult,
 };
 
 /// read_options are the options of apply's read-backs, which show no base.
-fn read_options() -> ReadOptions {
+pub(crate) fn read_options() -> ReadOptions {
     ReadOptions {
         skip_base: true,
         ..ReadOptions::default()
@@ -24,21 +24,29 @@ fn read_options() -> ReadOptions {
 /// finishUnits fills res.Changed from res.Units, read back from data (the
 /// package as the plan leaves it): a range as {"id", "cells"} with cells
 /// as read --range shows them in the cells view (at most read.DefaultLimit
-/// cells; a cut range adds read's "truncated"); a sheet as {"id",
-/// "formulas_adjusted"}; a name as {"id"} and read --kind names' entry
-/// fields; a table as {"id"} and read's tables entry fields; with
-/// res.ChangedIDs beside res.Changed as each unit's id.
+/// cells; a cut range adds read's "truncated") and the lists of read --range
+/// the operations changed (Unit.Shows); a sheet as {"id"}, its entry in
+/// read's summary and "formulas_adjusted"; a name as {"id"} and read
+/// --kind names' entry fields; a table as {"id"} and read's tables entry
+/// fields; the workbook's properties as {"id":"document"} and those of
+/// read's that input has otherwise; a sheet or scoped name a rename moved has also "was" (Origins::was);
+/// with res.ChangedIDs beside res.Changed as each unit's id. A range
+/// inside another is part of that one's entry (join_ranges), and the entries are
+/// in the document's order (Places).
 /// A unit read cannot show (a range on a sheet the plan later
 /// deleted, a name a later op deleted) is left out. The workbook is read
 /// once for names and tables and once for the ranges (CellsReader::ranges:
 /// one scan of each sheet for all its ranges, up to their last row, lexing
 /// the rows after it, since the gate has scanned the output in full).
-pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<()> {
-    res.changed = Vec::with_capacity(res.units.len());
-    res.changed_ids = Vec::with_capacity(res.units.len());
+pub(crate) fn finish_units(
+    res: &mut ApplyResult,
+    data: &Rc<Vec<u8>>,
+    input: &Rc<Vec<u8>>,
+    org: &Origins,
+) -> Result<()> {
+    join_ranges(&mut res.units);
     let read = OnceCell::new();
     let opt = read_options();
-    let ranges = CellsReader::new(data, &opt);
     let book = || -> Result<&WorkbookResult> {
         if let Some(wb) = read.get() {
             return Ok(wb);
@@ -46,29 +54,38 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<
         let wb = xlsx_read::workbook(data, &opt)?;
         Ok(read.get_or_init(|| wb))
     };
+    let first = res.units.first().map(|u| u.sheet.clone());
+    let elsewhere = |u: &Unit| u.kind != UnitKind::UnitRange || Some(&u.sheet) != first.as_ref();
+    if res.units.len() > 1 {
+        let wb = if res.units.iter().any(elsewhere) {
+            Some(book()?)
+        } else {
+            None
+        };
+        let places = Places::new(wb);
+        res.units.sort_by_cached_key(|u| places.of(&u.id));
+    }
+    res.changed = Vec::with_capacity(res.units.len());
+    res.changed_ids = Vec::with_capacity(res.units.len());
+    let ranges = CellsReader::new(data, &opt);
     let mut names = None;
     let mut shown_ranges: Vec<Option<RawMessage>> = vec![None; res.units.len()];
     let is_range = |&i: &usize| res.units[i].kind == UnitKind::UnitRange;
     let places: Vec<usize> = (0..res.units.len()).filter(is_range).collect();
-    let ids: Vec<&str> = places.iter().map(|&i| res.units[i].id.as_str()).collect();
-    ranges.ranges(
-        &ids,
-        RangesRequest {
-            limit: DEFAULT_LIMIT,
-            hyperlinks: false,
-        },
-        |i, read| {
-            if let Ok(c) = read {
-                let unit = RangeUnit {
-                    id: ids[i].into(),
-                    cells: c.cells,
-                    truncated: c.truncated,
-                };
-                shown_ranges[places[i]] = Some(RawMessage(cli::marshal(&unit)?));
-            }
-            Ok(())
-        },
-    )?;
+    let request = |&i: &usize| RangeRequest {
+        at: &res.units[i].id,
+        shows: res.units[i].shows,
+    };
+    let asked: Vec<RangeRequest> = places.iter().map(request).collect();
+    let comments = Comments::read(data, &opt, &res.units);
+    ranges.ranges(&asked, DEFAULT_LIMIT, |i, read| {
+        if let Ok(read) = read {
+            let unit = &res.units[places[i]];
+            let shown = RangeUnit::new(unit, read, &comments)?;
+            shown_ranges[places[i]] = Some(RawMessage(cli::marshal(&shown)?));
+        }
+        Ok(())
+    })?;
     drop(ranges);
     for (u, range) in res.units.iter().zip(shown_ranges) {
         let id = u.id.clone();
@@ -79,10 +96,16 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<
                 };
                 shown.0
             }
-            UnitKind::UnitSheet => cli::marshal(&SheetUnit {
-                id,
-                formulas_adjusted: u.formulas_adjusted,
-            })?,
+            UnitKind::UnitSheet => {
+                let Some(entry) = book()?.sheets.iter().find(|e| e.id == id) else {
+                    continue;
+                };
+                cli::marshal(&SheetUnit {
+                    sheet_entry: entry.clone(),
+                    was: org.was(&id).unwrap_or_default(),
+                    formulas_adjusted: u.formulas_adjusted,
+                })?
+            }
             UnitKind::UnitName => {
                 let names = match &mut names {
                     Some(names) => names,
@@ -92,9 +115,20 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<
                     continue;
                 };
                 cli::marshal(&NameUnit {
+                    was: org.was(&id).unwrap_or_default(),
                     id,
                     name_entry: e.clone(),
                 })?
+            }
+            UnitKind::UnitDocument => {
+                let was = xlsx_read::workbook(input, &opt)?.properties;
+                let mut properties = book()?.properties.clone();
+                // The time of the save is every changing plan's, not a change of this one.
+                properties.retain(|k, v| *k != "modified" && was.get(k) != Some(v));
+                if properties.is_empty() {
+                    continue;
+                }
+                cli::marshal(&DocumentUnit { id, properties })?
             }
             UnitKind::UnitTable => {
                 let Some(t) = find_table(&book()?.tables, &u.id) else {
@@ -112,20 +146,157 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<
     Ok(())
 }
 
-#[derive(Clone, godrive::ToJson)]
+/// join_ranges leaves out of units every range that lies inside another one
+/// whose cells its entry shows whole, and lists there what the one left out
+/// shows: so a cell set twice, or set and formatted with its range, is listed
+/// once. A range reported only for a link (Unit.Link) joins only its like.
+/// Ranges that overlap without one holding the other stay.
+fn join_ranges(units: &mut Vec<Unit>) {
+    let mut order: Vec<usize> = (0..units.len())
+        .filter(|&i| units[i].kind == UnitKind::UnitRange && units[i].shows.has(Shows::CELLS))
+        .collect();
+    let area = |u: &Unit| (u.r2 - u.r1 + 1) * (u.c2 - u.c1 + 1);
+    // In this order a range comes after every one that holds it.
+    order.sort_by_cached_key(|&i| {
+        let u = &units[i];
+        (u.sheet.clone(), u.link, u.r1, -area(u), u.c1)
+    });
+    let mut gone = vec![false; units.len()];
+    // The ranges that can still hold one that comes.
+    let mut open: Vec<usize> = Vec::new();
+    for i in order {
+        let u = units[i].clone();
+        open.retain(|&k| {
+            let o = &units[k];
+            o.sheet == u.sheet && o.link == u.link && o.r2 >= u.r1
+        });
+        let holds = |&&k: &&usize| {
+            let o = &units[k];
+            o.c1 <= u.c1 && u.c2 <= o.c2 && u.r2 <= o.r2
+        };
+        match open.iter().find(holds).copied() {
+            Some(k) => {
+                units[k].shows = units[k].shows.or(u.shows);
+                gone[i] = true;
+            }
+            None if area(&u) > 1 && area(&u) <= DEFAULT_LIMIT => open.push(i),
+            None => {}
+        }
+    }
+    let mut gone = gone.into_iter();
+    units.retain(|_| !gone.next().unwrap_or_default());
+}
+
+/// Comments are the comments of the sheets on which an operation changed one.
+#[derive(Default)]
+struct Comments(HashMap<String, Vec<(i64, i64, CommentEntry)>>);
+
+impl Comments {
+    /// read reads from data those of the sheets of units that show comments.
+    /// A sheet whose comments cannot be read has none here.
+    fn read(data: &Rc<Vec<u8>>, opt: &ReadOptions, units: &[Unit]) -> Comments {
+        let mut found = Comments::default();
+        let mut book = BookReader::new(data, opt);
+        for u in units.iter().filter(|u| u.shows.has(Shows::COMMENTS)) {
+            if found.0.contains_key(&u.sheet) {
+                continue;
+            }
+            let read = book.comments(&u.sheet).map(|c| c.comments);
+            let placed = read.unwrap_or_default().into_iter().filter_map(|c| {
+                let r = parse_ref(&c.at).ok()?;
+                let (row, col, ..) = r.range.bounds();
+                Some((row, col, c))
+            });
+            let mut placed: Vec<_> = placed.collect();
+            placed.sort_by_key(|&(row, col, _)| (row, col));
+            found.0.insert(u.sheet.clone(), placed);
+        }
+        found
+    }
+
+    /// within are those on the cells of u.
+    fn within(&self, u: &Unit) -> Vec<CommentEntry> {
+        let Some(all) = self.0.get(&u.sheet) else {
+            return Vec::new();
+        };
+        let from = all.partition_point(|c| c.0 < u.r1);
+        let to = all.partition_point(|c| c.0 <= u.r2);
+        let inside = all[from..to].iter().filter(|c| u.c1 <= c.1 && c.1 <= u.c2);
+        inside.map(|c| c.2.clone()).collect()
+    }
+}
+
+/// RangeUnit is the entry of a range: what of read --range its operations
+/// changed. A list that is there and empty says that the range has none now.
+#[derive(Clone, Default, godrive::ToJson)]
 pub(crate) struct RangeUnit {
     #[tag(json = "id")]
     pub id: String,
-    #[tag(json = "cells")]
-    pub cells: Rc<xlsx_read::CellMap>,
+    #[tag(json = "cells,omitempty")]
+    pub cells: Option<Rc<xlsx_read::CellMap>>,
+    #[tag(json = "merges,omitempty")]
+    pub merges: Option<Vec<String>>,
+    #[tag(json = "hyperlinks,omitempty")]
+    pub hyperlinks: Option<Vec<xlsx_read::HyperlinkEntry>>,
+    #[tag(json = "validations,omitempty")]
+    pub validations: Option<Vec<xlsx_read::ValidationEntry>>,
+    #[tag(json = "conditional_formats,omitempty")]
+    pub conditional_formats: Option<Vec<xlsx_read::CondFormatEntry>>,
+    #[tag(json = "auto_filter,omitempty")]
+    pub auto_filter: Option<RawMessage>,
+    #[tag(json = "comments,omitempty")]
+    pub comments: Option<Vec<CommentEntry>>,
+    #[tag(json = "styles,omitempty")]
+    pub styles: Option<Vec<xlsx_read::StyleRegion>>,
+    #[tag(json = "columns,omitempty")]
+    pub columns: Option<Vec<xlsx_read::ColumnEntry>>,
+    #[tag(json = "rows,omitempty")]
+    pub rows: Option<Vec<xlsx_read::RowEntry>>,
+    #[tag(json = "hidden,omitempty")]
+    pub hidden: Option<Vec<String>>,
     #[tag(json = "truncated,omitempty")]
     pub truncated: Option<cli::Truncated>,
 }
 
+impl RangeUnit {
+    /// new is the entry of u, which read and comments show. A sheet whose
+    /// filter went has an empty one, as the lists that are empty.
+    fn new(u: &Unit, read: RangeRead, comments: &Comments) -> Result<RangeUnit> {
+        let has = |shows| u.shows.has(shows);
+        let sizes = |lines| has(Shows::SIZES) && u.lines == lines;
+        let auto_filter = match &read.auto_filter {
+            _ if !has(Shows::AUTO_FILTER) => None,
+            Some(filter) => Some(cli::marshal(filter)?),
+            None => Some("{}".into()),
+        };
+        Ok(RangeUnit {
+            id: u.id.clone(),
+            cells: has(Shows::CELLS).then_some(read.cells),
+            merges: has(Shows::MERGES).then_some(read.merges),
+            hyperlinks: has(Shows::HYPERLINKS).then_some(read.hyperlinks),
+            validations: has(Shows::VALIDATIONS).then_some(read.validations),
+            conditional_formats: has(Shows::CONDITIONAL_FORMATS)
+                .then_some(read.conditional_formats),
+            auto_filter: auto_filter.map(RawMessage),
+            comments: has(Shows::COMMENTS).then(|| comments.within(u)),
+            styles: has(Shows::STYLES).then_some(read.styles),
+            columns: sizes(Lines::Columns).then_some(read.columns),
+            rows: sizes(Lines::Rows).then_some(read.rows),
+            hidden: has(Shows::SIZES).then_some(read.hidden),
+            truncated: read.truncated,
+        })
+    }
+}
+
+/// SheetUnit is the entry of a sheet: read's, and how many of its formulas
+/// were adjusted.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct SheetUnit {
-    #[tag(json = "id")]
-    pub id: String,
+    #[tag(embed)]
+    pub sheet_entry: SheetEntry,
+    /// Was is the address the input had it at, when a rename changed it.
+    #[tag(json = "was,omitempty")]
+    pub was: String,
     #[tag(json = "formulas_adjusted")]
     pub formulas_adjusted: i64,
 }
@@ -142,8 +313,22 @@ pub(crate) struct TableUnit {
 pub(crate) struct NameUnit {
     #[tag(json = "id")]
     pub id: String,
+    /// Was is the address the input had it at, when a rename of its sheet
+    /// changed it.
+    #[tag(json = "was,omitempty")]
+    pub was: String,
     #[tag(embed)]
     pub name_entry: xlsx_read::NameEntry,
+}
+
+/// DocumentUnit is the entry of the workbook's own settings: those that
+/// changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+pub(crate) struct DocumentUnit {
+    #[tag(json = "id")]
+    pub id: String,
+    #[tag(json = "properties")]
+    pub properties: std::collections::BTreeMap<&'static str, String>,
 }
 
 /// nameKey is a defined name's lookup key: the simple case folds of its
@@ -253,6 +438,7 @@ pub(crate) fn drop_unread(
                 cli::marshal(&NameUnit {
                     id: id.into(),
                     name_entry: e.clone(),
+                    ..NameUnit::default()
                 })
             }),
             None => None,
@@ -282,20 +468,24 @@ pub(crate) fn with_moved(mut remade: BTreeSet<String>, units: &[Unit]) -> BTreeS
 /// exactly as in output (R1: changed lists what the input lacked or reads
 /// differently): a range listed only for a hyperlink location
 /// (ops.Unit.Link), compared by its cells and hyperlinks (linkRange),
-/// and a sheet, compared by everything read shows of it (sheetRead). A
+/// and a sheet, compared by everything read shows of it (sheetRead) and by
+/// the sheet before it. A
 /// sheet renamed there and back, or whose references to such a sheet
-/// were rewritten there and back, reads as it did. Only those units are
+/// were rewritten there and back, reads as it did. One with another name than
+/// in the input stays. Only those units are
 /// read, each once in each package; a unit either package cannot show
 /// reads differently.
 pub(crate) fn drop_same_reads(
     res: &mut ApplyResult,
     input: &Rc<Vec<u8>>,
     output: &Rc<Vec<u8>>,
+    org: &Origins,
 ) -> Result<()> {
-    let units = res
-        .units
-        .iter()
-        .filter(|u| u.kind == UnitKind::UnitRange && u.link || u.kind == UnitKind::UnitSheet);
+    let units = res.units.iter().filter(|u| match u.kind {
+        UnitKind::UnitRange => u.link,
+        UnitKind::UnitSheet => org.was(&u.id).is_none(),
+        _ => false,
+    });
     let kinds: HashMap<String, UnitKind> = units.map(|u| (u.id.clone(), u.kind)).collect();
     if kinds.is_empty() {
         return Ok(());
@@ -317,11 +507,22 @@ pub(crate) fn drop_same_reads(
         .map(String::as_str)
         .filter(|id| kinds.get(*id) == Some(&UnitKind::UnitSheet))
         .collect();
-    let (was, now) = (
-        shown_sheets(input, &sheets)?,
-        shown_sheets(output, &sheets)?,
-    );
-    let mut same_sheets = was.iter().zip(&now).map(|(a, b)| a.is_some() && a == b);
+    let (was, before) = shown_sheets(input, &sheets)?;
+    let (now, after) = shown_sheets(output, &sheets)?;
+    // The sheet each one comes after, of those both have.
+    let place = |order: &[String], other: &[String]| -> HashMap<String, String> {
+        let other: BTreeSet<&String> = other.iter().collect();
+        let mut last = String::new();
+        let both = order.iter().filter(|id| other.contains(id));
+        both.map(|id| (id.clone(), std::mem::replace(&mut last, id.clone())))
+            .collect()
+    };
+    let (before, after) = (place(&before, &after), place(&after, &before));
+    let same = |((a, b), id): ((&Option<String>, &Option<String>), &&str)| {
+        a.is_some() && a == b && before.get(*id) == after.get(*id)
+    };
+    let same: Vec<bool> = was.iter().zip(&now).zip(&sheets).map(same).collect();
+    let mut same_sheets = same.into_iter();
     keep_changed(res, |id, _| {
         Ok(match kinds.get(id) {
             None => true,
@@ -337,11 +538,9 @@ pub(crate) fn drop_same_reads(
 fn shown_links(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> {
     let mut shown = vec![None; ids.len()];
     let opt = read_options();
-    let req = RangesRequest {
-        limit: DEFAULT_LIMIT,
-        hyperlinks: true,
-    };
-    CellsReader::new(data, &opt).ranges(ids, req, |i, read| {
+    let shows = Shows::CELLS.or(Shows::HYPERLINKS);
+    let asked: Vec<_> = ids.iter().map(|&at| RangeRequest { at, shows }).collect();
+    CellsReader::new(data, &opt).ranges(&asked, DEFAULT_LIMIT, |i, read| {
         if let Ok(c) = read {
             let range = LinkRange {
                 cells: c.cells,
@@ -358,15 +557,16 @@ fn shown_links(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> 
 /// shown_sheets returns, for each sheet of ids, the hash of what read shows
 /// of it in data (sheetRead), and None when it cannot show it (a sheet data
 /// lacks or cannot read). It opens the package once, beside its summary,
-/// and holds one sheet of it at a time.
-fn shown_sheets(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> {
+/// and holds one sheet of it at a time. With them come the addresses of all
+/// sheets of data, in order.
+fn shown_sheets(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<(Vec<Option<String>>, Vec<String>)> {
     let mut shown = vec![None; ids.len()];
     if ids.is_empty() {
-        return Ok(shown);
+        return Ok((shown, Vec::new()));
     }
     let opt = read_options();
     let Ok(wb) = xlsx_read::workbook(data, &opt) else {
-        return Ok(shown); // an unreadable package reads differently
+        return Ok((shown, Vec::new())); // an unreadable package reads differently
     };
     let mut entries = HashMap::new();
     for e in &wb.sheets {
@@ -378,7 +578,7 @@ fn shown_sheets(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>>
             *shown = Some(cli::hash(&cli::marshal(&sheet)?));
         }
     }
-    Ok(shown)
+    Ok((shown, wb.sheets.iter().map(|e| e.id.clone()).collect()))
 }
 
 /// read_sheet returns sheetRead of the sheet of summary entry e in book's
@@ -390,13 +590,10 @@ fn read_sheet(book: &mut BookReader, e: &SheetEntry) -> Option<SheetRead> {
         ..Default::default()
     };
     let mut cells = book.cells(&req).ok()?;
-    cells.values_stale = false; // the package's, not the sheet's; so is base, which is not read
-    let cm = book.comments(&e.name).ok()?;
+    cells.hazards = Vec::new(); // the package's, not the sheet's; so is base, which is not read
     Some(SheetRead {
         entry: e.clone(),
         cells: Some(cells),
-        comments: cm.comments,
-        comment_notes: cm.notes,
     })
 }
 
@@ -415,22 +612,73 @@ pub(crate) struct LinkRange {
 
 /// sheetRead is what dropSameReads compares of a sheet: its summary
 /// entry, read --sheet with --detail styles and no limit (without the
-/// package's base and values_stale), and read --kind comments --sheet.
+/// package's base and hazards).
 #[derive(Clone, Default, godrive::ToJson)]
 pub(crate) struct SheetRead {
     #[tag(json = "entry")]
     pub entry: xlsx_read::SheetEntry,
     #[tag(json = "cells")]
     pub cells: Option<xlsx_read::CellsResult>,
-    #[tag(json = "comments")]
-    pub comments: Vec<xlsx_read::CommentEntry>,
-    #[tag(json = "comment_notes")]
-    pub comment_notes: Vec<xlsx_model::Note>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A range inside another is part of its entry, with what it shows;
+    /// ranges that only overlap, one past the cells an entry shows, a run of
+    /// columns without cells and one listed for a link stay.
+    #[test]
+    fn ranges_inside_others() {
+        let range = |sheet: &str, r1, c1, r2, c2, shows| {
+            let mut u = Unit {
+                kind: UnitKind::UnitRange,
+                sheet: sheet.into(),
+                r1,
+                c1,
+                r2,
+                c2,
+                shows,
+                ..Unit::default()
+            };
+            u.id = u.range_id();
+            u
+        };
+        let cells = Shows::CELLS;
+        let link = Unit {
+            link: true,
+            ..range("S", 1, 1, 1, 1, cells)
+        };
+        let sizes = Unit {
+            lines: Lines::Columns,
+            ..range("S", 1, 2, 1048576, 2, Shows::SIZES)
+        };
+        let mut units = vec![
+            range("S", 2, 2, 2, 2, cells.or(Shows::COMMENTS)),
+            range("S", 1, 1, 3, 3, cells),
+            range("S", 3, 3, 4, 4, cells),
+            range("T", 2, 2, 2, 2, cells),
+            range("S", 1, 2, 3, 3, cells.or(Shows::STYLES)),
+            range("U", 1, 1, 10001, 1, cells),
+            range("U", 5, 1, 5, 1, cells),
+            link,
+            sizes,
+        ];
+        join_ranges(&mut units);
+        let ids: Vec<&str> = units.iter().map(|u| u.id.as_str()).collect();
+        let want = [
+            "S!A1:C3",
+            "S!C3:D4",
+            "T!B2",
+            "U!A1:A10001",
+            "U!A5",
+            "S!A1",
+            "S!B1:B1048576",
+        ];
+        assert_eq!(ids, want);
+        let shows = cells.or(Shows::COMMENTS).or(Shows::STYLES);
+        assert_eq!(units[0].shows, shows);
+    }
 
     fn name(name: &str, scope: &str, refers_to: &str) -> NameEntry {
         NameEntry {
@@ -480,6 +728,7 @@ mod tests {
         let got = cli::marshal(&NameUnit {
             id: "name:Tax".into(),
             name_entry: name("Tax", "workbook", "=1"),
+            ..NameUnit::default()
         })
         .unwrap();
         assert_eq!(

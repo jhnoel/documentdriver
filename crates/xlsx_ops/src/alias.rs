@@ -80,7 +80,8 @@ mod tests {
         assert_eq!(
             alias_of(&SheetAdd {
                 name: "N".into(),
-                as_: Some("n".into())
+                as_: Some("n".into()),
+                ..SheetAdd::default()
             }),
             "n"
         );

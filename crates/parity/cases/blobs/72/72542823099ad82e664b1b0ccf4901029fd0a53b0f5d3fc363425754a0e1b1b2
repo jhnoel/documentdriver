@@ -1,0 +1,95 @@
+docx reads and edits Word documents: text, tables, sections, comments,
+tracked changes and equations. It leaves everything it did not target untouched.
+
+usage: documentdriver docx <command> [arguments]
+
+commands:
+  read     show the document, or one kind of thing in it
+  find     list the paragraphs whose text contains the query
+  apply    apply a plan of operations, all or nothing
+  diff     show what turns one document into the other
+  validate list every fault in the document
+  xml      list the parts, or print the XML of a part, a paragraph or a table
+  create   make a new document from HTML
+  help     help [<command>|aliases|html|ops|schema|<op>]...
+
+How to work:
+  1. documentdriver docx read in.docx
+     shows the document and the address of everything in it.
+  2. Write plan.json: {"ops": [...]}, the operations in order. One plan can
+     hold every change; an operation that makes something names it with
+     "as", and later ones write $name for it.
+  3. documentdriver docx apply in.docx plan.json --dry-run
+     checks the plan and shows what it would change. An error names the
+     field at fault (ops[2].at) and what it takes.
+  4. documentdriver docx apply in.docx plan.json -o out.docx
+     writes the result. Without -o the document is replaced.
+  5. The result's changed shows each thing as it is now, and hazards what is
+     wrong with the document. Compare them with what was asked.
+
+Addresses are the ids read shows: 0A1B2C3D (a paragraph), table:1,
+table:1/row:2, table:1/row:2/cell:1, section:final, comment:0. A paragraph's
+id stays when others are added or removed; table:2 and row:3 are places in
+the document as it was read.
+
+What was asked, and what does it:
+  change words, a date, a price        text.replace
+  rewrite a paragraph                  paragraph.replace
+  add a paragraph, heading, list item  paragraph.insert
+  remove a paragraph                   paragraph.delete
+  bold, colour, size, highlight        text.format
+  heading, alignment, spacing          paragraph.format
+  make a list, change its numbers      list.set
+  add a table                          table.insert
+  add or remove a table's rows         row.insert, row.delete
+  fill, borders, merged cells          cell.format, table.format, cell.merge
+  comment, answer, resolve             comment.add, comment.reply, comment.set_status
+  accept or reject tracked changes     revision.accept, revision.reject
+  header, footer, page number          header.set, footer.set
+  margins, paper, landscape            section.set_margins, section.set_layout
+  title, author, keywords              document.set_properties
+  a new document                       create
+  what changed between two files       diff
+
+Example: change a term as a tracked change, and say why in a comment
+  documentdriver docx find in.docx "30 days"
+  documentdriver docx apply in.docx plan.json -o out.docx
+with this plan.json:
+  {"author": "Ada", "change_mode": "track", "ops": [
+    {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"},
+    {"op": "comment.add", "at": "0A1B2C3D", "select": "45 days",
+     "text": "Agreed on Monday."}
+  ]}
+
+Example: add a paragraph and a table, without tracking
+  documentdriver docx apply in.docx plan.json -o out.docx
+with this plan.json:
+  {"change_mode": "direct", "ops": [
+    {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "as": "intro",
+     "html": "<p>The prices are <b>fixed</b> for a year:</p>"},
+    {"op": "table.insert", "at": "$intro", "position": "after", "as": "prices",
+     "rows": 2, "columns": 2, "cells": [["Item", "Price"], ["Paper", "12.00"]]},
+    {"op": "cell.format", "at": "$prices/row:1/cell:1", "format": {"fill": "#DDEBF7"}}
+  ]}
+
+Easily got wrong:
+  - Every plan states change_mode, "track" or "direct"; one that tracks or
+    comments also states author. Track when the reader is to see the changes.
+  - select is text of one paragraph, exactly as it reads after the changes
+    made so far. When it is there more than once, add occurrence (from 1) or
+    "all": true.
+  - text.replace takes plain text in with, and keeps the formatting; to
+    replace with formatted content use text.insert or paragraph.replace.
+  - In a plan a list item is a paragraph: next to another item, paragraph.insert
+    with the bare text as html makes one more; list.set makes a list of
+    paragraphs. <ul><li> is for create.
+  - Colours are #RRGGBB in upper case, lengths are points (72 to an inch).
+
+Where to go next:
+  documentdriver docx help ops        every operation with its fields, one line each
+  documentdriver docx help <op>       one operation: its fields and what it refuses
+  documentdriver docx help <command>  one command and its flags
+
+documentdriver docx --version prints the tool, its release and the formats.
+A command prints one JSON result on stdout; on failure one errors object
+on stderr and exit 1 (2 for a wrong command line).

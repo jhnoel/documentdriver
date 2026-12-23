@@ -200,12 +200,14 @@ impl<W: io::Write> Writer<W> {
     }
 
     /// Starts an entry whose content is written as it is: already
-    /// compressed, with the sizes and CRC-32 of the header.
+    /// compressed, with the sizes and CRC-32 of the header. A directory's
+    /// name does not keep the content its header states from being written.
     pub fn create_raw(&mut self, mut fh: FileHeader) -> Result<()> {
         self.close_entry()?;
         fh.compressed_size = cap32(fh.compressed_size64);
         fh.uncompressed_size = cap32(fh.uncompressed_size64);
-        let entry = if fh.is_dir() { Entry::Dir } else { Entry::Raw };
+        let empty_dir = fh.is_dir() && fh.compressed_size64 == 0;
+        let entry = if empty_dir { Entry::Dir } else { Entry::Raw };
         self.start(fh, true, entry)
     }
 

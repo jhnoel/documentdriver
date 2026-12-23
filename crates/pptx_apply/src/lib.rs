@@ -12,19 +12,23 @@
 
 mod apply;
 mod copies;
-mod table_equations;
+mod table_lines;
 
 pub use apply::*;
 pub(crate) use copies::*;
-pub use plan::hazards_help;
-pub(crate) use table_equations::*;
+pub use plan::{hazards_help, not_replaceable_help};
+pub(crate) use table_lines::*;
 
+#[cfg(test)]
+mod changed_test;
 #[cfg(test)]
 mod corpus_test;
 #[cfg(test)]
 mod deck_test;
 #[cfg(test)]
 mod field_test;
+#[cfg(test)]
+mod glue_test;
 #[cfg(test)]
 mod laws_cross_test;
 #[cfg(test)]
@@ -50,6 +54,8 @@ mod laws_slide_duplicate_test;
 #[cfg(test)]
 mod laws_slide_test;
 #[cfg(test)]
+mod laws_table_add_test;
+#[cfg(test)]
 mod laws_table_shape_test;
 #[cfg(test)]
 mod laws_table_test;
@@ -60,11 +66,15 @@ mod laws_text_ops_test;
 #[cfg(test)]
 mod laws_text_test;
 #[cfg(test)]
+mod names_test;
+#[cfg(test)]
 mod read_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod slide_ids_test;
+#[cfg(test)]
+mod stored_test;
 #[cfg(test)]
 #[path = "../../opc/src/testdeck_test.rs"]
 mod testdeck_test;

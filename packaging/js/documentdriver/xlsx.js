@@ -9,11 +9,19 @@ export const { Document, open, help, create, createDryRun } = /** @type {any} */
 Show the workbook, or the cells of a sheet or range.
 
 Returns JSON. With neither \`sheet\` nor \`range\`: the workbook summary, sheets
-(id, name, state, stored dimension, tables), defined names, tables and notes.
-With \`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by
-address ("B2": 1200), with the range read, the sheet's used range, merges, and
-hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is
-not hidden; only rows and columns marked hidden are listed.
+(id, name, state, stored dimension, freeze, tables), names (name, scope,
+refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
+and notes. freeze is the first cell that scrolls, left out when nothing is
+frozen; comments is how many a sheet has, left out when none. With
+\`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by address
+("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+hidden; only rows and columns marked hidden are listed. hyperlinks,
+validations and conditional_formats are those that meet the range, whole, each
+with at and the fields of the operation that sets it; auto_filter is the
+sheet's filter when it meets the range; comments are those on its cells, as
+\`kind: "comments"\` shows them. A chartsheet, dialog or macro sheet has no
+cells, and a note.
 
 \`view: "cells"\` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
 v is the value the file stored, left out when it stored none. \`view: "values"\`
@@ -29,17 +37,26 @@ cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
 own cell included, also have "array":"cse", and those of a data table
 "array":"data_table".
 
-At most \`limit\` cells (default 10000; 0 is no limit), cut at a whole row: a
-cut read has truncated.next, the range to read next. values_stale says the
-workbook asks Excel to recalculate when it opens, so stored values may be out
-of date; read never calculates. \`detail: "styles"\` adds styles: rectangles of
-stored cells that share a format, each
-{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
-sending one back as range.format changes nothing. Default fields are left out;
-a format these fields cannot show (a theme colour, a pattern fill, edges that
-differ, a row's or column's own format) is left out with a note.
-\`xlsx.help("values")\` lists the value forms. Every result starts with base,
-the file's hash, and has notes: what could not be read or shown. Read never
+\`kind: "comments"\` returns {"comments"}: at, author and text of each, with
+threaded and replies for a threaded comment.
+
+At most \`limit\` cells (default 10000; 0 is no limit), cut at a whole row, and
+at most 64 MiB: a cut read has truncated.next, the range to read next, and a
+note. A first row longer than the limit is read whole; one past 64 MiB is
+operation_failed. merges are shown whole, hidden only within the range.
+hazards has stale_values when the workbook asks Excel to recalculate when it
+opens, so stored values may be out of date; read never calculates.
+\`detail: "styles"\` adds styles: rectangles of stored cells that share a
+format, each {"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in
+range.format's fields, so sending one back as range.format changes nothing.
+Default fields are left out; a format these fields cannot show (a theme
+colour, a pattern fill, edges that differ, a row's or column's own format) is
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in characters)
+and rows ({"at":"Budget!5:7","height":30}, in points) are the widths and
+heights set by hand, in column.format's and row.format's fields; one Excel
+sizes by itself is not listed. \`xlsx.help("values")\` lists the value forms.
+Every result starts with base, the file's hash, and has notes
+({"at","reason"}, at most 1,000): what could not be read or shown. Read never
 writes.
 
 options:
@@ -56,7 +73,8 @@ options:
       names and tables; comments: every cell comment, with \`sheet\` one
       sheet's)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
-      cells' formats in range.format's fields
+      cells' formats in range.format's fields, and columns and rows, the
+      widths and heights set by hand
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, sheet?, view?, limit? })
@@ -65,12 +83,21 @@ List the cells whose value or formula contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per cell whose value
 (\`view: "values"\`, the default) or formula (\`view: "formulas"\`) contains the
-query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
-formula as "=..."). Values match as read returns them: numbers in their
-shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
-booleans as true and false, errors as #N/A. The empty query matches every cell
-with a value (or formula). At most \`limit\` matches (default 10000; 0 is no
-limit); a cut search has truncated.after, the last cell matched.
+query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
+was found in, and the value as read shows it (a formula as "=..."). A match
+with not_replaceable is one text.replace refuses, and why:
+  formula       a formula's result, or with \`view: "formulas"\` the formula
+  not_text      a number, boolean, date, time or error
+  table_header  in the header row of a table
+  rich_text     a cell whose text has parts with formats of their own
+
+Values match as read returns them: numbers in their shortest form (1200, 0.5),
+dates and times as their ISO text (2024-03-01), booleans as true and false,
+errors as #N/A. The empty query matches every cell with a value (or formula).
+At most \`limit\` matches (default 10000; 0 is no limit); a cut search has
+truncated.after, the last cell matched, and a note. Exactly \`limit\` matches
+are not cut. A search also stops at 64 MiB of output. Hidden sheets are
+searched.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -95,7 +122,8 @@ parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
 The plan envelope has ops, and optionally base (the hash read shows) and
-contract. A plan that fails changes nothing.
+author (the name comments are by; required when the plan adds one). A plan
+that fails changes nothing.
 
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
@@ -104,25 +132,52 @@ with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
 a call with \`recalc\` is refused (operation_failed), and fullCalcOnLoad and the
 stale_values hazard still apply.
 
+changed has one unit for each thing the plan changed, at its address in the
+saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
+truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+validations, conditional_formats, auto_filter, comments, styles; an empty
+list, or an empty auto_filter, says there is none now); rows and columns that
+got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+sheet, a name and a table as read lists them, with an id, a sheet also with
+formulas_adjusted; the workbook's properties that changed,
+{"id":"document","properties"}. A sheet that was renamed, and a name that
+belongs to it, has also was, its old address; deleted does not list it.
+Comments, hyperlinks, validations, merges, conditional formats and filters
+have no address of their own: one that was removed is missing from the entry
+of its cells, and deleted lists only sheets, names, tables, rows and columns
+(a deleted sheet stands for what was on it). Both lists are in the workbook's
+order, a sheet before what is on it. A range inside another one listed is part
+of that entry, and everything is shown as the plan leaves it. What a later
+operation deleted is left out, and a plan that changes nothing has "changed":
+[]. aliases gives the address of each sheet a plan named with as (sheet.add,
+sheet.duplicate); $name follows its sheet through renames. A VBA project is
+copied as it is.
+
+An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
+in the name doubled), has no $, and is not name: or a table's range.
+Operations run in order: after a row.insert the next operation sees the new
+row numbers.
+
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a
 part name or "document"; new is true when the plan made the hazard, false when
-the input had it.
-  stale_values   at "document": stored results of formulas may be out of date
-                 until Office opens the file and recalculates
-  ref_error      at the cell or name: a delete turned a reference in its
-                 formula into #REF!
-  dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
-                 control: its link still names a sheet the plan deleted
-  defect         a fault the input already had in a part the plan touched; a
-                 plan that would add one is refused (invalid_output)
-                 schema     an element or value the format's schema does not
-                            allow there
-                 xml        a part that is not well-formed XML
-                 integrity  an id, name, count or reference that does not
-                            agree with the rest
-                 package    a part, content type or relationship that is
-                            missing or wrong
+the input had it. read lists those marked (read) too, without new.
+  stale_values    (read) at "document": stored results of formulas may be out
+                  of date until Office opens the file and recalculates
+  dead_reference  a formula, a link or a form control still names a shape,
+                  page or sheet the plan deleted; at is the object or cell
+                  that names it, or the sheet of a drawing or form control
+  ref_error       at the cell or name: a delete turned a reference in its
+                  formula into #REF!
+  defect          a fault the input already had in a part the plan touched; a
+                  plan that would add one is refused (invalid_output)
+                  schema     an element or value the format's schema does not
+                             allow there
+                  xml        a part that is not well-formed XML
+                  integrity  an id, name, count or reference that does not
+                             agree with the rest
+                  package    a part, content type or relationship that is
+                             missing or wrong
 
 \`xlsx.help("ops")\` lists the operations; \`xlsx.help("values")\` lists the cell
 value forms.
@@ -148,7 +203,10 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given.
+when one is given (a plan of apply's form, without base).
+
+The result has dry_run, saved and new_base (the new file's hash); with a plan
+also its aliases, changed, deleted and hazards, as apply returns them.
 
 options:
   recalc: boolean - compute formula values with LibreOffice, as
@@ -187,7 +245,7 @@ Methods, each giving a promise:
 
 Common operations:
   values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
-  look of cells: range.format (bold, fill: "FFFF00", number_format: "0.0%")
+  look of cells: range.format (bold, fill: "#FFFF00", number_format: "0.0%")
   rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
   sheets: sheet.add, sheet.rename, sheet.set (freeze)
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
@@ -199,6 +257,7 @@ method and its options.
 "values" lists the forms of a cell value.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
 ], {
   diff: "compare what `read()` shows of each document",

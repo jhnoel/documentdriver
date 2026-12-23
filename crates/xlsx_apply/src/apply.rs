@@ -27,7 +27,8 @@ pub struct Options {
     pub recalc: Option<Rc<RecalcOptions>>,
     /// Checkpoint, when set, is called where the run holds the most (the
     /// operations done; the sealed bytes beside the working copy; the
-    /// gate), for the memory budget (laws.WithinMemory).
+    /// gate; the result made, nothing written yet), for the memory
+    /// budget (laws.WithinMemory).
     pub checkpoint: Option<Checkpoint>,
     /// gate replaces the commit gate (nil: integrity.GateScoped), for the
     /// tests that run the wiring before the scoped gate exists and for
@@ -87,7 +88,7 @@ pub struct ApplyResult {
     /// when the input did not already ask), the gate's findings on the
     /// changed parts (pre-existing, new false), ref_error (new: a delete
     /// made a #REF!; its id an address in the output, ruling C12) and
-    /// dangling_link (new: a reference left naming a sheet the plan
+    /// dead_reference (new: a reference left naming a sheet the plan
     /// deleted, ruling C10).
     pub hazards: Vec<plan::Hazard>,
     /// Parts are the changed parts, sorted.
@@ -112,6 +113,22 @@ pub struct ApplyResult {
 /// The aliases p's operations name are replaced in it by the sheets they
 /// stand for.
 pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
+    run_plan(path, p, opt).map_err(input_fault)
+}
+
+/// input_fault maps an error no step named the code of: one that a part of
+/// the input that cannot be read, or its content types, caused is
+/// invalid_document. Any other error stays (internal, a bug).
+fn input_fault(err: Error) -> Error {
+    let content_types = err.with_as(|_: &opc::ContentTypesError| ()).is_some();
+    if err.find::<cli::Error>().is_none() && (content_types || xlsx_ops::unreadable_part(&err)) {
+        return cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err);
+    }
+    err
+}
+
+/// run_plan is run, before input_fault.
+fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
     let input =
         read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
     let base = cli::hash(&input);
@@ -160,13 +177,19 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     // op that moved or dropped them.
     let mut units: Option<HashMap<String, usize>> = None;
     let growing = only_grows(&p.ops);
+    let author: Rc<str> = p.author.as_str().into();
     for (i, op) in p.ops.iter_mut().enumerate() {
         ws.set_room(0);
         if i >= growing && writes_once(&*op.spec) {
             ws.set_room(opc::default_limits().max_part_size);
         }
         let i = i as i64;
-        let env = Rc::new(xlsx_ops::Env::new(ws.clone(), i, tx.0.ids()));
+        let env = Rc::new(xlsx_ops::Env::new(
+            ws.clone(),
+            i,
+            author.clone(),
+            tx.0.ids(),
+        ));
         ws.set_op(i);
         xlsx_ops::resolve_aliases(&mut *op.spec, &res.aliases).map_err(|err| op_refusal(i, err))?;
         let spec = &*op.spec;
@@ -191,6 +214,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         let edge = edge_before(&ws, spec);
         tx.0.run(&op.name, &mut || spec.run(&env))
             .map_err(|err| op_refusal(i, unwrap_run(err)))?;
+        ws.chain_removable().map_err(|err| op_refusal(i, err))?;
         edges.extend(edge.and_then(|edge| org.edge_held(edge, &ws)));
         let env = Reported::take(&env);
         // Units and aliases earlier ops reported move with this op's
@@ -212,7 +236,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
             first_op.entry(k).or_insert(i);
         }
         res.deleted
-            .append(&mut org.step(&op.name, &env, &ws, gone_tables)?);
+            .append(&mut org.step(&op.name, &env, gone_tables));
         let units = units.get_or_insert_with(|| {
             res.units
                 .iter()
@@ -224,6 +248,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
             if let Some(&j) = units.get(&u.id) {
                 // A range is link-only while every report of it is.
                 u.link = u.link && res.units[j].link;
+                u.shows = u.shows.or(res.units[j].shows);
                 res.units[j] = u;
                 continue;
             }
@@ -243,14 +268,14 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     // #REF! (ruling C15).
     let ref_errs = keep_held(&ws, ref_errs.into_ids());
     let (deleted, mut remade) = output_lacks(&ws, std::mem::take(&mut res.deleted))?;
-    res.deleted = shown_lines(&input, deleted)?;
+    res.deleted = deleted_in_order(&input, shown_lines(&input, deleted)?, &read_options())?;
     let dangling = dangling_hazards(&ws, &gone);
     opt.mark("operations done");
     ws.finish()
         .map_err(|err| finish_refusal(err, ws.at_fault()))?;
-    let mut changed = ws.package().changed_parts()?;
-    res.unchanged = plan::Unchanged::of(&ws.package(), &changed);
-    if changed.is_empty() {
+    let untouched = ws.package().changed_parts()?;
+    if untouched.is_empty() {
+        res.unchanged = plan::Unchanged::of(&ws.package(), &untouched);
         // A plan that changes nothing writes nothing.
         if !opt.dry_run {
             res.new_base.clone_from(&res.base);
@@ -258,14 +283,30 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.units.clear();
         return Ok(res);
     }
+    ooxml_coreprops::stamp_modified(&ws.package(), &ws.core(), tx.0.ids().now())?;
+    let mut changed = ws.package().changed_parts()?;
+    res.unchanged = plan::Unchanged::of(&ws.package(), &changed);
     changed.sort();
-    let stale = ws.recalc_requested();
+    // The output asks for it when a plan or the input did.
     let input_stale = ws.input_full_calc();
+    let stale = ws.recalc_requested() || input_stale;
     let scope = Scope {
         parts: changed,
         copies,
     };
 
+    // report completes the result from the output's bytes. It runs before they
+    // are written: when it fails, no file has changed.
+    let mut report = |res: &mut ApplyResult, output: &Rc<Vec<u8>>| -> Result<()> {
+        finish_units(res, output, &input, &org)?;
+        if moved && several {
+            remade = with_moved(std::mem::take(&mut remade), &res.units);
+        }
+        if several {
+            drop_same_reads(res, &input, output, &org)?;
+        }
+        drop_unread(res, &input, &remade)
+    };
     let mut gate_err = None;
     let popts = plan::Options {
         dry_run: opt.dry_run || opt.recalc.is_some(),
@@ -284,6 +325,10 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.hazards
             .append(&mut finding_hazards(&found, &scope.parts));
         res.output = sealed.clone();
+        if opt.recalc.is_none() {
+            report(&mut res, sealed)?;
+            opt.mark("reported");
+        }
         Ok(plan::new_result())
     });
     if let Some(err) = gate_err {
@@ -297,7 +342,11 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         let target = if opt.out.is_empty() { path } else { &opt.out };
         let sealed = std::mem::take(&mut res.output);
         (res.output, res.parts, res.unchanged) =
-            recalc_commit(&input, &sealed, path, target, scope, opt)?;
+            recalc_commit(&input, &sealed, path, target, scope, opt, &mut |out| {
+                report(&mut res, out)?;
+                opt.mark("reported");
+                Ok(())
+            })?;
     } else {
         res.parts = scope.parts;
     }
@@ -310,14 +359,13 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.new_base = cli::hash(&res.output);
     }
     if stale {
-        let detail = "the workbook asks Excel to recalculate on open: stored values of formula cells may be out of date until then";
         res.hazards.insert(
             0,
             plan::Hazard {
-                kind: "stale_values".into(),
+                kind: xlsx_model::STALE_VALUES.into(),
                 at: plan::DOCUMENT.into(),
                 new: !input_stale,
-                detail: detail.into(),
+                detail: xlsx_model::STALE_VALUES_DETAIL.into(),
                 ..Default::default()
             },
         );
@@ -338,16 +386,6 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         }
     }
     res.hazards.extend(dangling);
-    let output = std::mem::take(&mut res.output);
-    finish_units(&mut res, &output)?;
-    if moved && several {
-        remade = with_moved(remade, &res.units);
-    }
-    if several {
-        drop_same_reads(&mut res, &input, &output)?;
-    }
-    drop_unread(&mut res, &input, &remade)?;
-    res.output = output;
     Ok(res)
 }
 
@@ -397,7 +435,7 @@ pub(crate) fn begin(path: &str, opt: &Options) -> Result<(Rc<plan::Tx>, Rc<xlsx_
         .collect();
     let mut opened = Err(gostd::errors::new("apply: the package was not opened"));
     let open = &mut |pkg: &Rc<opc::Package>| -> Rc<dyn plan::Workspace> {
-        opened = xlsx_edit::new(pkg);
+        opened = xlsx_read::check_type(pkg).and_then(|_| xlsx_edit::new(pkg));
         match &opened {
             Ok(ws) => ws.clone(),
             Err(err) => Rc::new(Failing { err: err.clone() }),
@@ -484,6 +522,10 @@ pub(crate) fn finish_refusal(err: Error, op: Option<i64>) -> Error {
         );
         e.with_detail(u.detail.clone()).into()
     });
+    if refused.is_none() && xlsx_ops::unreadable_part(&err) {
+        let msg = "a part of the workbook cannot be read";
+        return cli::because(cli::CODE_UNREADABLE_TARGET, &path, msg, &err).into();
+    }
     refused.unwrap_or_else(|| gostd::errorf!(wrap err; "apply: finish: {err}"))
 }
 

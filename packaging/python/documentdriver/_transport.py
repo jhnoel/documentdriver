@@ -84,7 +84,7 @@ class Transport:
     """How requests reach the program. Safe to call from several threads at once."""
 
     def send(self, request: Request) -> Response:
-        """Run the request. Raises EngineError for the contract's errors object, EngineTimeout, EngineFailure."""
+        """Run the request. Raises EngineError for the program's errors object, EngineTimeout, EngineFailure."""
         raise NotImplementedError
 
     def close(self) -> None:

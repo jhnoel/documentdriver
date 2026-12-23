@@ -16,13 +16,14 @@ pub struct RangeDeleteAutoFilter {
 pub(crate) fn op_range_delete_auto_filter() -> OpDef {
     OpDef {
         rules: delete_auto_filter_rules(),
-        refuses: texts(&[
-            "a range that cuts the filter (holds some of its cells but not all)",
-            "a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)",
-        ]),
+        refuses: vec![
+        no("a range that cuts the filter (holds some of its cells but not all)").detail("auto_filter Budget!A1:C10"),
+        no("a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)").detail("auto_filter Budget!A1:C10"),
+        no("a filter that cannot be read").unreadable(),
+    ],
         ..new_op::<RangeDeleteAutoFilter>(
             "range.delete_auto_filter",
-            "Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is.",
+            "Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is, and so is the hidden name _xlnm._FilterDatabase.",
         )
     }
 }
@@ -66,7 +67,11 @@ impl Spec for RangeDeleteAutoFilter {
         s.set_element("autoFilter", "")?;
         if cur.ref_ok {
             let b = cur.box_;
-            env.changed_range(&a.sheet, b.r1, b.c1, b.r2, b.c2);
+            env.changed_facts(
+                &a.sheet,
+                [b.r1, b.c1, b.r2, b.c2],
+                xlsx_model::Shows::AUTO_FILTER,
+            );
         } else {
             env.changed_sheet(&s.name(), 0);
         }

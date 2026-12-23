@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0:'S':'A0'!A")
+byte('\x02')
+uint16(22)
+byte('\x02')

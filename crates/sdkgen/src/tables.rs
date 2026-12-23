@@ -39,7 +39,7 @@ pub fn formats() -> Vec<Format> {
             name: "xlsx",
             app: xlsx_cli::app(""),
             ops: xlsx_cli::op_docs(),
-            settings: Vec::new(),
+            settings: xlsx_cli::settings(),
         },
     ]
 }
@@ -140,8 +140,7 @@ pub fn json(formats: &[Format]) -> String {
         )
     };
     format!(
-        r#"{{"contract":{},"error_codes":{},"formats":{}}}"#,
-        cli::CONTRACT,
+        r#"{{"error_codes":{},"formats":{}}}"#,
         list(error_codes(), string),
         list(formats, one)
     )

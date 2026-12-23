@@ -248,9 +248,14 @@ func run(c *Case) *result {
 	return g
 }
 
-// esc escapes a value of a case file.
+// esc escapes a value of a case file; a space at its end is an escape too, so
+// that no line ends in white space.
 func esc(s string) string {
-	return strings.NewReplacer("\\", "\\\\", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(s)
+	s = strings.NewReplacer("\\", "\\\\", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(s)
+	if t, ok := strings.CutSuffix(s, " "); ok {
+		return t + "\\s"
+	}
+	return s
 }
 
 var opName = regexp.MustCompile(`^[a-z]+(\.[a-z_]+)+$`)
@@ -286,7 +291,7 @@ var known = map[string]bool{}
 func (c *Case) key() string {
 	var b strings.Builder
 	for _, a := range c.Args {
-		b.WriteString("arg " + esc(a) + "\n")
+		b.WriteString(strings.TrimSuffix("arg "+esc(a), " ") + "\n")
 	}
 	var names []string
 	for n := range c.Files {

@@ -1,0 +1,11 @@
+arg vsdx
+arg media
+arg in.vsdx
+arg visio/media/image1.png
+arg -o
+arg image.png
+in 762f515ff051826f5afd38eeff368929683e46a0c9a4cb14df0ced0318b12014 in.vsdx
+exit 0
+stdout 63a245c9b08fbea3ff583a626942138cb63d2caa1ff9889591d06a4a48eca07e
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0 image.png

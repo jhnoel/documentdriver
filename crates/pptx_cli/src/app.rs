@@ -27,6 +27,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
         topic: Some(Rc::new(op_help)),
         ops: Some(pptx_ops::op_names),
+        aliases: pptx_ops::ALIASES,
         op_docs: Some(crate::op_docs),
         settings: Some(settings),
         debug: Some(Rc::new(run_debug)),
@@ -142,7 +143,7 @@ mod tests {
     fn help_color_modifier() {
         let help = run(&["help", "ops"]).1;
         let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
-        let color = r#"{"scheme": "accent1", "mods": [{"lumMod": 75000}]}"#;
+        let color = r#"{"scheme": "accent1", "mods": [{"lum_mod": 75000}]}"#;
         assert!(
             words.contains(&format!("{color} is accent1 at 75% luminance")),
             "{help}"

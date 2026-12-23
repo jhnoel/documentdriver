@@ -9,6 +9,10 @@ pub trait Spec: cli::PlanStruct {
     /// Run applies the operation to env's working copy. It returns nil, a
     /// *Rejection, or another error (a bug: internal).
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error>;
+
+    /// respell puts another spelling of a decoded value in its standard
+    /// form, before the rules are checked.
+    fn respell(&mut self) {}
 }
 
 /// OpDef is one operation of the table: its noun.verb name, its fields
@@ -28,7 +32,7 @@ pub struct OpDef {
     /// (the closed "rewritten" list) and Refuses the constructs it
     /// refuses (decision 12); `help <op>` prints both.
     pub adjusts: Vec<String>,
-    pub refuses: Vec<String>,
+    pub refuses: Vec<Refusal>,
 }
 
 /// Breaks reports whether an operation breaks a rule.

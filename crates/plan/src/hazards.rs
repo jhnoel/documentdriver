@@ -49,7 +49,7 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     HazardKind {
         kind: "stale_values",
         formats: &["xlsx"],
-        on_read: false,
+        on_read: true,
         doc: "at \"document\": stored results of formulas may be out of date until Office opens the file and recalculates",
         reasons: &[],
     },
@@ -136,7 +136,7 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
             INSETS,
             (
                 "box",
-                "inside its insets its text box is lower than its smallest font size or narrower than a quarter of it",
+                "inside its insets the box is lower than its smallest font size or, where text wraps, narrower than a quarter of that size",
             ),
         ],
     },
@@ -149,9 +149,9 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     },
     HazardKind {
         kind: "dead_reference",
-        formats: &["vsdx"],
+        formats: &["vsdx", "xlsx"],
         on_read: false,
-        doc: "a formula or hyperlink still names a shape or page the plan deleted",
+        doc: "a formula, a link or a form control still names a shape, page or sheet the plan deleted; at is the object or cell that names it, or the sheet of a drawing or form control",
         reasons: &[],
     },
     HazardKind {
@@ -159,13 +159,6 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         formats: &["xlsx"],
         on_read: false,
         doc: "at the cell or name: a delete turned a reference in its formula into #REF!",
-        reasons: &[],
-    },
-    HazardKind {
-        kind: "dangling_link",
-        formats: &["xlsx"],
-        on_read: false,
-        doc: "at the cell of a hyperlink, or the sheet of a drawing or form control: its link still names a sheet the plan deleted",
         reasons: &[],
     },
     HazardKind {
@@ -196,7 +189,7 @@ const WIDTH: usize = 78;
 
 /// entry writes text after a name padded to width, at indent, wrapped with
 /// its lines aligned.
-fn entry(out: &mut String, indent: usize, name: &str, width: usize, text: &str) {
+pub(crate) fn entry(out: &mut String, indent: usize, name: &str, width: usize, text: &str) {
     let left = indent + width + 2;
     let mut line = format!("{:indent$}{name:<width$} ", "");
     for word in text.split(' ') {

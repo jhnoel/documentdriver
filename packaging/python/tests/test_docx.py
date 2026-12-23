@@ -21,8 +21,8 @@ def review_plan(doc):
     hits = doc.find("draft")
     plan = docx.Plan(change_mode="track", author="Ada", base=doc.base)
     for m in hits["matches"]:
-        plan.text_replace(at=m["id"], select="draft", with_="final", all=True)
-    plan.paragraph_insert(at=hits["matches"][-1]["id"], position="after",
+        plan.text_replace(at=m["at"], select="draft", with_="final", all=True)
+    plan.paragraph_insert(at=hits["matches"][-1]["at"], position="after",
                           html="<p>Reviewed.</p>", as_="note")
     plan.comment_add(at="$note", text="Check the date")
     return plan
@@ -78,7 +78,7 @@ class DocxTest(unittest.TestCase):
         self.assertEqual(edited.read(kind="comments")["comments"][0]["root"]["text"], "Check the date")
         self.assertIs(edited.validate(against=doc)["valid"], True)
         self.assertEqual(sorted(doc.diff(edited, changed="ids")["changed"]), sorted(res.changed))
-        self.assertEqual([m["text"] for m in edited.find("final", view="final")["matches"]],
+        self.assertEqual([m["text"] for m in edited.find("final")["matches"]],
                          ["This is a final of the report.", "Second final paragraph."])
 
         with self.assertRaises(StaleBaseError) as caught:
@@ -105,7 +105,7 @@ class DocxTest(unittest.TestCase):
 
     def test_no_op(self):
         """A plan that changes nothing writes nothing and gives the document back."""
-        at = self.doc.find("draft")["matches"][0]["id"]
+        at = self.doc.find("draft")["matches"][0]["at"]
         res = self.doc.apply(docx.Plan(change_mode="direct").text_replace(at=at, select="draft", with_="draft"))
         self.assertFalse(res.written)
         self.assertEqual(res.document.base, self.doc.base)
@@ -114,7 +114,7 @@ class DocxTest(unittest.TestCase):
 
     def test_plan_as_object_or_json(self):
         """A plan object or its JSON text gives the bytes the builder gives."""
-        at = self.doc.find("draft")["matches"][0]["id"]
+        at = self.doc.find("draft")["matches"][0]["at"]
         built = docx.Plan(change_mode="direct").text_replace(at=at, select="draft", with_="final")
         plan = {"change_mode": "direct", "ops": [{"op": "text.replace", "at": at, "select": "draft", "with": "final"}]}
         self.assertEqual(built.to_dict(), plan)
@@ -123,7 +123,7 @@ class DocxTest(unittest.TestCase):
 
     def test_xml(self):
         """xml gives a paragraph's XML as text or bytes, and the part list as the JSON text printed."""
-        at = self.doc.find("draft")["matches"][0]["id"]
+        at = self.doc.find("draft")["matches"][0]["at"]
         text = self.doc.xml(at)
         self.assertTrue(text.startswith("<w:p"), text[:40])
         self.assertEqual(self.doc.xml_bytes(at).decode("utf-8"), text)
@@ -132,7 +132,7 @@ class DocxTest(unittest.TestCase):
     def test_errors(self):
         """Refusals come as the class of their code, with the path of what is wrong."""
         plan = docx.Plan(change_mode="direct").text_replace(
-            at=self.doc.find("draft")["matches"][0]["id"], select="zzz", with_="x")
+            at=self.doc.find("draft")["matches"][0]["at"], select="zzz", with_="x")
         with self.assertRaises(NotFoundError) as caught:
             self.doc.apply(plan)
         self.assertEqual((caught.exception.path, caught.exception.exit_code), ("ops[0].select", 1))
@@ -172,8 +172,8 @@ class DocxTest(unittest.TestCase):
         self.assertEqual(len(caught.exception.errors), 2)
 
     def test_version(self):
-        """version gives the program's contract version."""
-        self.assertEqual(documentdriver.version()["contract"], 1)
+        """version gives the program's name, release and formats."""
+        self.assertEqual(list(documentdriver.version()), ["tool", "version", "formats"])
 
 
 if __name__ == "__main__":

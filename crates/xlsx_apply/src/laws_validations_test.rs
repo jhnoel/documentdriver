@@ -64,8 +64,8 @@ fn dv_book(end: &str) -> Book {
 fn send_back_validation(at: &str, e: &ValidationEntry) -> RangeSetValidation {
     RangeSetValidation {
         at: at_sqref(at),
-        type_: e.type_.clone(),
-        operator: text(&e.operator),
+        type_: e.type_.clone().into(),
+        operator: text(&e.operator).map(Into::into),
         formula1: text(&e.formula1),
         formula2: text(&e.formula2),
         items: (!e.items.is_empty()).then(|| e.items.clone()),
@@ -78,7 +78,7 @@ fn send_back_validation(at: &str, e: &ValidationEntry) -> RangeSetValidation {
             text: text(&p.text),
         }),
         error: e.error.as_ref().map(|a| ValidationError {
-            style: text(&a.style),
+            style: text(&a.style).map(Into::into),
             title: text(&a.title),
             text: text(&a.text),
         }),

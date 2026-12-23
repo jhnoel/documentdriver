@@ -1,0 +1,7 @@
+{"ops":[
+{"op":"range.format","at":"Budget!A1","color":"#1f4e79","fill":"DDEBF7","align":"centerContinuous","valign":"distributed","border":"medium_dash_dot","border_color":"#f0a"},
+{"op":"range.format","at":"Budget!B1","fill":{"hex":"#FFF2CC"},"align":"center_continuous","border":"mediumDashDot"},
+{"op":"range.set_conditional_format","at":"Budget!A1:A3","rules":[{"type":"cellIs","operator":"greaterThan","formulas":["=100"],"dxf":{"fill":"#ffc7ce","border":"thin","border_color":"9C0006"}}]},
+{"op":"range.set_validation","at":"Budget!C1:C3","type":"textLength","operator":"lessThanOrEqual","formula1":"=5"},
+{"op":"sheet.set","at":"sheet:Other","state":"veryHidden"},
+{"op":"range.set_hyperlink","at":"Budget!A2","url":"tel:+1-555-0100"}]}

@@ -6,7 +6,9 @@ use std::io::Write;
 use std::rc::Rc;
 
 /// createHelp is `xlsx help create`'s body (chunk G19b).
-pub(crate) const CREATE_HELP: &str = "Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.";
+pub(crate) const CREATE_HELP: &str = "Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given (a plan of apply's form, without base).
+
+The result has dry_run, saved and new_base (the new file's hash); with a plan also its aliases, changed, deleted and hazards, as apply prints them.";
 
 /// Created is create's result without a plan.
 #[derive(godrive::ToJson)]
@@ -39,20 +41,12 @@ struct CreatedWithPlan<'a> {
 }
 
 /// runCreate is the create handler (chunk G19b): -o is required (usage,
-/// path -o, without it); the optional plan through ops.ParsePlan; a plan
+/// path -o, without it) unless it is a dry run; the optional plan through ops.ParsePlan; a plan
 /// with base is invalid_plan (path base); create.Run; the result
 /// {"dry_run","saved","new_base"} plus the plan's aliases, changed,
 /// deleted and hazards when there is a plan.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let out = p.get("out");
-    if out.is_empty() {
-        return Err(cli::err!(
-            cli::CODE_USAGE,
-            "-o",
-            "create needs -o, the workbook to write"
-        )
-        .into());
-    }
+    let out = p.created("workbook")?;
     let mut plan = p
         .args
         .first()
@@ -68,6 +62,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         out: out.to_string(),
         dry_run: p.has("dry-run"),
         recalc,
+        ids: cli::seed_clock(p)?,
     };
     let res = xlsx_create::run(plan.as_mut(), &opt)?;
     if plan.is_none() {

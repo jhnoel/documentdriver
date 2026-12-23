@@ -24,7 +24,6 @@ fn comment_shape_id_free() {
         let add = law_op(CommentAdd {
             at: at_cell("Budget!B2"),
             text: "x".into(),
-            author: "Ada".into(),
         });
         let after = book_run(&b, &[add]).unwrap();
         let d = &after["/xl/drawings/vmlDrawing1.vml"];

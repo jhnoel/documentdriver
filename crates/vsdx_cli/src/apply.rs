@@ -45,8 +45,7 @@ data row its entry in props. units is there when the plan sets it.
         &cli::spell("vsdx", "help ops"),
         "` lists the operations; `",
         &cli::spell("vsdx", "help <op>"),
-        "` gives one.
-See the contract: docs/contract.md, sections 3 and 4.",
+        "` gives one.",
     ]
     .concat();
     cli::Command {

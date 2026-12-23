@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::Result;
+use plan::refused;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use xlsx_model::Entry;
@@ -83,6 +84,7 @@ fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options, decode_all: bool) -> R
         folded,
         decode_all,
         bs: OnceCell::new(),
+        headers: RefCell::default(),
         cut: Cell::new(false),
         bytes: Cell::new(0),
         max_bytes: opt.max_output(),
@@ -105,7 +107,6 @@ fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options, decode_all: bool) -> R
     b.err().map_err(over_limit)?;
     Ok(FindResult {
         base: b.base.clone(),
-        values_stale: b.full_calc_on_load,
         matches: f.matches.take(),
         truncated: f.truncated.take(),
         notes,
@@ -131,6 +132,9 @@ pub(crate) struct Finder {
     /// bs is the set of matching shared-string indexes, once built (an
     /// unreadable sst leaves it empty).
     pub(crate) bs: OnceCell<Bitset>,
+    /// headers are the header rows of the tables of the sheet being
+    /// searched, once a text cell of it matched.
+    pub(crate) headers: RefCell<Option<Vec<[i64; 4]>>>,
     /// cut says the limit stopped the search: no further sheet is scanned.
     pub(crate) cut: Cell<bool>,
     /// bytes is the size of the matches so far; max_bytes the output
@@ -178,6 +182,7 @@ impl Finder {
             }
         };
         self.book.forget(sh);
+        self.headers.take();
         if let Err(err) = scanned {
             if one {
                 return Err(unreadable("--sheet", &sh.name, Some(&err)));
@@ -196,29 +201,85 @@ impl Finder {
         conv.ix.replace(sr.index.clone());
         for rc in &sr.cells {
             let mut val = String::new();
-            if self.req.view == xlsx_model::VIEW_FORMULAS {
+            let text = if self.req.view == xlsx_model::VIEW_FORMULAS {
                 let formula = conv.formula_text(rc);
                 if formula.is_empty() || !self.match_(&formula) {
                     continue;
                 }
-                Entry {
+                let entry = Entry {
                     formula,
                     ..Entry::default()
-                }
-                .append_json(&mut val, xlsx_model::VIEW_FORMULAS);
+                };
+                entry.append_json(&mut val, xlsx_model::VIEW_FORMULAS);
+                entry.formula
             } else if !self.decode_all && self.passes(conv, rc) {
                 continue;
             } else {
                 match self.cell_value(conv, rc) {
-                    Some(v) if self.match_(&v.match_text()) => v.append_json(&mut val),
+                    Some(v) if self.match_(&v.match_text()) => {
+                        v.append_json(&mut val);
+                        v.match_text().into_owned()
+                    }
                     _ => continue,
                 }
-            }
-            if self.add(xlsx_model::cell(&conv.sheet, rc.row, rc.col), val) {
+            };
+            let found = Match {
+                at: xlsx_model::cell(&conv.sheet, rc.row, rc.col),
+                text,
+                value: RawJSON(val.into_bytes()),
+                not_replaceable: self.not_replaceable(conv, rc),
+            };
+            if self.add(found) {
                 return Err(xlsx_sheet::err_stop_rows());
             }
         }
         Ok(())
+    }
+
+    /// not_replaceable is why text.replace would not change the text of a
+    /// cell, in the order it finds out (xlsx_ops, run_text_replace.rs); ""
+    /// when it would.
+    fn not_replaceable(&self, conv: &Converter, rc: &RawCell) -> &'static str {
+        if rc.f.present || rc.in_ > 0 {
+            return refused::FORMULA;
+        }
+        let shared = match &*rc.t {
+            "s" if rc.has_v => true,
+            "inlineStr" if rc.has_is => false,
+            _ => return refused::NOT_TEXT,
+        };
+        let mut headers = self.headers.borrow_mut();
+        let headers = headers.get_or_insert_with(|| self.header_rows(&conv.sheet));
+        let in_header = |[r1, c1, r2, c2]: &[i64; 4]| {
+            (*r1..=*r2).contains(&rc.row) && (*c1..=*c2).contains(&rc.col)
+        };
+        if headers.iter().any(in_header) {
+            return refused::TABLE_HEADER;
+        }
+        let rich = if shared {
+            let index = xlsx_sml::parse_index(&rc.v);
+            let sst = self.book.sst();
+            sst.zip(index)
+                .is_some_and(|(sst, i)| sst.rich(i).unwrap_or(false))
+        } else {
+            rc.rich
+        };
+        if rich { refused::RICH_TEXT } else { "" }
+    }
+
+    /// header_rows are the header rows of the tables of sheet name, each as
+    /// its first row and column and its last ones.
+    fn header_rows(&self, name: &str) -> Vec<[i64; 4]> {
+        let sheet = self.book.sheets.iter().find(|s| s.name == name);
+        self.book
+            .tables(sheet)
+            .iter()
+            .filter(|t| t.header_rows > 0)
+            .map(|t| {
+                let (r1, c1, r2, c2) = t.ref_.bounds();
+                [r1, c1, r2.min(r1 + t.header_rows - 1), c2]
+            })
+            .collect()
     }
 
     /// passes reports whether a cell's stored text alone tells that its value
@@ -289,10 +350,9 @@ impl Finder {
         }
     }
 
-    /// add records a match at cell with pre-encoded value val, and reports
-    /// whether the limit cuts the search (the caller stops the scan).
-    pub(crate) fn add(&self, cell: String, val: String) -> bool {
-        let size = (cell.len() + val.len() + 24) as i64;
+    /// add records a match, and reports whether the limit cuts the search (the caller stops the scan).
+    pub(crate) fn add(&self, found: Match) -> bool {
+        let size = (found.at.len() + found.text.len() + found.value.0.len() + 40) as i64;
         let n = self.matches.borrow().len();
         let by_limit = self.req.limit > 0 && n as i64 >= self.req.limit;
         let by_size = self.bytes.get() + size > self.max_bytes;
@@ -301,7 +361,7 @@ impl Finder {
                 .matches
                 .borrow()
                 .last()
-                .map(|m| m.cell.clone())
+                .map(|m| m.at.clone())
                 .unwrap_or_default();
             let why = if by_limit {
                 cli::AT_LIMIT.into()
@@ -318,10 +378,7 @@ impl Finder {
         // A first match larger than the budget is still returned: one cell
         // is bounded by model.MaxText and MaxFormula.
         self.bytes.set(self.bytes.get() + size);
-        self.matches.borrow_mut().push(Match {
-            cell,
-            value: RawJSON(val.into_bytes()),
-        });
+        self.matches.borrow_mut().push(found);
         false
     }
 }
@@ -405,7 +462,7 @@ mod tests {
     fn matches(res: &FindResult) -> Vec<String> {
         res.matches
             .iter()
-            .map(|m| format!("{}={}", m.cell, String::from_utf8_lossy(&m.value.0)))
+            .map(|m| format!("{}={}", m.at, String::from_utf8_lossy(&m.value.0)))
             .collect()
     }
 

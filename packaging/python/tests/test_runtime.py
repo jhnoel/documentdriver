@@ -167,7 +167,7 @@ class SnapshotTest(ScratchTest):
     def test_threads(self) -> None:
         """One document serves commands from several threads at once."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         results: List[Any] = []
 
         def work(n: int) -> None:
@@ -332,8 +332,8 @@ class CommandTest(ScratchTest):
         self.assertEqual(found.raw["matches"], found["matches"])
         self.assertEqual(doc.find("-draft")["matches"], [])
         self.assertEqual(doc.find("--view=final")["matches"], [])
-        self.assertEqual(len(doc.find("DRAFT", ignore_case=True, view="final")["matches"]), 2)
-        self.assertEqual(doc.find("DRAFT", ignore_case=False, view=None)["matches"], [])
+        self.assertEqual(len(doc.find("DRAFT", ignore_case=True, limit=2)["matches"]), 2)
+        self.assertEqual(doc.find("DRAFT", ignore_case=False, limit=None)["matches"], [])
 
     def test_unicode_whatever_the_locale(self) -> None:
         """A query reaches the program as UTF-8 under a locale that has no such letter."""
@@ -358,7 +358,7 @@ class CommandTest(ScratchTest):
         """An edit gives a new document; the old one stays."""
         doc = self.report()
         base = doc.base
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         res = doc.apply(replace_op(at, "final"))
         self.assertTrue(res.written)
         self.assertFalse(res.dry_run)
@@ -374,7 +374,7 @@ class CommandTest(ScratchTest):
     def test_no_op(self) -> None:
         """A plan that changes nothing gives the same bytes, in a document that outlives the first."""
         doc = self.report()
-        res = doc.apply(replace_op(doc.find("draft")["matches"][0]["id"], "draft"))
+        res = doc.apply(replace_op(doc.find("draft")["matches"][0]["at"], "draft"))
         self.assertFalse(res.written)
         self.assertEqual(res.document.base, doc.base)
         self.assertEqual((res.parts, res.new_base), ([], res.base))
@@ -407,7 +407,7 @@ class CommandTest(ScratchTest):
     def test_dry_run(self) -> None:
         """A dry run reports and writes nothing."""
         doc = self.report()
-        res = doc._dry_run(replace_op(doc.find("draft")["matches"][0]["id"], "final"))
+        res = doc._dry_run(replace_op(doc.find("draft")["matches"][0]["at"], "final"))
         self.assertTrue(res.dry_run)
         self.assertFalse(res.written)
         self.assertIsNone(res.new_base)
@@ -435,7 +435,7 @@ class CommandTest(ScratchTest):
     def test_errors(self) -> None:
         """Each refusal raises its code's class with the first error's facts."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         e = self.refused(lambda: doc.apply(replace_op(at, "x", select="t")), errors.AmbiguousError, "ambiguous")
         self.assertEqual((e.matches, e.path, e.exit_code), (3, "ops[0].select", 1))
         self.assertEqual((e.message, e.span), (e.errors[0]["message"], e.errors[0].get("span")))
@@ -511,7 +511,7 @@ class CommandTest(ScratchTest):
     def test_every_fault_together(self) -> None:
         """A plan's faults come in one exception."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         plan = {"change_mode": "track", "ops": [
             {"op": "text.replace", "at": at, "select": "", "with": "x"}, {"op": "nope"},
             {"op": "comment.add", "at": "bad", "text": "x"}]}
@@ -534,7 +534,7 @@ class CommandTest(ScratchTest):
     def test_other(self) -> None:
         """A second document is a Document or a Source, as an argument and as a flag."""
         doc = self.report()
-        edited = doc.apply(replace_op(doc.find("draft")["matches"][0]["id"], "final")).document
+        edited = doc.apply(replace_op(doc.find("draft")["matches"][0]["at"], "final")).document
         for other in (edited, edited.to_bytes(), io.BytesIO(edited.to_bytes())):
             self.assertEqual(len(doc._json("diff", (("--changed", "ids"),), (Other(other),))["changed"]), 1)
         self.assertTrue(edited._json("validate", (("--against", Other(doc)),))["valid"])
@@ -543,7 +543,7 @@ class CommandTest(ScratchTest):
     def test_text_and_bytes(self) -> None:
         """Text commands give str or the bytes printed."""
         doc = self.report()
-        at = doc.find("draft")["matches"][0]["id"]
+        at = doc.find("draft")["matches"][0]["at"]
         text = doc._text("xml", (), (at,))
         self.assertTrue(text.startswith("<w:p"))
         self.assertEqual(doc._bytes("xml", (), (at,)).decode("utf-8"), text)
@@ -683,11 +683,11 @@ class PlanTest(unittest.TestCase):
 
     def test_builder(self) -> None:
         """Fields left out are not sent, order is kept, and nested None is null."""
-        plan = DocxPlan(settings=(("author", "A"), ("styles", None)), base="b", contract=1)
+        plan = DocxPlan(settings=(("author", "A"), ("styles", None)), base="b")
         same = plan._op("x.y", ("at", "p"), ("with", None), ("values", [[None, 1]]))
         self.assertIs(same.add({"op": "z", "k": None}), plan)
         self.assertEqual((len(plan), plan.base), (2, "b"))
-        self.assertEqual(plan.to_json(), '{"base":"b","contract":1,"author":"A","ops":'
+        self.assertEqual(plan.to_json(), '{"base":"b","author":"A","ops":'
                                          '[{"op":"x.y","at":"p","values":[[null,1]]},{"op":"z","k":null}]}')
         self.assertEqual(json.loads(plan.to_json()), plan.to_dict())
         plan.ops[0]["at"] = "q"
@@ -829,7 +829,7 @@ class EngineTest(ScratchTest):
             doc.with_engine(self.engine.replace(max_result=10)).find("draft")
 
     def test_failures(self) -> None:
-        """What the contract does not allow is an EngineFailure, never an EngineError."""
+        """What is no result of the program is an EngineFailure, never an EngineError."""
         doc = Doc.open(b"x", engine=self.engine)
         for body in ("echo not json", "echo []", "echo oops >&2; exit 1", "exit 3", "kill -9 $$",
                      errors_script([], 1), errors_script([{"code": "io", "message": "m"}], 3)):

@@ -56,8 +56,8 @@ doc = docx.open("report.docx")              # a path, bytes or a binary file obj
 hits = doc.find("draft")
 plan = docx.Plan(change_mode="track", author="Ada", base=doc.base)
 for m in hits["matches"]:
-    plan.text_replace(at=m["id"], select="draft", with_="final", all=True)
-plan.paragraph_insert(at=hits["matches"][-1]["id"], position="after",
+    plan.text_replace(at=m["at"], select="draft", with_="final", all=True)
+plan.paragraph_insert(at=hits["matches"][-1]["at"], position="after",
                       html="<p>Reviewed.</p>", as_="note")
 plan.comment_add(at="$note", text="Check the date")
 
@@ -93,7 +93,7 @@ with open("report.docx", "rb") as f:
 # Find a paragraph, then replace text in it as a tracked change.
 found, _ = documentdriver.run("docx", ["find", "report.docx", "draft"], files)
 plan = {"base": found["base"], "change_mode": "track", "author": "Agent", "ops": [
-    {"op": "text.replace", "at": found["matches"][0]["id"],
+    {"op": "text.replace", "at": found["matches"][0]["at"],
      "select": "draft", "with": "final report"}]}
 result, edited = documentdriver.run("docx", ["apply", "report.docx", "-", "-o", "out.docx"],
                                     files, stdin=plan, output="out.docx")
@@ -118,7 +118,7 @@ const doc = await docx.open("report.docx");
 const { matches } = await doc.find("draft");
 const { document } = await doc.apply({
   change_mode: "track", author: "Ada",
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "draft", with: "final", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "draft", with: "final", all: true })),
 });
 await document.save("report-edited.docx");
 ```
@@ -166,28 +166,26 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 | Path | Role |
 | --- | --- |
 | `crates/documentdriver` | The program |
-| `crates/<a>_<b>` | The Rust port of the Go package `internal/<a>/<b>` below, which says what it does ([docs/rust-port.md](docs/rust-port.md)) |
-| `crates/parity`, `crates/difffuzz` | Compare the program with the Go one |
-| `cmd/documentdriver`, `internal` | The Go program: the reference, not shipped ([docs/switch.md](docs/switch.md)) |
-| `internal/{docx,pptx,xlsx,vsdx}/cli` | Each format's commands |
-| `internal/cli` | The dispatcher and the shared contract: command grammar, errors object, exit codes, plan envelope and decoder, generated help |
-| `internal/opc` | Zip package: lazy reads, copy-through, atomic save, input limits |
-| `internal/ooxml/tree` | Lossless XML tree (byte spans, prefixes, quoting) |
-| `internal/ooxml/edit`, `schema`, `ctypes` | Edit core, schema-ordered inserts, content types from Office-authored files |
-| `internal/plan` | Transactions, write set, edit result, hazards |
-| `internal/htmlx` | The HTML front end the formats parse text input with |
-| `internal/pptx` | Read model, derivations, operations, JSON and SVG views, render, laws, coverage |
-| `internal/docx` | Read model, read and find, HTML projection, equations, plan grammar, integrity checks |
-| `internal/xlsx` | Workbook model, streaming sheet scanner, formulas, read and find, operations, integrity gate, create |
-| `internal/vsdx` | Visio vocabulary, package, ShapeSheet index, inheritance, placement, text, read model, read/find/xml, edit layer, operations, apply, create |
-| `internal/geom`, `internal/casefold`, `internal/render` | Shared geometry, find's case folding, the LibreOffice render pipeline |
-| `internal/laws`, `internal/archtest` | The law harness and the architecture rules |
+| `crates/parity`, `crates/fuzz` | Replays the recorded cases; looks for crashes and hangs |
+| `crates/{docx,pptx,xlsx,vsdx}_cli` | Each format's commands |
+| `crates/cli` | The dispatcher and the shared contract: command grammar, errors object, exit codes, plan envelope and decoder, generated help |
+| `crates/opc` | Zip package: lazy reads, copy-through, atomic save, input limits |
+| `crates/ooxml_tree` | Lossless XML tree (byte spans, prefixes, quoting) |
+| `crates/ooxml_edit`, `ooxml_schema`, `ooxml_ctypes` | Edit core, schema-ordered inserts, content types from Office-authored files |
+| `crates/plan` | Transactions, write set, edit result, hazards |
+| `crates/htmlx` | The HTML front end the formats parse text input with |
+| `crates/pptx_*` | Read model, derivations, operations, JSON and SVG views, render, laws, coverage |
+| `crates/docx_*` | Read model, read and find, HTML projection, equations, plan grammar, integrity checks |
+| `crates/xlsx_*` | Workbook model, streaming sheet scanner, formulas, read and find, operations, integrity gate, create |
+| `crates/vsdx_*` | Visio vocabulary, package, ShapeSheet index, inheritance, placement, text, read model, read/find/xml, edit layer, operations, apply, create |
+| `crates/geom`, `casefold`, `render` | Shared geometry, find's case folding, the LibreOffice render pipeline |
+| `crates/laws` | The law harness |
 | `eval` | pptxbench: corpus, tasks, graders, the agent arms and the Pi extension |
 | `tools` | Dev-only: conformance gate, generators |
-| `tools/pysdkgen` | The Go tables of the Python SDK, from which `tools/release` knows the files a wheel must hold |
 | `packaging/js` | The JavaScript SDK ([docs/js-sdk-design.md](docs/js-sdk-design.md)) |
 | `crates/sdkgen`, `skills` | Generates the per-format modules of both SDKs from the command and operation tables ([docs/python-sdk-design.md](docs/python-sdk-design.md)), and a skill per format: `<format> help` with a name and a description |
 | `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
+| `cmd`, `internal` | The Go program this one was ported from: deprecated, frozen ([docs/switch.md](docs/switch.md)) |
 
 ## Build and check
 
@@ -196,7 +194,7 @@ make build   # bin/documentdriver
 make check   # format, lints, tests, dependencies
 make ci      # the full local gate (see AGENTS.md)
 make pysdk   # the Python SDK's tests and type check (needs uv)
-make parity  # compare the Rust program with the Go one
+make parity  # replay the recorded cases
 make jssdk   # the JavaScript SDK's tests and type check (needs Node 20 or later)
 make release VERSION=0.1.0   # dist/: binary per platform, wheels, SHA256SUMS (RELEASING.md)
 ```
