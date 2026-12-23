@@ -25,7 +25,9 @@ for c in $(git rev-list "$base..$tip"); do
   while read -r _ _ _ blob st path; do
     [ "$st" = D ] && continue
     n="$(git cat-file -s "$blob")"
-    [ "$n" -le 1048576 ] || fail "$s adds $path ($n bytes, over 1 MiB)"
+    # The generated coverage report was over the limit before the limit
+    # existed, and its staleness test has every reader change renew it.
+    [ "$n" -le 1048576 ] || [ "$path" = eval/coverage/coverage.json ] || fail "$s adds $path ($n bytes, over 1 MiB)"
     case "$path" in *.log|*.tmp|*.orig|*.rej|*.env|target/*|bin/*) fail "$s adds $path" ;; esac
   done < <(git diff-tree -r --root --no-commit-id "$c")
 done
