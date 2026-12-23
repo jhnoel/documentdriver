@@ -5,7 +5,9 @@ impl Workspace {
     /// DeletePage deletes a page: its pages.xml entry, its part, the part's
     /// Override and relationships, the pages relationship that points at it,
     /// the parts only the page uses (its pictures and embedded documents) and
-    /// what names the page by ID (dropIDRefs). It refuses a page another page uses as BackPage, and the last foreground page.
+    /// what names the page by ID (dropIDRefs). It refuses a page another
+    /// page names as BackPage or AssociatedPage, and the last foreground
+    /// page.
     /// Chunk PGD.
     pub fn delete_page(&self, page: &str) -> std::result::Result<(), gostd::Error> {
         let a = want_page(page)?;
@@ -40,6 +42,12 @@ impl Workspace {
                 let user = vsdx_vsd::page_id(pid, *count);
                 return Err(gostd::errorf!(
                     "vsdx edit: {page} is the background of {user}; delete {user} first"
+                ));
+            }
+            if connect_id(p, "AssociatedPage") == Some(a.container) {
+                let user = vsdx_vsd::page_id(pid, *count);
+                return Err(gostd::errorf!(
+                    "vsdx edit: {page} is the associated page of {user}; delete {user} first"
                 ));
             }
             if !background(p) {
@@ -90,7 +98,8 @@ impl Workspace {
         }
         let mut pages = self.doc.pages.borrow_mut();
         if let Some(i) = page_entry_index(&pages, &a) {
-            pages.remove(i);
+            let p = pages.remove(i);
+            self.note_gone_page(page, &p.name, &p.name_u);
         }
         if !part_name.is_empty() {
             self.drop_index(&part_name);

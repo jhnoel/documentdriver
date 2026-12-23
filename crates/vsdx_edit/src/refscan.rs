@@ -8,7 +8,6 @@ use vsdx_formula::Named;
 /// with such references, or the SubAddress of a hyperlink into this
 /// drawing (link).
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "at, key and ord place the cell in a report")]
 pub(crate) struct CellRef {
     pub(crate) part: Rc<str>,
     /// at is the address of the sheet that holds the cell: a shape
@@ -27,6 +26,16 @@ pub(crate) struct CellRef {
     pub(crate) refs: Vec<Named>,
 }
 
+/// One part scanCells reads: its address, the ID of its page, and the page
+/// entries when it is pages.xml.
+struct ScanOf<'a> {
+    part: &'a str,
+    at: String,
+    page: Option<u32>,
+    list: &'a [vsdx_doc::PageEntry],
+    res: &'a Rc<vsdx_inherit::Resolver>,
+}
+
 impl Workspace {
     /// scanCells calls visit for every cell of the drawing that refers to a
     /// shape or a page by name, in the working copy: the page parts, then
@@ -34,35 +43,48 @@ impl Workspace {
     /// stream and none is kept, and a part that cannot be read ends at its
     /// fault: what it names further on is unknown.
     pub(crate) fn scan_cells(&self, visit: &mut dyn FnMut(CellRef)) {
+        self.each_scan(&mut |of| self.scan_part(of, visit));
+    }
+
+    /// scanPageNames is scanCells for the cells that name a page. It keeps
+    /// what it found in a part the plan has not changed, so a plan that
+    /// renames many pages reads each such part once.
+    pub(crate) fn scan_page_names(&self, visit: &mut dyn FnMut(CellRef)) {
+        self.each_scan(&mut |of| {
+            let Ok(modified) = self.pkg.part(of.part).and_then(|pt| pt.modified()) else {
+                return;
+            };
+            let key = format!("{}{}", of.at, of.part);
+            if !modified && let Some(refs) = self.page_refs.borrow().get(&key) {
+                return refs.iter().for_each(|r| visit(r.clone()));
+            }
+            let mut refs = Vec::new();
+            self.scan_part(of, &mut |r| {
+                if r.link || r.refs.iter().any(|n| !n.page.is_empty()) {
+                    refs.push(r);
+                }
+            });
+            refs.iter().for_each(|r| visit(r.clone()));
+            if !modified {
+                self.page_refs.borrow_mut().insert(key, refs);
+            }
+        });
+    }
+
+    /// eachScan calls scan with each part scanCells reads, in its order.
+    fn each_scan(&self, scan: &mut dyn FnMut(&ScanOf)) {
         let res = vsdx_inherit::new(&self.doc);
         let pages = self.doc.pages.borrow().clone();
         let mut scan = |part: &str, at: String, page: Option<u32>, list: &[vsdx_doc::PageEntry]| {
-            if part.is_empty() {
-                return;
+            if !part.is_empty() {
+                scan(&ScanOf {
+                    part,
+                    at,
+                    page,
+                    list,
+                    res: &res,
+                });
             }
-            let Some(text) = self.part_text(part) else {
-                return;
-            };
-            let part: Rc<str> = part.into();
-            let mut v = CellScan {
-                pages: list,
-                next: 0,
-                dups: HashMap::new(),
-                at: at.into(),
-                page: page.map_or_else(|| "".into(), |_| part.clone()),
-                page_id: page.unwrap_or(0),
-                part,
-                res: res.clone(),
-                visit: &mut *visit,
-                ns: ScanStack::default(),
-                open: Vec::new(),
-                links: Vec::new(),
-                ord: 0,
-                shapes: HashMap::new(),
-            };
-            // What a part names past a fault is unknown: a defect the
-            // drawing already has never blocks an edit elsewhere.
-            ooxml_tree::scan_borrowed(&text, &mut v).ok();
         };
         let mut counts: HashMap<u32, i64> = HashMap::new();
         for p in &pages {
@@ -78,6 +100,33 @@ impl Workspace {
         scan(&masters, "document".into(), None, &[]);
         let part = self.doc.part.borrow().clone();
         scan(&part, "document".into(), None, &[]);
+    }
+
+    /// Streams one part to a cellScan that calls visit.
+    fn scan_part(&self, of: &ScanOf, visit: &mut dyn FnMut(CellRef)) {
+        let Some(text) = self.part_text(of.part) else {
+            return;
+        };
+        let part: Rc<str> = of.part.into();
+        let mut v = CellScan {
+            pages: of.list,
+            next: 0,
+            dups: HashMap::new(),
+            at: of.at.as_str().into(),
+            page: of.page.map_or_else(|| "".into(), |_| part.clone()),
+            page_id: of.page.unwrap_or(0),
+            part,
+            res: of.res.clone(),
+            visit,
+            ns: ScanStack::default(),
+            open: Vec::new(),
+            links: Vec::new(),
+            ord: 0,
+            shapes: HashMap::new(),
+        };
+        // What a part names past a fault is unknown: a defect the
+        // drawing already has never blocks an edit elsewhere.
+        ooxml_tree::scan_borrowed(&text, &mut v).ok();
     }
 
     /// relatedPart returns the first part the document part relates by
@@ -358,7 +407,7 @@ fn index_of(n: ScanNode, none: i64) -> i64 {
 }
 
 /// pageNames finds pages by name, ignoring ASCII case.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct PageNames {
     /// byName has the index of each page under its Name and NameU, in
     /// lower case; the first page with a name holds it.
@@ -376,24 +425,31 @@ impl PageNames {
         }
     }
 
-    /// find returns the index of the page a reference names and the sheet
-    /// it names there. A subaddress is a page name, or a page name, "/" and
-    /// a shape: the longest page name that fits.
-    pub(crate) fn find(&self, r: &Named) -> Option<(usize, String)> {
-        let name = ascii::lower(&r.page);
+    /// match returns the index of the page that name names and the length
+    /// of that page's name in it. A subaddress (link) is a page name, or a
+    /// page name, "/" and a shape: the longest page name that fits.
+    pub(crate) fn match_(&self, name: &str, link: bool) -> Option<(usize, usize)> {
+        let name = ascii::lower(name);
         if let Some(&i) = self.by_name.get(&name) {
-            return Some((i, r.sheet.clone()));
+            return Some((i, name.len()));
         }
-        if !r.link {
+        if !link {
             return None;
         }
         self.lens.iter().rev().find_map(|&n| {
             if name.as_bytes().get(n) != Some(&b'/') {
                 return None;
             }
-            let i = self.by_name.get(&name[..n])?;
-            Some((*i, r.page[n + 1..].to_string()))
+            Some((*self.by_name.get(&name[..n])?, n))
         })
+    }
+
+    /// find returns the index of the page a reference names and the sheet
+    /// it names there.
+    pub(crate) fn find(&self, r: &Named) -> Option<(usize, String)> {
+        let (i, n) = self.match_(&r.page, r.link)?;
+        let sheet = r.page.get(n + 1..).unwrap_or(&r.sheet);
+        Some((i, sheet.to_string()))
     }
 }
 
@@ -413,11 +469,7 @@ impl CellRef {
     /// named returns the references of the cell, a SubAddress as one.
     pub(crate) fn named(&self) -> Vec<Named> {
         if self.link {
-            return vec![Named {
-                page: self.text.clone(),
-                link: true,
-                sheet: String::new(),
-            }];
+            return vec![Named::link(&self.text)];
         }
         self.refs.clone()
     }

@@ -189,6 +189,7 @@ fn run_in(
     let made =
         created_shapes(ws, &parts).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "{err}"))?;
 
+    let dead_refs = ws.dead_references();
     let mut sealed_hash = String::new();
     let mut gate_err: Option<Error> = None;
     let mut unchanged = false;
@@ -234,6 +235,12 @@ fn run_in(
             &origins,
         )?;
         res.hazards.extend(carried_hazards(&carried));
+        res.hazards.extend(dead_refs.iter().map(|d| plan::Hazard {
+            kind: "dead-reference".to_string(),
+            id: d.at.clone(),
+            detail: d.detail(),
+            new: true,
+        }));
         Ok(std::mem::take(&mut res))
     });
     if unchanged {

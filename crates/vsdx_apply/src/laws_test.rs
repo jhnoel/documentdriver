@@ -6,7 +6,7 @@ use crate::laws_layers_test::*;
 use crate::laws_object_test::*;
 use crate::laws_page_test::*;
 use crate::laws_text_test::*;
-use crate::testdrawing::fixture;
+use crate::testdrawing::{Drawing, fixture, members_of, write};
 use crate::*;
 use gostd::rand::Rand;
 use gostd::{Error, Result};
@@ -373,12 +373,35 @@ pub(crate) fn add_shape(name: &str, geometry: &str, rect: [f64; 4]) -> LawOp {
 fn on_fixtures<V: Clone + 'static>(seed: u64, make: impl Fn(&str) -> LawSuite<V>) {
     let mut targets = 0;
     for name in FIXTURES {
-        let d = fixture(name);
-        let (report, errs) = make(&d.path).run(&d.path, seed);
+        let mut d = fixture(name);
+        let suite = make(&d.path);
+        if suite.name == "page-name" {
+            d = without_page_refs(name);
+        }
+        let (report, errs) = suite.run(&d.path, seed);
         assert!(errs.is_empty(), "{name}:\n{}", errs.join("\n"));
         targets += report.targets;
     }
     assert!(targets > 0, "no targets on the fixtures");
+}
+
+/// without_page_refs returns the fixture name with formulas and hyperlinks
+/// that name no page it has: page.rename rewrites the ones that do, in
+/// other parts than the page's own, so the untargeted law holds only
+/// without them. renamed_page_is_followed compares every part of a drawing
+/// with them.
+fn without_page_refs(name: &str) -> Drawing {
+    let mut members = members_of(name);
+    for body in members.values_mut() {
+        if let Ok(text) = std::str::from_utf8(body) {
+            *body = text
+                .replace("Pages[Page", "Pages[Gone")
+                .replace("GOTOPAGE(\"Page", "GOTOPAGE(\"Gone")
+                .replace("V='Page", "V='Gone")
+                .into_bytes();
+        }
+    }
+    write(&members)
 }
 
 /// Makes a test of each suite, with its seed.

@@ -60,7 +60,9 @@ impl Workspace {
                 return false;
             }
             if let Some(id) = shape_id(n) {
-                deleted.push(vsdx_vsd::shape_id(&page_addr, id, idx.dup_of(id, n)));
+                let at = vsdx_vsd::shape_id(&page_addr, id, idx.dup_of(id, n));
+                self.note_gone(a.container, n, &at);
+                deleted.push(at);
             }
             true
         });

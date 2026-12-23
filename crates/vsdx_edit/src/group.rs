@@ -186,6 +186,7 @@ impl Workspace {
             self.core
                 .move_(&part, kids[i], self.ungroup_pos(g, &kids, i as i64, same))?;
         }
+        self.note_gone(a.container, g, shape);
         self.core.delete(&part, g)?;
         self.drop_index(&part);
         if a.dup == 1 {

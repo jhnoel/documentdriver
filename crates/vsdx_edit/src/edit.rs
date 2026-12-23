@@ -233,6 +233,11 @@ pub struct Workspace {
     pub(crate) outside: RefCell<Option<std::collections::HashMap<u32, u32>>>,
     /// byID is what is named by ID outside the page parts (namedByID).
     pub(crate) by_id: RefCell<Option<IdRefs>>,
+    /// pageRefs are the cells that name a page, by the parts the plan has
+    /// not changed (scanPageNames).
+    pub(crate) page_refs: RefCell<std::collections::HashMap<String, Vec<CellRef>>>,
+    /// gone is what the plan deleted, by name (DeadReferences).
+    pub(crate) gone: RefCell<GoneRefs>,
     /// sheets are the shape and page sheet elements whose cells the
     /// plan wrote, in first-write order, with their parts: what
     /// SettleCells walks (settle.go).
@@ -328,6 +333,8 @@ pub(crate) fn open_workspace(
         shapes: RefCell::default(),
         page_ids: RefCell::default(),
         outside: RefCell::default(),
+        gone: RefCell::default(),
+        page_refs: RefCell::default(),
         by_id: RefCell::default(),
         sheets: RefCell::default(),
         sheet_seen: RefCell::default(),

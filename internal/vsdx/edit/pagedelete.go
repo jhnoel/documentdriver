@@ -13,8 +13,8 @@ import (
 // DeletePage deletes a page: its pages.xml entry, its part, the part's
 // Override and relationships, the pages relationship that points at it,
 // the parts only the page uses (its pictures and embedded documents) and
-// what names the page by ID (dropIDRefs). It refuses a
-// page another page uses as BackPage, and the last foreground page.
+// what names the page by ID (dropIDRefs). It refuses a page another page
+// names as BackPage or AssociatedPage, and the last foreground page.
 // Chunk PGD.
 func (w *Workspace) DeletePage(page string) error {
 	a, err := vsd.Parse(page)
@@ -60,6 +60,10 @@ func (w *Workspace) DeletePage(page string) error {
 				return fmt.Errorf("vsdx edit: %s is the background of %s; delete %s first",
 					page, vsd.PageID(pid, counts[pid]), vsd.PageID(pid, counts[pid]))
 			}
+		}
+		if other, ok := connectID(p, "AssociatedPage"); ok && other == a.Container {
+			return fmt.Errorf("vsdx edit: %s is the associated page of %s; delete %s first",
+				page, vsd.PageID(pid, counts[pid]), vsd.PageID(pid, counts[pid]))
 		}
 		if !bg {
 			foregroundOthers++
@@ -116,6 +120,7 @@ func (w *Workspace) DeletePage(page string) error {
 		}
 		seen++
 		if seen == a.PageDup {
+			w.noteGonePage(page, w.doc.Pages[i].Name, w.doc.Pages[i].NameU)
 			w.doc.Pages = append(w.doc.Pages[:i], w.doc.Pages[i+1:]...)
 			break
 		}

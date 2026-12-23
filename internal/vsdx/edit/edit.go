@@ -148,6 +148,11 @@ type Workspace struct {
 	// outside is, by page ID, the highest shape ID something outside the
 	// page's part names (namedOutside), nil until it is needed.
 	outside map[uint32]uint32
+	// pageRefs are the cells that name a page, by the parts the plan has
+	// not changed (scanPageNames).
+	pageRefs map[string][]cellRef
+	// gone is what the plan deleted, by name (DeadReferences).
+	gone goneRefs
 	// byID is what is named by ID outside the page parts (namedByID).
 	byID *idRefs
 	// sheets are the shape and page sheet elements whose cells the

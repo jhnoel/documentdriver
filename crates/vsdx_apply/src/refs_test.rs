@@ -234,3 +234,179 @@ fn deleted_object_releases_its_document() {
     let (_, d) = run_on(shared, OP).unwrap();
     in_package(&d, &[OBJECT], &[]);
 }
+
+/// dead_refs returns the dead-reference hazards of a result.
+fn dead_refs(res: &PlanResult) -> Vec<String> {
+    let dead = res.hazards.iter().filter(|h| h.kind == "dead-reference");
+    dead.map(|h| {
+        assert!(h.new, "{}: not new", h.id);
+        format!("{}: {}", h.id, h.detail)
+    })
+    .collect()
+}
+
+const RENAME: &str = r#"{"op":"page.rename","at":"page1","name":"It's [2]"}"#;
+
+/// Page.rename rewrites every formula and hyperlink that names the page,
+/// wherever it is and however the name is written, and nothing else: not a
+/// hyperlink to another file with a page of that name.
+#[test]
+fn renamed_page_is_followed() {
+    const WEIGHT: &str = "<Cell N='LineWeight' V='0.01041666666666667'/>";
+    const NAMING: &str =
+        "<Cell N='LineWeight' V='0.01041666666666667' F='Pages[PAGE-2]!PageWidth'/>";
+    let src = || patched("v20-refs", &[("visio/document.xml", WEIGHT, NAMING)]);
+    let mut before = parts_of(&src());
+    let (res, d) = run_on(src(), RENAME).unwrap();
+    assert!(dead_refs(&res).is_empty());
+    let changed: Vec<String> = res
+        .changed
+        .iter()
+        .map(|c| String::from_utf8_lossy(&c.0).into_owned())
+        .collect();
+    assert_eq!(changed.len(), 4);
+    for (got, id) in changed
+        .iter()
+        .zip(["page1", "page0/s2", "page2/s1", "page0"])
+    {
+        assert!(got.starts_with(&format!("{{\"id\":\"{id}\"")), "{got}");
+    }
+    let quoted = "Pages[&apos;It&apos;&apos;s [2]&apos;]!";
+    let mut expect = |part: &str, swaps: &[(&str, &str)]| {
+        let body = before.get_mut(part).unwrap();
+        for (old, new) in swaps {
+            assert!(body.contains(old), "{part}: {old}");
+            *body = body.replace(old, new);
+        }
+    };
+    let pages = format!("'{quoted}PageBottomMargin");
+    expect(
+        "/visio/pages/pages.xml",
+        &[
+            ("Name='Page-2'", "Name='It&apos;s [2]'"),
+            ("NameU='Page-2'", "NameU='It&apos;s [2]'"),
+            ("'Pages[Page-2]!PageBottomMargin", &pages),
+        ],
+    );
+    expect(
+        "/visio/pages/page1.xml",
+        &[("V='Page-2'", "V='It&apos;s [2]'")],
+    );
+    expect(
+        "/visio/pages/page3.xml",
+        &[
+            ("Pages[Page-2]!", quoted),
+            ("GOTOPAGE(\"Page-2\")", "GOTOPAGE(\"It&apos;s [2]\")"),
+            ("V='Page-2/Sheet.4'", "V='It&apos;s [2]/Sheet.4'"),
+        ],
+    );
+    expect("/visio/document.xml", &[("Pages[PAGE-2]!", quoted)]);
+    assert!(before["/visio/pages/page3.xml"].contains("V='Page-2'"));
+    for (name, body) in parts_of(&d) {
+        assert_eq!(body, before[&name], "{name}");
+    }
+}
+
+/// A master's formula that names the page is rewritten too.
+#[test]
+fn renamed_page_is_followed_in_masters() {
+    let src = patched(
+        "v2-master",
+        &[(
+            "visio/masters/master1.xml",
+            "F='Width*0.5'",
+            "F='Pages[Page-1]!User.k*Width*0.5'",
+        )],
+    );
+    let (_, d) = run_on(src, r#"{"op":"page.rename","at":"page0","name":"Main"}"#).unwrap();
+    let master = &parts_of(&d)["/visio/masters/master1.xml"];
+    assert!(master.contains("F='Pages[Main]!User.k*Width*0.5'"));
+}
+
+/// A page renamed and renamed back leaves every reference as the input has
+/// it, byte for byte.
+#[test]
+fn renamed_back_writes_nothing() {
+    let src = patched(
+        "v20-refs",
+        &[(
+            "visio/pages/page3.xml",
+            "F='GOTOPAGE(\"Page-2\")'",
+            "F='GOTOPAGE(&#34;Page-2&quot;)'",
+        )],
+    );
+    let ops = [
+        r#"{"op":"page.rename","at":"page1","name":"B"}"#,
+        r#"{"op":"page.rename","at":"page1","name":"Page-2"}"#,
+    ];
+    let (res, _) = run_on(src, &ops.join(",")).unwrap();
+    assert!(res.parts.is_empty(), "{:?}", res.parts);
+}
+
+/// What still names a deleted shape or page is reported, and only that, and
+/// the cells keep their formulas.
+#[test]
+fn dead_references_are_reported() {
+    const TO_PAGE: [&str; 3] = [
+        "page0/s2: Hyperlink.Row_1.SubAddress refers to page1, which the plan deleted",
+        "page2/s1: LineWeight, EventDblClick, Hyperlink.Row_1.SubAddress refer to page1, which the plan deleted",
+        "page0: PageBottomMargin refers to page1, which the plan deleted",
+    ];
+    const RENAMED: &str = r#"{"op":"page.rename","at":"page1","name":"B"}"#;
+    const REUSED: &str = r#"{"op":"page.add","name":"page-2"}"#;
+    const BOX: &str = r#"{"op":"object.delete","at":"page0/s6"}"#;
+    const LINK: &str = r#"{"op":"object.delete","at":"page0/s2"}"#;
+    const HOLDER: &str = r#"{"op":"object.delete","at":"page2/s1"}"#;
+    const NAMED: &str = r#"{"op":"object.delete","at":"page1/s4"}"#;
+    for (ops, want) in [
+        (
+            vec![BOX],
+            &[
+                "page0/s1: FillForegnd refers to page0/s6, which the plan deleted",
+                "page1/s4: User.w.Value refers to page0/s6, which the plan deleted",
+            ][..],
+        ),
+        (
+            vec![NAMED],
+            &[
+                "page2/s1: LineWeight, Hyperlink.Row_1.SubAddress refer to page1/s4, which the plan deleted",
+            ],
+        ),
+        (vec![LINK], &[]),
+        (vec![PAGE_DELETE], &TO_PAGE),
+        (vec![RENAMED, PAGE_DELETE], &TO_PAGE),
+        (
+            vec![PAGE_DELETE, REUSED],
+            &[
+                "page2/s1: LineWeight, Hyperlink.Row_1.SubAddress refer to page1, which the plan deleted",
+            ],
+        ),
+        (vec![PAGE_DELETE, LINK, HOLDER], &TO_PAGE[2..]),
+    ] {
+        let (res, d) = run_on(fixture("v20-refs"), &ops.join(",")).unwrap();
+        assert_eq!(dead_refs(&res), want, "{ops:?}");
+        if ops == [BOX] {
+            assert!(parts_of(&d)["/visio/pages/page1.xml"].contains("F='Sheet.6!FillForegnd'"));
+        }
+    }
+}
+
+/// Page.delete refuses a page another page names as its associated page,
+/// by ID.
+#[test]
+fn page_with_associated_page_stays() {
+    let src = patched(
+        "v20-refs",
+        &[(
+            "visio/pages/pages.xml",
+            "<Page ID='2'",
+            "<Page ID='2' AssociatedPage='1'",
+        )],
+    );
+    let err = run_on(src, PAGE_DELETE)
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    let want = "page1 is the associated page of page2; delete page2 first";
+    assert!(err.contains(want), "{err}");
+}

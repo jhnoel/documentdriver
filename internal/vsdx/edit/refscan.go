@@ -41,27 +41,71 @@ type cellRef struct {
 // stream and none is kept, and a part that cannot be read ends at its
 // fault: what it names further on is unknown.
 func (w *Workspace) scanCells(visit func(cellRef)) {
+	w.eachScan(func(c *cellScan) {
+		c.visit = visit
+		w.scanPart(c.part, c)
+	})
+}
+
+// scanPageNames is scanCells for the cells that name a page. It keeps
+// what it found in a part the plan has not changed, so a plan that
+// renames many pages reads each such part once.
+func (w *Workspace) scanPageNames(visit func(cellRef)) {
+	w.eachScan(func(c *cellScan) {
+		pt, err := w.pkg.Part(c.part)
+		if err != nil {
+			return
+		}
+		modified, err := pt.Modified()
+		if err != nil {
+			return
+		}
+		refs, kept := w.pageRefs[c.at+c.part]
+		if modified || !kept {
+			refs = nil
+			c.visit = func(r cellRef) {
+				if slices.ContainsFunc(r.named(), func(n formula.Named) bool { return n.Page != "" }) {
+					refs = append(refs, r)
+				}
+			}
+			w.scanPart(c.part, c)
+		}
+		if !modified && !kept {
+			if w.pageRefs == nil {
+				w.pageRefs = map[string][]cellRef{}
+			}
+			w.pageRefs[c.at+c.part] = refs
+		}
+		for _, r := range refs {
+			visit(r)
+		}
+	})
+}
+
+// eachScan calls scan with the visitor of each part scanCells reads, in
+// its order.
+func (w *Workspace) eachScan(scan func(*cellScan)) {
 	r := inherit.New(w.doc)
 	counts := map[uint32]int{}
 	for i := range w.doc.Pages {
 		p := &w.doc.Pages[i]
 		counts[p.ID]++
 		if p.Part != "" {
-			w.scanPart(p.Part, &cellScan{part: p.Part, at: vsd.PageID(p.ID, counts[p.ID]), page: p.Part, pageID: p.ID, res: r, visit: visit})
+			scan(&cellScan{part: p.Part, at: vsd.PageID(p.ID, counts[p.ID]), page: p.Part, pageID: p.ID, res: r})
 		}
 	}
 	if w.pagesPart != "" {
-		w.scanPart(w.pagesPart, &cellScan{pages: w.doc.Pages, part: w.pagesPart, at: "document", res: r, visit: visit})
+		scan(&cellScan{pages: w.doc.Pages, part: w.pagesPart, at: "document", res: r})
 	}
 	for i := range w.doc.Masters {
 		if m := &w.doc.Masters[i]; m.Part != "" {
-			w.scanPart(m.Part, &cellScan{part: m.Part, at: vsd.MasterID(m.ID), res: r, visit: visit})
+			scan(&cellScan{part: m.Part, at: vsd.MasterID(m.ID), res: r})
 		}
 	}
 	if part := w.relatedPart(ctypes.RelMasters); part != "" {
-		w.scanPart(part, &cellScan{part: part, at: "document", res: r, visit: visit})
+		scan(&cellScan{part: part, at: "document", res: r})
 	}
-	w.scanPart(w.doc.Part, &cellScan{part: w.doc.Part, at: "document", res: r, visit: visit})
+	scan(&cellScan{part: w.doc.Part, at: "document", res: r})
 }
 
 // relatedPart returns the first part the document part relates by
@@ -315,22 +359,32 @@ func (p *pageNames) add(name string, i int) {
 	}
 }
 
-// find returns the index of the page a reference names and the sheet it
-// names there. A subaddress is a page name, or a page name, "/" and a
-// shape: the longest page name that fits.
-func (p *pageNames) find(r formula.Named) (int, string, bool) {
-	name := ascii.Lower(r.Page)
-	if i, ok := p.byName[name]; ok || !r.Link {
-		return i, r.Sheet, ok
+// match returns the index of the page that name names and the length of
+// that page's name in it. A subaddress (link) is a page name, or a page
+// name, "/" and a shape: the longest page name that fits.
+func (p *pageNames) match(name string, link bool) (int, int, bool) {
+	name = ascii.Lower(name)
+	if i, ok := p.byName[name]; ok || !link {
+		return i, len(name), ok
 	}
 	for _, n := range p.lens {
 		if n < len(name) && name[n] == '/' {
 			if i, ok := p.byName[name[:n]]; ok {
-				return i, r.Page[n+1:], true
+				return i, n, true
 			}
 		}
 	}
-	return 0, "", false
+	return 0, 0, false
+}
+
+// find returns the index of the page a reference names and the sheet it
+// names there.
+func (p *pageNames) find(r formula.Named) (int, string, bool) {
+	i, n, ok := p.match(r.Page, r.Link)
+	if ok && n < len(r.Page) {
+		return i, r.Page[n+1:], true
+	}
+	return i, r.Sheet, ok
 }
 
 // pageNamesNow returns the names of the drawing's pages.

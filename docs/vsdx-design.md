@@ -1259,6 +1259,28 @@ each write stores, and its grounding:
   part outside that set reaches. One walk of the relationships, whatever
   the number of parts; with a relationships part it cannot read, nothing
   is released.
+- **What names a page or a shape** (`v20-refs`; attributes and elements
+  from visio.xsd):
+
+  | Reference | `page.rename` | the page or shape deleted |
+  |---|---|---|
+  | `Sheet.N!` and a stored shape name before `!` | n/a | kept, `dead-reference`; the glue of connectors is removed |
+  | `Pages[Name]!` in a formula | rewritten | kept, `dead-reference` |
+  | `GOTOPAGE("Name")`, `HYPERLINK("","Name/Shape")` | rewritten | kept, `dead-reference` |
+  | hyperlink `SubAddress` with an empty `Address` | rewritten | kept, `dead-reference` |
+  | `CommentEntry`, `RowMap`, `RefreshConflict`, `IssueTarget`, `RefBy`, `PublishedPage` (by ID) | n/a | removed |
+  | `Window` `Page`, `Sheet` | n/a | shows the first page; `Sheet` removed |
+  | `BackPage`, `AssociatedPage` | n/a | the delete is refused |
+  | layer membership | n/a | goes with the shape |
+  | containers, lists, callouts and their members | n/a | the delete is refused |
+
+  A name in a function argument counts only as one string literal, and a
+  name put together by a formula is not found. `Pages[...]` gets single
+  quotes, a quote in the name doubled, when the name has a bracket, a
+  quote or `!`; that Visio reads that form there, and that it leaves the
+  formulas of a deleted shape's dependents as they are, is **Visio
+  unconfirmed**. `TopPage` and the titles in docProps/app.xml are left
+  as they are.
 - **No fill, no line, no style reference**: an added picture stores
   `LinePattern` 0 and `FillPattern` 0 (visio.xsd `LinePattern_Type`
   line 621, `FillPattern_Type` line 698, cells of `ShapeSheet_Type`

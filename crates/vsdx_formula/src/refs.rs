@@ -12,6 +12,21 @@ pub struct Named {
     /// Sheet is the prefix before the "!" of the cell ("Sheet.5", or a
     /// shape's name), "" when there is none.
     pub sheet: String,
+    /// start and end are where Page is written: between the brackets, or
+    /// the whole string literal.
+    start: usize,
+    end: usize,
+}
+
+impl Named {
+    /// The subaddress of a hyperlink, as a reference.
+    pub fn link(page: &str) -> Named {
+        Named {
+            page: page.to_string(),
+            link: true,
+            ..Named::default()
+        }
+    }
 }
 
 /// References returns the references of f in order: the Sheet.N! and
@@ -38,6 +53,8 @@ pub fn references(f: &str) -> Vec<Named> {
                 page,
                 sheet,
                 link: false,
+                start: at,
+                end: past - "]!".len(),
             });
             i = rest;
             continue;
@@ -52,9 +69,11 @@ pub fn references(f: &str) -> Vec<Named> {
                 end = rest;
             }
         } else if kind == Kind::Func && ascii::equal_fold(text, "GOTOPAGE") {
-            if let Some((page, _)) = literal_arg(f, end + 1) {
+            if let Some((page, past)) = literal_arg(f, end + 1) {
                 out.push(Named {
                     page,
+                    start: skip_space(f, end + 1),
+                    end: past,
                     ..Named::default()
                 });
             }
@@ -65,18 +84,45 @@ pub fn references(f: &str) -> Vec<Named> {
         {
             let past = skip_space(f, past);
             if f.as_bytes().get(past) == Some(&b',')
-                && let Some((page, _)) = literal_arg(f, past + 1)
+                && let Some((page, sub_end)) = literal_arg(f, past + 1)
             {
                 out.push(Named {
                     page,
                     link: true,
                     sheet: String::new(),
+                    start: skip_space(f, past + 1),
+                    end: sub_end,
                 });
             }
         }
         i = end;
     }
     out
+}
+
+/// MapPages returns f with the page of each reference to one renamed by
+/// to, which gets the reference's Page and Link and returns the new text
+/// if there is one, and None when nothing changed. Every other byte is
+/// kept.
+pub fn map_pages(f: &str, to: &dyn Fn(&str, bool) -> Option<String>) -> Option<String> {
+    let mut out = String::new();
+    let mut at = 0;
+    for r in references(f).iter().filter(|r| !r.page.is_empty()) {
+        let Some(name) = to(&r.page, r.link) else {
+            continue;
+        };
+        out.push_str(&f[at..r.start]);
+        out.push_str(&if f.as_bytes()[r.start - 1] != b'[' {
+            // A function's string argument.
+            format!("\"{}\"", name.replace('"', "\"\""))
+        } else if f.as_bytes()[r.start] == b'\'' || name.contains(['[', ']', '\'', '!', '"']) {
+            format!("'{}'", name.replace('\'', "''"))
+        } else {
+            name
+        });
+        at = r.end;
+    }
+    (at > 0).then(|| out + &f[at..])
 }
 
 /// SheetID returns N of a sheet name Sheet.N.
@@ -170,6 +216,45 @@ fn skip_space(f: &str, mut i: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only the page's name changes in each form of reference, quoted when
+    /// it has to be.
+    #[test]
+    fn maps_pages() {
+        for (f, name, want) in [
+            (
+                "2 * Pages[Old]!Sheet.4!Width+Old!X",
+                "New 1",
+                Some("2 * Pages[New 1]!Sheet.4!Width+Old!X"),
+            ),
+            (
+                "Pages[old]!X+Pages[Other]!X",
+                "a]b",
+                Some("Pages['a]b']!X+Pages[Other]!X"),
+            ),
+            ("Pages['Old']!X", "It's", Some("Pages['It''s']!X")),
+            (
+                "IF(1,GOTOPAGE( \"Old\" ),\"Old\")",
+                "a\"b",
+                Some("IF(1,GOTOPAGE( \"a\"\"b\" ),\"Old\")"),
+            ),
+            (
+                "HYPERLINK(\"\", \"Old/Sheet.4\")",
+                "N",
+                Some("HYPERLINK(\"\", \"N/Sheet.4\")"),
+            ),
+            ("Pages[\"]!X", "\"", Some("Pages['\"']!X")),
+            ("Sheet.4!Width", "N", None),
+        ] {
+            let got = map_pages(f, &|page, link| {
+                if link {
+                    return page.strip_prefix("Old").map(|rest| name.to_string() + rest);
+                }
+                (page.eq_ignore_ascii_case("Old") || page == "\"").then(|| name.to_string())
+            });
+            assert_eq!(got.as_deref(), want, "{f}");
+        }
+    }
 
     /// Each form gives its page, link flag and sheet; text in strings gives
     /// none.

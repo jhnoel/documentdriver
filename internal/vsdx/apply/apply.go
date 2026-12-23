@@ -198,6 +198,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 		return nil, cli.Errorf(cli.CodeInternal, "", "%v", err)
 	}
 
+	deadRefs := ws.DeadReferences()
 	var sealedBytes []byte
 	var gateErr error
 	var carried []integrity.Carried
@@ -225,6 +226,9 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			return nil, err
 		}
 		res.Hazards = append(res.Hazards, carriedHazards(carried)...)
+		for _, d := range deadRefs {
+			res.Hazards = append(res.Hazards, plan.Hazard{Kind: "dead-reference", ID: d.At, Detail: d.Detail(), New: true})
+		}
 		return &res, nil
 	})
 	if unchanged {

@@ -17,6 +17,9 @@ type Named struct {
 	// Sheet is the prefix before the "!" of the cell ("Sheet.5", or a
 	// shape's name), "" when there is none.
 	Sheet string
+	// start and end are where Page is written: between the brackets, or
+	// the whole string literal.
+	start, end int
 }
 
 // References returns the references of f in order: the Sheet.N! and
@@ -36,7 +39,7 @@ func References(f string) []Named {
 		case kind == Ref && len(f)-i > len(pagesHead) && ascii.EqualFold(f[i:i+len(pagesHead)], pagesHead):
 			if name, past, ok := bracketed(f, i+len(pagesHead)); ok {
 				sheet, rest := sheetPrefix(f, past)
-				out = append(out, Named{Page: name, Sheet: sheet})
+				out = append(out, Named{Page: name, Sheet: sheet, start: i + len(pagesHead), end: past - len("]!")})
 				i = rest
 				continue
 			}
@@ -46,14 +49,14 @@ func References(f string) []Named {
 				end = rest
 			}
 		case kind == Func && ascii.EqualFold(f[i:end], "GOTOPAGE"):
-			if name, _, ok := literalArg(f, end+1); ok {
-				out = append(out, Named{Page: name})
+			if name, past, ok := literalArg(f, end+1); ok {
+				out = append(out, Named{Page: name, start: skipSpace(f, end+1), end: past})
 			}
 		case kind == Func && ascii.EqualFold(f[i:end], "HYPERLINK"):
 			if address, past, ok := literalArg(f, end+1); ok && address == "" {
 				if past = skipSpace(f, past); past < len(f) && f[past] == ',' {
-					if sub, _, ok := literalArg(f, past+1); ok {
-						out = append(out, Named{Page: sub, Link: true})
+					if sub, subEnd, ok := literalArg(f, past+1); ok {
+						out = append(out, Named{Page: sub, Link: true, start: skipSpace(f, past+1), end: subEnd})
 					}
 				}
 			}
@@ -61,6 +64,40 @@ func References(f string) []Named {
 		i = end
 	}
 	return out
+}
+
+// MapPages returns f with the page of each reference to one renamed by
+// to, which gets the reference's Page and Link and returns the new text
+// and whether there is one, and whether anything changed. Every other
+// byte is kept.
+func MapPages(f string, to func(page string, link bool) (string, bool)) (string, bool) {
+	var b strings.Builder
+	at := 0
+	for _, r := range References(f) {
+		if r.Page == "" {
+			continue
+		}
+		name, ok := to(r.Page, r.Link)
+		if !ok {
+			continue
+		}
+		b.WriteString(f[at:r.start])
+		switch {
+		case f[r.start-1] != '[':
+			// A function's string argument.
+			b.WriteString(`"` + strings.ReplaceAll(name, `"`, `""`) + `"`)
+		case f[r.start] == '\'' || strings.ContainsAny(name, `[]'!"`):
+			b.WriteString("'" + strings.ReplaceAll(name, "'", "''") + "'")
+		default:
+			b.WriteString(name)
+		}
+		at = r.end
+	}
+	if at == 0 {
+		return f, false
+	}
+	b.WriteString(f[at:])
+	return b.String(), true
 }
 
 // pagesHead starts a reference to a cell of another page.

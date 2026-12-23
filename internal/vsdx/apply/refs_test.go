@@ -2,10 +2,12 @@ package apply
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/plan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -244,4 +246,152 @@ func TestDeletedObjectReleasesItsDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	inPackage(t, out, []string{object}, nil)
+}
+
+// changedText returns the text of the changed units of a result.
+func changedText(t *testing.T, res *plan.Result) string {
+	t.Helper()
+	var ids []string
+	for _, raw := range res.Changed {
+		var u struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &u); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, u.ID)
+	}
+	return strings.Join(ids, " ")
+}
+
+// deadRefs returns the dead-reference hazards of a result, one a line.
+func deadRefs(t *testing.T, res *plan.Result) string {
+	t.Helper()
+	var out []string
+	for _, h := range res.Hazards {
+		if h.Kind == "dead-reference" {
+			if !h.New {
+				t.Errorf("%s: not new", h.ID)
+			}
+			out = append(out, h.ID+": "+h.Detail)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// TestRenamedPageIsFollowed checks that page.rename rewrites every
+// formula and hyperlink that names the page, wherever it is and however
+// the name is written, and nothing else: not a hyperlink to another file
+// with a page of that name.
+func TestRenamedPageIsFollowed(t *testing.T) {
+	src := vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/document.xml": {"<Cell N='LineWeight' V='0.01041666666666667'/>", "<Cell N='LineWeight' V='0.01041666666666667' F='Pages[PAGE-2]!PageWidth'/>"},
+	})
+	res, out, err := runPlan(t, src, `{"ops":[{"op":"page.rename","at":"page1","name":"It's [2]"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := changedText(t, res); got != "page1 page0/s2 page2/s1 page0" {
+		t.Errorf("changed %s", got)
+	}
+	if got := deadRefs(t, res); got != "" {
+		t.Errorf("hazards %s", got)
+	}
+	const quoted = "Pages[&apos;It&apos;&apos;s [2]&apos;]!"
+	swaps := map[string][]string{
+		"/visio/pages/pages.xml": {"Name='Page-2'", "Name='It&apos;s [2]'", "NameU='Page-2'", "NameU='It&apos;s [2]'", "Pages[Page-2]!", quoted},
+		"/visio/pages/page1.xml": {"V='Page-2'", "V='It&apos;s [2]'"},
+		"/visio/pages/page3.xml": {"Pages[Page-2]!", quoted, `GOTOPAGE("Page-2")`, `GOTOPAGE("It&apos;s [2]")`, "V='Page-2/Sheet.4'", "V='It&apos;s [2]/Sheet.4'"},
+		"/visio/document.xml":    {"Pages[PAGE-2]!", quoted},
+	}
+	before, parts := partsOf(t, src), partsOf(t, out)
+	if !bytes.Contains(before["/visio/pages/page3.xml"], []byte("V='Page-2'")) {
+		t.Error("the fixture has no hyperlink to a page of another file")
+	}
+	for name := range changedParts(before, parts) {
+		if want := strings.NewReplacer(swaps[name]...).Replace(string(before[name])); want != string(parts[name]) {
+			t.Errorf("%s:\n%s\nwant\n%s", name, parts[name], want)
+		}
+	}
+	for name := range swaps {
+		if bytes.Equal(before[name], parts[name]) {
+			t.Errorf("%s did not change", name)
+		}
+	}
+}
+
+// TestRenamedPageIsFollowedInMasters checks that a master's formula that
+// names the page is rewritten too.
+func TestRenamedPageIsFollowedInMasters(t *testing.T) {
+	src := vsdxtest.Patched(t, "v2-master", map[string][2]string{
+		"visio/masters/master1.xml": {"F='Width*0.5'", "F='Pages[Page-1]!User.k*Width*0.5'"},
+	})
+	_, out, err := runPlan(t, src, `{"ops":[{"op":"page.rename","at":"page0","name":"Main"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds(t, partsOf(t, out), "/visio/masters/master1.xml", []string{"F='Pages[Main]!User.k*Width*0.5'"}, []string{"Page-1"})
+}
+
+// TestRenamedBackWritesNothing checks that a page renamed and renamed
+// back leaves every reference as the input has it, byte for byte.
+func TestRenamedBackWritesNothing(t *testing.T) {
+	src := vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/pages/page3.xml": {`F='GOTOPAGE("Page-2")'`, `F='GOTOPAGE(&#34;Page-2&quot;)'`},
+	})
+	res, _, err := runPlan(t, src, `{"ops":[{"op":"page.rename","at":"page1","name":"B"},{"op":"page.rename","at":"page1","name":"Page-2"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Parts) != 0 {
+		t.Errorf("changed %v", res.Parts)
+	}
+}
+
+// TestDeadReferences checks that what still names a deleted shape or
+// page is reported, and only that, and that the cells keep their
+// formulas.
+func TestDeadReferences(t *testing.T) {
+	const (
+		toPage = "page0/s2: Hyperlink.Row_1.SubAddress refers to page1, which the plan deleted\n" +
+			"page2/s1: LineWeight, EventDblClick, Hyperlink.Row_1.SubAddress refer to page1, which the plan deleted\n" +
+			"page0: PageBottomMargin refers to page1, which the plan deleted"
+		reused = "page2/s1: LineWeight, Hyperlink.Row_1.SubAddress refer to page1, which the plan deleted"
+	)
+	for _, c := range []struct{ name, ops, want string }{
+		{"a shape", `{"op":"object.delete","at":"page0/s6"}`,
+			"page0/s1: FillForegnd refers to page0/s6, which the plan deleted\n" +
+				"page1/s4: User.w.Value refers to page0/s6, which the plan deleted"},
+		{"a shape named from another page", `{"op":"object.delete","at":"page1/s4"}`,
+			"page2/s1: LineWeight, Hyperlink.Row_1.SubAddress refer to page1/s4, which the plan deleted"},
+		{"a shape nothing names", `{"op":"object.delete","at":"page0/s2"}`, ""},
+		{"a page", `{"op":"page.delete","at":"page1"}`, toPage},
+		{"a page renamed first", `{"op":"page.rename","at":"page1","name":"B"},{"op":"page.delete","at":"page1"}`, toPage},
+		{"a page whose name a new one takes", `{"op":"page.delete","at":"page1"},{"op":"page.add","name":"page-2"}`, reused},
+		{"a holder deleted too", `{"op":"page.delete","at":"page1"},{"op":"object.delete","at":"page0/s2"},{"op":"object.delete","at":"page2/s1"}`,
+			"page0: PageBottomMargin refers to page1, which the plan deleted"},
+	} {
+		res, out, err := runPlan(t, vsdxtest.Fixture(t, "v20-refs"), `{"ops":[`+c.ops+`]}`)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := deadRefs(t, res); got != c.want {
+			t.Errorf("%s:\n%s\nwant\n%s", c.name, got, c.want)
+		}
+		if c.name == "a shape" {
+			holds(t, partsOf(t, out), "/visio/pages/page1.xml", []string{"F='Sheet.6!FillForegnd'"}, nil)
+		}
+	}
+}
+
+// TestPageWithAssociatedPageStays checks that page.delete refuses a page
+// another page names as its associated page, by ID.
+func TestPageWithAssociatedPageStays(t *testing.T) {
+	src := vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/pages/pages.xml": {"<Page ID='2'", "<Page ID='2' AssociatedPage='1'"},
+	})
+	_, _, err := runPlan(t, src, `{"ops":[{"op":"page.delete","at":"page1"}]}`)
+	if err == nil || !strings.Contains(err.Error(), "page1 is the associated page of page2; delete page2 first") {
+		t.Errorf("got %v", err)
+	}
 }

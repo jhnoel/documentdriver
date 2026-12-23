@@ -1150,7 +1150,7 @@ Layers.
 | `object.add` (vsdx) | `at` (a page or group), `as`, `name`, `fill`, `line`, `html`, `hyperlinks` (below, Hyperlinks; also on a picture), `layers` (below, Layers; any kind), and one of: `master` (an address, `master2`, or the master's name as `read` shows it) with `box` or `pin` (`[x, y]`, the centre) for a 2-D master, or `from`/`to`/`from_glue`/`to_glue` for a 1-D master such as Dynamic connector; `geom` (`rect`, `ellipse`) with `box` or `pin`: a master-less shape with four connection points, 1 top, 2 right, 3 bottom, 4 left; `geom` (`polyline`, `curve`) with `points` and optionally `closed` (below, Paths): a master-less path with no connection points, placed by its points, not `box` or `pin`; `kind: "connector"` with `from`, `to`, `from_glue`, `to_glue`: a master-less straight connector, point glue only (whole-shape glue needs the Dynamic connector master); `kind: "picture"` with `image` (a file path, below) and `box` or `pin`, and optionally `crop` and `name`: a picture, with no `fill`, `line`, `html`, `shadow`, `text_block` or connector fields (`invalid_operation` at the field). `shadow` and `text_block` (below, Text blocks) are accepted with `master` and `geom`, and `text_block` also with `kind: "connector"`. No `rot`, `flip_h`, `flip_v` (set them with object.set). `pin` is input only (`read` shows `box`): with `pin` and no `box`, a `geom` shape is 72 x 72 pt, and a master instance takes the master's size: it stores only its pin and inherits the rest, which Visio accepting is **Visio unconfirmed (VE1)**. `master` by name matches `name` or `name_u` as `read` shows them; an address (`master2`) is taken as an address first, and when several masters share a name the first in stored order is used |
 | `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. `hyperlinks` (below, Hyperlinks) on any object but a guide. `layers` (below, Layers). No `html` (use text.set) |
 | `object.move` (vsdx) | `at`, `dx`, `dy` (each defaults to 0) |
-| `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed`. The comments, data links and validation issues of the deleted shapes are removed with them. A new shape never takes an ID that something in the drawing still names |
+| `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed`. The comments, data links and validation issues of the deleted shapes are removed with them. A new shape never takes an ID that something in the drawing still names. A formula or hyperlink elsewhere that names a deleted shape or page is kept as written and reported (`dead-reference`, §4) |
 | `object.duplicate` (vsdx) | `at` (a shape, group, connector or picture), `as` (names the copy), `dx`, `dy` (each defaults to 0: the copy is moved by them as object.move moves it). Rules below, Duplicating objects |
 | `object.reorder` (vsdx) | `at`, `to` (`front`, `back`, or an object of the same parent with `position`) |
 | `text.set` (vsdx) | `at` (a shape), `html`, `delete` (field addresses, §7) |
@@ -1159,8 +1159,8 @@ Layers.
 | `prop.set` | `at` (`page0/s5/prop:Cost`), `value` |
 | `prop.delete` | `at` (a row) |
 | `page.add` | `name`, `as`, `size`, `orientation`, `background` (`true`: the new page is a background page), `background_page` (a background page's address: the new page uses it), and `at` (another page) with `position` (`before`, `after`): the two go together; with neither, a foreground page is added after the last foreground page and a background page at the end. A new page is 8.5 x 11 in portrait unless `size` or `orientation` says otherwise |
-| `page.rename` | `at`, `name` |
-| `page.delete` | `at`. The comments, data links and validation issues on the page go with it, and so do the pictures and embedded documents nothing else uses (below, Pictures) |
+| `page.rename` | `at`, `name`. What names the page by its name follows it: `Pages[Name]!` and the pages of `GOTOPAGE` and `HYPERLINK` in formulas, and the `sub_address` of hyperlinks into the drawing, on pages, in masters and in the document. The shapes and pages rewritten are in `changed` |
+| `page.delete` | `at`. Refused for a page another page names as its background or associated page. The comments, data links and validation issues on the page go with it, and so do the pictures and embedded documents nothing else uses (below, Pictures) |
 | `page.reorder` | `at`, `to` (another page), `position` |
 | `page.set` | `at`, and at least one of `orientation` (`portrait`, `landscape`), `size` (`[w, h]`), `background` (`true`, `false`), `background_page` (a background page's address, or `"none"`), `layers` (the page's layers, below, Layers) |
 
@@ -2288,7 +2288,11 @@ Hazard kinds:
   compute differently and asked Visio to recalculate on open, §9;
   `detail` names the cells of the first op that left them, at most
   ten, then "left stale"; `new` is true on the plan that first set the
-  request).
+  request); `dead-reference` (only on `apply`: a formula or a hyperlink
+  into the drawing names a shape or page the plan deleted; `id` is the
+  shape, page or master that has it, or `"document"`, and `detail` names
+  the cells, at most ten, and what they name; the cells are kept as
+  written).
 
 Conventions for all output:
 

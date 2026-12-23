@@ -87,7 +87,9 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 				break
 			}
 		}
-		deleted = append(deleted, vsd.ShapeID(pageAddr, id, dup))
+		at := vsd.ShapeID(pageAddr, id, dup)
+		w.noteGone(a.Container, n, at)
+		deleted = append(deleted, at)
 		return true
 	})
 	var frees []freeEnd

@@ -174,7 +174,7 @@ func TestAddPageTwice(t *testing.T) {
 func TestRenamePage(t *testing.T) {
 	src := blankPath(t)
 	w := mustBegin(t, src)
-	if err := w.RenamePage("page0", "Overview"); err != nil {
+	if _, err := w.RenamePage("page0", "Overview"); err != nil {
 		t.Fatalf("RenamePage: %v", err)
 	}
 	if err := w.Verify(); err != nil {
@@ -216,7 +216,7 @@ func TestRenamePageRefused(t *testing.T) {
 	if addr != "page1" {
 		t.Fatalf("AddPage = %q, want page1", addr)
 	}
-	if err := w.RenamePage("page1", "page-1"); err == nil {
+	if _, err := w.RenamePage("page1", "page-1"); err == nil {
 		t.Error("RenamePage(page1, page-1) succeeded, want a refusal (Page-1 exists on page0)")
 	}
 	if err := w.Verify(); err != nil {
@@ -275,10 +275,10 @@ func TestPagesStepsErrors(t *testing.T) {
 			}, "page0/s1")
 			return err
 		}},
-		{name: "rename an unknown page", run: func() error { return w.RenamePage("page9", "X") }},
-		{name: "rename a shape", run: func() error { return w.RenamePage("page0/s1", "X") }},
-		{name: "rename to an empty name", run: func() error { return w.RenamePage("page0", "") }},
-		{name: "rename to a duplicate name", run: func() error { return w.RenamePage("page1", "PAGE-1") }},
+		{name: "rename an unknown page", run: func() error { _, err := w.RenamePage("page9", "X"); return err }},
+		{name: "rename a shape", run: func() error { _, err := w.RenamePage("page0/s1", "X"); return err }},
+		{name: "rename to an empty name", run: func() error { _, err := w.RenamePage("page0", ""); return err }},
+		{name: "rename to a duplicate name", run: func() error { _, err := w.RenamePage("page1", "PAGE-1"); return err }},
 	}
 	for _, st := range steps {
 		if err := st.run(); err == nil {
@@ -405,7 +405,7 @@ func TestScalingPages(t *testing.T) {
 			if addr == "" {
 				return errors.New("AddPage returned an empty address")
 			}
-			if err := w.RenamePage(addr, "Renamed"+strconv.Itoa(count)); err != nil {
+			if _, err := w.RenamePage(addr, "Renamed"+strconv.Itoa(count)); err != nil {
 				return err
 			}
 			return w.Verify()

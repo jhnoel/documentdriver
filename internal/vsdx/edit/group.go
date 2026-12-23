@@ -184,6 +184,7 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 			return nil, err
 		}
 	}
+	w.noteGone(a.Container, g, shape)
 	if err := w.core.Delete(part, g); err != nil {
 		return nil, err
 	}

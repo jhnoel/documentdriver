@@ -7,6 +7,7 @@
 //! corpus-derived table (chunk S3), never a hand-written list.
 #![forbid(unsafe_code)]
 
+mod deadrefs;
 mod delete;
 mod duplicate;
 mod edit;
@@ -29,12 +30,14 @@ mod propshape;
 mod recalc;
 mod recompute;
 mod refscan;
+mod renamerefs;
 mod reorder;
 mod rowcells;
 mod settle;
 mod shapeids;
 mod text;
 
+pub use deadrefs::*;
 pub(crate) use delete::*;
 pub use duplicate::*;
 pub use edit::*;
