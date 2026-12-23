@@ -112,12 +112,7 @@ pub(crate) fn set_ends(
     let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
     let loc = located.get(&shape_addr).ok_or_else(missing)?;
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{shape_addr} has no readable transform"
-        )
-        .into());
+        return Err(no_transform(&shape_addr, "at", &loc.gap));
     }
     let node = pg.shape(ws, &a).ok_or_else(missing)?;
     node_refusal(&r, node, &shape_addr, "at", false)?;
@@ -597,13 +592,7 @@ pub(crate) fn glue_target<'a>(
         .into());
     };
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            field,
-            "{} has no readable transform",
-            g.target
-        )
-        .into());
+        return Err(no_transform(&g.target, field, &loc.gap));
     }
     Ok(loc)
 }

@@ -86,15 +86,8 @@ impl ObjectMoveSpec {
         if dx_pt == 0.0 && dy_pt == 0.0 {
             return Ok(Default::default());
         }
-        let no_transform = || {
-            cli::err!(
-                cli::CODE_OPERATION_FAILED,
-                "at",
-                "{shape_addr} has no readable transform"
-            )
-        };
         if !loc.ok {
-            return Err(no_transform().into());
+            return Err(no_transform(&shape_addr, "at", &loc.gap));
         }
         let Some(node) = pg.shape(ws, &a) else {
             return Err(cli::err!(
@@ -107,7 +100,7 @@ impl ObjectMoveSpec {
         node_refusal(&r, node, &shape_addr, "at", true)?;
         scaled_refusal(&r, Some(&d), a.container, a.page_dup, &page_addr, "at")?;
         if !move_ancestors_ok(&r, node) {
-            return Err(no_transform().into());
+            return Err(no_transform(&shape_addr, "at", GROUP_GAP));
         }
         let h = text_shape_of(node);
         let not_placed = || {

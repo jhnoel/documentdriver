@@ -92,15 +92,8 @@ pub(crate) fn set_transform(
         )
         .into());
     };
-    let no_transform = || {
-        cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{shape_addr} has no readable transform"
-        )
-    };
     if !loc.ok {
-        return Err(no_transform().into());
+        return Err(no_transform(&shape_addr, "at", &loc.gap));
     }
     let Some(node) = pg.shape(ws, &a) else {
         return Err(cli::err!(
@@ -125,7 +118,11 @@ pub(crate) fn set_transform(
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "box", "{BOX_RULE}").into());
     }
     if ![loc.t.width, loc.t.height].iter().all(|&v| v > 0.0) {
-        return Err(no_transform().into());
+        return Err(no_transform(
+            &shape_addr,
+            "at",
+            "its width or height is not above 0",
+        ));
     }
     let field = transform_field(s);
     scaled_refusal(&r, Some(&d), a.container, a.page_dup, &page_addr, &field)?;
@@ -139,7 +136,7 @@ pub(crate) fn set_transform(
         .into());
     }
     if !move_ancestors_ok(&r, node) {
-        return Err(no_transform().into());
+        return Err(no_transform(&shape_addr, "at", GROUP_GAP));
     }
     let cur_box = vsdx_place::box_(loc.f, &loc.t, pg.height).map_err(|err| {
         cli::err!(
