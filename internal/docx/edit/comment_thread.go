@@ -50,6 +50,13 @@ func (w *Workspace) Comment(id string) (Comment, bool, error) {
 // A comment without a paragraph id is a thread of its own (docxdriver
 // threads every comment without one together, W14).
 func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
+	return w.commentThreads([]Comment{root})
+}
+
+// commentThreads returns the comments of the threads rooted at roots, as
+// CommentThread does for one, in comments-part order, each once. The
+// comment parts are read once.
+func (w *Workspace) commentThreads(roots []Comment) ([]Comment, error) {
 	cp, err := w.CommentParts()
 	if err != nil {
 		return nil, err
@@ -58,23 +65,32 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
-	replies := map[string][]string{} // paragraph id -> its replies'
+	answers := map[string][]string{} // paragraph id -> its replies'
 	for _, e := range exs {
 		if parent := strings.ToUpper(model.AttrOr(e, "paraIdParent")); parent != "" {
-			replies[parent] = append(replies[parent], strings.ToUpper(model.AttrOr(e, "paraId")))
+			answers[parent] = append(answers[parent], strings.ToUpper(model.AttrOr(e, "paraId")))
 		}
 	}
+	rootID := map[string]bool{}
+	reply := map[string]bool{} // the paragraph ids of replies to a root
 	in := map[string]bool{}
-	var next []string
-	if root.ParaID != "" {
-		next = []string{strings.ToUpper(root.ParaID)}
-	}
-	for len(next) > 0 {
-		p := next[len(next)-1]
-		next = next[:len(next)-1]
-		if !in[p] {
-			in[p] = true
-			next = append(next, replies[p]...)
+	for _, root := range roots {
+		rootID[root.ID] = true
+		if root.ParaID == "" {
+			continue
+		}
+		own := strings.ToUpper(root.ParaID)
+		next := []string{own}
+		for len(next) > 0 {
+			p := next[len(next)-1]
+			next = next[:len(next)-1]
+			if p != own {
+				reply[p] = true
+			}
+			if !in[p] {
+				in[p] = true
+				next = append(next, answers[p]...)
+			}
 		}
 	}
 	recs, err := w.commentRecords(cp.Comments, "comment")
@@ -84,14 +100,34 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 	out := []Comment{}
 	seen := map[string]bool{}
 	for _, c := range recs {
-		id, p := model.AttrOr(c, "id"), lastParaID(c)
+		id := model.AttrOr(c, "id")
 		if seen[id] {
 			continue
 		}
-		up := strings.ToUpper(p)
-		if id == root.ID || up != "" && up != strings.ToUpper(root.ParaID) && in[up] {
+		p := lastParaID(c)
+		if up := strings.ToUpper(p); rootID[id] || up != "" && reply[up] {
 			seen[id] = true
 			out = append(out, Comment{ID: id, ParaID: p})
+		}
+	}
+	return out, nil
+}
+
+// commentsByID returns the first comment record of each w:id.
+func (w *Workspace) commentsByID() (map[string]Comment, error) {
+	cp, err := w.CommentParts()
+	if err != nil {
+		return nil, err
+	}
+	recs, err := w.commentRecords(cp.Comments, "comment")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Comment{}
+	for _, c := range recs {
+		id := model.AttrOr(c, "id")
+		if _, ok := out[id]; !ok {
+			out[id] = Comment{ID: id, ParaID: lastParaID(c)}
 		}
 	}
 	return out, nil

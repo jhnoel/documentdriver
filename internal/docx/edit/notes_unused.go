@@ -215,29 +215,25 @@ func (w *Workspace) dropNoteComments(ids []string) error {
 			kept[id] = true
 		}
 	}
-	var drop []Comment
+	byID, err := w.commentsByID()
+	if err != nil {
+		return err
+	}
+	var roots []Comment
 	for _, id := range ids {
-		if kept[id] {
-			continue
-		}
-		c, ok, err := w.Comment(id)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue // a reference without a comment
-		}
-		thread, err := w.CommentThread(c)
-		if err != nil {
-			return err
-		}
-		for _, r := range thread {
-			if !kept[r.ID] {
-				kept[r.ID] = true // taken once
-				drop = append(drop, r)
-			}
+		// An id without a record is a reference without a comment.
+		if c, ok := byID[id]; ok && !kept[id] {
+			roots = append(roots, c)
 		}
 	}
+	if len(roots) == 0 {
+		return nil
+	}
+	threads, err := w.commentThreads(roots)
+	if err != nil {
+		return err
+	}
+	drop := slices.DeleteFunc(threads, func(c Comment) bool { return kept[c.ID] })
 	if len(drop) == 0 {
 		return nil
 	}
