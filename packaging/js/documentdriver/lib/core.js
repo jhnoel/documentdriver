@@ -23,7 +23,7 @@ import { EngineError, EngineFailure } from "./errors.js";
  *
  * @typedef {(request: BackendRequest) => Promise<{over?: boolean, code: number, stdout: string | Uint8Array, stderr: string | Uint8Array, out?: Content}>} Backend
  *
- * @typedef {{timeout: number, maxResult: number, wasm?: any, binary?: string, env?: Record<string, string>, inherit?: readonly string[], scratch?: string}} Settings
+ * @typedef {{timeout: number, maxResult: number, wasm?: any, fonts?: string | URL, binary?: string, env?: Record<string, string>, inherit?: readonly string[], scratch?: string}} Settings
  */
 
 /**
@@ -51,13 +51,14 @@ export class Engine {
 
   /** @param {Partial<Settings>} [options] */
   constructor(options = {}) {
-    checkOptions(options, [...Object.keys(NUMBERS), "wasm", ...NATIVE], "Engine");
+    checkOptions(options, [...Object.keys(NUMBERS), "wasm", "fonts", ...NATIVE], "Engine");
     this.#settings = { ...NUMBERS, ...defined(options) };
     for (const [name, least] of /** @type {const} */ ([["timeout", 1], ["maxResult", 0]])) {
       const n = this.#settings[name];
       if (!(typeof n === "number" && n >= least)) throw new TypeError(`${name} is a number, ${least} or more`);
     }
-    const { wasm } = this.#settings;
+    const { wasm, fonts } = this.#settings;
+    if (fonts !== undefined && typeof fonts !== "string" && !(fonts instanceof URL)) throw new TypeError("fonts is a URL, or in Node a path, of a directory");
     for (const name of /** @type {const} */ (["binary", "env", "inherit", "scratch"])) {
       if (this.#settings[name] !== undefined && (wasm || !host.absolute)) throw new TypeError(`${name} is a setting of the native program, not of the WebAssembly build`);
     }

@@ -111,7 +111,7 @@ function keeper(engine, without = []) {
 before(async () => { dir = await mkdtemp(join(tmpdir(), "jssdk-test-")); });
 after(() => rm(dir, { recursive: true }));
 
-for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new Engine({ wasm: process.env.DOCUMENTDRIVER_WASM }) })) {
+for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new Engine({ wasm: process.env.DOCUMENTDRIVER_WASM, fonts: new URL("../../../crates/render_fonts/fonts", import.meta.url) }) })) {
   describe(`in QuickJS, over the ${name} engine`, { concurrency: 2 }, () => {
     const host = {
       run: (/** @type {any} */ request) => engine.run(request),

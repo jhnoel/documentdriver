@@ -10,7 +10,8 @@ import { Engine, EngineError, EngineFailure, docx, help, open, pptx, recognise, 
 const deckPath = new URL("../../../testdata/soffice/diagram.pptx", import.meta.url);
 const wasm = process.env.DOCUMENTDRIVER_WASM;
 if (!wasm) throw new Error("set DOCUMENTDRIVER_WASM to the WebAssembly build (make jssdk does)");
-const engines = { native: new Engine(), wasm: new Engine({ wasm }) };
+const fonts = new URL("../../../crates/render_fonts/fonts", import.meta.url);
+const engines = { native: new Engine(), wasm: new Engine({ wasm, fonts }) };
 
 /** @param {string} code @param {string} [path] */
 const refusal = (code, path) => (/** @type {any} */ e) => {

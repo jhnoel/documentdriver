@@ -57,6 +57,7 @@ class Node {
  * @property {Uint8Array} stdout
  * @property {Uint8Array} stderr
  * @property {Uint8Array} [out]  The file at the request's out path, if the program made it.
+ * @property {boolean} fonts  Whether it looked for a file in /fonts that it was not given.
  */
 
 /**
@@ -75,6 +76,7 @@ export async function execute(module, request) {
   /** @type {Array<{node?: Node, path?: string, at: number, append?: boolean, input?: Uint8Array, output?: ReturnType<typeof capture>} | undefined>} */
   const fds = [{ input: request.stdin, at: 0 }, { output: printed[0], at: 0 }, { output: printed[1], at: 0 }, { node: nodes.get(""), path: "", at: 0 }];
 
+  let fonts = false;
   /** @type {WebAssembly.Memory} */ let memory;
   const view = () => new DataView(memory.buffer);
   const bytes = (/** @type {number} */ at, /** @type {number} */ n) => new Uint8Array(memory.buffer, at >>> 0, n >>> 0);
@@ -267,6 +269,7 @@ export async function execute(module, request) {
       let node = nodes.get(path);
       if (node && oflags & 1 && oflags & 4) return EXIST;
       if (!node) {
+        fonts ||= path.startsWith("fonts/");
         if (!(oflags & 1) || !parent(path) || parent(path)?.data) return NOENT;
         nodes.set(path, (node = new Node(new Uint8Array(0))));
       }
@@ -336,6 +339,7 @@ export async function execute(module, request) {
   return {
     over: printed[0].over || printed[1].over,
     code,
+    fonts,
     stdout: printed[0].bytes(),
     stderr: printed[1].bytes(),
     out: made?.data ? made.data.slice(0, made.size) : undefined,

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -184,8 +185,8 @@ COMMANDS = ["apply", "create", "diff", "find", "help", "media", "read", "render"
 	}
 }
 
-// TestBuiltWheelRunsVersion builds the program for this machine with a
-// stamped version, packs it into the wheel for this platform, unpacks
+// TestBuiltWheelRunsVersion builds a program for this machine with a
+// stamped version (the Go one, which takes seconds and answers alike), packs it into the wheel for this platform, unpacks
 // it, checks RECORD, and runs the binary's --version and help.
 func TestBuiltWheelRunsVersion(t *testing.T) {
 	if testing.Short() {
@@ -207,8 +208,10 @@ func TestBuiltWheelRunsVersion(t *testing.T) {
 	const version = "0.0.1-dev7"
 	dir := t.TempDir()
 	p := filepath.Join(dir, "documentdriver")
-	if err := build(root, version, *host, p); err != nil {
-		t.Fatal(err)
+	c := exec.Command("go", "build", "-ldflags", "-X main.version="+version, "-o", p, "./cmd/documentdriver") //nolint:gosec // G204: go with fixed arguments and a test's path
+	c.Dir = root
+	if b, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, b)
 	}
 	if err := runProgram(p, version); err != nil {
 		t.Fatal(err)
@@ -248,7 +251,7 @@ func TestWheelLicences(t *testing.T) {
 	}
 	meta := string(metadata("1.2.3"))
 	for _, want := range []string{
-		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev\n",
+		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception AND LGPL-2.1-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1\n",
 		"License-File: LICENSE\n", "License-File: fonts/OFL.txt\n", "License-File: fonts/LICENSE-DejaVu.txt\n", "License-File: fonts/PROVENANCE.md\n",
 	} {
 		if !strings.Contains(meta, want) {
@@ -312,5 +315,72 @@ func TestWheelPackageFiles(t *testing.T) {
 	sdk, low := strings.Index(meta, "docx.open("), strings.Index(meta, "documentdriver.run(")
 	if sdk < 0 || low < sdk {
 		t.Errorf("the description shows the SDK at %d and run() at %d, want the SDK first", sdk, low)
+	}
+}
+
+// TestReadProgram checks that the program of the directory is
+// taken as it is, and one that is not there is an error.
+func TestReadProgram(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		target target
+		name   string
+	}{
+		{targets[0], "documentdriver-1.2.3-linux-amd64"},
+		{wasmTarget, "documentdriver-1.2.3-wasip1-wasm.wasm"},
+	} {
+		if _, err := readProgram(dir, "1.2.3", c.target, nil); err == nil {
+			t.Errorf("%s: want an error without the file", c.name)
+		}
+		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := readProgram(dir, "1.2.3", c.target, nil); err != nil || string(got) != c.name {
+			t.Errorf("%s: got %q, %v", c.name, got, err)
+		}
+	}
+}
+
+// TestProgramNamesNoPrivatePath checks that a program that names a file of
+// its builder is refused, and that only a path below a directory counts.
+func TestProgramNamesNoPrivatePath(t *testing.T) {
+	dir := t.TempDir()
+	content := []byte("panicked at /builder/a b/.cargo/registry/lib.rs, /cargo/lib.rs, /roots.rs")
+	if err := os.WriteFile(filepath.Join(dir, programName("1.2.3", targets[0])), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for private, ok := range map[string]bool{
+		"/builder/a b": false, "/builder/a b/": false, "/builder/a b/.cargo": false,
+		"/builder/a": true, "/root": true, "/": true, "": true,
+	} {
+		if _, err := readProgram(dir, "1.2.3", targets[0], []string{private}); (err == nil) != ok {
+			t.Errorf("%q: got %v", private, err)
+		}
+	}
+	t.Setenv("HOME", "/builder/a b")
+	t.Setenv("CARGO_HOME", "/elsewhere/cargo")
+	private, err := privateDirs("/src/checkout")
+	if err != nil || !slices.Equal(private, []string{"/builder/a b", "/elsewhere/cargo", "/src/checkout"}) {
+		t.Errorf("got %q, %v", private, err)
+	}
+}
+
+// TestStaleGlibcNotice: the notice of the C library must name the versions
+// the build script links and the source files a release carries.
+func TestStaleGlibcNotice(t *testing.T) {
+	const script = `deb "$base/x/libc6-dev_2.31-1_$arch.deb" "$base/y/libgcc-9-dev_9.4-1_$arch.deb"`
+	names := strings.Join(glibcSources, " /")
+	if err := staleGlibcNotice(script+" /"+names, "2.31-1 9.4-1 "+names); err != nil {
+		t.Errorf("a notice that names everything: %v", err)
+	}
+	for _, c := range []struct{ name, script, notice, want string }{
+		{"another glibc", script + " /" + names, "2.30-1 9.4-1 " + names, "2.31-1"},
+		{"no source", script + " /" + names, "2.31-1 9.4-1", glibcSources[0]},
+		{"source not fetched", script, "2.31-1 9.4-1 " + names, glibcSources[0]},
+		{"no packages", "", names, "names 0 packages"},
+	} {
+		if err := staleGlibcNotice(c.script, c.notice); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v, want one with %q", c.name, err, c.want)
+		}
 	}
 }

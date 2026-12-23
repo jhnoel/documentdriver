@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
-	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	docxcli "github.com/jhnoel/documentdriver/internal/docx/cli"
@@ -17,8 +20,8 @@ import (
 // target is one platform a release builds for, with the wheel platform
 // tags its binaries are packaged under, in fixed order. A wheel file
 // name joins them with '.' (a PEP 425 compressed tag set), so one file
-// per platform covers every tag in the set. The binaries are static
-// (no cgo), so they need nothing from the system and the oldest tags
+// per platform covers every tag in the set. The linux binaries are static
+// (with glibc), so they need nothing from the system and the oldest tags
 // fit: the linux wheels carry both the glibc (manylinux) and the musl
 // (musllinux) tag for their architecture, the same binaries serving
 // both.
@@ -67,46 +70,76 @@ func binaryName(version string, t target) string {
 	return cli.ProgramName + "-" + version + "-" + t.GOOS + "-" + t.GOARCH
 }
 
-// buildEnv is the environment of a release build: the caller's, with
-// everything that changes the output pinned, so two builds of one commit
-// give the same bytes whatever the shell has set.
-func buildEnv(t target) []string {
-	pinned := map[string]string{
-		"CGO_ENABLED":  "0",
-		"GOOS":         t.GOOS,
-		"GOARCH":       t.GOARCH,
-		"GOAMD64":      "v1",
-		"GOARM64":      "v8.0",
-		"GOFLAGS":      "",
-		"GOEXPERIMENT": "",
+// wasmTarget is the WebAssembly build. It has no wheel and no release
+// file of its own.
+var wasmTarget = target{GOOS: "wasip1", GOARCH: "wasm"}
+
+// programName is the file name tools/rust-release.sh gives the program for
+// a target: binaryName, and the WebAssembly build with its extension.
+func programName(version string, t target) string {
+	name := binaryName(version, t)
+	if t.GOARCH == wasmTarget.GOARCH {
+		name += ".wasm"
 	}
-	var env []string
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		if _, ok := pinned[k]; !ok {
-			env = append(env, kv)
-		}
-	}
-	for _, k := range []string{"CGO_ENABLED", "GOOS", "GOARCH", "GOAMD64", "GOARM64", "GOFLAGS", "GOEXPERIMENT"} {
-		env = append(env, k+"="+pinned[k])
-	}
-	return env
+	return name
 }
 
-// build compiles the program of the repository at root for t into out, with
-// the version stamped into main.version. -trimpath, -buildvcs=false and an
-// empty build id keep the binary a function of the source, the version and
-// the Go toolchain alone: a checkout and a `git archive` of the same commit
-// build the same bytes.
-func build(root, version string, t target, out string) error {
-	ldflags := "-s -w -buildid= -X main.version=" + version
-	c := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", out, "./cmd/"+cli.ProgramName) //nolint:gosec // G204: go with fixed arguments and a validated version
-	c.Dir = root
-	c.Env = buildEnv(t)
-	c.Stdout = os.Stderr
-	c.Stderr = os.Stderr
+// buildPrograms compiles the program for every target and the WebAssembly
+// build, and glibc's source, into dir with tools/rust-release.sh, which makes them a function of
+// the source, the version and the pinned compiler alone. The one for macOS
+// needs Apple's linker, so without a Mac it builds nothing.
+func buildPrograms(root, version, dir string) error {
+	args := []string{version, dir}
+	for _, t := range append(slices.Clone(targets), wasmTarget) {
+		if t.GOOS == "darwin" && runtime.GOOS != t.GOOS {
+			return errors.New("the program for macOS is built on a Mac: run the release there, or name the directory of all programs with -programs")
+		}
+		args = append(args, t.GOOS+"-"+t.GOARCH)
+	}
+	args = append(args, "glibc-source")
+	c := exec.Command(filepath.Join(root, "tools", "rust-release.sh"), args...) //nolint:gosec // G204: the repository's own script, a validated version and a path made here
+	c.Stdout, c.Stderr = os.Stderr, os.Stderr
 	if err := c.Run(); err != nil {
-		return fmt.Errorf("build %s for %s/%s: %w", cli.ProgramName, t.GOOS, t.GOARCH, err)
+		return fmt.Errorf("build the programs: %w", err)
+	}
+	return nil
+}
+
+// readProgram returns the program for t from the directory programs. It must
+// not name the directories private, those of the machine that built it.
+func readProgram(programs, version string, t target, private []string) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Join(programs, programName(version, t))) //nolint:gosec // G304: the directory the caller named or the build's own
+	if err != nil {
+		return nil, fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
+	}
+	if err := checkNoPaths(b, private); err != nil {
+		return nil, fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
+	}
+	return b, nil
+}
+
+// privateDirs are the directories of this machine no program may name: the
+// home directory, cargo's and the checkout.
+func privateDirs(root string) ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("find the home directory: %w", err)
+	}
+	return []string{home, os.Getenv("CARGO_HOME"), root}, nil
+}
+
+// checkNoPaths fails when program names something below one of dirs: a
+// panic message names its source file, which tells who built the program and
+// makes it differ from one machine to the next.
+func checkNoPaths(program []byte, dirs []string) error {
+	for _, dir := range dirs {
+		dir = filepath.Clean(dir)
+		if dir == "." || dir == string(filepath.Separator) {
+			continue // unset, or no directory that gives anything away
+		}
+		if bytes.Contains(program, []byte(dir+string(filepath.Separator))) {
+			return fmt.Errorf("it names a path below %s", dir)
+		}
 	}
 	return nil
 }
