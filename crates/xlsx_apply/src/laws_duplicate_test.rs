@@ -26,7 +26,9 @@ use laws::{TempDir, private, snapshot};
 use ooxml_ctypes as ctypes;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use xlsx_ops::{BEFORE, CellSet, Position, SheetDelete, SheetDuplicate, at_cell, at_sheet, num};
+use xlsx_ops::{
+    BEFORE, CellSet, Position, SheetAdd, SheetDelete, SheetDuplicate, at_cell, at_sheet, num,
+};
 
 /// dup_law_book is the laws' workbook: a sheet with a filter, merges,
 /// cols, a URL hyperlink and printer settings, sheet-scoped names, and a
@@ -368,6 +370,21 @@ fn sheet_duplicate_recalc() {
         run(&span, &[copy("Budget")]).1,
         "a copy inside Budget:Other asks for no recalculation"
     );
+    let add = |to: &str, position: &str| {
+        law_op(SheetAdd {
+            name: "New".into(),
+            to: Some(at_sheet(to)),
+            position: Some(Position(position.into())),
+            ..SheetAdd::default()
+        })
+    };
+    for (op, stale) in [
+        (add("sheet:Budget", "after"), true),
+        (add("sheet:Other", "after"), false),
+        (add("sheet:Budget", "before"), false),
+    ] {
+        assert_eq!(run(&span, &[op]).1, stale, "a sheet added beside the span");
+    }
 }
 
 /// Relationships that target one printer settings part target its one copy

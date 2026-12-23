@@ -300,10 +300,11 @@ impl<'a> Scanner<'_, 'a> {
             (D_VALUE, "is") => {
                 self.cell.has_is = true;
                 self.cell.is.clear();
+                self.cell.rich = false;
             }
             (D_RUN, "t") if parent == "is" => self.into = Collect::CIS,
             (D_RUN_T, "t") if parent == "r" => self.into = Collect::CIS,
-            (D_RUN, "r") if parent == "is" => {}
+            (D_RUN, "r") if parent == "is" => self.cell.rich = true,
             // Anything else: another root, a part element read nowhere, the
             // text of <v> or <f> holding elements, rPh, rPr, phoneticPr, an
             // extension list. Its subtree is ignored.

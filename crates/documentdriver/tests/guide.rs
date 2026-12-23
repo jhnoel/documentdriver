@@ -142,7 +142,12 @@ fn examples_are_operations() {
         ("docx", author, docs::DOCX_EXAMPLES, docx_cli::op_docs()),
         ("pptx", "", docs::PPTX_EXAMPLES, pptx_cli::op_docs()),
         ("vsdx", "", docs::VSDX_EXAMPLES, vsdx_cli::op_docs()),
-        ("xlsx", "", docs::XLSX_EXAMPLES, xlsx_cli::op_docs()),
+        (
+            "xlsx",
+            r#""author":"Ann","#,
+            docs::XLSX_EXAMPLES,
+            xlsx_cli::op_docs(),
+        ),
     ] {
         let dir = std::env::temp_dir().join(format!("examples-{format}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

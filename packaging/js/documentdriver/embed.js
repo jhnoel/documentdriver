@@ -1460,10 +1460,10 @@ own cell included, also have "array":"cse", and those of a data table
 "array":"data_table".
 
 At most \`limit\` cells (default 10000; 0 is no limit), cut at a whole row: a
-cut read has truncated.next, the range to read next. values_stale says the
-workbook asks Excel to recalculate when it opens, so stored values may be out
-of date; read never calculates. \`detail: "styles"\` adds styles: rectangles of
-stored cells that share a format, each
+cut read has truncated.next, the range to read next. hazards has stale_values
+when the workbook asks Excel to recalculate when it opens, so stored values
+may be out of date; read never calculates. \`detail: "styles"\` adds styles:
+rectangles of stored cells that share a format, each
 {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
 sending one back as range.format changes nothing. Default fields are left out;
 a format these fields cannot show (a theme colour, a pattern fill, edges that
@@ -1495,12 +1495,19 @@ List the cells whose value or formula contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per cell whose value
 (\`view: "values"\`, the default) or formula (\`view: "formulas"\`) contains the
-query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
-formula as "=..."). Values match as read returns them: numbers in their
-shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
-booleans as true and false, errors as #N/A. The empty query matches every cell
-with a value (or formula). At most \`limit\` matches (default 10000; 0 is no
-limit); a cut search has truncated.after, the last cell matched.
+query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
+was found in, and the value as read shows it (a formula as "=...").
+not_replaceable says why text.replace would not change the text:
+  formula       its text is a formula's result, or the formula
+  not_text      a number, boolean, date, time or error
+  table_header  in the header row of a table
+  rich_text     text in parts with formats of their own
+
+Values match as read returns them: numbers in their shortest form (1200, 0.5),
+dates and times as their ISO text (2024-03-01), booleans as true and false,
+errors as #N/A. The empty query matches every cell with a value (or formula).
+At most \`limit\` matches (default 10000; 0 is no limit); a cut search has
+truncated.after, the last cell matched.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -1524,8 +1531,9 @@ hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
 parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows) and
-contract. A plan that fails changes nothing.
+The plan envelope has ops, and optionally base (the hash read shows), author
+(the name comments are by; required when the plan adds one) and contract. A
+plan that fails changes nothing.
 
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
@@ -1537,9 +1545,9 @@ stale_values hazard still apply.
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a
 part name or "document"; new is true when the plan made the hazard, false when
-the input had it.
-  stale_values   at "document": stored results of formulas may be out of date
-                 until Office opens the file and recalculates
+the input had it. read lists those marked (read) too, without new.
+  stale_values   (read) at "document": stored results of formulas may be out
+                 of date until Office opens the file and recalculates
   ref_error      at the cell or name: a delete turned a reference in its
                  formula into #REF!
   dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form

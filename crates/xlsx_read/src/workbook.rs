@@ -19,7 +19,7 @@ use gostd::Result;
 ///     included, as stored (approved); hidden is definedName@hidden.
 ///   - tables: every table of every worksheet, in sheet order then
 ///     relationship order (TableEntry).
-///   - values_stale: Book.FullCalcOnLoad.
+///   - hazards: Book.Hazards.
 ///   - properties: the core properties (coreprops.Read); a part that
 ///     cannot be read is a NotePart note.
 ///   - notes: Book.Notes.List().
@@ -36,7 +36,7 @@ pub fn workbook(input: &(impl opc::Input + ?Sized), opt: &Options) -> Result<Wor
 pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
     let mut res = WorkbookResult {
         base: b.base.clone(),
-        values_stale: b.full_calc_on_load,
+        hazards: b.hazards(),
         properties: properties(b),
         ..WorkbookResult::default()
     };

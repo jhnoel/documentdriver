@@ -160,13 +160,19 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     // op that moved or dropped them.
     let mut units: Option<HashMap<String, usize>> = None;
     let growing = only_grows(&p.ops);
+    let author: Rc<str> = p.author.as_str().into();
     for (i, op) in p.ops.iter_mut().enumerate() {
         ws.set_room(0);
         if i >= growing && writes_once(&*op.spec) {
             ws.set_room(opc::default_limits().max_part_size);
         }
         let i = i as i64;
-        let env = Rc::new(xlsx_ops::Env::new(ws.clone(), i, tx.0.ids()));
+        let env = Rc::new(xlsx_ops::Env::new(
+            ws.clone(),
+            i,
+            author.clone(),
+            tx.0.ids(),
+        ));
         ws.set_op(i);
         xlsx_ops::resolve_aliases(&mut *op.spec, &res.aliases).map_err(|err| op_refusal(i, err))?;
         let spec = &*op.spec;
@@ -310,14 +316,13 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.new_base = cli::hash(&res.output);
     }
     if stale {
-        let detail = "the workbook asks Excel to recalculate on open: stored values of formula cells may be out of date until then";
         res.hazards.insert(
             0,
             plan::Hazard {
-                kind: "stale_values".into(),
+                kind: xlsx_model::STALE_VALUES.into(),
                 at: plan::DOCUMENT.into(),
                 new: !input_stale,
-                detail: detail.into(),
+                detail: xlsx_model::STALE_VALUES_DETAIL.into(),
                 ..Default::default()
             },
         );

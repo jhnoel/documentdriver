@@ -3,11 +3,13 @@
   "base": "sha256:0fc572a813a57855459d1287bdf661e60deccbac340fcfc8ccff7474703a075b",
   "matches": [
     {
-      "cell": "Budget!A1",
+      "at": "Budget!A1",
+      "text": "cat cat",
       "value": "cat cat"
     },
     {
-      "cell": "Budget!B1",
+      "at": "Budget!B1",
+      "text": "a dog",
       "value": "a dog"
     }
   ],

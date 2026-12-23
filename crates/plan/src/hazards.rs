@@ -42,7 +42,14 @@ pub struct HazardKind {
 pub const HAZARD_KINDS: &[HazardKind] = &[
     HazardKind {
         kind: "stale_values",
-        formats: &["vsdx", "xlsx"],
+        formats: &["xlsx"],
+        on_read: true,
+        doc: "at \"document\": stored results of formulas may be out of date until Office opens the file and recalculates",
+        reasons: &[],
+    },
+    HazardKind {
+        kind: "stale_values",
+        formats: &["vsdx"],
         on_read: false,
         doc: "at \"document\": stored results of formulas may be out of date until Office opens the file and recalculates",
         reasons: &[],

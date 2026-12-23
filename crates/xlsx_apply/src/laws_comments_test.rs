@@ -220,7 +220,6 @@ fn comments_suite() -> Suite<'static, String, LawOp> {
                 law_op(CommentAdd {
                     at: at.clone(),
                     text: "law undo".into(),
-                    author: "Law".into(),
                 }),
                 law_op(CommentDelete { at }),
             )

@@ -91,8 +91,12 @@ pub const NOTE_GRID: &str = "grid";
 /// NoteTruncated: read or find stopped at --limit (decision 6).
 pub const NOTE_TRUNCATED: &str = "truncated";
 
-/// NoteStale: values_stale is set (decision 7).
-pub const NOTE_STALE: &str = "stale";
+/// STALE_VALUES is the kind of the hazard, at the document, of a workbook
+/// that asks Excel to recalculate when it opens (decision 7), and
+/// STALE_VALUES_DETAIL its detail; read and apply say the same.
+pub const STALE_VALUES: &str = "stale_values";
+
+pub const STALE_VALUES_DETAIL: &str = "the workbook asks Excel to recalculate on open: stored values of formula cells may be out of date until then";
 
 /// NoteName: a defined name whose scope cannot be resolved.
 pub const NOTE_NAME: &str = "name";

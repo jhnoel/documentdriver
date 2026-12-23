@@ -49,7 +49,8 @@ class XlsxTest(unittest.TestCase):
             self.assertEqual(book.read("Sheet1!A1:C2"), book.read(range="Sheet1!A1:C2"))
             self.assertEqual(book.read("Sheet1"), book.read(sheet="Sheet1"))
             self.assertEqual(book.find("SUM", view="formulas")["matches"],
-                             [{"cell": "Data!A1", "value": "=SUM(Sheet1!A1:B1)"}])
+                             [{"at": "Data!A1", "text": "=SUM(Sheet1!A1:B1)",
+                               "value": "=SUM(Sheet1!A1:B1)", "not_replaceable": "formula"}])
 
     def test_create_dry_run(self):
         """A dry run reports the aliases and writes nothing."""

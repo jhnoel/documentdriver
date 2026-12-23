@@ -39,7 +39,7 @@ pub fn formats() -> Vec<Format> {
             name: "xlsx",
             app: xlsx_cli::app(""),
             ops: xlsx_cli::op_docs(),
-            settings: Vec::new(),
+            settings: xlsx_settings(),
         },
     ]
 }
@@ -81,6 +81,17 @@ fn docx_settings() -> Vec<cli::FieldDoc> {
             ..Default::default()
         },
     ]
+}
+
+/// The settings of an xlsx plan.
+fn xlsx_settings() -> Vec<cli::FieldDoc> {
+    vec![cli::FieldDoc {
+        name: "author".into(),
+        type_: "string".into(),
+        doc: "The name new comments are by; not empty. Needed when the plan has a comment.add."
+            .into(),
+        ..Default::default()
+    }]
 }
 
 /// The units setting of a pptx or vsdx plan: pt, the default, or other.
