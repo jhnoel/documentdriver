@@ -62,8 +62,7 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
     };
     if p.is_text() {
         let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
-        let cut = res.truncated.as_ref().map(|c| c.after.as_str());
-        return p.write_matches(stdout, lines, cut);
+        return p.write_matches(stdout, lines, res.truncated.as_ref());
     }
     p.write_result(stdout, &cli::marshal(&res)?)
 }

@@ -69,8 +69,11 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     if p.is_text() {
         let texts: Vec<String> = res.matches.iter().map(|m| text_of(&m.value)).collect();
         let cells = res.matches.iter().map(|m| m.cell.as_str());
-        let cut = res.truncated.as_ref().map(|c| c.after.as_str());
-        return p.write_matches(stdout, cells.zip(texts.iter().map(String::as_str)), cut);
+        return p.write_matches(
+            stdout,
+            cells.zip(texts.iter().map(String::as_str)),
+            res.truncated.as_ref(),
+        );
     }
     print(p, stdout, &res)
 }

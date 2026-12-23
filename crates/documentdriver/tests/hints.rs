@@ -580,7 +580,7 @@ fn forms_of_the_output() {
         ("xlsx find in.xlsx 3 --format text", "Sheet1!A3\t3\n"),
         (
             "xlsx find in.xlsx a --format text --limit 1",
-            "Sheet1!A1\ta\\tb\n\t(more after Sheet1!A1: --limit cut the search)\n",
+            "Sheet1!A1\ta\\tb\n(more after Sheet1!A1: --limit cut the search)\n",
         ),
         ("pptx find in.pptx zz --format text", ""),
         ("vsdx find in.vsdx zz --format text", ""),

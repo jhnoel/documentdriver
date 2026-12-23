@@ -208,8 +208,7 @@ pub fn index(path: &str, i: i64) -> String {
 }
 
 /// Marks the one field of an object that a string in the object's place
-/// stands for: any string (short = "any"), or one that starts as the tag
-/// says (short = "#").
+/// stands for: one that starts as the tag says (short = "#").
 const SHORT_TAG: &str = "short";
 
 /// The object that v, a string, stands for, None when v is none.
@@ -219,7 +218,7 @@ fn short_form(v: &Value, fields: &[Field]) -> Option<Value> {
     }
     let field = fields.iter().find(|f| {
         let short = f.tag.get(SHORT_TAG);
-        short == "any" || !short.is_empty() && v.str.starts_with(short)
+        !short.is_empty() && v.str.starts_with(short)
     })?;
     Some(Value {
         kind: Kind::Object,

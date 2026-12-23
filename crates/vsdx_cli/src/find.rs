@@ -64,8 +64,7 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let res = vsdx_read::find(&input, &cli::hash(&input), &req).map_err(invalid_document)?;
     if p.is_text() {
         let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
-        let cut = res.truncated.as_ref().map(|c| c.after.as_str());
-        return p.write_matches(stdout, lines, cut);
+        return p.write_matches(stdout, lines, res.truncated.as_ref());
     }
     p.write_result(stdout, &cli::marshal(&res)?)
 }
