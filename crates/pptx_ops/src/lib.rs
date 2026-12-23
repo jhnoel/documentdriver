@@ -13,6 +13,7 @@ mod glue;
 mod group;
 mod image_file;
 mod names;
+mod notes_master;
 mod object;
 mod op_notes;
 mod paint;

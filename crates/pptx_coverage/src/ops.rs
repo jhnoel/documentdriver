@@ -304,7 +304,7 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "slide.set_speaker_notes",
             cells: cells!["slide": IMPLEMENTED],
-            notes: notes!["slide": "run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder"],
+            notes: notes!["slide": "run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master, PowerPoint's own when the deck has none; refused without a body placeholder"],
             ..OpRow::default()
         },
         OpRow {
