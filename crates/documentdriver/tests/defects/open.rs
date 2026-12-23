@@ -301,46 +301,47 @@ fn content_types_defects() {
     }
 }
 
-/// The main part's relationships under another root are as unreadable as
-/// ones that are not well formed: every command ends alike, and what the
-/// tool says names the part.
+/// The main part's relationships with a defect (not well formed, a second
+/// root, another root) end every command alike, with a code of the contract;
+/// docx reads the document and edits what needs none of them.
 #[test]
-fn main_part_relationships_under_another_root() {
+fn main_part_relationships_with_defects() {
     for f in &FORMATS {
         let src = (f.base)();
         let (dir, file) = f.main.0.rsplit_once('/').unwrap();
         let name = format!("{dir}/_rels/{file}.rels");
         let body = String::from_utf8(parts(&src).remove(&name).unwrap()).unwrap();
-        let other = changed(
-            &src,
-            &[(&name, Some(&body.replace("Relationships", "Types")))],
-        );
-        let broken = changed(&src, &[(&name, Some("<Relationships"))]);
         let edit = f.plan(&(f.edit)(&src));
         let register = f.plan(f.other);
-        for args in [
-            &["read"][..],
-            &["apply", &edit, "--dry-run"],
-            &["apply", &register, "--dry-run"],
+        let docs = [
+            "<Relationships".to_string(),
+            format!("{body}<x/>"),
+            body.replace("Relationships", "Types"),
+        ]
+        .map(|b| changed(&src, &[(&name, Some(&b))]));
+        for (args, runs) in [
+            (&["read"][..], f.name == "docx"),
+            (&["apply", &edit, "--dry-run"], f.name == "docx"),
+            (&["apply", &register, "--dry-run"], false),
         ] {
-            let run = |doc: &str| {
+            let ends = docs.each_ref().map(|doc| {
                 let mut all = vec![f.name, args[0], doc];
                 all.extend(&args[1..]);
-                run_in("", &all)
-            };
-            let (got, want) = (run(&other), run(&broken));
-            let what = format!("{}: {args:?}: {}{}", f.name, got.stdout, got.stderr);
-            assert_eq!(got.code, want.code, "{what}\nnot as {}", want.stderr);
-            if got.code == 0 {
-                continue;
-            }
-            let code = |d: &Done| {
+                let d = run_in("", &all);
+                let what = format!("{}: {args:?}: {}{}", f.name, d.stdout, d.stderr);
+                assert!(!what.contains("zip member is damaged"), "{what}");
+                assert!(d.code == 0 || !runs, "{what}");
+                if d.code == 0 {
+                    return (String::new(), String::new());
+                }
                 let v = gostd::json::parse(d.stderr.as_bytes()).unwrap();
-                let errors = v.get("errors").and_then(|e| e.as_array()).unwrap().to_vec();
-                (field(&errors[0], "code"), field(&errors[0], "path"))
-            };
-            assert_eq!(code(&got), code(&want), "{what}");
-            assert!(!got.stderr.contains("zip member is damaged"), "{what}");
+                let errors = v.get("errors").and_then(|e| e.as_array()).unwrap();
+                let (code, path) = (field(&errors[0], "code"), field(&errors[0], "path"));
+                let known = ["invalid_document", "unreadable_target"].contains(&code.as_str());
+                assert!(known, "{what}");
+                (code, path)
+            });
+            assert!(ends.iter().all(|e| *e == ends[0]), "{args:?}: {ends:?}");
         }
     }
 }

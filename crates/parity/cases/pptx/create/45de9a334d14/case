@@ -1,7 +1,7 @@
 arg pptx
 arg create
 arg --fonts
-arg 
+arg
 arg -o
 arg out.pptx
 exit 2

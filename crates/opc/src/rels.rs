@@ -410,10 +410,10 @@ impl Rels {
         let pt = self.pkg.add_part(&self.name, &b, "")?;
         let ct = self.pkg.content_types()?;
         if ct.lookup(&self.name).is_none() {
-            let Some(pkg_type) = ct.lookup(PACKAGE_RELS_NAME) else {
-                gostd::bail!("opc: no content type for relationships parts");
-            };
-            ct.set_override(&self.name, &pkg_type)?;
+            let of_package = ct.lookup(PACKAGE_RELS_NAME);
+            let ct_rels =
+                of_package.unwrap_or_else(|| ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS.into());
+            ct.set_override(&self.name, &ct_rels)?;
         }
         let doc = pt.tree()?;
         self.doc.set(Some(doc));
