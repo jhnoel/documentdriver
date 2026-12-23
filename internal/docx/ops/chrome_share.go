@@ -2,6 +2,7 @@ package ops
 
 import (
 	"bytes"
+	"errors"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -59,6 +60,9 @@ func (env *Env) onOwnStory(c chrome, sect, ref *tree.Node, part string, edit fun
 		return err
 	}
 	own, err := env.WS.CopyStory(h, ref, part, c.word, c.rel, c.ct)
+	if errors.Is(err, docxedit.ErrStoryCopyLimit) {
+		return reject("operation_failed", "at", "the copies of headers and footers that sections share would take more than %d MB of memory: split the plan into several", docxedit.StoryCopyLimit>>20)
+	}
 	if err != nil {
 		return err
 	}

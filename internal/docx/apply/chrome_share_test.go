@@ -1,11 +1,13 @@
 package apply
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
@@ -175,5 +177,38 @@ func TestSharedStoryMadeInPlan(t *testing.T) {
 	}
 	if err := laws.SameParts(path, out, "word/document.xml"); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestSharedStoryCopiesBounded: one plan copies shared parts up to
+// StoryCopyLimit. The operation that would pass it is refused, the
+// two copies before it are not.
+func TestSharedStoryCopiesBounded(t *testing.T) {
+	var filler strings.Builder
+	for i := range docxedit.StoryCopyLimit * 2 / 5 / 8 {
+		fmt.Fprintf(&filler, "%08x", i)
+	}
+	in := sharedFooterDoc(t, `<w:p/>`)
+	at := docParas(t, in)[1]
+	if err := runPlanIn(in, laws.Direct, `[{"op":"section.set_boundary","at":"`+at+`"},{"op":"paragraph.insert","at":"`+at+`","position":"after","html":"<p>Three</p>","as":"p"},{"op":"section.set_boundary","at":"$p"},{"op":"paragraph.insert","at":"$p","position":"after","html":"<p>Four</p>"}]`); err != nil {
+		t.Fatal(err)
+	}
+	if ids := footerRels(t, in); len(ids) != 4 || ids[0] != ids[1] || ids[1] != ids[2] || ids[2] != ids[3] {
+		t.Fatalf("the input's sections do not share a footer: %v", ids)
+	}
+	foot := partText(t, in, "word/footer1.xml")
+	in = withPart(t, in, t.TempDir(), "word/footer1.xml", strings.Replace(foot, "</w:ftr>", "<!--"+filler.String()+"--></w:ftr>", 1))
+	var ops []string
+	for n := range 3 {
+		ops = append(ops, fmt.Sprintf(`{"op":"footer.set","at":"section:%d","html":"<p>Own</p>"}`, n+1))
+	}
+	for _, mode := range []string{laws.Direct, laws.Track} {
+		r, err := runText(in, opsText(t, in, mode, "["+strings.Join(ops, ",")+"]"), Options{View: viewOpt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := r.Diagnostic; r.Outcome != Rejected || d.Code != "operation_failed" || d.Path != "ops[2].at" || !strings.Contains(d.Message, "more than 64 MB") {
+			t.Errorf("%s: three copies: %s %+v, want operation_failed at the third", mode, r.Outcome, d)
+		}
 	}
 }
