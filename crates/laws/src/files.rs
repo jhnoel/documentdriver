@@ -14,13 +14,19 @@ impl TempDir {
     #[allow(clippy::new_without_default)]
     pub fn new() -> TempDir {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "laws-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir(&dir).expect("a new temporary directory");
-        TempDir(dir)
+        loop {
+            let dir = std::env::temp_dir().join(format!(
+                "laws-{}-{}",
+                std::process::id(),
+                N.fetch_add(1, Ordering::Relaxed)
+            ));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => return TempDir(dir),
+                // Left by an earlier process of this number that was stopped.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => panic!("a new temporary directory: {e}"),
+            }
+        }
     }
 
     /// path is the directory's path.
