@@ -36,8 +36,37 @@ class Document(_Document):
         returns the page's objects in paint order (first is bottom) with their
         effective values after master and style inheritance, the glue between them
         (connections), its layers and hazards. Lengths are points on a page whose
-        origin is the top-left corner, y down, unless `units="in"`. Every result
-        starts with base, the file's hash, and has notes.
+        origin is the top-left corner, y down, unless `units="in"`; on a page with a
+        drawing scale they are shown as stored, with a note. Every result starts with
+        base, the file's hash, and has notes. Legacy .vsd, .vdx and .vsx files are
+        refused. A page or master that cannot be read is a note in the list, and
+        unreadable_target when it is asked for.
+
+        The list: pages, each {id, name, background, background_page, size,
+        orientation, print_orientation, objects}; masters, each {id, name, name_u,
+        hidden, objects}; properties. orientation is left out for a square page;
+        print_orientation is the printer's and may differ. A stencil has masters and
+        no pages. A second page or shape that has the ID of another is page0~2,
+        page0/s5~2.
+
+        A page: page, name, units, size, orientation, layers, objects, connections,
+        hazards. An object has
+          id, kind (shape, connector, group, picture, other), type (of other),
+          name, name_u, master, parent, hidden
+          box, rot, flip_h, flip_v; geom, closed, points, paths
+          from, to, from_glue, to_glue, from_side, to_side: a connector's ends,
+            what each is glued to and on which side; glued: its other glue
+          fill, line, shadow, text_block, html, text
+          image, media {type, bytes, sha256, px}, crop: a picture's
+          props [{id, label, type, value, format, unit, hidden, linked}],
+          hyperlinks, layers
+          omitted: what could not be derived, each {prop, reason}
+        Each is there only when it has something to say, in the form a plan takes it
+        (help object.set). from_glue also shows glue a plan cannot write:
+        s12@Geometry1.X2, and #12 for a shape that is not there. Objects of a
+        background page are shown with that page only. `detail="sites"` adds sites;
+        `detail="full"` adds origins (each value local, inherited, master, style or
+        theme), z, and cells {n, v, u, f}, the stored ones.
 
         With `read_svg()` (and `page` or `master`) it writes the page as a
         self-contained SVG in points instead (the drawing view, the one render
@@ -52,7 +81,11 @@ class Document(_Document):
         is wrapped with estimated widths (Carlito, Liberation Sans and Liberation
         Serif metrics, matching Calibri, Arial and Times New Roman), so a line may
         break a word early or late in another viewer. `ids` and `region` keep objects
-        as they do for JSON; `detail` and `units` do not apply.
+        as they do for JSON; `detail` and `units` are refused. The marks of an object
+        carry data-role: fill, pattern-bg, pattern, line, arrowhead (with data-arrow),
+        text, picture or shadow; the root has data-base, data-page and data-units.
+        Objects on a hidden layer are not drawn, and the colours of layers are not
+        applied.
 
         The drawing's limits:
           - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
@@ -94,8 +127,37 @@ class Document(_Document):
         returns the page's objects in paint order (first is bottom) with their
         effective values after master and style inheritance, the glue between them
         (connections), its layers and hazards. Lengths are points on a page whose
-        origin is the top-left corner, y down, unless `units="in"`. Every result
-        starts with base, the file's hash, and has notes.
+        origin is the top-left corner, y down, unless `units="in"`; on a page with a
+        drawing scale they are shown as stored, with a note. Every result starts with
+        base, the file's hash, and has notes. Legacy .vsd, .vdx and .vsx files are
+        refused. A page or master that cannot be read is a note in the list, and
+        unreadable_target when it is asked for.
+
+        The list: pages, each {id, name, background, background_page, size,
+        orientation, print_orientation, objects}; masters, each {id, name, name_u,
+        hidden, objects}; properties. orientation is left out for a square page;
+        print_orientation is the printer's and may differ. A stencil has masters and
+        no pages. A second page or shape that has the ID of another is page0~2,
+        page0/s5~2.
+
+        A page: page, name, units, size, orientation, layers, objects, connections,
+        hazards. An object has
+          id, kind (shape, connector, group, picture, other), type (of other),
+          name, name_u, master, parent, hidden
+          box, rot, flip_h, flip_v; geom, closed, points, paths
+          from, to, from_glue, to_glue, from_side, to_side: a connector's ends,
+            what each is glued to and on which side; glued: its other glue
+          fill, line, shadow, text_block, html, text
+          image, media {type, bytes, sha256, px}, crop: a picture's
+          props [{id, label, type, value, format, unit, hidden, linked}],
+          hyperlinks, layers
+          omitted: what could not be derived, each {prop, reason}
+        Each is there only when it has something to say, in the form a plan takes it
+        (help object.set). from_glue also shows glue a plan cannot write:
+        s12@Geometry1.X2, and #12 for a shape that is not there. Objects of a
+        background page are shown with that page only. `detail="sites"` adds sites;
+        `detail="full"` adds origins (each value local, inherited, master, style or
+        theme), z, and cells {n, v, u, f}, the stored ones.
 
         With `read_svg()` (and `page` or `master`) it writes the page as a
         self-contained SVG in points instead (the drawing view, the one render
@@ -110,7 +172,11 @@ class Document(_Document):
         is wrapped with estimated widths (Carlito, Liberation Sans and Liberation
         Serif metrics, matching Calibri, Arial and Times New Roman), so a line may
         break a word early or late in another viewer. `ids` and `region` keep objects
-        as they do for JSON; `detail` and `units` do not apply.
+        as they do for JSON; `detail` and `units` are refused. The marks of an object
+        carry data-role: fill, pattern-bg, pattern, line, arrowhead (with data-arrow),
+        text, picture or shadow; the root has data-base, data-page and data-units.
+        Objects on a hidden layer are not drawn, and the colours of layers are not
+        applied.
 
         The drawing's limits:
           - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
@@ -192,8 +258,9 @@ class Document(_Document):
         Gives the bytes of one image as the result's content, beside {"base", "image",
         "type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
         part as read shows it in image (/visio/media/image1.png); anything else is
-        not_found. It is the only way vsdx gives out image bytes: read never inlines
-        them.
+        not_found, and a picture whose image is missing or cannot be read
+        unreadable_target. It is the only way vsdx gives out image bytes: read never
+        inlines them.
         """
         return self._file("media", (), (address,))
 
@@ -212,11 +279,30 @@ class Document(_Document):
         changed object as `read()` shows it, deleted addresses, the hazards on the
         drawing after the plan (new marks those the plan introduced) and the parts
         touched. `apply_dry_run()` checks a plan and makes no document. A plan that
-        fails changes nothing.
+        fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils
+        (.vssx, .vssm) are read only.
 
         plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
         optional plan fields: base (the hash `read()` shows: the plan is refused if
         the drawing has changed), units (pt, the default, or in).
+
+        For every operation:
+          - $name takes what follows the address it stands for: $r/prop:Cost,
+            $r/field:1, $p/s5, $r:2.
+          - A value equal to what read shows writes nothing, also where a new
+            value would be refused.
+          - A coordinate or distance beyond 1e300 is invalid_operation.
+          - What its help lists under refuses is operation_failed, at the
+            operation or the field, unless the line says otherwise. For a cell
+            bound to a formula, detail lists each one, as Width
+            F=User.DefaultWidth.
+
+        In the result a changed page is its entry in read's summary, and a shape data
+        row its entry in props. units is there when the plan sets it. Hazards: a
+        connector whose end did not follow the shape it is glued to, glue to a shape
+        or site that is not there, an object off its page, values Visio computes again
+        when it opens the drawing, and a formula or hyperlink that names something the
+        plan deleted (apply only).
 
         `vsdx.help("ops")` lists the operations; `vsdx.help(op)` gives one.
 
@@ -253,7 +339,9 @@ class Document(_Document):
         Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
         masters, and applies the plan to it when one is given. Returns dry_run and
         new_base, and with a plan its aliases, changed, deleted, hazards and parts,
-        and units when the plan sets it. The plan must not have base.
+        and units when the plan sets it. The plan must not have base. The page is
+        page0; object.add with a master is not_found until there is one, which only a
+        drawing that has masters can give.
         """
         return cls._create(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
@@ -307,6 +395,11 @@ class Document(_Document):
         LibreOffice is operation_failed. Either picture is for checking, not proof of
         what Visio draws. Overlays come from the read model, in the page's
         coordinates.
+
+        The result: saved, px [width, height] in pixels, size [width, height] in
+        points, scale, hidden, key [{n, id}] (the number each marked object has in the
+        picture), renderer, notes [{at, reason}] (what svg left out; always empty for
+        libreoffice).
 
         Arguments:
           page: str - the page (required)

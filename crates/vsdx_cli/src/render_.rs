@@ -33,9 +33,14 @@ draw it, and the result's renderer says which one did:
 
 --renderer auto (the default) uses libreoffice when it is installed (DD_SOFFICE
 names a file that exists, or soffice is on PATH or in its usual place, and a
-PDF rasteriser is on PATH) and svg otherwise; libreoffice without LibreOffice is operation_failed and writes
-nothing. Either picture is for checking, not proof of what Visio draws.
-Overlays come from the read model, in the page's coordinates.",
+PDF rasteriser is on PATH) and svg otherwise; libreoffice without
+LibreOffice is operation_failed and writes nothing. Either picture is for checking, not proof of what Visio draws.
+Overlays come from the read model, in the page's coordinates.
+
+The result: saved, px [width, height] in pixels, size [width, height] in
+points, scale, hidden, key [{n, id}] (the number each marked object has in
+the picture), renderer, notes [{at, reason}] (what svg left out; always
+empty for libreoffice).",
     ]
     .concat();
     cli::Command {

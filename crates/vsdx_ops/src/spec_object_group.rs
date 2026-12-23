@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub struct ObjectGroupSpec {
     #[tag(
         json = "at",
-        doc = "The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group)."
+        doc = "The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). They keep their addresses; the group takes the place in paint order of the frontmost, and its box is their bounds."
     )]
     pub at: Vec<String>,
     #[tag(
@@ -44,7 +44,7 @@ impl Runner for ObjectGroupSpec {
 pub struct ObjectUngroupSpec {
     #[tag(
         json = "at",
-        doc = "A group address as read shows it (page0/s3), or $name."
+        doc = "A group address as read shows it (page0/s3), or $name. Its children keep their addresses and the boxes read shows."
     )]
     pub at: String,
 }
@@ -128,13 +128,13 @@ pub(crate) static OBJECT_GROUP_RULES: &[&str] = &[
 
 /// objectGroupRefuses are object.group's document-dependent refusals.
 pub(crate) static OBJECT_GROUP_REFUSES: &[&str] = &[
-    "shapes of different containers: group shapes of one container (the page or one group)",
-    "masters and stencils: a master shape or a shape in a stencil cannot be edited",
-    "containers/lists/callouts and their members (User.msvStructureType, Relationships)",
-    "a sub-shape a master instance inherits",
-    "scaled-page geometry: a page with a drawing scale",
-    "a shape whose transform is not derived (its box cannot be found)",
-    NO_FREE_SHAPE_ID,
+    "shapes that are not all in one container (at[i])",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout, or a member of one",
+    "a shape an instance has from its master",
+    "a page with a drawing scale",
+    "a shape whose box read does not show",
+    "a page on which no shape ID above those in use is left",
 ];
 
 /// objectUngroupRules are object.ungroup's document-independent checks.
@@ -142,12 +142,10 @@ pub(crate) static OBJECT_UNGROUP_RULES: &[&str] = &["at must be a shape address 
 
 /// objectUngroupRefuses are object.ungroup's document-dependent refusals.
 pub(crate) static OBJECT_UNGROUP_REFUSES: &[&str] = &[
-    "a shape that is not a group, or a master instance (its sub-shapes come from the master)",
-    "a group that holds text, shape data or a comment, which ungrouping would delete",
-    "a group a Connect row names (glued to or from): the glue would point at nothing",
-    "masters and stencils, containers/lists/callouts, a scaled page, as object.group",
+    "a shape that is not a group, or an instance of a master",
+    "a group that holds text, shape data or a comment, which would be lost",
+    "a group a connector is glued to",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout, or a member of one",
+    "a page with a drawing scale",
 ];
-
-/// noFreeShapeID is the refusal of every op that makes a shape when
-/// the page has no ID left for it (edit.ShapeIDsExhausted).
-pub(crate) const NO_FREE_SHAPE_ID: &str = "a page with no free shape ID: the highest ID it holds or names (a Connect row, a Sheet.N! formula reference) is 4294967295, and new IDs are above every ID the page holds or names";

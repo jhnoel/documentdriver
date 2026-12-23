@@ -34,7 +34,7 @@ impl ObjectAddSpec {
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         let img = self.img.borrow().clone().ok_or_else(not_checked)?;
         let input = resolve_image(ws, &img)?;
-        let crop = crop_over(&self.crop.unwrap_or_default(), [0.0; 4])?;
+        let crop = crop_over(&self.crop.unwrap_or_default().0, [0.0; 4])?;
         let box_ = match (&self.box_, self.pin.as_deref()) {
             (Some(b), _) => b.clone(),
             (None, Some(&[x, y, ..])) => {
@@ -268,7 +268,7 @@ pub(crate) fn set_picture(
             wrote = true;
         }
     }
-    if let Some(given) = &s.crop {
+    if let Some(CropSpec(given)) = &s.crop {
         let now = stored_crop(node);
         if now.is_none() && given.given().contains(&None) {
             return Err(cli::err!(

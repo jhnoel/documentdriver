@@ -35,17 +35,40 @@ impl LayerSpec {
         cli::ObjectHelp {
             name: "Layer",
             fields: vec![
-                cli::field_doc("id", "string", "As read shows it; not used."),
-                cli::field_doc("name", "string", "The layer's name; needed for a new one."),
+                cli::field_doc(
+                    "id",
+                    "string",
+                    "The address read shows; taken and not used.",
+                ),
+                cli::field_doc(
+                    "name",
+                    "string",
+                    "The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.",
+                ),
                 cli::field_doc(
                     "index",
                     "integer",
-                    "The existing layer; left out: a new one.",
+                    "The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.",
                 ),
-                cli::field_doc("visible", "boolean", "Its shapes are shown."),
-                cli::field_doc("print", "boolean", "Its shapes are printed."),
-                cli::field_doc("lock", "boolean", "Its shapes cannot be changed in Visio."),
-                clear_color_doc("color", "The colour Visio draws its shapes in"),
+                cli::field_doc(
+                    "visible",
+                    "boolean",
+                    "Its shapes are shown; true for a new layer when left out.",
+                ),
+                cli::field_doc(
+                    "print",
+                    "boolean",
+                    "Its shapes are printed; true for a new layer when left out.",
+                ),
+                cli::field_doc(
+                    "lock",
+                    "boolean",
+                    "Its shapes cannot be changed in Visio; false for a new layer when left out.",
+                ),
+                clear_color_doc(
+                    "color",
+                    "The colour Visio draws its shapes in, or \"none\" for their own, as on a new layer when left out",
+                ),
             ],
             forms: &[],
         }
