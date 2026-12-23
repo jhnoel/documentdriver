@@ -3,5 +3,5 @@ arg create
 arg -h
 arg --bogus
 exit 0
-stdout b1bddfdeda086f587cdde0359188aa865f6d800576edb1ea5bc24ab1188ce198
+stdout 0dc11a438906cff741f4d23114f6bed5240ff234fe5927fba51f4e5a161b2e61
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

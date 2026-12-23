@@ -51,7 +51,7 @@ pub struct CustomFilter {
         doc = "equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal or greater_than.",
         enum_ = "equal,less_than,less_than_or_equal,not_equal,greater_than_or_equal,greater_than"
     )]
-    pub operator: String,
+    pub operator: FilterOperator,
     #[tag(
         json = "value",
         doc = "The value compared, as stored (* and ? are wildcards)."
@@ -64,14 +64,15 @@ pub struct CustomFilter {
 pub(crate) fn op_range_set_auto_filter() -> OpDef {
     OpDef {
         rules: set_auto_filter_rules(),
-        refuses: texts(&[
-            "criteria other than those read shows for the filter at the same range",
-            "moving a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)",
-            "a range that overlaps a table (a table has a filter of its own)",
-        ]),
+        refuses: vec![
+        no("columns that are not what read shows for the filter at the same range, or given for a new or moved filter").at("columns"),
+        no("moving a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)").detail("auto_filter Budget!A1:C10"),
+        no("a range that overlaps a table (a table has a filter of its own)").detail("the table"),
+        no("a filter that cannot be read").unreadable(),
+    ],
         ..new_op::<RangeSetAutoFilter>(
             "range.set_auto_filter",
-            "Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row.",
+            "Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row, and a moved one loses its button settings and sort state. The hidden name _xlnm._FilterDatabase of the sheet is written with it.",
         )
     }
 }

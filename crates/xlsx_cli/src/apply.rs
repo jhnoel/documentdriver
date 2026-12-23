@@ -16,6 +16,10 @@ The plan envelope has ops, and optionally base (the hash read shows), author (th
 
 Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale_values hazard still apply.
 
+changed has one unit for each thing the plan changed, at its address in the saved file: a cell or range {"id","cells"} (at most 10,000 cells, then truncated), a sheet {"id","formulas_adjusted"}, a name and a table as read lists them, with an id. What a later operation deleted is left out, and a plan that changes nothing has "changed": []. aliases gives the address of each sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its sheet through renames. A VBA project is copied as it is.
+
+An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote in the name doubled), has no $, and is not name: or a table's range. Operations run in order: after a row.insert the next operation sees the new row numbers.
+
 "##,
         plan::hazards_help("xlsx"),
         cli::spell("xlsx", "help ops"),

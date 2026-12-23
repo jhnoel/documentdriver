@@ -53,7 +53,15 @@ pub(crate) fn op_document_set_properties() -> OpDef {
         r#"{"op":"document.set_properties"}"#,
     )];
     rules.extend(storable_rules());
-    OpDef { rules, ..op }
+    OpDef {
+        rules,
+        refuses: vec![
+            no("a core properties part that cannot be read")
+                .unreadable()
+                .at(""),
+        ],
+        ..op
+    }
 }
 
 /// storableRules are document.set_properties's rules that each property

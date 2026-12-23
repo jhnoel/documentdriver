@@ -1,0 +1,12 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg items256.json
+arg -o
+arg out.xlsx
+in db4d107da404133674b8cf5d369d2eb52a79e013477e5d55db76ca2434572aea in.xlsx
+in 9ce66066cb765a7a204c8e58f4ee0f42678fbff32782c1dc4db29c1175d74c25 items256.json
+ops range.set_validation
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 3c587ab7f9f8471e978db559df3662c0bd7dd7d92d65db784f6d767acb95e049

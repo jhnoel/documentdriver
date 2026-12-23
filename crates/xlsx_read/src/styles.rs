@@ -17,6 +17,22 @@ pub struct Styles {
     pub(crate) formats: RefCell<HashMap<i64, Rc<CellFormat>>>,
 }
 
+/// The format as results show it: colours as #RRGGBB, enumerated values
+/// in snake_case.
+pub(crate) fn shown_format(f: xlsx_cellfmt::Format) -> xlsx_cellfmt::Format {
+    let hex = |c: Option<String>| c.map(|c| format!("#{c}"));
+    let word = |w: Option<String>| w.map(|w| cli::snake(&w));
+    xlsx_cellfmt::Format {
+        color: hex(f.color),
+        fill: hex(f.fill),
+        border_color: hex(f.border_color),
+        align: word(f.align),
+        valign: word(f.valign),
+        border: word(f.border),
+        ..f
+    }
+}
+
 /// cellFormat is one cellXfs entry's cellfmt.Of answer, with its
 /// grouping key.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -41,7 +57,7 @@ impl Styles {
             format.key()
         };
         let cf = Rc::new(CellFormat {
-            format,
+            format: shown_format(format),
             key,
             reasons,
         });

@@ -118,6 +118,12 @@ pub(crate) fn delete_refused(detail: impl Into<String>) -> Error {
     refusal_at(cli::CODE_OPERATION_FAILED, "sheet delete refused", detail)
 }
 
+/// The unreadable_target Rejection of a sheet delete, detail what cannot
+/// be read.
+pub(crate) fn delete_unreadable(detail: impl Into<String>) -> Error {
+    refusal_at(cli::CODE_UNREADABLE_TARGET, "sheet delete refused", detail)
+}
+
 /// DeleteParts are the texts DeleteGuard reads (the glue fills them with
 /// Workspace.PartText): the chart parts the deleted sheet does not own,
 /// every pivot cache definition, the workbook part, and each other
@@ -138,13 +144,17 @@ pub struct DeleteParts {
 /// tables; and another worksheet's extLst (x14 conditional formats, data
 /// validations, sparklines) with a formula that may reference the sheet
 /// (ExtLstNamesSheet). Each is a Rejection,
-/// operation_failed, the construct in the detail.
+/// operation_failed, the construct in the detail, or unreadable_target
+/// for a part that cannot be scanned.
 pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()> {
     guard_group(&p.charts, "chart", "chart", name)
         .and_then(|()| guard_group(&p.pivot_caches, "pivot cache", "pivot cache", name))
         .map_err(|err| {
-            err.with_as(|r: &Rejection| delete_refused(&r.detail))
-                .unwrap_or(err)
+            err.with_as(|r: &Rejection| match &r.code[..] {
+                cli::CODE_UNREADABLE_TARGET => delete_unreadable(&r.detail),
+                _ => delete_refused(&r.detail),
+            })
+            .unwrap_or(err)
         })?;
     if !tables.is_empty() {
         for (i, src) in p.pivot_caches.iter().enumerate() {

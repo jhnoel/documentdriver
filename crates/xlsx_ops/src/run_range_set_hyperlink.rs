@@ -19,7 +19,7 @@ pub struct RangeSetHyperlink {
     pub url: Option<String>,
     #[tag(
         json = "location",
-        doc = "Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment)."
+        doc = "Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name; $ is allowed. The location a link already stores is kept whatever it names. With url, a place in the target (a fragment)."
     )]
     pub location: Option<String>,
     #[tag(
@@ -38,14 +38,16 @@ pub struct RangeSetHyperlink {
 pub(crate) fn op_range_set_hyperlink() -> OpDef {
     OpDef {
         rules: set_hyperlink_rules(),
-        refuses: texts(&[
-            "a range that cuts a hyperlink (one that covers cells inside and outside it)",
-            "a url on a Strict workbook",
-            "a location naming a sheet or defined name the workbook does not have",
-        ]),
+        refuses: vec![
+        no("a range that cuts a hyperlink (one that covers cells inside and outside it)").detail("the link's range"),
+        no("a new url that is not absolute, has no host (http, https), has a space, or has another scheme than http, https, mailto and tel (javascript:, file:, a relative path)").code(cli::CODE_INVALID_OPERATION).at("url"),
+        no("a url in a Strict workbook").at("url"),
+        no("a new location naming a sheet or defined name the workbook does not have").code(cli::CODE_NOT_FOUND).at("location"),
+        no("hyperlinks that cannot be read").unreadable(),
+    ],
         ..new_op::<RangeSetHyperlink>(
             "range.set_hyperlink",
-            "Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed.",
+            "Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed. An entry of read's hyperlinks sent back writes nothing.",
         )
     }
 }

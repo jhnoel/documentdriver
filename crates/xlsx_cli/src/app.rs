@@ -66,7 +66,7 @@ pub(crate) fn create_command() -> cli::Command {
         summary: "write a new workbook, optionally with a plan applied".into(),
         flags: vec![
             flag("dry-run", "", &[], "check and write nothing"),
-            cli::out_flag(),
+            cli::required_out_flag(),
             flag(
                 "recalc",
                 "",

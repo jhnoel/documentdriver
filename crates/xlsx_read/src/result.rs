@@ -423,24 +423,10 @@ pub struct Match {
     #[tag(json = "value")]
     pub value: RawJSON,
     /// NotReplaceable is why text.replace would not change the text: one of
-    /// NOT_REPLACEABLE; left out when it would.
+    /// plan::NOT_REPLACEABLE; left out when it would.
     #[tag(json = "not_replaceable,omitempty")]
     pub not_replaceable: &'static str,
 }
-
-/// NOT_REPLACEABLE are the reasons of a match's not_replaceable, with what
-/// each says of the cell.
-pub const NOT_REPLACEABLE: [(&str, &str); 4] = [
-    (FORMULA, "its text is a formula's result, or the formula"),
-    (NOT_TEXT, "a number, boolean, date, time or error"),
-    (TABLE_HEADER, "in the header row of a table"),
-    (RICH_TEXT, "text in parts with formats of their own"),
-];
-
-pub(crate) const FORMULA: &str = "formula";
-pub(crate) const NOT_TEXT: &str = "not_text";
-pub(crate) const TABLE_HEADER: &str = "table_header";
-pub(crate) const RICH_TEXT: &str = "rich_text";
 
 /// RawJSON is a pre-encoded JSON value (encoding/json.RawMessage without
 /// importing encoding/json into the result types' users).

@@ -1,4 +1,4 @@
-usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
+usage: documentdriver xlsx create [<plan.json|->] [--dry-run] -o <file> [--recalc] [--pretty]
 
 Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given. Prints the edit result without base: dry_run, saved, new_base, aliases, changed, deleted, hazards and parts. The plan must not have base.
 

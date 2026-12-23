@@ -19,7 +19,7 @@ Methods, each giving a promise:
 
 Common operations:
   values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
-  look of cells: range.format (bold, fill: "FFFF00", number_format: "0.0%")
+  look of cells: range.format (bold, fill: "#FFFF00", number_format: "0.0%")
   rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
   sheets: sheet.add, sheet.rename, sheet.set (freeze)
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format

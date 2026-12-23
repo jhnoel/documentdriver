@@ -112,6 +112,22 @@ pub struct ApplyResult {
 /// The aliases p's operations name are replaced in it by the sheets they
 /// stand for.
 pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
+    run_plan(path, p, opt).map_err(input_fault)
+}
+
+/// input_fault maps an error no step named the code of: one that a part of
+/// the input that cannot be read, or its content types, caused is
+/// invalid_document. Any other error stays (internal, a bug).
+fn input_fault(err: Error) -> Error {
+    let content_types = err.with_as(|_: &opc::ContentTypesError| ()).is_some();
+    if err.find::<cli::Error>().is_none() && (content_types || xlsx_ops::unreadable_part(&err)) {
+        return cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err);
+    }
+    err
+}
+
+/// run_plan is run, before input_fault.
+fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
     let input =
         read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
     let base = cli::hash(&input);

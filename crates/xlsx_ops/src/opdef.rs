@@ -28,7 +28,7 @@ pub struct OpDef {
     /// (the closed "rewritten" list) and Refuses the constructs it
     /// refuses (decision 12); `help <op>` prints both.
     pub adjusts: Vec<String>,
-    pub refuses: Vec<String>,
+    pub refuses: Vec<Refusal>,
 }
 
 /// Breaks reports whether an operation breaks a rule.
