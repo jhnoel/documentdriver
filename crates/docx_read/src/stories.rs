@@ -17,37 +17,8 @@ pub(crate) const ENDNOTES_PART: &str = "word/endnotes.xml";
 pub(crate) struct StoryParagraph {
     pub(crate) node: Node,
     pub(crate) story: &'static str,
-}
-
-/// storyEntries returns the find entries of the paragraphs of the other
-/// stories read shows, after the body's: those of the body's text boxes,
-/// then those of the headers and footers
-/// the sections name (in section order, headers default, first, even, then
-/// footers, each part once), then those of the regular footnotes and then
-/// endnotes whose references the view shows, each in the order first
-/// referenced, the text boxes of a header, footer or note after it. An entry is paragraphEntry's with the story's name; its
-/// id is the address the text operations resolve it by (view's
-/// StoryParagraphs, given in ids), absent when it has none. match gives each
-/// paragraph's text as read shows it and whether to list it. main is
-/// the main document read renders the view from (the settled copy in the
-/// final and original views, view.Visibility.Settled): its sections name
-/// the headers and footers and its references the notes.
-pub(crate) fn story_entries(
-    st: &docx_model::Document,
-    main: &docx_model::XML,
-    ids: &dyn Fn() -> Rc<HashMap<Node, String>>,
-    v: View,
-    opt: &Options,
-    match_: &mut dyn FnMut(Node) -> Option<String>,
-) -> gostd::Result<Vec<Object>> {
-    let mut out = Vec::new();
-    for p in shown_story_paragraphs(st, main, v) {
-        let Some(text) = match_(p.node) else { continue };
-        let mut e = paragraph_entry(p.node, text, ids().get(&p.node).map(String::as_str), opt)?;
-        e.insert("story".into(), p.story.into());
-        out.push(e);
-    }
-    Ok(out)
+    /// The name of its part.
+    pub(crate) part: Rc<str>,
 }
 
 /// box_paragraphs returns the paragraphs of the text boxes that the
@@ -112,7 +83,11 @@ pub(crate) fn note_box_copies(st: &docx_model::Document) {
 }
 
 /// shownStoryParagraphs lists the paragraphs of the text boxes, headers,
-/// footers and notes read shows in view v, in storyEntries' order, as main's sections
+/// footers and notes read shows in view v, in find's order (those of the body's text boxes,
+/// then of the headers and footers the sections name, headers default,
+/// first, even, then footers, each part once, then of the regular footnotes
+/// and endnotes referenced, in the order first referenced, the text boxes
+/// of a part after it), as main's sections
 /// and references name them.
 pub(crate) fn shown_story_paragraphs(
     st: &docx_model::Document,
@@ -122,18 +97,23 @@ pub(crate) fn shown_story_paragraphs(
     let mut out: Vec<StoryParagraph> = Vec::new();
     // add lists the paragraphs of container, but for the body's, and those
     // of their text boxes.
-    let mut add = |container: Node, story: &'static str| {
+    let mut add = |container: Node, story: &'static str, part: &Rc<str>| {
         let paras = nodes_of(docx_model::paragraphs_in(container));
         let boxed = box_paragraphs(Some(container), &paras, v);
         let own = paras.into_iter().filter(|_| !story.is_empty());
-        out.extend(own.map(|node| StoryParagraph { node, story }));
+        out.extend(own.map(|node| StoryParagraph {
+            node,
+            story,
+            part: part.clone(),
+        }));
         out.extend(boxed.into_iter().map(|node| StoryParagraph {
             node,
             story: "text_box",
+            part: part.clone(),
         }));
     };
     if let Some(body) = st.xml.body() {
-        add(body, "");
+        add(body, "", &st.pkg.document_part_name().into());
     }
     let mut seen: HashSet<String> = HashSet::new();
     // The main document, then the headers and footers.
@@ -154,6 +134,7 @@ pub(crate) fn shown_story_paragraphs(
                 } else {
                     "header"
                 },
+                &slot.part.as_str().into(),
             );
         }
         seen.insert(slot.part);
@@ -168,7 +149,7 @@ pub(crate) fn shown_story_paragraphs(
         }
         for id in referenced_notes(&roots, reference, v) {
             if let Some(&n) = notes.get(&id) {
-                add(n, tag);
+                add(n, tag, &part.into());
             }
         }
     }

@@ -74,13 +74,13 @@ _ListSetLevelsRequired = TypedDict("_ListSetLevelsRequired", {
 class ListSetLevels(_ListSetLevelsRequired, total=False):
     r"""One object of levels in list.set
 
-    A new list with a format of its own for each level, the first item for level 0; in place of format.
+    A new list with a format of its own for each level, the first item for level 1; in place of format.
 
     fields:
       format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
-      label              string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+      label              string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
       start              integer, optional. The level's first number, 0 to 2147483647.
-      restart_after      integer, optional. Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.
+      restart_after      integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
       indent_left        points, optional. From the left margin, -1584 to 1584.
       indent_right       points, optional. From the right margin, -1584 to 1584.
       first_line_indent  points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -715,11 +715,11 @@ class Plan(_Plan):
           plan.list_set(at=["0A1B2C3D", "0A1B2C3E"], levels=[{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}])
 
         fields:
-          levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
+          levels             list of object, optional. A new list with a format of its own for each level, the first item for level 1; in place of format.
             levels[].format  bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
-            levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+            levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
             levels[].start   integer, optional. The level's first number, 0 to 2147483647.
-            levels[].restart_after integer, optional. Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.
+            levels[].restart_after integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
             levels[].indent_left points, optional. From the left margin, -1584 to 1584.
             levels[].indent_right points, optional. From the right margin, -1584 to 1584.
             levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -730,14 +730,14 @@ class Plan(_Plan):
           at                 list of address, required. The body paragraphs that become list items, in order.
           num_id             integer, optional. An existing list to join: the number in read's data-list.
           format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, optional. A new list: bullets, or numbers of this kind.
-          level              integer, default 0. The level of the items, counting from 0 (0 to 8).
+          level              integer, default 1. The level of the items, 1 to 9.
           start              integer, optional. The number the list starts at.
           remove             boolean, default false. Take the paragraphs out of their list; with at alone.
 
         rules:
           levels requires a new list with 1..9 definitions covering the selected level
           each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty
-          list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
+          list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647
           list.set remove cannot be combined with list settings
           format cannot restyle an existing list; create a new list
           a length is a multiple of 0.05

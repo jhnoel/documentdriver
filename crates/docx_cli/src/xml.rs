@@ -11,15 +11,17 @@ pub(crate) fn xml_command() -> cli::Command {
         optional: vec!["part|address".into()],
         summary: "list the parts, or print the XML of a part or a paragraph".into(),
         help: [
-            "With the file alone, lists the package's parts as JSON: name, content
-type and size in bytes. With a part's name (/word/document.xml), prints
-the part's bytes exactly as the file holds them. With a paragraph's
-address, the id ",
+            "With the file alone, lists the package's parts as JSON: the result
+below. With a part's name (/word/document.xml; the slash may be left out,
+case is ignored), prints the part's bytes exactly as the file holds them.
+With a paragraph's address, the id ",
             &cli::spell("docx", "read"),
             " shows in the main document, a header, a
 footer or a note (02ADD37D), prints that paragraph's <w:p> element as
 the part writes it. A paragraph whose address the file does not hold
-yet prints without w14:paraId; the tool writes it on the first save.
+yet prints without w14:paraId; the tool writes it on the first save. The
+namespaces its prefixes stand for are declared on the part's root, not
+here.
 
 ",
             &cli::spell("docx", "read"),
@@ -27,6 +29,7 @@ yet prints without w14:paraId; the tool writes it on the first save.
 paragraph here, so a fact read leaves out can be looked up in the XML
 without unzipping the file. The output is the XML itself, not JSON;
 --pretty sets each element that holds no text on a line of its own.",
+            &crate::help_rows::result("result with the file alone:", crate::result_keys::XML),
         ]
         .concat(),
         ..Default::default()

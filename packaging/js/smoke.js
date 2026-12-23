@@ -19,7 +19,7 @@ async function check(engine) {
   assert.equal((await version({ engine })).version, wanted);
   const { document } = await docx.create({ html: "<p>A draft.</p>", engine });
   const { matches: [match] } = await document.find("draft");
-  const { document: edited } = await document.apply({ change_mode: "direct", ops: [{ op: "text.replace", at: match.id, select: "draft", with: "final" }] });
+  const { document: edited } = await document.apply({ change_mode: "direct", ops: [{ op: "text.replace", at: match.at, select: "draft", with: "final" }] });
   assert.equal((await (await open(edited.toBytes(), { engine })).find("final")).matches.length, 1);
   const { document: drawing } = await vsdx.create({ ops: [{ op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>" }] }, { engine });
   const { content } = await drawing.render({ page: "page0", renderer: "svg" });

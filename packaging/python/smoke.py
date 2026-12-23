@@ -127,7 +127,7 @@ def check_run(release):
     # docx xml: the part list is JSON; a part or a paragraph is XML, as text or as the stored bytes.
     parts, _ = run("docx", ["xml", "in.docx"], {"in.docx": docx})
     assert "/word/document.xml" in [p["name"] for p in parts["parts"]], parts
-    para, _ = run("docx", ["xml", "in.docx", found["matches"][0]["id"]], {"in.docx": docx}, parse=False)
+    para, _ = run("docx", ["xml", "in.docx", found["matches"][0]["at"]], {"in.docx": docx}, parse=False)
     assert para.startswith("<w:p") and "Hello run" in para, para
     with zipfile.ZipFile(io.BytesIO(docx)) as z:
         stored = {i.filename: z.read(i) for i in z.infolist()}
@@ -212,7 +212,7 @@ def check_sdk():
     assert os.path.isfile(os.path.join(os.path.dirname(documentdriver.__file__), "py.typed")), "the package has no py.typed"
 
     doc = docx.create(html="<h1>Report</h1><p>This is a draft.</p>").document
-    at = doc.find("draft")["matches"][0]["id"]
+    at = doc.find("draft")["matches"][0]["at"]
     plan = docx.Plan(change_mode="track", author="Ada", base=doc.base).text_replace(at=at, select="draft", with_="final")
     edited = doc.apply(plan).document
     with tempfile.TemporaryDirectory() as directory:
@@ -220,7 +220,7 @@ def check_sdk():
         edited.save(path)
         reopened = docx.open(path)
         assert reopened.base == edited.base != doc.base, (reopened.base, edited.base, doc.base)
-        assert reopened.find("final", view="final")["matches"], "the edit is not in the saved document"
+        assert reopened.find("final")["matches"], "the edit is not in the saved document"
     raises(StaleBaseError, "base", lambda: edited.apply(plan))
     raises(NotFoundError, "ops[0].select", lambda: doc.apply(
         docx.Plan(change_mode="direct").text_replace(at=at, select="zzz", with_="x")))

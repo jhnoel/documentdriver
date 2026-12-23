@@ -45,6 +45,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "flags": {
                 "kind": {"value": "kind", "enum": ("document", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
+                "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "plain": {"value": "", "enum": (), "hidden": False, "required": False},
             },
         },
@@ -55,7 +56,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": False,
             "flags": {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
-                "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
+                "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "plain": {"value": "", "enum": (), "hidden": False, "required": False},
             },
         },

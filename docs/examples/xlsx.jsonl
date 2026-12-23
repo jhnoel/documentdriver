@@ -28,7 +28,7 @@
 {"op": "name.add", "name": "TaxRate", "refers_to": "=Budget!$F$1"}
 {"op": "name.set", "at": "name:TaxRate", "refers_to": "=0.2"}
 {"op": "name.delete", "at": "name:TaxRate"}
-{"op": "comment.add", "at": "Budget!C5", "text": "Check the total", "author": "Ann"}
+{"op": "comment.add", "at": "Budget!C5", "text": "Check the total"}
 {"op": "comment.set", "at": "Budget!C5", "text": "Checked"}
 {"op": "comment.delete", "at": "Budget!C5"}
 {"op": "table.add", "at": "Budget!A1:C20", "name": "Costs"}

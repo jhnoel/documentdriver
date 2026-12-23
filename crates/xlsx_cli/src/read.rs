@@ -89,9 +89,9 @@ Ctrl+Shift+Enter), its own cell included, also have "array":"cse", and
 those of a data table "array":"data_table".
 
 At most --limit cells (default 10000; 0 is no limit), cut at a whole
-row: a cut read has truncated.next, the range to read next. values_stale
-says the workbook asks Excel to recalculate when it opens, so stored
-values may be out of date; read never calculates. --detail styles adds
+row: a cut read has truncated.next, the range to read next. hazards has
+stale_values when the workbook asks Excel to recalculate when it opens, so
+stored values may be out of date; read never calculates. --detail styles adds
 styles: rectangles of stored cells that share a format, each
 {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's
 fields, so sending one back as range.format changes nothing. Default

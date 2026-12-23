@@ -59,6 +59,8 @@ mod damaged_books_test;
 #[cfg(test)]
 mod defects_test;
 #[cfg(test)]
+mod find_replace_test;
+#[cfg(test)]
 mod hyperlinks_dollar_test;
 #[cfg(test)]
 mod hyperlinks_missing_rel_test;
@@ -94,6 +96,8 @@ mod scaling_test;
 mod scaling_units_test;
 #[cfg(test)]
 mod shared_and_rows_test;
+#[cfg(test)]
+mod sheet_add_test;
 #[cfg(test)]
 mod testbook;
 #[cfg(test)]

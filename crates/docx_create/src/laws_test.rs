@@ -169,12 +169,37 @@ fn table_css_forms() {
 #[test]
 fn every_refused_style_is_reported() {
     let err = crate::build(
-        r#"<table border="1" style="color:#FF0000"><tr><td style="line-height:2">a</td><td style="line-height:3"><p style="display:flex">b</p></td></tr></table>"#,
+        r#"<table border="1" style="color:#FF0000"><tr><td style="line-height:2">a</td><td style="line-height:3"><p style="display:flex" dir="rtl">b</p></td></tr></table>"#,
     )
     .unwrap_err();
     let all = err.with_as(crate::Errors::clone).unwrap().0;
     let paths: Vec<_> = all.iter().map(|e| e.path.as_str()).collect();
-    assert_eq!(paths, ["html", "html@style", "html@style", "html"], "{err}");
+    assert_eq!(
+        paths,
+        [
+            "html@border",
+            "html@style",
+            "html@style",
+            "html@dir",
+            "html@style"
+        ],
+        "{err}"
+    );
+}
+
+/// The page's own elements carry nothing but <html>'s language, which is
+/// read past.
+#[test]
+fn attributes_of_the_page() {
+    crate::build(r#"<html lang="en"><body><p>a</p></body></html>"#).unwrap();
+    for page in [
+        r#"<html class="x"><body><p>a</p></body></html>"#,
+        r#"<html><body class="x"><p>a</p></body></html>"#,
+    ] {
+        let err = crate::build(page).unwrap_err();
+        let path = err.with_as(|e: &crate::Error| e.path.clone());
+        assert_eq!(path.as_deref(), Some("html@class"), "{page}: {err}");
+    }
 }
 
 #[test]
@@ -188,12 +213,12 @@ fn lists() {
     let m = round_trip(
         html,
         &[
-            r#"<ol data-list="1" data-level="0" start="3" type="1" data-level-text="%1."><li data-marker="3."><p id=""#,
-            r#"<ol data-list="2" data-level="1" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id=""#,
+            r#"<ol data-list="1" data-level="1" start="3" type="1" data-level-text="%1."><li data-marker="3."><p id=""#,
+            r#"<ol data-list="2" data-level="2" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id=""#,
             r#"<li data-marker="b."><h2 id=""#,
             r#"<li data-marker="4.">"#,
-            r#"<ul data-list="3" data-level="0" data-level-text="•"><li data-marker="•">"#,
-            r#"<ul data-list="4" data-level="1" data-level-text="•">"#,
+            r#"<ul data-list="3" data-level="1" data-level-text="•"><li data-marker="•">"#,
+            r#"<ul data-list="4" data-level="2" data-level-text="•">"#,
             r#"type="I" data-level-text="%3."><li data-marker="I.">"#,
             r#"start="2" type="A" data-level-text="%1."><li data-marker="B.">"#,
             r#"type="i" data-level-text="%1."><li data-marker="i.">"#,

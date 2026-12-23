@@ -115,10 +115,10 @@ pub struct Book {
     /// Date1904 is workbookPr@date1904 ("1" or "true").
     pub date1904: bool,
     /// FullCalcOnLoad is calcPr@fullCalcOnLoad ("1" or "true"): read's
-    /// values_stale (decision 7).
+    /// the stale_values hazard (decision 7).
     pub full_calc_on_load: bool,
     /// Notes collect the notes of the command using the Book, starting
-    /// with opc's leniency notes (NotePackage, at "package").
+    /// with opc's leniency notes (NotePackage, at "document").
     pub notes: Rc<xlsx_model::Notes>,
     pub(crate) pkg: Rc<opc::Package>,
     /// The workbook part's relationships.
@@ -240,7 +240,7 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
 
     let notes = Rc::new(xlsx_model::Notes::default());
     for n in pkg.notes() {
-        notes.add(xlsx_model::NOTE_PACKAGE, "package", &n);
+        notes.add(xlsx_model::NOTE_PACKAGE, "document", &n);
     }
     if !ct_note.is_empty() {
         notes.add(xlsx_model::NOTE_PACKAGE, opc::CONTENT_TYPES_NAME, &ct_note);
@@ -382,6 +382,17 @@ impl PartNote {
 }
 
 impl Book {
+    /// hazards are the hazards a read lists: stale_values when the workbook
+    /// asks Excel to recalculate on open.
+    pub(crate) fn hazards(&self) -> Vec<Hazard> {
+        let stale = self.full_calc_on_load.then_some(Hazard {
+            kind: xlsx_model::STALE_VALUES,
+            at: "document",
+            detail: xlsx_model::STALE_VALUES_DETAIL,
+        });
+        stale.into_iter().collect()
+    }
+
     /// recordLimit records the first opc.ErrLimit trip of a lazy load, for
     /// Err.
     pub(crate) fn record_limit(&self, err: &Error) {

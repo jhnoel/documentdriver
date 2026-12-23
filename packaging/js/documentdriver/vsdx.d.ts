@@ -116,8 +116,9 @@ export class Document extends Base {
    *                                      outside it
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   off_page         (read) an object lies wholly outside its page
-   *   dead_reference   a formula or hyperlink still names a shape or page the plan
-   *                    deleted
+   *   dead_reference   a formula, a link or a form control still names a shape,
+   *                    page or sheet the plan deleted; at is the object or cell
+   *                    that names it, or the sheet of a drawing or form control
    *   defect           a fault the input already had in a part the plan touched; a
    *                    plan that would add one is refused (invalid_output)
    *                    schema     an element or value the format's schema does not

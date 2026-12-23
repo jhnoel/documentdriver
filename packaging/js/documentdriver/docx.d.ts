@@ -15,25 +15,118 @@ export class Document extends Base {
    * Returns the document as JSON: markup (HTML, with each paragraph's address in
    * its id), and the tables, sections, styles, equations and comments the markup
    * refers to. `kind` lists one kind of thing instead: comments, revisions,
-   * bookmarks, styles or assets. Every result starts with base, the file's hash,
-   * and has notes: the parts that could not be read. Read never writes.
+   * bookmarks, styles or assets. Read never writes.
    *
    * A text box's paragraphs are in an <aside data-box> after the section (or the
    * header, footer or note) that holds it, each with its id. data-box is the
    * placeholder of the drawing.
    *
-   * selections.paragraphs lists [at, selectable_text] pairs: the body's in
-   * document order, then those of text boxes, headers, footers, footnotes and
-   * endnotes, in find's order. sections carries page layout. A story with
-   * explicit=false is inherited. same_as_row points to an earlier row layout in
-   * this table (1-based). Each row retains its own text and addresses in markup. A
-   * cell's properties are inline or a zero-based index into cell_properties. HTML
-   * retains direct formatting and names paragraph and character styles with
-   * data-style. `kind: "styles"` lists their resolved CSS.
+   * The markup shows direct formatting, and names paragraph and character styles
+   * with data-style. A header, footer or note paragraph whose id the file does not
+   * store has none. A text box Word stores in two forms is shown once; a note says
+   * where the two read differently.
+   *
+   * `limit` n keeps the first n paragraphs of the markup, headers and table cells
+   * counted, and the tables, equations, selections, images and comments that
+   * belong to them; sections and styles are the whole document's. With another
+   * `kind` it keeps the first n entries.
    *
    * read is a projection of the package's XML. Each paragraph's id is its address
    * in the XML: `xml(id)` returns that <w:p> as the file holds it, and `xml()`
    * lists the parts.
+   *
+   * result (a key with nothing to say is left out):
+   *   base                      the file's hash, for a plan's base
+   *   kind, view                document, and the `view` shown
+   *   markup                    the document as HTML (content_type,
+   *                             projection_version: its form)
+   *   properties                the document's properties the file stores (title,
+   *                             creator, ...), as document.set_properties takes
+   *                             them
+   *   tables[]                  id; grid_twips, the column widths in twips;
+   *                             properties; rows[]
+   *   tables[].rows[]           properties, cells[]; or same_as_row alone, the
+   *                             number of an earlier row of this table with the
+   *                             same layout
+   *   tables[].rows[].cells[]   grid_column, its first grid column from 1;
+   *                             grid_span, when over 1; vertical_merge, restart or
+   *                             continue; logical, false for a cell merged into the
+   *                             one above; properties
+   *   properties (of a table, row or cell)
+   *                             the stored properties by their OOXML names in
+   *                             snake_case, with their attributes as stored (sz in
+   *                             eighths of a point), enumerated values in
+   *                             snake_case and colours as #RRGGBB:
+   *                             {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
+   *                             of a cell also an index from 0 into cell_properties
+   *   cell_properties[]         properties several cells share
+   *   sections[]                id; index, from 1; final; implicit, when the file
+   *                             stores no properties for it; boundary_after, the
+   *                             paragraph that ends it; paragraph_start,
+   *                             paragraph_end, its body paragraphs, from 0, the end
+   *                             not in it
+   *   sections[].page_size      w and h in points; orient
+   *   sections[].margins        top, right, bottom, left, header, footer, gutter,
+   *                             in points
+   *   sections[].columns        num; space, in points; sep; equal_width;
+   *                             definitions[]: width and spacing of each column, in
+   *                             points
+   *   sections[]                break_type (next_page, continuous, even_page,
+   *                             odd_page, next_column); first_page; page_numbering:
+   *                             fmt, start
+   *   sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
+   *                             (default, first, even), part, and explicit, false
+   *                             for one inherited
+   *   styles, default_style     the styles the markup names and the default, by id,
+   *                             each its resolved CSS
+   *   other_styles[]            the ids of the others; `kind: "styles"` describes them
+   *   equations[]               id; at, its paragraph; display, true for a block;
+   *                             editable, whether equation.replace takes it
+   *   comments[]                the threads, as `kind: "comments"` lists them
+   *   assets[]                  the images: url, as the markup's src; asset_url;
+   *                             mime; size; parts
+   *   selections.paragraphs[]   [at, text]: the paragraphs whose text may read
+   *                             differently in the markup (tracked changes,
+   *                             placeholders, notes), with the text select matches
+   *   selection_space           view, final: selections and anchors count the text
+   *                             with tracked changes accepted; offset_unit,
+   *                             unicode_scalar
+   *   id_repairs_needed         how many paragraphs have an id the file does not
+   *                             store yet; the first apply stores them
+   *   truncated.after           the last paragraph with an address, or the last
+   *                             entry of another `kind`, when `limit` cut the
+   *                             result
+   *   notes[]                   at, reason: each thing left out or not read
+   *
+   * result with another `kind` (and base, kind, notes):
+   *   comments[]                id; status, open or resolved; root and replies[],
+   *                             each author, date, text and the stored para_id and
+   *                             durable_id, a reply also id
+   *   comments[].anchor.ranges[]
+   *                             the text the thread is on: at, select and
+   *                             occurrence as a plan takes them; start and end, for
+   *                             reading only; marked_text, when the marked text
+   *                             holds deleted text
+   *   revisions[]               in the order body, headers and footers, notes: id;
+   *                             kind, the element's name (ins, del, moveFrom,
+   *                             moveTo, rPrChange, pPrChange, sectPrChange,
+   *                             tblPrChange, trPrChange, tcPrChange, cellIns,
+   *                             cellDel, cellMerge, ...); author; date; text;
+   *                             paragraph_index, from 0 in its part
+   *   revisions[].at            the table, row, cell or section a change of one is
+   *                             on
+   *   revisions[].paragraph     the id of the paragraph of a change in a text box,
+   *                             header, footer or note
+   *   revisions[].part          the part, when not the main one
+   *   revisions[].locator       where in the paragraph: p2:0-5, or what of it
+   *                             changed (numbering)
+   *   bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
+   *                             start and end, paragraph ids; text, at most 200
+   *                             characters; part
+   *   styles[]                  id; type; name; based_on; next; default, when it
+   *                             is; css, resolved, of a paragraph or character
+   *                             style
+   *   assets[]                  url; mime; size; parts; data_url, the image's bytes
    */
   read(options?: ReadOptions): Promise<Result>;
 
@@ -41,12 +134,36 @@ export class Document extends Base {
    * List the paragraphs whose text contains the query.
    *
    * Returns {"base", "matches", "notes"}: one entry per paragraph whose text
-   * contains the query, with its address (id), its text in the view and, only when
-   * different, selectable_text. Use selectable_text when present (even if empty),
-   * otherwise text, for select. The empty query matches every paragraph. Body
-   * matches come first, then those of its text boxes, then headers and footers,
-   * then footnotes and endnotes; those have "story" (text_box, header, footer,
-   * footnote, endnote) and no index.
+   * contains the query, as {"at", "text"}: its address and its whole text as it
+   * stands, tracked changes accepted. text.replace at that address takes the
+   * query, spelled as text shows it, as select. After "30 days" is found at
+   * 0A1B2C3D:
+   *   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+   * A match with not_replaceable is one text.replace refuses, and why: it touches
+   * a ruby, a field, a drawing, a note, a content_control or alternate_content
+   * (stored in several forms), crosses the edge of a comment or of a text
+   * direction, or is unreadable, in content no operation edits. With
+   * "change_mode": "direct" text in a tracked change or a comment is refused too.
+   * Matches in the body come first and have index, the paragraph's place in it;
+   * then those of its text boxes, then headers and footers, then footnotes and
+   * endnotes, which have story (text_box, header, footer, footnote, endnote).
+   * Headers and footers are those the sections use, each once, in section order;
+   * notes those the text refers to, in that order. Comments are not searched. In
+   * text an equation, image or other object is one character, U+FFFC, and its own
+   * content is not searched; a text.replace across one keeps that character in
+   * with. The empty query matches every paragraph with text.
+   *
+   * result:
+   *   base                      the file's hash
+   *   matches[].at              the paragraph's address
+   *   matches[].text            its whole text
+   *   matches[].index           a body paragraph's place, from 1
+   *   matches[].story           of any other paragraph: text_box, header, footer,
+   *                             footnote or endnote
+   *   matches[].not_replaceable
+   *                             why text.replace would refuse the match
+   *   truncated.after           the last at, when `limit` cut the search
+   *   notes[]                   at, reason: each thing not searched
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
@@ -112,14 +229,20 @@ export class Document extends Base {
    * Show what turns one document into the other.
    *
    * Compares two documents and returns what turns the first into the second, in
-   * the edit result's fields: base and other (the two files' hashes), every unit
-   * new or changed in other as `read()` shows it there, the paragraphs and comment
-   * threads of the first that other lacks (deleted), the parts that differ
-   * (parts), and how many paragraphs, tables, sections, comment threads and parts
-   * are the same (unchanged). Paragraphs are matched by address: the copy apply
-   * writes keeps them, and so does Word, so diff of a document and its edited copy
-   * lists exactly what changed. A paragraph that only gained its address counts as
-   * unchanged. diff never writes.
+   * the edit result's fields. Tables and sections are matched by position,
+   * paragraphs by address: the copy apply writes keeps them, and so does Word, so
+   * diff of a document and its edited copy lists exactly what changed. A paragraph
+   * that only gained its address counts as unchanged. diff never writes.
+   *
+   * result:
+   *   base, other               the two files' hashes
+   *   changed[]                 every unit of other that is new or not as in the
+   *                             first, as read shows it: a paragraph id and html,
+   *                             tables, sections and comments as in read
+   *   deleted[]                 the paragraphs and comment threads other lacks
+   *   parts[]                   the parts that differ, and those only one file has
+   *   unchanged                 how many paragraphs, tables, sections, comments and
+   *                             parts are the same
    */
   diff(other: Document | Source, options?: DiffOptions): Promise<Result>;
 
@@ -140,24 +263,44 @@ export class Document extends Base {
    * validate reports old faults too, so that a document edited by other means,
    * such as its XML by hand, can be repaired there.
    *
-   * A file that is not valid is no error: the result says so.
+   * A file that is not valid is no error: the result says so. A file that is not a
+   * package at all is a finding too.
+   *
+   * result:
+   *   base                      the file's hash
+   *   valid                     true when there is no finding
+   *   findings[].part           the part; empty for the package as a whole
+   *   findings[].message        what is wrong
+   *   findings[].count          how often it occurs in the part
+   *   findings[].at[]           up to five places: element (empty for XML that does
+   *                             not parse) and offset, in bytes; none for a fault
+   *                             of a whole part or the package
+   *   findings[].new            with `against`: true when the file has more of it
+   *                             than the original
    */
   validate(options?: ValidateOptions): Promise<Result>;
 
   /**
    * List the parts, or get the XML of a part or a paragraph.
    *
-   * Without an argument, lists the package's parts as JSON text: name, content
-   * type and size in bytes. With a part's name (/word/document.xml), returns the
-   * part's bytes exactly as the file holds them. With a paragraph's address, the
-   * id `read()` shows in the main document, a header, a footer or a note
-   * (02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
-   * paragraph whose address the file does not hold yet is shown without
-   * w14:paraId; the tool writes it on the first save.
+   * Without an argument, lists the package's parts as JSON text: the result below.
+   * With a part's name (/word/document.xml; the slash may be left out, case is
+   * ignored), returns the part's bytes exactly as the file holds them. With a
+   * paragraph's address, the id `read()` shows in the main document, a header, a
+   * footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
+   * part writes it. A paragraph whose address the file does not hold yet is shown
+   * without w14:paraId; the tool writes it on the first save. The namespaces its
+   * prefixes stand for are declared on the part's root, not here.
    *
    * `read()` is a projection of this XML: each id in its markup is a paragraph
    * here, so a fact read leaves out can be looked up in the XML without unzipping
    * the file. The output is the XML itself, not JSON.
+   *
+   * result with the file alone:
+   *   base                      the file's hash
+   *   parts[].name              with its leading slash
+   *   parts[].content_type      empty when the package gives none
+   *   parts[].size              in bytes
    */
   xml(partOrAddress?: string, options?: CallOptions): Promise<string>;
 
@@ -251,7 +394,7 @@ export function help(...topics: string[]): Promise<string>;
  *   html@data-indent-chars  a value that is not left, right and
  *                            first-line in characters, or an indent CSS
  *                            also gives
- *   html@data-level          a level that is not 0 to 8
+ *   html@data-level          a level that is not 1 to 9
  *   html@data-list           a value that is not a decimal from 1 to
  *                            2147483647, or lists of one data-list with
  *                            different formats at one level
@@ -288,13 +431,15 @@ export interface ReadOptions extends CallOptions {
   kind?: "document" | "comments" | "revisions" | "bookmarks" | "styles" | "assets";
   /** the text with tracked changes shown (markup, the default), accepted (final) or rejected (original) */
   view?: "markup" | "final" | "original";
+  /** at most n paragraphs of the document, or entries of another `kind` (default 0, no limit) */
+  limit?: number;
 }
 
 export interface FindOptions extends CallOptions {
-  /** match letters of either case */
+  /** match letters of either case (simple Unicode case folding) */
   ignoreCase?: boolean;
-  /** the text to search (default markup) */
-  view?: "markup" | "final" | "original";
+  /** at most n matches (default 10000; 0 is no limit) */
+  limit?: number;
 }
 
 export interface ApplyOptions extends CallOptions {
@@ -805,11 +950,11 @@ export interface LineSpacing {
  *   {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "levels": [{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}]}
  *
  * fields:
- *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
+ *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 1; in place of format.
  *     levels[].format  bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
- *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+ *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
  *     levels[].start   integer, optional. The level's first number, 0 to 2147483647.
- *     levels[].restart_after integer, optional. Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.
+ *     levels[].restart_after integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
  *     levels[].indent_left points, optional. From the left margin, -1584 to 1584.
  *     levels[].indent_right points, optional. From the right margin, -1584 to 1584.
  *     levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -820,14 +965,14 @@ export interface LineSpacing {
  *   at                 list of address, required. The body paragraphs that become list items, in order.
  *   num_id             integer, optional. An existing list to join: the number in read's data-list.
  *   format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, optional. A new list: bullets, or numbers of this kind.
- *   level              integer, default 0. The level of the items, counting from 0 (0 to 8).
+ *   level              integer, default 1. The level of the items, 1 to 9.
  *   start              integer, optional. The number the list starts at.
  *   remove             boolean, default false. Take the paragraphs out of their list; with at alone.
  *
  * rules:
  *   levels requires a new list with 1..9 definitions covering the selected level
  *   each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty
- *   list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
+ *   list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647
  *   list.set remove cannot be combined with list settings
  *   format cannot restyle an existing list; create a new list
  *   a length is a multiple of 0.05
@@ -837,15 +982,15 @@ export interface ListSet {
   op: "list.set";
   /** The body paragraphs that become list items, in order. */
   at: readonly string[];
-  /** A new list with a format of its own for each level, the first item for level 0; in place of format. */
+  /** A new list with a format of its own for each level, the first item for level 1; in place of format. */
   levels?: readonly ListSetLevels[];
   /** An existing list to join: the number in read's data-list. */
   num_id?: number;
   /** A new list: bullets, or numbers of this kind. */
   format?: "bullet" | "decimal" | "lower_letter" | "upper_letter" | "lower_roman" | "upper_roman";
   /**
-   * The level of the items, counting from 0 (0 to 8).
-   * Default: 0.
+   * The level of the items, 1 to 9.
+   * Default: 1.
    */
   level?: number;
   /** The number the list starts at. */
@@ -861,11 +1006,11 @@ export interface ListSet {
 export interface ListSetLevels {
   /** Bullets, or numbers of this kind. */
   format: "bullet" | "decimal" | "lower_letter" | "upper_letter" | "lower_roman" | "upper_roman";
-  /** The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character. */
+  /** The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character. */
   label: string;
   /** The level's first number, 0 to 2147483647. */
   start?: number;
-  /** Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above. */
+  /** Start again after an item of this level, one above its own. Left out: after any level above. */
   restart_after?: number;
   /** From the left margin, -1584 to 1584. */
   indent_left?: number;

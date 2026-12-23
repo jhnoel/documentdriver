@@ -11,17 +11,11 @@ pub struct CommentAdd {
         doc = "The comment's text, as read --kind comments shows it; new lines are kept."
     )]
     pub text: String,
-    #[tag(
-        json = "author",
-        doc = "The name the comment is by, as read --kind comments shows it."
-    )]
-    pub author: String,
 }
 
 /// opCommentAdd is comment.add's entry in the operation table.
 pub(crate) fn op_comment_add() -> OpDef {
     OpDef {
-        rules: add_comment_rules(),
         refuses: texts(&[
             "a cell that already has a comment (use comment.set)",
             "a cell with a threaded comment",
@@ -30,7 +24,7 @@ pub(crate) fn op_comment_add() -> OpDef {
         ]),
         ..new_op::<CommentAdd>(
             "comment.add",
-            "Adds a comment (a note, Excel's legacy comment) to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
+            "Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
         )
     }
 }
@@ -110,7 +104,7 @@ impl Spec for CommentAdd {
         if st.part.is_empty() {
             s.add_comments_part(&new_comments(
                 &s.namespace(),
-                &self.author,
+                &env.author,
                 &ref_,
                 &self.text,
             )?)?;
@@ -140,7 +134,7 @@ pub(crate) fn add_to_comments(
     o: &CommentAdd,
 ) -> std::result::Result<(), gostd::Error> {
     let list = &st.list;
-    let (id, author) = match list.authors.iter().position(|name| *name == o.author) {
+    let (id, author) = match list.authors.iter().position(|name| **name == *env.author) {
         Some(k) => (k, String::new()),
         None => {
             let id = list.authors.len();
@@ -154,7 +148,7 @@ pub(crate) fn add_to_comments(
                     ),
                 ));
             }
-            (id, author_element(&list.prefix, &o.author)?)
+            (id, author_element(&list.prefix, &env.author)?)
         }
     };
     let elem = comment_element(&list.prefix, ref_, id as i64, &o.text)?;

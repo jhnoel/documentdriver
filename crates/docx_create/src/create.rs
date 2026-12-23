@@ -47,7 +47,7 @@ impl gostd::ErrorValue for Errors {
 }
 
 /// withRefusals is refusal err of input together with every other style
-/// property and table attribute create refuses in it, so that one answer
+/// property and attribute create refuses in it, so that one answer
 /// names them all; err itself when it is not a refusal or the only one.
 fn with_refusals(input: &str, err: gostd::Error) -> gostd::Error {
     let refused = err.with_as(Error::clone);
@@ -75,7 +75,7 @@ fn with_refusals(input: &str, err: gostd::Error) -> gostd::Error {
 
 /// Build returns the package bytes of a new document whose body is the
 /// document HTML input. The same input gives the same bytes.
-/// Every style property and table attribute it refuses is reported at once
+/// Every style property and attribute it refuses is reported at once
 /// (Errors).
 pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
     build_at(input, None)
@@ -295,10 +295,8 @@ pub(crate) fn html_refusal(err: &gostd::Error) -> gostd::Error {
     if err.find::<docx_html::ImageSourceError>().is_some() {
         return refuse("html<img>", err.to_string());
     }
-    if let Some(path) = err.with_as(|at: &docx_html::AttrError| format!("html@{}", at.attr)) {
-        return refuse(&path, err.to_string());
-    }
-    refuse("html", err.to_string())
+    let path = docx_html::fault_path(err, "html");
+    refuse(path.as_deref().unwrap_or("html"), err.to_string())
 }
 
 /// contentRefusal maps a refusal of the build lowering to the input's.

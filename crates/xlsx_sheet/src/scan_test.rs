@@ -102,6 +102,7 @@ fn scan_cells() {
                 t: "inlineStr".into(),
                 is: "Value ".into(),
                 has_is: true,
+                rich: true,
                 ..cell(2, 1)
             },
             RawCell {

@@ -60,7 +60,7 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
             let Some(n) = docx_model::child_w(sect, name) else {
                 return Value::Null;
             };
-            let mut o = docx_view::attr_map(n);
+            let mut o = docx_view::stored_attributes(n, docx_view::SECTION_PROPERTIES);
             point_lengths(&mut o, section_lengths(name));
             if name == "cols" {
                 let defs: Vec<Object> = n
@@ -72,7 +72,9 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
             }
             o.into()
         };
-        let break_type = docx_model::child_w(sect, "type").and_then(|t| docx_model::attr(t, "val"));
+        let break_type = docx_model::child_w(sect, "type").and_then(|t| {
+            docx_view::stored_attributes(t, docx_view::SECTION_PROPERTIES).remove("val")
+        });
         let first_page = docx_model::child_w(sect, "titlePg").is_some_and(|tp| {
             docx_model::attr(tp, "val").is_none_or(|v| v != "0" && v != "false" && v != "off")
         });
@@ -80,7 +82,7 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
             "id" => handle, "index" => i as i64 + 1, "boundary_after" => opt_value(id), "paragraph_start" => start as i64,
             "paragraph_end" => end as i64, "final" => anchor.is_none(), "page_size" => attrs("pgSz"),
             "margins" => attrs("pgMar"), "columns" => attrs("cols"), "page_numbering" => attrs("pgNumType"),
-            "break_type" => opt_value(break_type), "first_page" => first_page, "stories" => stories(chrome.get(i), false),
+            "break_type" => break_type.unwrap_or_default(), "first_page" => first_page, "stories" => stories(chrome.get(i), false),
         }));
         start = end;
     }
@@ -182,7 +184,7 @@ mod tests {
     #[test]
     fn inventory() {
         let b = testdoc::doc_only(
-            r#"<w:sdt><w:sdtContent><w:p w14:paraId="0000000A"><w:pPr><w:sectPr><w:pgSz w:w="12345"/><w:titlePg/></w:sectPr></w:pPr></w:p></w:sdtContent></w:sdt><w:sectPr/>"#,
+            r#"<w:sdt><w:sdtContent><w:p w14:paraId="0000000A"><w:pPr><w:sectPr><w:pgSz w:w="12345"/><w:cols w:equalWidth="0"/><w:pgNumType w:fmt="lowerRoman" w:start="2"/><w:type w:val="nextPage"/><w:titlePg/></w:sectPr></w:pPr></w:p></w:sdtContent></w:sdt><w:sectPr/>"#,
         );
         let sections = section_inventory(&docx_model::open_document(&b).unwrap(), false);
         assert_eq!(sections.len(), 2);
@@ -191,6 +193,10 @@ mod tests {
             sections[0].get("page_size").and_then(|p| p.get("w")),
             Some(&Number::from("617.25").into())
         );
+        let inside = |k: &str, a: &str| sections[0].get(k).and_then(|p| p.get(a));
+        assert_eq!(inside("columns", "equal_width"), Some(&"0".into()));
+        assert_eq!(inside("page_numbering", "fmt"), Some(&"lower_roman".into()));
+        assert_eq!(sections[0].get("break_type"), Some(&"next_page".into()));
         assert_eq!(sections[0].get("first_page"), Some(&true.into()));
         assert_eq!(sections[1].get("id"), Some(&"section:final".into()));
     }

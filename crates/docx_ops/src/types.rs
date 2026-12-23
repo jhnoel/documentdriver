@@ -321,7 +321,7 @@ impl CellPadding {
 }
 
 /// ListLevel is one level of a new multilevel list; its array position is
-/// the level (0..8).
+/// the level (1 to 9).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ListLevel {
     #[tag(
@@ -333,7 +333,7 @@ pub struct ListLevel {
     pub format: ListFormat,
     #[tag(
         json = "label",
-        doc = "The marker's text: \"%1.\" is the level's own number at level 0, \"%1.%2\" with the one above at level 1; for a bullet the character."
+        doc = "The marker's text: \"%1.\" is the level's own number at level 1, \"%1.%2\" with the one above at level 2; for a bullet the character."
     )]
     pub label: String,
     #[tag(
@@ -344,7 +344,7 @@ pub struct ListLevel {
     pub start: Option<Whole>,
     #[tag(
         json = "restart_after",
-        doc = "Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.",
+        doc = "Start again after an item of this level, one above its own. Left out: after any level above.",
         default_ = "null"
     )]
     pub restart_after: Option<Whole>,

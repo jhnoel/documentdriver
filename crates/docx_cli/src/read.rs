@@ -1,3 +1,5 @@
+use crate::help_rows::result;
+use crate::result_keys::{FIND, READ, READ_KINDS};
 use std::io::Write;
 use std::rc::Rc;
 
@@ -10,6 +12,16 @@ fn view_flag(help: &str) -> cli::Flag {
         name: "view".into(),
         value: "view".into(),
         enum_: VIEWS.map(String::from).into(),
+        help: help.into(),
+        ..Default::default()
+    }
+}
+
+/// limit_flag is --limit, with its help.
+fn limit_flag(help: &str) -> cli::Flag {
+    cli::Flag {
+        name: "limit".into(),
+        value: "n".into(),
         help: help.into(),
         ..Default::default()
     }
@@ -42,28 +54,30 @@ pub(crate) fn read_command() -> cli::Command {
             view_flag(
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
+            limit_flag(
+                "at most n paragraphs of the document, or entries of another --kind (default 0, no limit)",
+            ),
             plain_flag("print the markup alone, not JSON"),
         ],
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
 markup refers to. --kind lists one kind of thing instead: comments,
-revisions, bookmarks, styles or assets. Every result starts with base,
-the file's hash, and has notes: the parts that could not be read. Read
-never writes.
+revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or
 the header, footer or note) that holds it, each with its id. data-box is
 the placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in document order,
-then those of text boxes, headers, footers, footnotes and endnotes, in find's order.
-sections carries page layout. A story with explicit=false is inherited.
-same_as_row points to an earlier row layout in this table (1-based).
-Each row retains its own text and addresses in markup.
-A cell's properties are inline or a zero-based index into cell_properties.
-HTML retains direct formatting and names paragraph and character styles
-with data-style. --kind styles lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character
+styles with data-style. A header, footer or note paragraph whose id the
+file does not store has none. A text box Word stores in two forms is
+shown once; a note says where the two read differently.
+
+--limit n keeps the first n paragraphs of the markup, headers and table
+cells counted, and the tables, equations, selections, images and comments
+that belong to them; sections and styles are the whole document's. With
+another --kind it keeps the first n entries.
 
 read is a projection of the package's XML. Each paragraph's id is its
 address in the XML: ",
@@ -72,6 +86,11 @@ address in the XML: ",
 holds it, and ",
             &cli::spell("docx", "xml <file>"),
             " lists the parts.",
+            &result("result (a key with nothing to say is left out):", READ),
+            &result(
+                "result with another --kind (and base, kind, notes):",
+                READ_KINDS,
+            ),
         ]
         .concat(),
         ..Default::default()
@@ -88,24 +107,61 @@ pub(crate) fn find_command() -> cli::Command {
         flags: vec![
             cli::Flag {
                 name: "ignore-case".into(),
-                help: "match letters of either case".into(),
+                help: "match letters of either case (simple Unicode case folding)".into(),
                 ..Default::default()
             },
-            view_flag("the text to search (default markup)"),
+            limit_flag("at most n matches (default 10000; 0 is no limit)"),
             plain_flag(
-                r"print a line per match instead of JSON: id, tab, text (\\, \t, \n and \r escaped)",
+                r"print a line per match instead of JSON: at, tab, text (\\, \t, \n and \r escaped)",
             ),
         ],
-        help: r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when different,
-selectable_text. Use selectable_text when present (even if empty), otherwise
-text, for select. The empty query matches
-every paragraph. Body matches come first, then those of its text boxes,
-then headers and footers, then footnotes and endnotes; those have "story"
-(text_box, header, footer, footnote, endnote) and no index."#
-            .into(),
+        help: [
+            r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches a
+ruby, a field, a drawing, a note, a content_control or alternate_content
+(stored in several forms), crosses the edge of a comment or of a text
+direction, or is unreadable, in content no operation edits. With "change_mode": "direct" text in a tracked
+change or a comment is refused too.
+Matches in the body come first and have index, the paragraph's place in it;
+then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section
+order; notes those the text refers to, in that order. Comments are not
+searched. In text an equation, image or other object is one character,
+U+FFFC, and its own content is not searched; a text.replace across one keeps
+that character in with. The empty query matches every paragraph with text."#,
+            &result("result:", FIND),
+        ]
+        .concat(),
         ..Default::default()
     }
+}
+
+/// limit reads --limit: default when absent, 0 for
+/// none; a usage error unless it is a decimal integer from 0 to 1<<31-1
+/// without sign or spaces, as in the other formats.
+fn limit(p: &cli::Parsed, default: i64) -> gostd::Result<i64> {
+    if !p.has("limit") {
+        return Ok(default);
+    }
+    const MOST: i64 = (1 << 31) - 1;
+    let s = p.get("limit");
+    if ascii::digits(s)
+        && let Ok(n) = s.parse::<i64>()
+        && n <= MOST
+    {
+        return Ok(n);
+    }
+    Err(cli::err!(
+        cli::CODE_USAGE,
+        "--limit",
+        "--limit must be a decimal integer from 0 to {MOST}"
+    )
+    .into())
 }
 
 /// readFile reads the document at the path the caller gave.
@@ -152,6 +208,7 @@ pub(crate) fn run_read(
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
     check_plain(p)?;
+    let limit = limit(p, 0)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
@@ -174,7 +231,8 @@ pub(crate) fn run_read(
         )
         .into());
     }
-    let res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    let mut res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    docx_read::limit(&mut res, kind, limit);
     if p.has("plain")
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
@@ -191,13 +249,13 @@ fn text_of<'a>(entry: &'a gostd::json::Value, member: &str) -> &'a str {
 }
 
 /// plainMatches are find's matches as --plain prints them: a line each, its
-/// id (empty when the paragraph has none), a tab and its text, whose
+/// address, a tab and its text, whose
 /// backslashes, tabs and line ends are written as in a JSON string.
 fn plain_matches(res: &docx_read::ReadResult) -> String {
     let mut b = String::new();
     let matches = res.value.get("matches").and_then(|m| m.as_array());
     for entry in matches.into_iter().flatten() {
-        b.push_str(text_of(entry, "id"));
+        b.push_str(text_of(entry, "at"));
         b.push('\t');
         for c in text_of(entry, "text").chars() {
             match c {
@@ -221,13 +279,14 @@ pub(crate) fn run_find(
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
     check_plain(p)?;
+    let limit = limit(p, docx_read::DEFAULT_LIMIT)?;
     let input = Rc::new(read_file(&p.args[0])?);
-    let view = if p.has("view") {
-        p.get("view")
-    } else {
-        "markup"
+    let req = docx_read::FindRequest {
+        query: p.args[1].clone(),
+        ignore_case: p.has("ignore-case"),
+        limit,
     };
-    let res = docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?;
+    let res = docx_read::find(&input, &req, opt)?;
     if p.has("plain") {
         return write_plain(stdout, &plain_matches(&res));
     }

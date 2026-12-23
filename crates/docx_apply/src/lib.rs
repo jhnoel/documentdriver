@@ -69,6 +69,8 @@ mod laws_delete_test;
 #[cfg(test)]
 mod laws_document_test;
 #[cfg(test)]
+mod laws_find_test;
+#[cfg(test)]
 mod laws_list_test;
 #[cfg(test)]
 mod laws_properties_test;
