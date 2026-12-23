@@ -438,7 +438,7 @@ pub(crate) fn format_row_rules() -> Vec<Rule> {
             "height_rule must be auto, at_least or exact",
             "format.height_rule",
             |f: &FormatRow| not_one_of(&f.format.height_rule, &["auto", "at_least", "exact"]),
-            r#"{"op":"row.format","at":"table:1/row:1","format":{"height_rule":"atLeast"}}"#,
+            r#"{"op":"row.format","at":"table:1/row:1","format":{"height_rule":"minimum"}}"#,
         ),
         rule(
             "row.format requires a property",

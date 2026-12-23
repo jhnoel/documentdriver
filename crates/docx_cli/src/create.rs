@@ -77,15 +77,7 @@ fn html_text(b: &[u8]) -> gostd::Result<&str> {
 
 /// runCreate builds a new document from HTML and writes the JSON result.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
-    let (out, dry_run) = (p.get("out"), p.has("dry-run"));
-    if out.is_empty() && !dry_run {
-        return Err(cli::err!(
-            cli::CODE_USAGE,
-            "--out",
-            "create needs -o, the document to write"
-        )
-        .into());
-    }
+    let (out, dry_run) = (p.created("document")?, p.has("dry-run"));
     let html = if p.args[0] == "-" {
         let mut b = Vec::new();
         std::io::stdin()

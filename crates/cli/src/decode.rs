@@ -13,6 +13,8 @@ pub struct Decoder {
     places: Places,
     /// The names of the plan's operations.
     pub(crate) ops: Vec<String>,
+    /// The paths of the lengths that were refused as such.
+    pub(crate) refused: std::collections::HashSet<String>,
 }
 
 impl Decoder {
@@ -23,6 +25,7 @@ impl Decoder {
             errs: Errors::default(),
             places: Places::default(),
             ops: Vec::new(),
+            refused: Default::default(),
         }
     }
 
@@ -147,6 +150,9 @@ impl Decoder {
     pub fn want(&mut self, v: &Value, path: &str, k: Kind) -> bool {
         if v.kind == k {
             return true;
+        }
+        if self.refused.contains(path) {
+            return false;
         }
         self.fail(
             CODE_INVALID_PLAN,

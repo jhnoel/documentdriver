@@ -1,4 +1,4 @@
-usage: documentdriver pptx create [<plan.json|->] [--dry-run] -o <file> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>] [--pretty]
+usage: documentdriver pptx create [<plan.json|->] [--dry-run] [-o <file>] [--size 16:9|4:3] [--accents <colours>] [--fonts <names>] [--pretty]
 
 Writes a new deck and applies the plan to it when one is given. The deck
 starts with no slides: each slide.add of the plan makes one, in order.
@@ -74,7 +74,7 @@ A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes
 
 flags:
   --dry-run                    check and write nothing
-  -o <file>                    write to this file (-o)
+  -o <file>                    write to this file
   --size 16:9|4:3              the slide size: 960 x 540 pt (default) or 720 x 540 pt
   --accents <colours>          the theme's accent colours from accent1 on, one to six, comma-separated: "#1F4E79,#C55A11"
   --fonts <names>              the theme's font, or the titles' and the text's: "Georgia,Calibri" (default Calibri)

@@ -78,7 +78,9 @@ impl App {
         for c in self.commands.iter().filter(|c| !c.hidden) {
             b += &format!("  {:<8} {}\n", c.name, c.summary);
         }
-        let topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
+        let mut topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
+        topics.push(ALIASES_TOPIC);
+        topics.sort_unstable();
         b += &format!(
             "  {:<8} help [<command>{}]...\n",
             "help",

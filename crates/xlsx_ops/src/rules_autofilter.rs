@@ -81,7 +81,7 @@ pub(crate) fn set_auto_filter_rules() -> Vec<Rule> {
                         .any(|cf| !operators.contains(&cf.operator))
                 })
             },
-            r#"{"op":"range.set_auto_filter","at":"Budget!A1:C10","columns":[{"column":"B","custom":[{"operator":"lessThan","value":"5"}]}]}"#,
+            r#"{"op":"range.set_auto_filter","at":"Budget!A1:C10","columns":[{"column":"B","custom":[{"operator":"less","value":"5"}]}]}"#,
         ),
     ]
 }

@@ -138,7 +138,7 @@ pub(crate) fn sheet_set_rules() -> Vec<Rule> {
                     .as_ref()
                     .is_some_and(|s| !STORED_STATE.contains_key(s.as_str()))
             },
-            r#"{"op":"sheet.set","at":"sheet:Budget","state":"veryHidden"}"#,
+            r#"{"op":"sheet.set","at":"sheet:Budget","state":"invisible"}"#,
         ),
         rule(
             "freeze must be a cell such as B2, without a sheet or $",

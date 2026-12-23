@@ -12,7 +12,7 @@ commands:
   find     list the cells whose value or formula contains the query
   apply    apply a plan of operations, all or nothing
   create   write a new workbook, optionally with a plan applied
-  help     help [<command>|hazards|ops|values|<op>]...
+  help     help [<command>|aliases|hazards|ops|values|<op>]...
 
 How to work:
   1. documentdriver xlsx read in.xlsx

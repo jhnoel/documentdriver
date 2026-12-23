@@ -19,7 +19,7 @@ must not have base."
                 help: "check and write nothing".into(),
                 ..Default::default()
             },
-            cli::required_out_flag(),
+            cli::out_flag(),
             cli::Flag {
                 name: "seed".into(),
                 value: "n".into(),
@@ -52,20 +52,12 @@ struct Created {
     saved: String,
 }
 
-/// runCreate is the create handler (chunk CR1): -o required (usage, path
+/// runCreate is the create handler (chunk CR1): -o required unless it is a dry run (usage, path
 /// -o), the optional plan through ops.ParsePlan, create.Run, the result
 /// as xlsx create prints it; --seed and --clock as pptx apply's hidden
 /// flags (ids.Fixed) for deterministic output.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let out = p.get("out");
-    if out.is_empty() {
-        return Err(cli::err!(
-            cli::CODE_USAGE,
-            "-o",
-            "create needs -o, the drawing to write"
-        )
-        .into());
-    }
+    let out = p.created("drawing")?;
     let src = cli::seed_clock(p)?;
     let plan = match p.args.first() {
         Some(name) => parse_plan(&cli::read_plan(name, &mut std::io::stdin())?)?,

@@ -10,7 +10,7 @@ commands:
   apply    apply a plan of operations, all or nothing
   create   write a new drawing, optionally with a plan applied
   render   rasterise a page to a PNG, with optional overlays
-  help     help [<command>|fonts|html|ops|<op>]...
+  help     help [<command>|aliases|fonts|html|ops|<op>]...
 
 How to work:
   1. documentdriver vsdx read in.vsdx

@@ -624,3 +624,26 @@ fn forms_of_the_output() {
         assert_eq!(files.run(line).0, 2, "{line}");
     }
 }
+
+/// Only a dry run of create goes without a file to write.
+#[test]
+fn create_without_a_file() {
+    let files = Files::new("create");
+    std::fs::write(files.0.join("new.html"), "<p>One</p>").unwrap();
+    for (format, input) in [
+        ("docx", "new.html "),
+        ("pptx", ""),
+        ("vsdx", ""),
+        ("xlsx", ""),
+    ] {
+        let line = format!("{format} create {input}");
+        let (code, out, err) = files.run(&format!("{line}--dry-run"));
+        assert_eq!(code, 0, "{line}: {err}");
+        assert!(
+            out.contains(r#""dry_run":true"#) && !out.contains("saved"),
+            "{out}"
+        );
+        let (code, _, err) = files.run(line.trim_end());
+        assert!(code == 2 && err.contains(r#""path":"-o""#), "{line}: {err}");
+    }
+}

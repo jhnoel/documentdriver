@@ -11,7 +11,7 @@
 {"ops":[{"op":"row.delete","at":"Budget!$5:$7"}]}
 {"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].at","message":"address \"Budget!$5:$7\": $ is not accepted: write Budget!A1","hint":"write sheet-qualified whole rows, such as Budget!5:7 (Budget!5:5 for one)","span":{"line":1,"column":33,"end_line":1,"end_column":47}}]}
 {"ops":[{"op":"sheet.rename","at":"sheet:A","name":"B"}],"author":"x"}
-{"format":"xlsx","errors":[{"code":"invalid_plan","path":"author","message":"unknown field \"author\"","hint":"fields: ops, base, contract","span":{"line":1,"column":58,"end_line":1,"end_column":66}}]}
+{"format":"xlsx","errors":[{"code":"invalid_plan","path":"author","message":"unknown field \"author\"","hint":"fields: ops, base","span":{"line":1,"column":58,"end_line":1,"end_column":66}}]}
 {"ops":[{"op":"row.insert","at":"Budget!5:5","position":"above"},{"op":"row.insert","at":"Budget!5:5","position":1,"count":"x"},{"op":"row.insert","at":"Budget!5:5"}]}
 {"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].position","message":"\"above\" is not one of before, after","span":{"line":1,"column":57,"end_line":1,"end_column":64}},{"code":"invalid_plan","path":"ops[1].position","message":"expected a string, found a number","span":{"line":1,"column":114,"end_line":1,"end_column":115}},{"code":"invalid_plan","path":"ops[1].count","message":"expected a number, found a string","span":{"line":1,"column":124,"end_line":1,"end_column":127}},{"code":"invalid_plan","path":"ops[2].position","message":"missing field \"position\"","span":{"line":1,"column":129,"end_line":1,"end_column":166}}]}
 {"ops":[{"op":"sheet.rename","at":"$1","name":"B"},{"op":"sheet.rename","at":"Budget!A1","name":"B"},{"op":"sheet.rename","at":5,"name":"B"}]}

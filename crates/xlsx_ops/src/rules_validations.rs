@@ -23,7 +23,7 @@ pub(crate) fn set_validation_rules() -> Vec<Rule> {
             &format!("type must be one of {}", types.join(", ")),
             "type",
             move |o: &RangeSetValidation| !types.contains(&o.type_),
-            r#"{"op":"range.set_validation","at":"Budget!A1","type":"textLength","formula1":"=5"}"#,
+            r#"{"op":"range.set_validation","at":"Budget!A1","type":"text","formula1":"=5"}"#,
         ),
         rule(
             &format!("operator must be one of {}", operators.join(", ")),
@@ -33,7 +33,7 @@ pub(crate) fn set_validation_rules() -> Vec<Rule> {
                     .as_ref()
                     .is_some_and(|op| !operators.contains(op))
             },
-            r#"{"op":"range.set_validation","at":"Budget!A1","type":"whole","operator":"greaterThan","formula1":"=0"}"#,
+            r#"{"op":"range.set_validation","at":"Budget!A1","type":"whole","operator":"more","formula1":"=0"}"#,
         ),
         rule(
             &format!("error.style must be one of {}", styles.join(", ")),

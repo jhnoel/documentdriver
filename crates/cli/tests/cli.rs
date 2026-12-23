@@ -363,12 +363,12 @@ fn dispatches() {
         ),
         (
             "--version",
-            r#"{"tool":"documentdriver","version":"1.2.3","contract":1,"formats":["aa","bb"]}"#,
+            r#"{"tool":"documentdriver","version":"1.2.3","formats":["aa","bb"]}"#,
             "",
         ),
         (
             "bb --version",
-            r#"{"tool":"documentdriver","version":"1.2.3","contract":1,"formats":["aa","bb"]}"#,
+            r#"{"tool":"documentdriver","version":"1.2.3","formats":["aa","bb"]}"#,
             "",
         ),
         ("help", "documentdriver reads, edits and creates", ""),

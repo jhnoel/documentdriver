@@ -16,7 +16,7 @@ commands:
   validate list every fault in the document
   xml      list the parts, or print the XML of a part or a paragraph
   create   make a new document from HTML
-  help     help [<command>|html|ops|schema|<op>]...
+  help     help [<command>|aliases|html|ops|schema|<op>]...
 
 How to work:
   1. documentdriver docx read in.docx

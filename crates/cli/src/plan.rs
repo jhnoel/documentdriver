@@ -163,6 +163,8 @@ pub fn parse_plan(text: &[u8], grammar: &Grammar<'_>) -> (Option<Envelope>, Deco
         ),
         _ => {}
     }
+    let units = env.settings.get("units");
+    standards.unit = unit_emu(units.map_or("", |v| &v.str));
     for (i, op) in ops.iter().flat_map(|v| &v.items).enumerate() {
         let path = index("ops", i as i64);
         let mut name = String::new();

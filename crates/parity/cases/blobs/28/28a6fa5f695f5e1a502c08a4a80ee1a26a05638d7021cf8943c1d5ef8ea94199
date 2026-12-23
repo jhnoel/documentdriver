@@ -8,5 +8,5 @@ only way vsdx gives out image bytes: read never inlines them. It
 writes only -o.
 
 flags:
-  -o <file>                    write to this file (-o)
+  -o <file>                    write to this file
   --pretty                     indent the JSON

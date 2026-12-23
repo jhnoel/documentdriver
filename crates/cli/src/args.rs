@@ -103,12 +103,28 @@ impl Parsed {
     }
 }
 
+impl Parsed {
+    /// The file that create writes, what it is; it may be left out of a dry
+    /// run only.
+    pub fn created(&self, what: &str) -> Result<&str, Error> {
+        let out = self.get("out");
+        if out.is_empty() && !self.has("dry-run") {
+            return Err(err!(
+                CODE_USAGE,
+                "-o",
+                "create needs -o, the {what} to write"
+            ));
+        }
+        Ok(out)
+    }
+}
+
 /// The shared -o/--out flag, for commands that write a file.
 pub fn out_flag() -> Flag {
     Flag {
         name: "out".into(),
         value: "file".into(),
-        help: "write to this file (-o)".into(),
+        help: "write to this file".into(),
         ..Flag::default()
     }
 }

@@ -110,7 +110,7 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
                     (op, cell_is) => op.is_some() != cell_is,
                 })
             },
-            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"cell_is","operator":"greaterThan","formulas":["=1"]}]}"#,
+            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"cell_is","operator":"more","formulas":["=1"]}]}"#,
         ),
         // The formula count and each formula's validity are checked here as
         // far as read can show a stored rule (up to the schema's three

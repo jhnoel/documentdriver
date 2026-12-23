@@ -164,7 +164,7 @@ mod tests {
             for (field, want) in [
                 (r#","redline":"auto""#, vec![]),
                 (r#","redline":"exact""#, vec!["redline"]),
-                (r#","redline":"Exact""#, vec!["invalid_operation redline"]),
+                (r#","redline":"exactly""#, vec!["invalid_operation redline"]),
                 (r#","redline":true"#, vec!["invalid_plan redline"]),
                 (r#","redline":null"#, vec!["invalid_plan redline"]),
             ] {
@@ -461,11 +461,11 @@ mod tests {
                 "invalid_operation ops[0].count",
             ),
             (
-                r#"{"op":"paragraph.format","at":"0000000A","alignment":"JUSTIFY"}"#,
+                r#"{"op":"paragraph.format","at":"0000000A","alignment":"middle"}"#,
                 "invalid_operation ops[0].alignment",
             ),
             (
-                r#"{"op":"paragraph.format","at":"0000000A","alignment":"Center"}"#,
+                r#"{"op":"paragraph.format","at":"0000000A","alignment":"centred"}"#,
                 "invalid_operation ops[0].alignment",
             ),
             (
@@ -760,7 +760,7 @@ mod tests {
             ),
             (
                 r##"{"author":"Ann","change_mode":"direct","ops":[
-                {"op":"replace_text","at":"0000000A","select":"a","with":"b"},
+                {"op":"text.swap","at":"0000000A","select":"a","with":"b"},
                 {"op":"text.replace","at":"0000000A","select":"","with":"b"},
                 {"op":"row.insert","at":"table:1/row:1","position":"sideways","count":1},
                 {"op":"cell.merge","at":"table:1/row:1/cell:1","row_span":1,"column_span":1},
@@ -829,6 +829,7 @@ mod tests {
                     assert!(errs.is_empty(), "{what}: refused with the plan");
                     continue;
                 }
+                assert!(!errs.is_empty(), "{what}: {plan} is accepted");
                 assert_eq!(
                     (errs.len(), errs[0].code.as_str()),
                     (1, r.code().as_str()),

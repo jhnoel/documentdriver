@@ -108,6 +108,7 @@ fn parse(s: &str) -> Option<Word> {
         "boolean" => Word::Bool,
         "integer" => Word::Int,
         "number" | "points" | "point" => Word::Num,
+        "length" => Word::Any(vec![Word::Num, Word::Str]),
         "value" => Word::Json,
         "object" => Word::Object,
         r#""none""# => Word::Names(vec!["none".into()]),
@@ -124,8 +125,9 @@ fn one(s: &str) -> Option<Word> {
 
 /// Reads a list of the values a field allows (before|after).
 fn names(s: &str) -> Option<Word> {
-    const TYPES: [&str; 9] = [
-        "string", "address", "boolean", "integer", "number", "points", "value", "object", "html",
+    const TYPES: [&str; 10] = [
+        "length", "string", "address", "boolean", "integer", "number", "points", "value", "object",
+        "html",
     ];
     let value = |n: &str| {
         !n.is_empty()
@@ -230,6 +232,7 @@ mod tests {
             ("object of (number or string)", "Map(Any([Num, Str]))"),
             (r#"object|"none""#, r#"Any([Names(["none"]), Object])"#),
             ("up|down or integer", r#"Any([Names(["up", "down"]), Int])"#),
+            ("list of 2 lengths", "List(Any([Num, Str]))"),
             ("strin", "error"),
             ("list of", "error"),
             ("object|html", "error"),

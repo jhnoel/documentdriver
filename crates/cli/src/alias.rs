@@ -161,12 +161,19 @@ pub(crate) struct Standards<'a> {
     grammar: Grammar<'a>,
     /// The fields of the operations met.
     fields: HashMap<String, Option<Rc<Vec<FieldDoc>>>>,
+    /// The EMU in the plan's unit of length.
+    pub(crate) unit: f64,
 }
 
 impl<'a> Standards<'a> {
     pub(crate) fn new(grammar: Grammar<'a>) -> Self {
         let fields = HashMap::new();
-        Self { grammar, fields }
+        let unit = unit_emu("pt");
+        Self {
+            grammar,
+            fields,
+            unit,
+        }
     }
 
     /// The operation v of the standard name with standard names in it.
@@ -246,6 +253,9 @@ impl<'a> Standards<'a> {
     ) -> Option<Value> {
         match v.kind {
             Kind::String => {
+                if let Some(n) = d.plain_length(v, path, &f.type_, self.unit) {
+                    return Some(n);
+                }
                 let values = f.enum_.iter().map(String::as_str);
                 let s = standard(self.grammar.aliases, Of::Value, name, &v.str, values)?;
                 (s != v.str).then(|| Value {
@@ -254,9 +264,11 @@ impl<'a> Standards<'a> {
                 })
             }
             Kind::Object if !f.fields.is_empty() => self.object(d, v, path, name, &f.fields),
-            // Only a list of objects or of enumerated values is walked: a
+            // Only a list of objects, enumerated values or lengths is walked: a
             // list of anything else can be long.
-            Kind::Array if !f.fields.is_empty() || !f.enum_.is_empty() => {
+            Kind::Array
+                if !f.fields.is_empty() || !f.enum_.is_empty() || lists_lengths(&f.type_) =>
+            {
                 let mut made: Option<Value> = None;
                 for (i, item) in v.items.iter().enumerate() {
                     let at = index(path, i as i64);
