@@ -4,12 +4,13 @@
 use crate::*;
 
 /// The topics of every format, in the order help lists them.
-pub const TOPICS: [&str; 6] = [
+pub const TOPICS: [&str; 7] = [
     "addresses",
     "aliases",
     "errors",
     "plans",
     "results",
+    "schema",
     "values",
 ];
 
@@ -22,13 +23,14 @@ pub fn shared(app: &App, topic: &str) -> Option<String> {
         "errors" => errors(app),
         "plans" => plans(app),
         "results" => results(app),
+        "schema" => plan_schema(app),
         "values" => values(app),
         _ => return None,
     })
 }
 
 /// The settings of the format's plans.
-fn settings(app: &App) -> Vec<FieldDoc> {
+pub(crate) fn settings(app: &App) -> Vec<FieldDoc> {
     app.settings.map_or_else(Vec::new, |f| f())
 }
 
@@ -58,8 +60,9 @@ fields that mean the same in every operation:
 
 ";
     b += &format!(
-        "apply --dry-run checks a plan and shows what it would change. base, the hash\nread shows, makes a plan fail when the document is no longer the one it was\nwritten for. {} lists the operations.\n",
+        "apply --dry-run checks a plan and shows what it would change. base, the hash\nread shows, makes a plan fail when the document is no longer the one it was\nwritten for. {} lists the operations;\n{} prints the JSON Schema of a plan.\n",
         spell(&app.tool, "help ops"),
+        spell(&app.tool, "help schema"),
     );
     b
 }

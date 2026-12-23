@@ -280,11 +280,11 @@ impl Generator {
             }
             Word::Object => (self.kind(owner, f)?, &[]),
             // A str is a Sequence of str: the type checker shall refuse it.
-            Word::List(item) if **item == Word::Str => (
+            Word::List(item, _) if **item == Word::Str => (
                 "Union[List[str], Tuple[str, ...]]".into(),
                 &["Union", "List", "Tuple"],
             ),
-            Word::List(item) => (
+            Word::List(item, _) => (
                 format!("Sequence[{}]", self.word_type(owner, f, item)?),
                 &["Sequence"],
             ),
@@ -296,7 +296,7 @@ impl Generator {
                 // Beside str, a str needs no refusing.
                 let lone = !all.contains(&Word::Str);
                 let one = |w: &Word| match w {
-                    Word::List(item) if !lone && **item == Word::Str => {
+                    Word::List(item, _) if !lone && **item == Word::Str => {
                         self.used.insert("Sequence");
                         Ok("Sequence[str]".to_string())
                     }

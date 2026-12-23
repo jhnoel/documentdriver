@@ -271,6 +271,7 @@ method and its options.
   ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
+  ["documentdriver vsdx help schema", "`vsdx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
   ["documentdriver vsdx help ops", "`vsdx.help(\"ops\")`"],
   ["documentdriver vsdx read", "`read()`"],

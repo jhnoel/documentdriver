@@ -49,6 +49,9 @@ impl<'a, D> OpIndex<'a, D> {
 /// What an alias name is, for the rule on `as` of every format.
 pub const ALIAS_RULE: &str = "as is letters, digits, _ and -";
 
+/// [`valid_alias`] as a regular expression.
+pub const ALIAS_PATTERN: &str = "^[A-Za-z0-9_-]+$";
+
 /// Reports whether c may be in an alias name.
 pub fn alias_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')

@@ -323,9 +323,9 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
 
 TOPICS: Dict[str, Tuple[str, ...]] = {
     "docx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
-    "pptx": ("addresses", "errors", "html", "ops", "plans", "results", "values"),
-    "vsdx": ("addresses", "errors", "fonts", "html", "ops", "plans", "results", "values"),
-    "xlsx": ("addresses", "errors", "hazards", "ops", "plans", "results", "values"),
+    "pptx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "vsdx": ("addresses", "errors", "fonts", "html", "ops", "plans", "results", "schema", "values"),
+    "xlsx": ("addresses", "errors", "hazards", "ops", "plans", "results", "schema", "values"),
 }
 
 OPS: Dict[str, Tuple[str, ...]] = {

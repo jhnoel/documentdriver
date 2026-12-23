@@ -279,6 +279,7 @@ method and its options.
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["documentdriver pptx read --detail full", "`read({ detail: \"full\" })`"],
   ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
+  ["documentdriver pptx help schema", "`pptx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
   ["documentdriver pptx help ops", "`pptx.help(\"ops\")`"],
   ["`documentdriver pptx read`", "`read()`"],

@@ -204,6 +204,7 @@ method and its options.
   ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["documentdriver xlsx help schema", "`xlsx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
   ["documentdriver xlsx help ops", "`xlsx.help(\"ops\")`"],
   ["(usage at a\n    flag)", "(usage in an argument)"],
