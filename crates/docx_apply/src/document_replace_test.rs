@@ -175,8 +175,8 @@ const BODY_REST: &str = concat!(
     r#"<w:p w14:paraId="0000000C"><w:r><w:t>last</w:t></w:r></w:p>"#,
 );
 
-/// A paragraph stored without an id, which find lists no match in, is not
-/// counted, changed or found.
+/// Text in a paragraph stored without an id, which find lists no match in,
+/// refuses the whole replacement and names the part; other text does not.
 #[test]
 fn paragraphs_without_an_id() {
     let (dir, src) = write_docx(r#"<w:p w14:paraId="0000000A"><w:r><w:t>old a</w:t></w:r></w:p>"#);
@@ -193,12 +193,15 @@ fn paragraphs_without_an_id() {
     let op = |select: &str| {
         format!(r#"[{{"op":"text.replace","at":"document","select":"{select}","with":"new"}}]"#)
     };
-    run_plan(&src, &out, DIRECT, &op("old")).unwrap();
-    assert!(main_xml(&out).contains("<w:t>new"));
-    let err = run_plan(&src, &out, DIRECT, &op("own")).unwrap_err();
-    let err = err.to_string();
-    assert!(
-        err.contains("not_found") && err.contains("header.set"),
-        "{err}"
-    );
+    for mode in [DIRECT, TRACK] {
+        for select in ["old", "own"] {
+            let err = run_plan(&src, &out, mode, &op(select)).unwrap_err();
+            let d = refusal(&err).unwrap();
+            assert_eq!((&*d.code, &*d.path), ("operation_failed", "ops[0].at"));
+            assert!(err.to_string().contains(&name), "{err}");
+        }
+    }
+    run_plan(&src, &out, DIRECT, &op("a")).unwrap_err(); // "head" has it
+    run_plan(&src, &out, DIRECT, &op("ld a")).unwrap();
+    assert!(main_xml(&out).contains("new"));
 }

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"/word/header1.xml has select in a paragraph without an id, which text.replace cannot reach: nothing is replaced — replace the text paragraph by paragraph, and a header or footer whole with header.set or footer.set"}]}
