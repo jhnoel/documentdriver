@@ -20,7 +20,7 @@ pub(crate) enum Edge {
 }
 
 /// Is n a run that holds a comment's reference and nothing else?
-fn is_comment_mark(n: Node) -> bool {
+pub(crate) fn is_comment_mark(n: Node) -> bool {
     docx_model::is_w(n, "r") && {
         let mut content = n.elements_seq().filter(|c| !docx_model::is_w(*c, "rPr"));
         content

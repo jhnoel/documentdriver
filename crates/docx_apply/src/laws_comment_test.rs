@@ -128,9 +128,10 @@ fn comment_edge_refusal() {
         (laws::TRACK, replace("four"), ""),
         (
             laws::DIRECT,
-            replace("two"),
-            "requires deleting the comment first (comment.delete), or a selection outside it",
+            replace("One two"),
+            "the selection crosses the edge of a comment",
         ),
+        (laws::DIRECT, replace("two"), ""),
         (laws::DIRECT, replace("four"), ""),
         (
             laws::TRACK,
@@ -149,5 +150,55 @@ fn comment_edge_refusal() {
             },
             "{mode} {ops}: {got}"
         );
+    }
+}
+
+/// A direct replacement inside a comment's range stays inside it, and one
+/// that holds the whole range leaves the comment on the new text. A comment
+/// of another part of the paragraph keeps its own.
+#[test]
+fn comments_stay_on_new_text() {
+    let mark = |n: u8| format!(r#"<w:r><w:commentReference w:id="{n}"/></w:r>"#);
+    let (dir, src) = write_docx(&format!(
+        concat!(
+            r#"<w:p w14:paraId="0A000001"><w:commentRangeStart w:id="4"/><w:r><w:t>Zero</w:t></w:r><w:commentRangeEnd w:id="4"/>{}"#,
+            r#"<w:r><w:t xml:space="preserve"> one </w:t></w:r><w:commentRangeStart w:id="3"/><w:r><w:t>two three</w:t></w:r><w:commentRangeEnd w:id="3"/>{}"#,
+            r#"<w:r><w:t xml:space="preserve"> four</w:t></w:r></w:p>"#,
+        ),
+        mark(4),
+        mark(3)
+    ));
+    let out = dir.file("out.docx");
+    for (select, with, want) in [
+        ("two", "2", "Zero[4] one <2 three>[3] four"),
+        ("two three", "2", "Zero[4] one <2>[3] four"),
+        ("one two three four", "all new", "Zero[4] <all new>[3]"),
+        ("two three four", "2", "Zero[4] one <2>[3]"),
+        ("one two three", "1 2 three", "Zero[4] <1 2 three>[3] four"),
+        (
+            "one two three four",
+            "one 2 three four",
+            "Zero[4] one <2 three>[3] four",
+        ),
+        ("two three", "", "Zero[4] one <>[3] four"),
+    ] {
+        let op = format!(
+            r#"[{{"op":"text.replace","at":"0A000001","select":"{select}","with":"{with}"}}]"#
+        );
+        run_plan(&src, &out, laws::DIRECT, &op).unwrap_or_else(|e| panic!("{op}: {e}"));
+        let d = docx_model::open_document(&read_file(&out)).unwrap();
+        let mut got = String::new();
+        d.xml.body().unwrap().walk(&mut |n| {
+            let third = docx_model::attr_or(n, "id") == "3";
+            match n.local() {
+                "t" => got += &docx_model::text_content(n),
+                "commentRangeStart" if third => got.push('<'),
+                "commentRangeEnd" if third => got.push('>'),
+                "commentReference" => got += &format!("[{}]", docx_model::attr_or(n, "id")),
+                _ => {}
+            }
+            true
+        });
+        assert_eq!(got, want, "{op}");
     }
 }

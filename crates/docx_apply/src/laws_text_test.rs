@@ -11,8 +11,7 @@ use ooxml_tree::Node;
 use std::collections::HashMap;
 
 /// span_suite is the change-mode law of one span plan; the direct-mode
-/// guard (a selection overlapping a tracked change or a comment range)
-/// refuses in direct mode only.
+/// guard (a selection overlapping a tracked change) refuses in direct mode only.
 pub(crate) fn span_suite<'a>(
     name: impl Into<String>,
     class: ModeClass,

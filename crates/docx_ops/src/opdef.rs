@@ -76,8 +76,7 @@ impl Refusal {
     }
 }
 
-pub(crate) static TEXT_GUARD: &[&str] =
-    &["a selection overlapping a tracked change or a comment range"];
+pub(crate) static TEXT_GUARD: &[&str] = &["a selection overlapping a tracked change"];
 
 /// refusedInTrack is the guard of operations track mode refuses: Word
 /// records no revision for them.
