@@ -447,29 +447,28 @@ form.
 
 ### D25 docx `redline`
 
-The owner's account: `exact` records the revisions the plan itself
-states; `auto` chooses nothing, it is the mechanism that compares the
-old content with the new and records the difference.
+Owner decisions: the field is `redline`, its values `diff` and
+`exact`. It is about how a tracked change is marked up, not about the
+revision: the document with every change accepted, and with every
+change rejected, is the same under either value.
 
-- **Text.** In a tracked plan, `revisions` says how a replacement is
-  recorded: `"diff"` (the default): the tool compares the content
-  replaced with its replacement and records only what differs, to
-  whole words; `"exact"`: the whole of what the operation replaces is
-  recorded as deleted and the whole replacement as inserted, as the
-  plan wrote it. An operation that replaces content may carry the same
-  field, which wins for that operation.
-- **Name.** `auto` becomes `diff`: the value should name what is done,
-  and "auto" reads as a choice the tool makes, which it is not. The
-  field is `revisions`, the contract's word; "redline" appears nowhere
-  else in it. The other pick is to keep `redline` as the field, since
-  it is the word of the people who ask for this; then still `diff`,
-  not `auto`.
+- **Text.** In a tracked plan, `redline` says how the marks of a
+  change are made: `"diff"` (the default): the tool compares the
+  content replaced with its replacement and marks what differs;
+  `"exact"`: the marks are the ones the plan itself states. An
+  operation that replaces content may carry the same field, which wins
+  for that operation.
+- **Name.** `diff`, not `auto`: the value names the mechanism, and the
+  tool chooses nothing.
 - **Place.** A plan setting an operation may override is new: today
   "everything about one operation is inside it". State the rule once
   (a plan setting is the default of the operation field of the same
   name) and use it only here.
 - `invalid_plan` with `change_mode: direct`, at the plan and at an
   operation.
+- **A law to add:** for every tracked operation that takes `redline`,
+  the `final` and `original` views of the output are equal under both
+  values.
 
 ### D26 The findings not covered above
 
@@ -603,7 +602,8 @@ not after each.
 Decided by the owner on 2026-12-23 and folded in above: the Go
 reference is retired; a pptx object given no name takes the name
 PowerPoint would give; `change_mode` defaults to `direct` in docx
-`create` only; `redline`'s `auto` is the diff mechanism (D25).
+`create` only; the field is `redline: diff | exact`, about the
+marks of a change and not the revision (D25).
 
 Still open:
 
@@ -613,9 +613,6 @@ Still open:
    shows the spelling `xml` shows, and item 9 grows.
 2. **vsdx links to files (D17).** Drop writing them (my pick), or keep
    them as vsdx's own exception?
-3. **D25's names.** `revisions: diff | exact` (my pick), or `redline:
-   diff | exact`?
-
 Not decidable without Office, and unchanged by this document: every
 "Visio unconfirmed" item; the table of PowerPoint's default object
 names (D10) should be taken from PowerPoint-authored files; and that
