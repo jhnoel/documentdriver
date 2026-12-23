@@ -3,12 +3,26 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::rc::Rc;
 
+/// The keys of what validate prints.
+const VALIDATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::BASE],
+    keys: &[
+        cli::key("valid", "true when there is no finding"),
+        cli::key(
+            "findings",
+            "each {\"part\", \"message\", \"count\", \"at\"}, with --against also \"new\"; at lists up to five places, {\"element\", \"offset\"}",
+        ),
+    ],
+}];
+
 /// validateCommand is the grammar and help of docx validate.
 pub(crate) fn validate_command() -> cli::Command {
     cli::Command {
         name: "validate".into(),
         args: vec!["file.docx".into()],
         json: true,
+        results: VALIDATE_RESULTS,
         summary: "list every fault in the document".into(),
         flags: vec![cli::Flag {
             name: "against".into(),

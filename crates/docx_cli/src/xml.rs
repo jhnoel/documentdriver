@@ -2,11 +2,22 @@ use crate::*;
 use std::io::Write;
 use std::rc::Rc;
 
+/// The keys of what xml prints.
+const XML_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::BASE],
+    keys: &[cli::key(
+        "parts",
+        "the parts, each {\"name\", \"content_type\", \"size\"}",
+    )],
+}];
+
 /// xmlCommand is the grammar and help of docx xml.
 pub(crate) fn xml_command() -> cli::Command {
     cli::Command {
         name: "xml".into(),
         xml: true,
+        results: XML_RESULTS,
         args: vec!["file.docx".into()],
         optional: vec!["part|address".into()],
         summary: "list the parts, or print the XML of a part or a paragraph".into(),

@@ -4,6 +4,23 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::rc::Rc;
 
+/// The keys of what apply prints.
+const APPLY_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::APPLY_KEYS,
+    keys: &[
+        cli::key(
+            "unchanged",
+            "how many paragraphs, tables, sections, comments and parts are as they were",
+        ),
+        cli::maybe(
+            "author",
+            "the name on tracked changes and comments, when the plan gives one",
+        ),
+        cli::key("change_mode", "track or direct, as the plan says"),
+    ],
+}];
+
 /// changed_flag is --changed, how apply and diff show changed units.
 pub(crate) fn changed_flag() -> cli::Flag {
     cli::Flag {
@@ -21,6 +38,7 @@ pub(crate) fn apply_command() -> cli::Command {
         name: "apply".into(),
         args: vec!["file.docx".into(), "plan.json|-".into()],
         json: true,
+        results: APPLY_RESULTS,
         summary: "apply a plan of operations, all or nothing".into(),
         flags: vec![
             cli::Flag {
@@ -38,14 +56,8 @@ pub(crate) fn apply_command() -> cli::Command {
             },
         ],
         help: [
-            "Applies a plan (a JSON file, or - for stdin) to the document and prints
-the edit result: base and new_base (the file's hash before and after), the
-addresses given to aliases, every changed unit as ",
-            &cli::spell("docx", "read"),
-            r#" shows it (a
-paragraph as its id and html, a table, a section, a comment thread),
-deleted addresses, hazards, the parts changed and unchanged (how many
-paragraphs, tables, sections, comments and parts are as they were).
+            r#"Applies a plan (a JSON file, or - for stdin) to the document and prints
+what it did, a changed paragraph as its id and html.
 Without -o the document is replaced in place, atomically; --dry-run prints
 the result and writes nothing. A plan that fails changes no file.
 

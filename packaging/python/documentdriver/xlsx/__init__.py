@@ -66,6 +66,42 @@ class Document(_Document):
         the file's hash, and has notes: what could not be read or shown. Read never
         writes.
 
+        every result:
+          base        the hash of the file read
+          notes       what was left out or could not be read, each {"at", "reason"}; []
+                      means the output is complete
+
+        result without `sheet` or `range`, also:
+          values_stale  true when stored values may be out of date
+          sheets        the sheets in order, each {"id", "name", "state", "dimension",
+                        "freeze", "tables"}
+          names         the defined names, each {"name", "scope", "refers_to"}
+          tables        the tables, each {"name", "sheet", "ref", "columns"}
+          properties    title, author and the other document properties
+
+        result with `sheet` or `range`, also:
+          values_stale         true when stored values may be out of date
+          sheet                the sheet
+          range                the range read
+          used_range           with `sheet`: the range that holds cells
+          view                 cells, values or formulas
+          cells                the cells by address, {"B2": 1200}
+          groups               with `group`: the shared formulas, each {"at", "f"}
+          merges               the merged ranges
+          hyperlinks           the links, as range.set_hyperlink takes them
+          validations          the data validations, as range.set_validation takes them
+          conditional_formats  the conditional formats, as range.set_conditional_format
+                               takes them
+          auto_filter          the filter of the sheet, when it has one
+          hidden               the hidden rows and columns
+          styles               with `detail="styles"`: the formats, as range.format takes
+                               them
+          truncated            when `limit` cut the output: {"next"}, the range to read
+                               next
+
+        result with `kind="comments"`, also:
+          comments    the comments, each with its cell, author and text
+
         Arguments:
           sheet_or_range: str - short for sheet or range
           sheet: str - read a sheet's used range (Budget or sheet:Budget)
@@ -103,6 +139,14 @@ class Document(_Document):
         with a value (or formula). At most `limit` matches (default 10000; 0 is no
         limit); a cut search has truncated.after, the last cell matched.
 
+        result:
+          base          the hash of the file read
+          notes         what was left out or could not be read, each {"at", "reason"};
+                        [] means the output is complete
+          truncated     when `limit` cut the output: {"after"}, the last match shown
+          values_stale  true when stored values may be out of date
+          matches       the cells that hold the query, each {"cell", "value"}
+
         Keyword arguments:
           ignore_case: bool - match letters of either case (simple Unicode case
               folding)
@@ -125,10 +169,7 @@ class Document(_Document):
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 
-        Applies a plan to the workbook and returns the edit result: base and new_base
-        (the file's hash before and after), dry_run, aliases, changed, deleted,
-        hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
-        parts that are as they were).
+        Applies a plan to the workbook and returns what it did.
 
         plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
         The plan envelope has ops, and optionally base (the hash read shows). A plan
@@ -164,6 +205,19 @@ class Document(_Document):
         `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
         value forms.
 
+        result:
+          base        the hash of the file read
+          new_base    the hash of the new document: the base of the next plan
+          dry_run     true when nothing was to be written
+          aliases     each as name and the address it got
+          changed     everything the plan made or changed, as it is now, in the form
+                      read shows it; with `changed="ids"` the addresses alone
+          deleted     the addresses of what the plan removed
+          hazards     what is wrong with the document or may surprise its reader, each
+                      {"kind", "at", "detail"}; "new": true when the plan brought it
+          parts       the parts of the file whose bytes differ; [] when nothing changed
+          unchanged   how many parts are as they were
+
         Keyword arguments:
           changed: "ids" | "full" - show changed units as addresses only, or as
               read shows them (default)
@@ -198,6 +252,16 @@ class Document(_Document):
 
         Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
         when one is given.
+
+        result:
+          new_base    the hash of the new document: the base of the next plan
+          dry_run     true when nothing was to be written
+          aliases     each as name and the address it got
+          changed     everything the plan made or changed, as it is now, in the form
+                      read shows it
+          deleted     the addresses of what the plan removed
+          hazards     what is wrong with the document or may surprise its reader, each
+                      {"kind", "at", "detail"}; "new": true when the plan brought it
 
         Keyword arguments:
           recalc: bool - compute formula values with LibreOffice, as

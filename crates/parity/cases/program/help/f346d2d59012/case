@@ -2,5 +2,5 @@ arg help
 arg visio
 arg find
 exit 0
-stdout 0f8e4bcaef68dbff6f61960a11c233b83d6cbc1e51896c287dd0a81e7821a529
+stdout dedf65f767b6cec76b612e0e66c58d09d3528888fbe2e1b4e850fa1372f6ff8f
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

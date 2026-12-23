@@ -20,6 +20,27 @@ export class Document extends Base {
    * in paint order (first is bottom). Every result starts with base, the deck's
    * hash, and has notes: what the tool left out or could not read (a list, beside
    * the slides). Read never writes.
+   *
+   * every result:
+   *   base        the hash of the file read
+   *   notes       what was left out or could not be read, each {"at", "reason"}; []
+   *               means the output is complete
+   *
+   * result without `slide`, also:
+   *   slides      the slides in order, each {"index", "slide", "part", "title",
+   *               "objects"}, with its speaker_notes
+   *   layouts     the layouts slide.add takes, each with its placeholders
+   *   properties  title, author and the other document properties
+   *
+   * result with `slide`, also:
+   *   slide       the slide
+   *   units       the unit of lengths
+   *   size        [width, height] of the slide
+   *   colors      the colours of the theme, by name
+   *   fonts       the fonts of the theme, by name
+   *   objects     the objects, first at the bottom, in the form object.add and
+   *               object.set take
+   *   hazards     what may surprise its reader, each {"kind", "at", "detail"}
    */
   read(...given: [options?: ReadOptions] | [slide: string, options?: Omit<ReadOptions, "slide">]): Promise<Result>;
 
@@ -37,6 +58,14 @@ export class Document extends Base {
    * a field, an equation, a line_break, a paragraph_break or alternate_content, or
    * is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
    * cut search has truncated.after, the last match returned.
+   *
+   * result:
+   *   base        the hash of the file read
+   *   notes       what was left out or could not be read, each {"at", "reason"}; []
+   *               means the output is complete
+   *   truncated   when `limit` cut the output: {"after"}, the last match shown
+   *   matches     the texts that hold the query, each {"at", "text"}, with
+   *               not_replaceable when text.replace refuses it
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
@@ -45,12 +74,8 @@ export class Document extends Base {
    *
    * The result's document is a new one; this one never changes.
    *
-   * Applies a plan to the deck and returns the edit result: base and new_base (the
-   * deck's hash before and after), the addresses given to aliases, every changed
-   * object as `read()` shows it, deleted addresses, the hazards on the slides
-   * after the plan (new marks those the plan introduced), the parts touched and
-   * unchanged ({"parts": n}, the parts that are as they were). `applyDryRun()`
-   * checks a plan and makes no document. A plan that fails changes nothing.
+   * Applies a plan to the deck and returns what it did. `applyDryRun()` checks a
+   * plan and makes no document. A plan that fails changes nothing.
    *
    * plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -73,6 +98,20 @@ export class Document extends Base {
    *                    instead of the text still shows the old text
    *
    * `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
+   *
+   * result:
+   *   base        the hash of the file read
+   *   new_base    the hash of the new document: the base of the next plan
+   *   dry_run     true when nothing was to be written
+   *   aliases     each as name and the address it got
+   *   changed     everything the plan made or changed, as it is now, in the form
+   *               read shows it; with `changed: "ids"` the addresses alone
+   *   deleted     the addresses of what the plan removed
+   *   hazards     what is wrong with the document or may surprise its reader, each
+   *               {"kind", "at", "detail"}; "new": true when the plan brought it
+   *   parts       the parts of the file whose bytes differ; [] when nothing changed
+   *   unchanged   how many parts are as they were
+   *   units       the unit of lengths
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -102,7 +141,14 @@ export class Document extends Base {
    * slides get numbers, listed in the result's key), sites dots each connection
    * site with its index, glue rings each glued connector end. Marks come from the
    * read model, so site labels equal the indices `read({ detail: "sites" })`
-   * reports. The result also has px, size (points), scale, hidden, key.
+   * reports.
+   *
+   * result:
+   *   px          [width, height] of the picture, in pixels
+   *   size        [width, height] of what is drawn, in points
+   *   scale       pixels for a point
+   *   hidden      true when the slide is hidden
+   *   key         the numbers drawn, each {"n", "id"}
    */
   render(...given: [options: RenderOptions] | [slide: string, options?: Omit<RenderOptions, "slide">]): Promise<Output>;
 }
@@ -194,6 +240,18 @@ export * as pptx from "./pptx.js";
  * {"op": "text.set", "at": "$plan/s5", "html": "Keep costs flat"},
  * {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
  * ]}
+ *
+ * result:
+ *   new_base    the hash of the new document: the base of the next plan
+ *   dry_run     true when nothing was to be written
+ *   aliases     each as name and the address it got
+ *   changed     everything the plan made or changed, as it is now, in the form
+ *               read shows it
+ *   deleted     the addresses of what the plan removed
+ *   hazards     what is wrong with the document or may surprise its reader, each
+ *               {"kind", "at", "detail"}; "new": true when the plan brought it
+ *   parts       the parts of the file whose bytes differ; [] when nothing changed
+ *   units       the unit of lengths, with a plan
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 

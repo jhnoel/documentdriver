@@ -167,7 +167,11 @@ fn docstring(m: &Method, see: &str) -> Result<String> {
         } else {
             format!("\n\n{head}:\n{options}")
         };
-        m.help.clone() + &list
+        let help = match m.call.rsplit('.').next() {
+            Some("_text" | "_bytes") => speech::without_keys(&m.help),
+            _ => &m.help,
+        };
+        help.to_string() + &list
     } else {
         format!("See {see}.")
     };

@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub(crate) fn apply_help() -> String {
     format!(
         "{}{}\n`{}` lists the operations; `{}` lists the cell value forms.",
-        r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the parts that are as they were).
+        r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints what it did.
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
 The plan envelope has ops, and optionally base (the hash read shows). A plan that fails changes no file.

@@ -19,3 +19,9 @@ validate never writes and exits 0 whether or not the file is valid.
 flags:
   --against <original.docx>    mark the faults the file has more of than this one as new
   --pretty                     indent the JSON
+
+result:
+  base        the hash of the file read
+  valid       true when there is no finding
+  findings    each {"part", "message", "count", "at"}, with --against also
+              "new"; at lists up to five places, {"element", "offset"}

@@ -2,6 +2,16 @@ use crate::*;
 use pptx_ops::OPS;
 use std::io::Write;
 
+/// The keys of what apply prints.
+const APPLY_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::APPLY_KEYS,
+    keys: &[
+        cli::key("unchanged", "how many parts are as they were"),
+        cli::key("units", "the unit of lengths"),
+    ],
+}];
+
 /// applyCommand is the grammar and help of pptx apply.
 pub(crate) fn apply_command() -> cli::Command {
     let hidden = |name, value| cli::Flag {
@@ -12,6 +22,7 @@ pub(crate) fn apply_command() -> cli::Command {
         name: "apply".into(),
         args: vec!["deck.pptx".into(), "plan.json|-".into()],
         json: true,
+        results: APPLY_RESULTS,
         summary: "apply a plan of operations, all or nothing".into(),
         flags: vec![
             flag("dry-run", "", &[], "do everything except write"),
@@ -33,14 +44,9 @@ pub(crate) fn apply_command() -> cli::Command {
 /// apply_help is the text of pptx apply's help.
 fn apply_help() -> String {
     format!(
-        r#"Applies a plan (a JSON file, or - for stdin) to the deck and prints the
-edit result: base and new_base (the deck's hash before and after), the
-addresses given to aliases, every changed object as {} shows it,
-deleted addresses, the hazards on the slides after the plan (new marks
-those the plan introduced), the parts touched and unchanged ({{"parts": n}},
-the parts that are as they were). Without -o the deck is replaced in place,
-atomically; --dry-run prints the result and writes nothing. A plan that
-fails changes no file.
+        r#"Applies a plan (a JSON file, or - for stdin) to the deck and prints what it
+did. Without -o the deck is replaced in place, atomically; --dry-run prints
+the result and writes nothing. A plan that fails changes no file.
 
 plan: {{"ops": [{{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}}]}}
 optional plan fields: base (the hash {} shows: the plan is refused
@@ -48,7 +54,6 @@ if the deck has changed), units (pt, the default, or emu).
 
 {}
 `{}` lists the operations; `{}` gives one."#,
-        cli::spell("pptx", "read"),
         cli::spell("pptx", "read"),
         pptx_apply::hazards_help("pptx"),
         cli::spell("pptx", "help ops"),

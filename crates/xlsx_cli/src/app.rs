@@ -1,6 +1,35 @@
 use crate::*;
 use std::rc::Rc;
 
+/// The keys of what apply prints.
+const APPLY_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::APPLY_KEYS,
+    keys: &[cli::key("unchanged", "how many parts are as they were")],
+}];
+
+/// The keys of create: it writes no parts, for every part is new.
+const XLSX_CREATE_KEYS: [cli::ResultKey; 7] = {
+    let [
+        new_base,
+        dry_run,
+        saved,
+        aliases,
+        changed,
+        deleted,
+        hazards,
+        _,
+    ] = cli::CREATE_KEYS;
+    [new_base, dry_run, saved, aliases, changed, deleted, hazards]
+};
+
+/// The keys of what create prints.
+const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &XLSX_CREATE_KEYS,
+    keys: &[],
+}];
+
 /// strings are the owned strings a grammar holds.
 pub(crate) fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
@@ -32,6 +61,7 @@ pub(crate) fn apply_command() -> cli::Command {
         name: "apply".into(),
         args: strings(&["file.xlsx", "plan.json|-"]),
         json: true,
+        results: APPLY_RESULTS,
         summary: "apply a plan of operations, all or nothing".into(),
         flags: vec![
             flag("dry-run", "", &[], "do everything except write"),
@@ -63,6 +93,7 @@ pub(crate) fn create_command() -> cli::Command {
         no_document: true,
         optional: strings(&["plan.json|-"]),
         json: true,
+        results: CREATE_RESULTS,
         summary: "write a new workbook, optionally with a plan applied".into(),
         flags: vec![
             flag("dry-run", "", &[], "check and write nothing"),

@@ -4,6 +4,20 @@ use gostd::strings;
 use pptx_apply::Opened;
 use std::io::Write;
 
+/// The keys of what render prints.
+const RENDER_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[],
+    keys: &[
+        cli::key("saved", "the file written"),
+        cli::key("px", "[width, height] of the picture, in pixels"),
+        cli::key("size", "[width, height] of what is drawn, in points"),
+        cli::key("scale", "pixels for a point"),
+        cli::key("hidden", "true when the slide is hidden"),
+        cli::key("key", "the numbers drawn, each {\"n\", \"id\"}"),
+    ],
+}];
+
 /// renderCommand is the grammar and help of pptx render.
 pub(crate) fn render_command() -> cli::Command {
     cli::Command {
@@ -11,6 +25,7 @@ pub(crate) fn render_command() -> cli::Command {
         args: vec!["deck.pptx".into()],
         place: Some(SLIDE_PLACE),
         json: true,
+        results: RENDER_RESULTS,
         summary: "rasterise a slide to a PNG, with optional overlays".into(),
         flags: vec![
             cli::Flag {
@@ -33,8 +48,7 @@ pub(crate) fn render_command() -> cli::Command {
 (dense slides get numbers, listed in the result's key), sites dots each
 connection site with its index, glue rings each glued connector end. Marks
 come from the read model, so site labels equal the indices {}
---detail sites reports. The result says what was written: saved, px, size
-(points), scale, hidden, key."#,
+--detail sites reports."#,
             cli::spell("pptx", "read")
         ),
         ..Default::default()

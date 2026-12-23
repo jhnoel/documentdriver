@@ -2,6 +2,16 @@ use crate::*;
 use gostd::Result;
 use std::io::Write;
 
+/// The keys of what find prints.
+const FIND_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::BASE, cli::NOTES, cli::TRUNCATED],
+    keys: &[cli::key(
+        "matches",
+        "the texts that hold the query, each {\"at\", \"text\"}",
+    )],
+}];
+
 /// findCommand is the grammar and help of vsdx find.
 pub(crate) fn find_command() -> cli::Command {
     let help = r#"Prints {"base", "matches", "notes"}: one entry per shape whose text, or
@@ -32,6 +42,7 @@ truncated.after, the last match returned."#
             cli::find_format_flag(),
         ],
         json: true,
+        results: FIND_RESULTS,
         summary: "list the shapes and shape data whose text contains the query".into(),
         help,
         ..Default::default()

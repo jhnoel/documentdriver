@@ -45,3 +45,29 @@ flags:
   --region <x,y,w,h>           only objects whose box intersects this one
   --units pt|in                units of lengths (default pt)
   --pretty                     indent the JSON
+
+every result:
+  base        the hash of the file read
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+
+result without --page or --master, also:
+  pages       the pages in stored order, each {"id", "name", "size",
+              "orientation", "objects"}
+  masters     the masters, as object.add takes them
+  properties  title, author and the other document properties
+
+result with --page or --master, also:
+  page               the page or master
+  name               its name
+  units              the unit of lengths
+  size               [width, height]
+  orientation        portrait or landscape, by its size
+  print_orientation  portrait or landscape, as it prints
+  background         true for a background page
+  background_page    the page shown behind it
+  layers             the layers, as page.set takes them
+  objects            the objects, first at the bottom, in the form object.add
+                     and object.set take
+  connections        what the connectors are glued to
+  hazards            what may surprise its reader, each {"kind", "at", "detail"}

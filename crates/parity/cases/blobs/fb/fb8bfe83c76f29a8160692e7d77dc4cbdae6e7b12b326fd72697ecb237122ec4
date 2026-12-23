@@ -79,3 +79,16 @@ flags:
   --accents <colours>          the theme's accent colours from accent1 on, one to six, comma-separated: "#1F4E79,#C55A11"
   --fonts <names>              the theme's font, or the titles' and the text's: "Georgia,Calibri" (default Calibri)
   --pretty                     indent the JSON
+
+result:
+  new_base    the hash of the file written: the base of the next plan
+  dry_run     true when nothing was to be written
+  saved       the file written; absent on a dry run or when nothing changed
+  aliases     each as name and the address it got
+  changed     everything the plan made or changed, as it is now, in the form
+              read shows it
+  deleted     the addresses of what the plan removed
+  hazards     what is wrong with the document or may surprise its reader, each
+              {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts       the parts of the file whose bytes differ; [] when nothing changed
+  units       the unit of lengths, with a plan

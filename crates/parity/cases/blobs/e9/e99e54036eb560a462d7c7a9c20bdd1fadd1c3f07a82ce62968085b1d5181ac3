@@ -15,3 +15,11 @@ flags:
   --limit <n>                  at most n matches (default 10000; 0 is no limit)
   --format json|text           json (default), or text: a line per match, its at, a tab and its text (\\, \t, \n and \r escaped)
   --pretty                     indent the JSON
+
+result:
+  base        the hash of the file read
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+  truncated   when --limit cut the output: {"after"}, the last match shown
+  matches     the texts that hold the query, each {"at", "text"}, with
+              not_replaceable when text.replace refuses it

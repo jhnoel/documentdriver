@@ -13,3 +13,10 @@ flags:
   --view markup|final|original the text to search (default markup)
   --format json|text           json (default), or text: a line per match, its at, a tab and its text (\\, \t, \n and \r escaped)
   --pretty                     indent the JSON
+
+result:
+  base        the hash of the file read
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+  matches     the paragraphs that hold the query, each {"id", "text"} with index
+              or story

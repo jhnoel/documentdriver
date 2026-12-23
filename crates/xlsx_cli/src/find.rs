@@ -3,6 +3,19 @@ use gostd::Result;
 use std::io::Write;
 use std::rc::Rc;
 
+/// The keys of what find prints.
+const FIND_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::BASE, cli::NOTES, cli::TRUNCATED],
+    keys: &[
+        cli::maybe("values_stale", "true when stored values may be out of date"),
+        cli::key(
+            "matches",
+            "the cells that hold the query, each {\"cell\", \"value\"}",
+        ),
+    ],
+}];
+
 /// findCommand is the grammar and help of xlsx find.
 pub(crate) fn find_command() -> cli::Command {
     cli::Command {
@@ -13,6 +26,7 @@ pub(crate) fn find_command() -> cli::Command {
             cli::spell("xlsx", "find <file> <text>")
         ),
         json: true,
+        results: FIND_RESULTS,
         summary: "list the cells whose value or formula contains the query".into(),
         flags: vec![
             flag(

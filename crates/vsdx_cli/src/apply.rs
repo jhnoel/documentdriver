@@ -2,19 +2,23 @@ use crate::*;
 use gostd::Result;
 use std::io::Write;
 
+/// The keys of what apply prints.
+const APPLY_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::APPLY_KEYS,
+    keys: &[
+        cli::key("unchanged", "how many parts are as they were"),
+        cli::maybe("units", "the unit of lengths, when the plan sets it"),
+    ],
+}];
+
 /// applyCommand is the grammar and help of vsdx apply.
 pub(crate) fn apply_command() -> cli::Command {
     let help = [
-        "Applies a plan (a JSON file, or - for stdin) to the drawing and prints
-the edit result: base and new_base (the drawing's hash before and after),
-the addresses given to aliases, every changed object as ",
-        &cli::spell("vsdx", "read"),
-        r#" shows
-it, deleted addresses, the hazards on the drawing after the plan (new
-marks those the plan introduced), the parts touched and unchanged
-({"parts": n}, the parts that are as they were). Without -o the drawing
-is replaced in place, atomically; --dry-run prints the result and writes
-nothing. A plan that fails changes no file.
+        r#"Applies a plan (a JSON file, or - for stdin) to the drawing and prints
+what it did. Without -o the drawing is replaced in place, atomically;
+--dry-run prints the result and writes nothing. A plan that fails changes
+no file.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash "#,
@@ -64,6 +68,7 @@ if the drawing has changed), units (pt, the default, or in).
             },
         ],
         json: true,
+        results: APPLY_RESULTS,
         summary: "apply a plan of operations, all or nothing".into(),
         help,
         ..Default::default()

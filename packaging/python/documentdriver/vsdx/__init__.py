@@ -65,6 +65,32 @@ class Document(_Document):
           - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
           - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
 
+        every result:
+          base        the hash of the file read
+          notes       what was left out or could not be read, each {"at", "reason"}; []
+                      means the output is complete
+
+        result without `page` or `master`, also:
+          pages       the pages in stored order, each {"id", "name", "size",
+                      "orientation", "objects"}
+          masters     the masters, as object.add takes them
+          properties  title, author and the other document properties
+
+        result with `page` or `master`, also:
+          page               the page or master
+          name               its name
+          units              the unit of lengths
+          size               [width, height]
+          orientation        portrait or landscape, by its size
+          print_orientation  portrait or landscape, as it prints
+          background         true for a background page
+          background_page    the page shown behind it
+          layers             the layers, as page.set takes them
+          objects            the objects, first at the bottom, in the form object.add
+                             and object.set take
+          connections        what the connectors are glued to
+          hazards            what may surprise its reader, each {"kind", "at", "detail"}
+
         Arguments:
           page_or_master: str - short for page or master
           page: str - show this page's objects (page0: the page's stored ID)
@@ -150,6 +176,13 @@ class Document(_Document):
         shows its master's text matches on it. A cut search has truncated.after, the
         last match returned.
 
+        result:
+          base        the hash of the file read
+          notes       what was left out or could not be read, each {"at", "reason"}; []
+                      means the output is complete
+          truncated   when `limit` cut the output: {"after"}, the last match shown
+          matches     the texts that hold the query, each {"at", "text"}
+
         Keyword arguments:
           ignore_case: bool - match letters of either case (simple Unicode case
               folding)
@@ -189,11 +222,18 @@ class Document(_Document):
         save() writes them to a path. This document never changes. A refused call
         raises EngineError.
 
-        Gives the bytes of one image as the result's content, beside {"base", "image",
-        "type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
-        part as read shows it in image (/visio/media/image1.png); anything else is
-        not_found. It is the only way vsdx gives out image bytes: read never inlines
-        them.
+        Gives the bytes of one image as the result's content. address is a picture
+        (page0/s5) or a media part as read shows it in image
+        (/visio/media/image1.png); anything else is not_found. It is the only way vsdx
+        gives out image bytes: read never inlines them.
+
+        result:
+          base        the hash of the file read
+          image       the part that holds the image
+          type        its content type
+          bytes       its size
+          sha256      its hash
+          px          [width, height] in pixels, when they can be told
         """
         return self._file("media", (), (address,))
 
@@ -207,13 +247,8 @@ class Document(_Document):
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 
-        Applies a plan to the drawing and returns the edit result: base and new_base
-        (the drawing's hash before and after), the addresses given to aliases, every
-        changed object as `read()` shows it, deleted addresses, the hazards on the
-        drawing after the plan (new marks those the plan introduced), the parts
-        touched and unchanged ({"parts": n}, the parts that are as they were).
-        `apply_dry_run()` checks a plan and makes no document. A plan that fails
-        changes nothing.
+        Applies a plan to the drawing and returns what it did. `apply_dry_run()`
+        checks a plan and makes no document. A plan that fails changes nothing.
 
         plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
         optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -245,6 +280,20 @@ class Document(_Document):
                                       missing or wrong
 
         `vsdx.help("ops")` lists the operations; `vsdx.help(op)` gives one.
+
+        result:
+          base        the hash of the file read
+          new_base    the hash of the new document: the base of the next plan
+          dry_run     true when nothing was to be written
+          aliases     each as name and the address it got
+          changed     everything the plan made or changed, as it is now, in the form
+                      read shows it; with `changed="ids"` the addresses alone
+          deleted     the addresses of what the plan removed
+          hazards     what is wrong with the document or may surprise its reader, each
+                      {"kind", "at", "detail"}; "new": true when the plan brought it
+          parts       the parts of the file whose bytes differ; [] when nothing changed
+          unchanged   how many parts are as they were
+          units       the unit of lengths, when the plan sets it
 
         Keyword arguments:
           changed: "ids" | "full" - show changed units as addresses only, or as
@@ -280,6 +329,18 @@ class Document(_Document):
         masters, and applies the plan to it when one is given. Returns dry_run and
         new_base, and with a plan its aliases, changed, deleted, hazards and parts,
         and units when the plan sets it. The plan must not have base.
+
+        result:
+          new_base    the hash of the new document: the base of the next plan
+          dry_run     true when nothing was to be written
+          aliases     each as name and the address it got
+          changed     everything the plan made or changed, as it is now, in the form
+                      read shows it
+          deleted     the addresses of what the plan removed
+          hazards     what is wrong with the document or may surprise its reader, each
+                      {"kind", "at", "detail"}; "new": true when the plan brought it
+          parts       the parts of the file whose bytes differ; [] when nothing changed
+          units       the unit of lengths, when the plan sets it
         """
         return cls._create(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
@@ -333,6 +394,15 @@ class Document(_Document):
         LibreOffice is operation_failed. Either picture is for checking, not proof of
         what Visio draws. Overlays come from the read model, in the page's
         coordinates.
+
+        result:
+          px          [width, height] of the picture, in pixels
+          size        [width, height] of what is drawn, in points
+          scale       pixels for a point
+          hidden      true when the page is hidden
+          key         the numbers drawn, each {"n", "id"}
+          renderer    libreoffice or svg: what drew it
+          notes       what the picture leaves out or approximates, each {"at", "reason"}
 
         Arguments:
           page: str - the page (required)

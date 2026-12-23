@@ -48,7 +48,11 @@ pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
     for (from, _) in &phrases {
         let mut all = formats.iter().flat_map(|f| &f.app.commands);
         if !all.any(|c| {
-            shown(&c) && (find(&c.help, from, 0).or_else(|| find(&c.summary, from, 0))).is_some()
+            let keys = cli::results_help(c.results, &[]);
+            shown(&c)
+                && [&c.help, &c.summary, &keys]
+                    .iter()
+                    .any(|t| find(t, from, 0).is_some())
         }) && !pages.iter().any(|p| find(p, from, 0).is_some())
         {
             return Err(format!("the SDKs' phrases: no help says {from:?}"));
@@ -62,6 +66,13 @@ pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
             let own = c.clone();
             let help = words.phrased(&own.help, &phrases);
             c.help = words.prose(&own, &help).map_err(named)?;
+            // A method returns the document; it writes no file to name.
+            let keys = cli::results_help(own.results, &["saved"]);
+            if !keys.is_empty() {
+                let keys = words.phrased(&keys, &phrases);
+                let keys = words.line(Some(&own), &keys).map_err(named)?;
+                c.help = format!("{}\n\n{}", c.help.trim_end(), keys.trim_end());
+            }
             c.summary = words.phrased(&own.summary, &phrases);
             for flag in c.flags.iter_mut().filter(|f| !supplied(&f.name)) {
                 flag.help = words.line(Some(&own), &flag.help).map_err(named)?;
@@ -79,6 +90,14 @@ pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
         })
     };
     formats.iter().map(one).collect()
+}
+
+/// Returns the help of a command without the keys of its result, for a method
+/// that returns text.
+pub fn without_keys(help: &str) -> &str {
+    let heads = ["\n\nresult:\n", "\n\nevery result:\n"];
+    let at = heads.iter().filter_map(|h| help.find(h)).min();
+    &help[..at.unwrap_or(help.len())]
 }
 
 /// Reports whether a flag is one a method supplies or that is a method.

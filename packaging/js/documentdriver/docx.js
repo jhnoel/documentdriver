@@ -31,6 +31,48 @@ read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
 lists the parts.
 
+every result:
+  base        the hash of the file read
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+
+result with \`kind: "document"\`, the default, also:
+  kind                "document"
+  view                markup, final or original
+  content_type        "text/html", of markup
+  markup              the document as HTML, each paragraph with its address in
+                      id
+  sections            the sections in order: page size, margins, columns,
+                      headers and footers
+  tables              the tables of the markup: rows, columns, widths and
+                      formats
+  styles              the CSS of the styles that are used, by name
+  default_style       the paragraph style of text that names none
+  other_styles        the names of the styles that are not used
+  equations           the equations, by address, when there are any
+  comments            the comment threads, when there are any
+  assets              the images, when there are any
+  selections          paragraphs whose text for select is not that of the
+                      markup, each [at, text]
+  selection_space     what the offsets of comments and selections count in
+  properties          title, author and the other document properties
+  id_repairs_needed   how many paragraphs have an address the file does not hold
+                      yet
+  projection_version  the version of this form
+
+result with another \`kind\`, also:
+  kind               the kind asked for
+  comments           with \`kind: "comments"\`: the threads, each with its anchor and
+                     replies
+  revisions          with \`kind: "revisions"\`: the tracked changes, each with its
+                     author and date
+  bookmarks          with \`kind: "bookmarks"\`: the bookmarks
+  styles             with \`kind: "styles"\`: the styles with their CSS
+  assets             with \`kind: "assets"\`: the images, each with its data_url
+  selection_space    with comments: what the offsets of an anchor count in
+  id_repairs_needed  how many paragraphs have an address the file does not hold
+                     yet
+
 options:
   kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
       "assets" - what to list (default document)
@@ -50,6 +92,13 @@ matches come first, then those of its text boxes, then headers and footers,
 then footnotes and endnotes; those have "story" (text_box, header, footer,
 footnote, endnote) and no index.
 
+result:
+  base        the hash of the file read
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+  matches     the paragraphs that hold the query, each {"id", "text"} with index
+              or story
+
 options:
   ignoreCase: boolean - match letters of either case
   view: "markup" | "final" | "original" - the text to search (default
@@ -62,13 +111,9 @@ Apply a plan of operations, all or nothing.
 
 The result's document is a new one; this one never changes.
 
-Applies a plan to the document and returns the edit result: base and new_base
-(the file's hash before and after), the addresses given to aliases, every
-changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
-section, a comment thread), deleted addresses, hazards, the parts changed and
-unchanged (how many paragraphs, tables, sections, comments and parts are as
-they were). \`applyDryRun()\` checks a plan and makes no document. A plan that
-fails changes nothing.
+Applies a plan to the document and returns what it did, a changed paragraph as
+its id and html. \`applyDryRun()\` checks a plan and makes no document. A plan
+that fails changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -107,6 +152,22 @@ data-style="Key">. Existing direct formatting takes precedence.
 \`docx.help("ops")\` lists the operations; \`docx.help(op)\` gives one;
 \`docx.help("schema")\` returns the plan's JSON Schema.
 
+result:
+  base         the hash of the file read
+  new_base     the hash of the new document: the base of the next plan
+  dry_run      true when nothing was to be written
+  aliases      each as name and the address it got
+  changed      everything the plan made or changed, as it is now, in the form
+               read shows it; with \`changed: "ids"\` the addresses alone
+  deleted      the addresses of what the plan removed
+  hazards      what is wrong with the document or may surprise its reader, each
+               {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts        the parts of the file whose bytes differ; [] when nothing changed
+  unchanged    how many paragraphs, tables, sections, comments and parts are as
+               they were
+  author       the name on tracked changes and comments, when the plan gives one
+  change_mode  track or direct, as the plan says
+
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
       read shows them (default)
@@ -123,15 +184,21 @@ Checks what apply would do and makes no document. See help("apply").
 
 Show what turns one document into the other.
 
-Compares two documents and returns what turns the first into the second, in
-the edit result's fields: base and other (the two files' hashes), every unit
-new or changed in other as \`read()\` shows it there, the paragraphs and comment
-threads of the first that other lacks (deleted), the parts that differ
-(parts), and how many paragraphs, tables, sections, comment threads and parts
-are the same (unchanged). Paragraphs are matched by address: the copy apply
+Compares two documents and returns what turns the first into the second, as
+apply returns what it did. Paragraphs are matched by address: the copy apply
 writes keeps them, and so does Word, so diff of a document and its edited copy
 lists exactly what changed. A paragraph that only gained its address counts as
 unchanged. diff never writes.
+
+result:
+  base        the hash of the first file
+  other       the hash of the second file
+  changed     everything new or changed in the second, in the form read shows
+              it; with \`changed: "ids"\` the addresses alone
+  deleted     the addresses of what the second lacks
+  parts       the parts that differ
+  unchanged   how many paragraphs, tables, sections, comments and parts are the
+              same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -157,6 +224,12 @@ validate reports old faults too, so that a document edited by other means,
 such as its XML by hand, can be repaired there.
 
 A file that is not valid is no error: the result says so.
+
+result:
+  base        the hash of the file read
+  valid       true when there is no finding
+  findings    each {"part", "message", "count", "at"}, with \`against\` also
+              "new"; at lists up to five places, {"element", "offset"}
 
 options:
   against: Document | Source - mark the faults the file has more of than
@@ -274,6 +347,12 @@ refused):
                            parse (strict HTML5: \`docx.help("html")\`), and no
                            paragraph at all.
 
+result:
+  new_base    the hash of the new document: the base of the next plan
+  dry_run     true when nothing was to be written
+  contents    what the body holds: {"paragraphs", "tables", "figures"}, the
+              tables by address
+
 options:
   files: { [name]: source } - The files the input names, by plain file
       name.
@@ -329,7 +408,9 @@ method and its options.
   ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
   ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
   ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["The help of a command lists the keys of its result.", "The documentation of a method lists the keys of its result."],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
+  ["the hash of the file written: the base", "the hash of the new document: the base"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
   ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],

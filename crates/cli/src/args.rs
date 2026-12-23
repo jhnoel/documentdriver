@@ -51,6 +51,8 @@ pub struct Command {
     pub summary: String,
     /// The text after the usage line.
     pub help: String,
+    /// The keys of its JSON result, one entry for each form it has.
+    pub results: &'static [ResultForm],
     /// Hidden commands run but are not listed.
     pub hidden: bool,
     /// Marks a command whose first argument is not a document of the format
@@ -381,7 +383,7 @@ impl Command {
         if !lines.is_empty() {
             b += &format!("\nflags:\n{}\n", lines.join("\n"));
         }
-        b
+        b + &results_help(self.results, &[])
     }
 }
 

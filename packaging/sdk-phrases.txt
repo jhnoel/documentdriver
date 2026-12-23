@@ -29,8 +29,6 @@
 + {dry run} checks a plan and makes no document (with --recalc LibreOffice still runs).
 - without it --recalc is operation_failed at --recalc and nothing is written
 + without it a call with --recalc is refused (operation_failed)
-- (the file's hash before and after), dry_run, saved, aliases
-+ (the file's hash before and after), dry_run, aliases
 - the hash docx read shows
 + the hash read shows
 - validate never writes and exits 0 whether or not the file is valid.
@@ -47,16 +45,14 @@
 + Refused, with no document made
 - Rasterises one slide through headless LibreOffice to the PNG named by -o (required).
 + Rasterises one slide through headless LibreOffice to a PNG, the result's content.
-- The result says what was written: saved, px, size
-+ The result also has px, size
 - Rasterises one page to the PNG named by -o (required).
 + Rasterises one page to a PNG, the result's content.
 - LibreOffice, as documentdriver pptx render draws a slide; soffice
 + LibreOffice; soffice
 - is operation_failed and writes nothing.
 + is operation_failed.
-- Writes the bytes of one image to the file named by -o (required) and prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
-+ Gives the bytes of one image as the result's content, beside {"base", "image", "type", "bytes", "sha256", "px"}.
+- Writes the bytes of one image to the file named by -o (required).
++ Gives the bytes of one image as the result's content.
 - It writes only -o.
 +
 - Writes a new drawing with one empty page
@@ -77,6 +73,10 @@
 + A method that shows or edits returns one object.
 - apply prints:
 + apply returns:
+- The help of a command lists the keys of its result.
++ The documentation of a method lists the keys of its result.
+- the hash of the file written: the base
++ the hash of the new document: the base
 - saved the file written; absent on a dry run or when nothing changed
 + document    the new document, in memory; none on a dry run
 - (usage at a flag)

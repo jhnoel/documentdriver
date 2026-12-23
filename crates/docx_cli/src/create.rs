@@ -1,5 +1,15 @@
 use std::io::{Read, Write};
 
+/// The keys of what create prints.
+const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::NEW_BASE, cli::DRY_RUN, cli::SAVED],
+    keys: &[cli::key(
+        "contents",
+        "what the body holds: {\"paragraphs\", \"tables\", \"figures\"}, the tables by address",
+    )],
+}];
+
 /// createCommand is the grammar and help of docx create.
 pub(crate) fn create_command() -> cli::Command {
     cli::Command {
@@ -7,6 +17,7 @@ pub(crate) fn create_command() -> cli::Command {
         no_document: true,
         args: vec!["doc.html|-".into()],
         json: true,
+        results: CREATE_RESULTS,
         summary: "make a new document from HTML".into(),
         flags: vec![
             cli::out_flag(),

@@ -15,3 +15,7 @@ without unzipping the file. The output is the XML itself, not JSON;
 
 flags:
   --pretty                     indent the output
+
+result:
+  base        the hash of the file read
+  parts       the parts, each {"name", "content_type", "size"}

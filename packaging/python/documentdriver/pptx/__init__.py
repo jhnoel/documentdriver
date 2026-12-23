@@ -43,6 +43,27 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
+        every result:
+          base        the hash of the file read
+          notes       what was left out or could not be read, each {"at", "reason"}; []
+                      means the output is complete
+
+        result without `slide`, also:
+          slides      the slides in order, each {"index", "slide", "part", "title",
+                      "objects"}, with its speaker_notes
+          layouts     the layouts slide.add takes, each with its placeholders
+          properties  title, author and the other document properties
+
+        result with `slide`, also:
+          slide       the slide
+          units       the unit of lengths
+          size        [width, height] of the slide
+          colors      the colours of the theme, by name
+          fonts       the fonts of the theme, by name
+          objects     the objects, first at the bottom, in the form object.add and
+                      object.set take
+          hazards     what may surprise its reader, each {"kind", "at", "detail"}
+
         Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
@@ -100,6 +121,14 @@ class Document(_Document):
         is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
         cut search has truncated.after, the last match returned.
 
+        result:
+          base        the hash of the file read
+          notes       what was left out or could not be read, each {"at", "reason"}; []
+                      means the output is complete
+          truncated   when `limit` cut the output: {"after"}, the last match shown
+          matches     the texts that hold the query, each {"at", "text"}, with
+                      not_replaceable when text.replace refuses it
+
         Keyword arguments:
           ignore_case: bool - match letters of either case (simple Unicode case
               folding)
@@ -119,12 +148,8 @@ class Document(_Document):
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 
-        Applies a plan to the deck and returns the edit result: base and new_base (the
-        deck's hash before and after), the addresses given to aliases, every changed
-        object as `read()` shows it, deleted addresses, the hazards on the slides
-        after the plan (new marks those the plan introduced), the parts touched and
-        unchanged ({"parts": n}, the parts that are as they were). `apply_dry_run()`
-        checks a plan and makes no document. A plan that fails changes nothing.
+        Applies a plan to the deck and returns what it did. `apply_dry_run()` checks a
+        plan and makes no document. A plan that fails changes nothing.
 
         plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
         optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -147,6 +172,20 @@ class Document(_Document):
                            instead of the text still shows the old text
 
         `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
+
+        result:
+          base        the hash of the file read
+          new_base    the hash of the new document: the base of the next plan
+          dry_run     true when nothing was to be written
+          aliases     each as name and the address it got
+          changed     everything the plan made or changed, as it is now, in the form
+                      read shows it; with `changed="ids"` the addresses alone
+          deleted     the addresses of what the plan removed
+          hazards     what is wrong with the document or may surprise its reader, each
+                      {"kind", "at", "detail"}; "new": true when the plan brought it
+          parts       the parts of the file whose bytes differ; [] when nothing changed
+          unchanged   how many parts are as they were
+          units       the unit of lengths
 
         Keyword arguments:
           changed: "ids" | "full" - show changed objects as addresses only, or in
@@ -251,6 +290,18 @@ class Document(_Document):
         {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
         ]}
 
+        result:
+          new_base    the hash of the new document: the base of the next plan
+          dry_run     true when nothing was to be written
+          aliases     each as name and the address it got
+          changed     everything the plan made or changed, as it is now, in the form
+                      read shows it
+          deleted     the addresses of what the plan removed
+          hazards     what is wrong with the document or may surprise its reader, each
+                      {"kind", "at", "detail"}; "new": true when the plan brought it
+          parts       the parts of the file whose bytes differ; [] when nothing changed
+          units       the unit of lengths, with a plan
+
         Keyword arguments:
           size: "16:9" | "4:3" - the slide size: 960 x 540 pt (default) or 720 x
               540 pt
@@ -318,7 +369,13 @@ class Document(_Document):
         slides get numbers, listed in the result's key), sites dots each connection
         site with its index, glue rings each glued connector end. Marks come from the
         read model, so site labels equal the indices `read(detail="sites")` reports.
-        The result also has px, size (points), scale, hidden, key.
+
+        result:
+          px          [width, height] of the picture, in pixels
+          size        [width, height] of what is drawn, in points
+          scale       pixels for a point
+          hidden      true when the slide is hidden
+          key         the numbers drawn, each {"n", "id"}
 
         Arguments:
           slide: str - the slide (required)

@@ -3,27 +3,41 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::rc::Rc;
 
+/// The keys of what diff prints.
+const DIFF_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[],
+    keys: &[
+        cli::key("base", "the hash of the first file"),
+        cli::key("other", "the hash of the second file"),
+        cli::key(
+            "changed",
+            "everything new or changed in the second, in the form read shows it; with --changed ids the addresses alone",
+        ),
+        cli::key("deleted", "the addresses of what the second lacks"),
+        cli::key("parts", "the parts that differ"),
+        cli::key(
+            "unchanged",
+            "how many paragraphs, tables, sections, comments and parts are the same",
+        ),
+    ],
+}];
+
 /// diffCommand is the grammar and help of docx diff.
 pub(crate) fn diff_command() -> cli::Command {
     cli::Command {
         name: "diff".into(),
         args: vec!["file.docx".into(), "other.docx".into()],
         json: true,
+        results: DIFF_RESULTS,
         summary: "show what turns one document into the other".into(),
         flags: vec![changed_flag()],
         help: [
             "Compares two documents and prints what turns the first into the second,
-in the edit result's fields: base and other (the two files' hashes),
-every unit new or changed in other as ",
-            &cli::spell("docx", "read"),
-            " shows it there, the
-paragraphs and comment threads of the first that other lacks (deleted),
-the parts that differ (parts), and how many paragraphs, tables, sections,
-comment threads and parts are the same (unchanged). Paragraphs are
-matched by address: the copy apply writes keeps them, and so does Word,
-so diff of a document and its edited copy lists exactly what changed.
-A paragraph that only gained its address counts as unchanged. diff never
-writes.",
+as apply prints what it did. Paragraphs are matched by address: the copy
+apply writes keeps them, and so does Word, so diff of a document and its
+edited copy lists exactly what changed. A paragraph that only gained its
+address counts as unchanged. diff never writes.",
         ]
         .concat(),
         ..Default::default()

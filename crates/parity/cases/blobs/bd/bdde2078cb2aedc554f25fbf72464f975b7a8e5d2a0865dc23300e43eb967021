@@ -1,13 +1,9 @@
 usage: documentdriver vsdx apply <drawing.vsdx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
 
 Applies a plan (a JSON file, or - for stdin) to the drawing and prints
-the edit result: base and new_base (the drawing's hash before and after),
-the addresses given to aliases, every changed object as documentdriver vsdx read shows
-it, deleted addresses, the hazards on the drawing after the plan (new
-marks those the plan introduced), the parts touched and unchanged
-({"parts": n}, the parts that are as they were). Without -o the drawing
-is replaced in place, atomically; --dry-run prints the result and writes
-nothing. A plan that fails changes no file.
+what it did. Without -o the drawing is replaced in place, atomically;
+--dry-run prints the result and writes nothing. A plan that fails changes
+no file.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash documentdriver vsdx read shows: the plan is refused
@@ -45,3 +41,18 @@ flags:
   -o <file>                    write to this file
   --changed ids|full           show changed units as addresses only, or as read shows them (default)
   --pretty                     indent the JSON
+
+result:
+  base        the hash of the file read
+  new_base    the hash of the file written: the base of the next plan
+  dry_run     true when nothing was to be written
+  saved       the file written; absent on a dry run or when nothing changed
+  aliases     each as name and the address it got
+  changed     everything the plan made or changed, as it is now, in the form
+              read shows it; with --changed ids the addresses alone
+  deleted     the addresses of what the plan removed
+  hazards     what is wrong with the document or may surprise its reader, each
+              {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts       the parts of the file whose bytes differ; [] when nothing changed
+  unchanged   how many parts are as they were
+  units       the unit of lengths, when the plan sets it

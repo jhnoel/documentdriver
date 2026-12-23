@@ -1,7 +1,6 @@
 usage: documentdriver vsdx media <drawing.vsdx> <address> -o <file> [--pretty]
 
-Writes the bytes of one image to the file named by -o (required) and
-prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
+Writes the bytes of one image to the file named by -o (required).
 address is a picture (page0/s5) or a media part as read shows it in
 image (/visio/media/image1.png); anything else is not_found. It is the
 only way vsdx gives out image bytes: read never inlines them. It
@@ -10,3 +9,12 @@ writes only -o.
 flags:
   -o <file>                    write to this file
   --pretty                     indent the JSON
+
+result:
+  base        the hash of the file read
+  saved       the file written
+  image       the part that holds the image
+  type        its content type
+  bytes       its size
+  sha256      its hash
+  px          [width, height] in pixels, when they can be told
