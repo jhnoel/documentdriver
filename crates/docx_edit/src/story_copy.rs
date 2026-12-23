@@ -4,6 +4,18 @@ use gostd::path;
 use ooxml_tree::Node;
 use std::collections::{BTreeMap, HashSet};
 
+/// StoryCopyLimit bounds the bytes of story parts one plan copies
+/// (CopyStory). Each copy is a parsed part of its own until the plan is
+/// done, and the sections that share a part can be many: without a bound a
+/// small document and a short plan need any amount of memory.
+pub const STORY_COPY_LIMIT: usize = 64 << 20;
+
+gostd::sentinel! {
+    /// ErrStoryCopyLimit is CopyStory's error for a copy past StoryCopyLimit;
+    /// nothing is copied.
+    pub fn err_story_copy_limit = "edit: the plan's copies of shared headers and footers pass the limit"
+}
+
 /// StoryCopy is a header or footer part CopyStory copied: the copy, and
 /// the identities it holds in common with the part it was copied from
 /// until Renew.
@@ -24,7 +36,8 @@ impl Workspace {
     /// now and the same relationships under the same ids. The parts those
     /// name (a picture) stay shared. The copy keeps the paragraph ids,
     /// revision ids and bookmarks of part, so that what read shows of part
-    /// can still be edited in it; Renew parts them.
+    /// can still be edited in it; Renew parts them. A copy that would take
+    /// the plan's copies past StoryCopyLimit is ErrStoryCopyLimit.
     pub fn copy_story(
         &self,
         h: &ooxml_edit::Handle,
@@ -36,6 +49,10 @@ impl Workspace {
     ) -> gostd::Result<StoryCopy> {
         let doc = self.tree(part)?;
         let data = doc.bytes();
+        if data.len() > STORY_COPY_LIMIT - self.copied.get() {
+            return Err(err_story_copy_limit());
+        }
+        self.copied.set(self.copied.get() + data.len());
         let name = opc::rels_name(part);
         let related = match self.pkg.has(&name) {
             true => Some(self.pkg.part(&name)?.bytes()?),
