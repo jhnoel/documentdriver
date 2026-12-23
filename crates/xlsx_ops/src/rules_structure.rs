@@ -56,15 +56,16 @@ pub(crate) static STRUCTURAL_ADJUSTS: &[&str] = &[
 /// when it would cut or move them (decision 12), each with the
 /// operation_failed detail it gives, except the one marked
 /// unreadable_target (a defect of the input, ruling C2).
-pub(crate) static STRUCTURAL_REFUSES: &[&str] = &[
-    "a multi-cell array formula or a dynamic-array spill the shift cuts",
-    "a data table the shift cuts, or whose input cell a delete removes",
-    "a pivot table or pivot cache source on the sheet",
-    "a table crossed by a column shift; deleting a table's header row, its totals row or its last data row",
-    "x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift",
-    "a reference to the sheet from another workbook (external link)",
-    "drawing anchors and chart ranges at or after the shift (charts, images, shapes)",
-    "comments and threaded comments at or after the shift",
-    "a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)",
-    "a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)",
+pub(crate) static STRUCTURAL_REFUSES: &[Refusal] = &[
+    no("an array formula or a dynamic-array spill the shift cuts").detail("such as the array formula at Budget!B2:B5"),
+    no("a data table the shift cuts, or whose input cell a delete removes").detail("what was found"),
+    no("a pivot table or pivot cache source on the sheet").detail("such as a pivot table on Budget"),
+    no("a table crossed by a column shift; deleting a table's header row, its totals row or its last data row").detail("such as a table on Budget"),
+    no("x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift").detail("such as an x14 extension reference on Budget"),
+    no("protected ranges, and worksheet elements the tool does not know, at or after the shift").detail("what was found"),
+    no("a reference to the sheet from another workbook (external link)").detail("what was found"),
+    no("drawing anchors and chart ranges at or after the shift (charts, images, shapes)").detail("what was found"),
+    no("comments and threaded comments at or after the shift").detail("what was found"),
+    no("a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)").detail("such as a cell past column XFD"),
+    no("a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens").unreadable().detail("the cell and the formula"),
 ];

@@ -22,7 +22,7 @@ impl Spec for ColumnFormat {
 pub(crate) fn op_column_format() -> OpDef {
     let op = new_op::<ColumnFormat>(
         "column.format",
-        "Sets the width of columns (Excel character widths, as read shows them) or hides or shows them.",
+        "Sets the width of columns (Excel character widths, as read shows them) or hides or shows them. The columns are not listed in changed.",
     );
     OpDef {
         rules: column_format_rules(),

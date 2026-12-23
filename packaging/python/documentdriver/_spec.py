@@ -315,7 +315,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": True,
             "flags": {
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
-                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "recalc": {"value": "", "enum": (), "hidden": False, "required": False},
             },
         },

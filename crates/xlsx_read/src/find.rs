@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::Result;
+use plan::refused;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use xlsx_model::Entry;
@@ -240,12 +241,12 @@ impl Finder {
     /// when it would.
     fn not_replaceable(&self, conv: &Converter, rc: &RawCell) -> &'static str {
         if rc.f.present || rc.in_ > 0 {
-            return FORMULA;
+            return refused::FORMULA;
         }
         let shared = match &*rc.t {
             "s" if rc.has_v => true,
             "inlineStr" if rc.has_is => false,
-            _ => return NOT_TEXT,
+            _ => return refused::NOT_TEXT,
         };
         let mut headers = self.headers.borrow_mut();
         let headers = headers.get_or_insert_with(|| self.header_rows(&conv.sheet));
@@ -253,7 +254,7 @@ impl Finder {
             (*r1..=*r2).contains(&rc.row) && (*c1..=*c2).contains(&rc.col)
         };
         if headers.iter().any(in_header) {
-            return TABLE_HEADER;
+            return refused::TABLE_HEADER;
         }
         let rich = if shared {
             let index = xlsx_sml::parse_index(&rc.v);
@@ -263,7 +264,7 @@ impl Finder {
         } else {
             rc.rich
         };
-        if rich { RICH_TEXT } else { "" }
+        if rich { refused::RICH_TEXT } else { "" }
     }
 
     /// header_rows are the header rows of the tables of sheet name, each as

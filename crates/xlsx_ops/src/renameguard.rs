@@ -87,7 +87,7 @@ fn guard_verdict(found: Result<bool>, label: &str, i: usize, old: &str) -> Resul
         Ok(true) => Err(rename_refused(format!(
             "{label} part {n} names sheet {old}"
         ))),
-        Err(_) => Err(rename_refused(format!(
+        Err(_) => Err(rename_unreadable(format!(
             "{label} part {n} cannot be read, so whether it names sheet {old} is unknown"
         ))),
     }
@@ -97,6 +97,13 @@ fn guard_verdict(found: Result<bool>, label: &str, i: usize, old: &str) -> Resul
 /// construct that refuses it.
 pub(crate) fn rename_refused(detail: impl Into<String>) -> Error {
     refusal_at(cli::CODE_OPERATION_FAILED, "sheet rename refused", detail)
+}
+
+/// The unreadable_target Rejection of a sheet rename: detail says what the
+/// workbook holds that cannot be read, so whether it names the sheet is
+/// unknown.
+pub(crate) fn rename_unreadable(detail: impl Into<String>) -> Error {
+    refusal_at(cli::CODE_UNREADABLE_TARGET, "sheet rename refused", detail)
 }
 
 /// vmlNamesSheet reports whether a VML part's x:Fmla* elements (the
@@ -217,10 +224,11 @@ mod tests {
     fn detail(p: RenameParts, old: &str) -> Option<String> {
         rename_guard(&p, old).err().map(|e| {
             e.with_as(|r: &Rejection| {
-                assert_eq!(
-                    (r.code.as_str(), r.field.as_str()),
-                    (cli::CODE_OPERATION_FAILED, "at")
-                );
+                let code = match r.detail.contains("cannot be read") {
+                    true => cli::CODE_UNREADABLE_TARGET,
+                    false => cli::CODE_OPERATION_FAILED,
+                };
+                assert_eq!((r.code.as_str(), r.field.as_str()), (code, "at"));
                 r.detail.clone()
             })
             .expect("a Rejection")

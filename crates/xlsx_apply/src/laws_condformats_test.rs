@@ -115,9 +115,9 @@ fn cf_shared_book() -> Book {
 /// at the ranges at as read shows it.
 fn send_back_cond_format(at: &str, e: &CondFormatEntry) -> RangeSetConditionalFormat {
     let rule = |r: &CondRuleEntry| CondRule {
-        type_: r.type_.clone(),
+        type_: r.type_.clone().into(),
         priority: Some(r.priority),
-        operator: text(&r.operator),
+        operator: text(&r.operator).map(Into::into),
         formulas: r.formulas.clone(),
         text: text(&r.text),
         rank: r.rank,
@@ -130,10 +130,10 @@ fn send_back_cond_format(at: &str, e: &CondFormatEntry) -> RangeSetConditionalFo
             bold: d.bold,
             italic: d.italic,
             underline: d.underline,
-            color: d.color.clone(),
-            fill: d.fill.clone(),
-            border: d.border.clone(),
-            border_color: d.border_color.clone(),
+            color: d.color.clone().map(cli::Rgb),
+            fill: d.fill.clone().map(cli::Rgb),
+            border: d.border.clone().map(Into::into),
+            border_color: d.border_color.clone().map(cli::Rgb),
         }),
         stop_if_true: flag(r.stop_if_true),
     };
@@ -199,7 +199,7 @@ fn refused(err: &gostd::Error) -> bool {
 /// by their rules' priorities, addrs), and on each worksheet's probe cell
 /// when no block covers it (none: its write is
 /// range.delete_conditional_format, a no-op). A block is sendable unless a
-/// rule of the op refuses it (a read-only type, overlapping areas); one
+/// rule has a read-only type or the op refuses it (overlapping areas); one
 /// sharing or overlapping another's cells is: its rules' priorities name
 /// it. A block is varied by toggling its first rule's stop_if_true, the
 /// probe by a cell_is rule of its own without a dxf, at a priority no
@@ -218,11 +218,10 @@ fn cond_formats_suite(budget: usize) -> Suite<'static, Option<CondFormatEntry>, 
                     addr,
                 };
                 for (e, addr) in all.iter().zip(addrs(all)) {
-                    if broken_rule(
-                        "range.set_conditional_format",
-                        &send_back_cond_format(&e.at, e),
-                    )
-                    .is_some()
+                    let back = send_back_cond_format(&e.at, e);
+                    let read_only = |r: &CondRule| r.type_.stored().is_empty();
+                    if back.rules.iter().any(read_only)
+                        || broken_rule("range.set_conditional_format", &back).is_some()
                     {
                         continue;
                     }

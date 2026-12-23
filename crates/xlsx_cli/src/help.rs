@@ -78,7 +78,10 @@ pub(crate) fn op_help(name: &str) -> Option<String> {
         text += &format!("\nadjusts: {}\n", d.adjusts.join(", "));
     }
     if !d.refuses.is_empty() {
-        text += &format!("\nrefuses: {}\n", d.refuses.join(", "));
+        text += "\nrefuses (operation_failed at at, unless said):\n";
+        for r in &d.refuses {
+            text += &format!("  {}\n", r.help());
+        }
     }
     Some(text)
 }

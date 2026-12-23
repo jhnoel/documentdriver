@@ -20,7 +20,7 @@ pub struct DrawingLink {
 /// quotes added or removed only as the new name requires). A location
 /// that names old and does not lex cleanly refuses, as does a shadowed
 /// link that names old (its id would rewrite another relationship): both
-/// operation_failed at at, the detail naming the link. A link that names
+/// unreadable_target at at, the detail naming the link. A link that names
 /// nothing the rename changes is left out.
 pub fn rename_drawing_links(
     links: &[DrawingLink],
@@ -30,7 +30,7 @@ pub fn rename_drawing_links(
     let mut out = Vec::new();
     for l in links {
         let Some(location) = rename_checked(&l.location, old, name) else {
-            return Err(rename_refused(format!(
+            return Err(rename_unreadable(format!(
                 "a drawing hyperlink to {} does not lex cleanly and names sheet {}, so it cannot be renamed",
                 q(&l.location),
                 q(old)
@@ -40,7 +40,7 @@ pub fn rename_drawing_links(
             continue;
         }
         if l.shadowed {
-            return Err(rename_refused(format!(
+            return Err(rename_unreadable(format!(
                 "a drawing hyperlink to {} names sheet {}, and its relationship id {} is not unique in its part, so it cannot be renamed",
                 q(&l.location),
                 q(old),
@@ -92,7 +92,7 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 at,
-                (cli::CODE_OPERATION_FAILED.to_string(), "at".to_string())
+                (cli::CODE_UNREADABLE_TARGET.to_string(), "at".to_string())
             );
         }
     }

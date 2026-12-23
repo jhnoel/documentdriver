@@ -37,10 +37,10 @@ pub struct SheetDuplicate {
 pub(crate) fn op_sheet_duplicate() -> OpDef {
     OpDef {
         rules: sheet_duplicate_rules(),
-        refuses: texts(DUPLICATE_REFUSES),
+        refuses: DUPLICATE_REFUSES.to_vec(),
         ..new_op::<SheetDuplicate>(
             "sheet.duplicate",
-            "Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to.",
+            "Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.",
         )
     }
 }
@@ -148,13 +148,13 @@ impl Spec for SheetDuplicate {
                 continue;
             }
             let Some(text) = duplicate_name_text(&n.text, &ref_.name, &self.name) else {
-                return Err(refused(format!(
+                return Err(unreadable(format!(
                     "the formula of the sheet's name {} names the sheet and cannot be rewritten for the copy",
                     n.name
                 )));
             };
             if !scoped.insert(casefold::simple(&n.name)) {
-                return Err(refused(format!(
+                return Err(unreadable(format!(
                     "the sheet has two names {}, ignoring case",
                     n.name
                 )));

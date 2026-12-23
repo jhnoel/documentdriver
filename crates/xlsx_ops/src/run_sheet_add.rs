@@ -33,6 +33,13 @@ pub struct SheetAdd {
 pub(crate) fn op_sheet_add() -> OpDef {
     OpDef {
         rules: sheet_add_rules(),
+        refuses: vec![
+            no("a name another sheet has, ignoring case").at("name"),
+            no("a to naming no sheet")
+                .code(cli::CODE_NOT_FOUND)
+                .at("to"),
+            CONTENT_TYPES,
+        ],
         ..new_op::<SheetAdd>(
             "sheet.add",
             "Adds an empty worksheet after the last sheet, or before or after to.",

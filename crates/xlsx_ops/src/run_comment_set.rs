@@ -16,7 +16,12 @@ pub struct CommentSet {
 /// opCommentSet is comment.set's entry in the operation table.
 pub(crate) fn op_comment_set() -> OpDef {
     OpDef {
-        refuses: texts(&["a cell with a threaded comment"]),
+        rules: vec![comment_text_rule("comment.set", |o: &CommentSet| &o.text)],
+        refuses: vec![
+        no("a cell without a comment").code(cli::CODE_NOT_FOUND),
+        no("a cell with a threaded comment").detail("threaded comment Budget!A1"),
+        no("comments or threaded comments that cannot be read, or that two sheets share (its VML drawing is not touched)").unreadable(),
+    ],
         ..new_op::<CommentSet>(
             "comment.set",
             "Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text read --kind comments shows writes nothing.",
@@ -27,14 +32,13 @@ pub(crate) fn op_comment_set() -> OpDef {
 impl Spec for CommentSet {
     /// Run replaces the text: not_found at at for a cell without a comment;
     /// operation_failed at at for a threaded one; unreadable_target as
-    /// loadComments; invalid_operation at text past model.MaxText. A text
+    /// loadComments. A text
     /// equal to the comment's plain text (as read shows it) is a no-op,
     /// whatever runs store it. Otherwise the comment's <text> becomes one
     /// <t> (CommentsSetText); its other children and attributes stay.
     /// Changed: the cell, as a range unit.
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let a = &self.at;
-        check_comment_text(&self.text)?;
         let s = env.sheet(&a.sheet, "at")?;
         let st = load_comments(env, &s)?;
         st.refuse_threaded(a.row, a.col)?;
