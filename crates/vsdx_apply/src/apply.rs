@@ -2,7 +2,7 @@ use crate::*;
 use gostd::json::{RawMessage, parse_string, raw_array, raw_object};
 use gostd::{Error, Result, errorf};
 use plan::{Hazard, PlanResult};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map};
 use std::rc::Rc;
 use vsdx_integrity::{Carried, Finding, ShapeRef};
 use vsdx_read::Input;
@@ -237,6 +237,7 @@ fn run_in(
             &made,
             &origins,
         )?;
+        report_left_ends(&mut res.hazards, &sealed_pkg, ws.left_ends())?;
         res.hazards.extend(carried_hazards(&carried));
         res.hazards.extend(dead_refs.iter().map(|d| Hazard {
             kind: "dead_reference".to_string(),
@@ -765,6 +766,62 @@ pub(crate) fn unread_entry(a: &str, changed_ids: bool) -> Result<RawMessage> {
 pub(crate) fn is_not_found(err: &Error) -> bool {
     err.with_as(|ce: &cli::Error| ce.code == cli::CODE_NOT_FOUND)
         .unwrap_or(false)
+}
+
+/// report_left_ends gives the connector ends the operations left behind
+/// (left) their reason: on the hazard read shows of the end in the output,
+/// or, where read cannot tell whether the end is at its glue, in one of its
+/// own. An end that is where its glue puts it after all, or is glued no
+/// more, is not reported.
+fn report_left_ends(
+    hazards: &mut Vec<Hazard>,
+    sealed: &opc::Package,
+    left: BTreeMap<vsdx_edit::MovedEnd, &'static str>,
+) -> Result<()> {
+    const KIND: &str = "stale_connector";
+    if left.is_empty() {
+        return Ok(());
+    }
+    let shown: HashMap<(String, bool), usize> = hazards
+        .iter()
+        .enumerate()
+        .filter(|(_, h)| h.kind == KIND)
+        .map(|(i, h)| ((h.at.clone(), h.detail.starts_with("from end")), i))
+        .collect();
+    let mut pages = BTreeMap::new();
+    for (end, reason) in left {
+        let Ok(addr) = vsdx_vsd::parse(&end.connector) else {
+            continue;
+        };
+        let page = container_of(&addr);
+        let ends = match pages.entry(page) {
+            btree_map::Entry::Occupied(e) => e.into_mut(),
+            btree_map::Entry::Vacant(e) => {
+                let ends = vsdx_read::glued_ends(Input::Package(sealed), e.key())?;
+                e.insert(ends)
+            }
+        };
+        let key = (end.connector, end.begin);
+        match ends.get(&key) {
+            None | Some(Some(true)) => {}
+            Some(Some(false)) => {
+                if let Some(&i) = shown.get(&key) {
+                    hazards[i].reason = reason.into();
+                }
+            }
+            Some(None) => hazards.push(Hazard {
+                kind: KIND.into(),
+                at: key.0,
+                new: true,
+                reason: reason.into(),
+                detail: format!(
+                    "{} end was left where it was",
+                    if key.1 { "from" } else { "to" }
+                ),
+            }),
+        }
+    }
+    Ok(())
 }
 
 /// containerOf returns the page or master address holding addr.

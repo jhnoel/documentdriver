@@ -259,6 +259,9 @@ pub struct Workspace {
     /// took in (groupanchor.go), so ungrouping it puts them back where
     /// they stood.
     pub(crate) grouped: RefCell<std::collections::HashMap<Node, Vec<GroupAnchor>>>,
+    /// left are the connector ends the plan left where they were though
+    /// what they are glued to moved, each with the last reason (leave_end).
+    pub(crate) left: RefCell<std::collections::BTreeMap<MovedEnd, &'static str>>,
 }
 
 impl plan::Workspace for Workspace {
@@ -346,6 +349,7 @@ pub(crate) fn open_workspace(
         texts: RefCell::default(),
         inputs: RefCell::default(),
         grouped: RefCell::default(),
+        left: RefCell::default(),
     }))
 }
 

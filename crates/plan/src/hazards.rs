@@ -42,9 +42,16 @@ pub struct HazardKind {
 pub const HAZARD_KINDS: &[HazardKind] = &[
     HazardKind {
         kind: "stale_values",
-        formats: &["vsdx", "xlsx"],
+        formats: &["xlsx"],
         on_read: false,
         doc: "at \"document\": stored results of formulas may be out of date until Office opens the file and recalculates",
+        reasons: &[],
+    },
+    HazardKind {
+        kind: "stale_values",
+        formats: &["vsdx"],
+        on_read: true,
+        doc: "at \"document\": stored results of formulas and connector routes may be out of date until Visio opens the file and recalculates",
         reasons: &[],
     },
     HazardKind {
@@ -70,6 +77,19 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
             (
                 "whole_shape_glue",
                 "it is glued to the whole shape and lies outside it",
+            ),
+            (
+                "route_geometry",
+                "the shape moved, and the connector is not a straight line",
+            ),
+            (
+                "formula_not_evaluated",
+                "the shape moved, and the end is computed by a formula that is not evaluated",
+            ),
+            ("target_moved", "it is glued to a connector, which moved"),
+            (
+                "site_not_derived",
+                "the shape moved, and where on it the end is glued cannot be derived",
             ),
         ],
     },

@@ -1409,10 +1409,10 @@ fn stale_ends(addr: &str, route: bool, begin: bool, end: bool) -> String {
         parts.push(format!("{addr} route"));
     }
     if begin {
-        parts.push(format!("{addr} begin left stale (stale_connector)"));
+        parts.push(format!("{addr} begin"));
     }
     if end {
-        parts.push(format!("{addr} end left stale (stale_connector)"));
+        parts.push(format!("{addr} end"));
     }
     parts.join("; ")
 }

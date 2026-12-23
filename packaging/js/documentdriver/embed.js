@@ -1181,7 +1181,8 @@ unreadable_target when it is asked for.
 
 The list: pages, each {id, name, background, background_page, size,
 orientation, print_orientation, objects}; masters, each {id, name, name_u,
-hidden, objects}; properties. orientation is left out for a square page;
+hidden, objects}; properties; hazards (stale_values, when Visio is to
+recalculate the drawing). orientation is left out for a square page;
 print_orientation is the printer's and may differ. A stencil has masters and
 no pages. A second page or shape that has the ID of another is page0~2,
 page0/s5~2.
@@ -1339,13 +1340,24 @@ row its entry in props. units is there when the plan sets it. A hazard is
 "detail" to read, whose wording may change. at is an address, a part name or
 "document"; new is true when the plan made the hazard, false when the input
 had it. read lists those marked (read) too, without new.
-  stale_values     at "document": stored results of formulas may be out of
-                   date until Office opens the file and recalculates
+  stale_values     (read) at "document": stored results of formulas and
+                   connector routes may be out of date until Visio opens the
+                   file and recalculates
   stale_connector  (read) a connector's end is glued to a shape but is not at
                    the place it is glued to
-                   off_site          the end is away from its connection point
-                   whole_shape_glue  it is glued to the whole shape and lies
-                                     outside it
+                   off_site               the end is away from its connection
+                                          point
+                   whole_shape_glue       it is glued to the whole shape and
+                                          lies outside it
+                   route_geometry         the shape moved, and the connector
+                                          is not a straight line
+                   formula_not_evaluated  the shape moved, and the end is
+                                          computed by a formula that is not
+                                          evaluated
+                   target_moved           it is glued to a connector, which
+                                          moved
+                   site_not_derived       the shape moved, and where on it the
+                                          end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
   off_page         (read) an object lies wholly outside its page
   dead_reference   a formula or hyperlink still names a shape or page the plan

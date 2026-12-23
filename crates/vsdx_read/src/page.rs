@@ -85,9 +85,9 @@ pub(crate) struct ConnectionJSON {
     pub to_glue: String,
 }
 
-/// hazardJSON is one page hazard as read shows it.
+/// HazardJSON is one hazard as read shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub(crate) struct HazardJSON {
+pub struct HazardJSON {
     #[tag(json = "kind")]
     pub kind: String,
     #[tag(json = "at")]

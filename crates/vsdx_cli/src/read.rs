@@ -19,7 +19,8 @@ asked for.
 
 The list: pages, each {id, name, background, background_page, size,
 orientation, print_orientation, objects}; masters, each {id, name,
-name_u, hidden, objects}; properties. orientation is left out for a
+name_u, hidden, objects}; properties; hazards (stale_values, when Visio
+is to recalculate the drawing). orientation is left out for a
 square page; print_orientation is the printer's and may differ. A
 stencil has masters and no pages. A second page or shape that has the ID
 of another is page0~2, page0/s5~2.
