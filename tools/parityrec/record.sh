@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Records the parity cases crates/parity replays: runs the Go tests of a
-# scratch copy of this checkout with recording hooks in the commands, then
-# has the Go binary make the goldens.
+# Records the full set of parity cases for crates/parity: takes the command
+# lines from the tests of the frozen Go tree (a scratch copy of it, with
+# recording hooks in the commands), then has the Rust program built here
+# make the expected results.
 #
 # Usage: tools/parityrec/record.sh <outdir> [docx|pptx|xlsx|vsdx|engine]...
 #
@@ -29,7 +30,8 @@ else
   trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
 fi
 export CGO_ENABLED=0
-(cd "$root" && go build -trimpath -o "$work/documentdriver" ./cmd/documentdriver)
+(cd "$root" && cargo build --release --locked -p documentdriver)
+cp "${CARGO_TARGET_DIR:-$root/target}/release/documentdriver" "$work/documentdriver"
 
 src="$work/src"
 if [ ! -d "$src" ]; then

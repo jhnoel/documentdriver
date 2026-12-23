@@ -1,5 +1,5 @@
 //! The badtext target: recorded applies on packages whose XML holds bytes
-//! that are not UTF-8. Both programs must do the same, and a part the port
+//! that are not UTF-8. The program must not crash, and a part it
 //! does not say it changed must be in its output byte for byte.
 
 use crate::mutate::Rng;

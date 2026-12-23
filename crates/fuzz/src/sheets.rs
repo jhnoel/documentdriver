@@ -1,5 +1,5 @@
 //! Made-up workbooks and plans that change many places in them: what the
-//! `xlsxapply` target runs both programs on.
+//! `xlsxapply` target runs the program on.
 
 use crate::mutate::{self, Rng};
 use parity::Case;

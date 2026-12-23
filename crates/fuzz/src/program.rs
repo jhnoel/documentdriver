@@ -1,6 +1,6 @@
 //! The whole-program targets: a recorded command line (`crates/parity`) with
-//! one of its inputs mutated, or a made-up case (`sheets`), run by both
-//! programs in the same directory.
+//! one of its inputs mutated, or a made-up case (`sheets`), run by the built
+//! program.
 
 use crate::Options;
 use crate::mutate::{self, Rng};
@@ -15,13 +15,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// How long either program may take over a case.
-const TIMEOUT: Duration = Duration::from_secs(20);
+/// The seconds the program may take over a case, without --deadline.
+const DEADLINE: u64 = 20;
 
-/// An answer that takes this long, and ten times the other's, is reported.
-const SLOW: Duration = Duration::from_secs(1);
-
-/// The address space either program may use, in KiB.
+/// The address space the program may use, in KiB. Systems that do not cap it
+/// (macOS) ignore this.
 const MAX_MEMORY: u64 = 4 << 20;
 
 /// The largest package written into a scratch directory.
@@ -33,40 +31,41 @@ struct Outcome {
     stdout: Vec<u8>,
     stderr: Vec<u8>,
     files: BTreeMap<String, Vec<u8>>,
-    took: Duration,
 }
 
 impl Outcome {
-    /// Where the program crashed: the reason and the first line of its own code.
+    /// Reports whether the program did what it was asked.
+    fn ok(&self) -> bool {
+        self.status.ends_with(": 0")
+    }
+
+    /// Where the program crashed, or that it took too long.
     fn crash(&self) -> Option<String> {
         let text = String::from_utf8_lossy(&self.stderr);
-        if self.status == "timeout" || self.status.contains("signal") {
+        if let Some(at) = text.find("panicked at ") {
+            let place: Vec<_> = text[at + 12..].lines().take(2).collect();
+            return Some(place.join(" "));
+        }
+        if self.status == TOO_LONG || self.status.contains("signal") {
             return Some(self.status.clone());
         }
-        if let Some(at) = text.find("panicked at ") {
-            return Some(
-                text[at + 12..]
-                    .lines()
-                    .take(2)
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            );
-        }
-        let at = text
-            .find("panic: ")
-            .or_else(|| text.find("fatal error: "))
-            .filter(|_| text.contains("goroutine "))?;
-        let place = text[at..]
-            .lines()
-            .find(|l| l.starts_with('\t') && l.contains("/internal/"))
-            .unwrap_or("");
-        Some(format!(
-            "{} {}",
-            text[at..].lines().next().unwrap_or(""),
-            place.rsplit("/internal/").next().unwrap_or("")
-        ))
+        None
+    }
+
+    /// The refusal that blames the program (code internal) where the input
+    /// is at fault. Nothing is written, so it is shown and not counted.
+    fn blames_itself(&self) -> Option<String> {
+        String::from_utf8_lossy(&self.stderr)
+            .contains("\"code\":\"internal\"")
+            .then(|| format!("{NOT_COUNTED}{}", reason(&self.stderr)))
     }
 }
+
+/// What starts the name of a finding that is no fault.
+const NOT_COUNTED: &str = "not counted, code internal: ";
+
+/// The status of a run that was ended at the deadline.
+const TOO_LONG: &str = "no end after the deadline";
 
 /// The cases to start from: every one that reads a file or a plan and
 /// succeeds.
@@ -275,6 +274,7 @@ fn play(
     inputs: &BTreeMap<String, Vec<u8>>,
     stdin: &Option<Vec<u8>>,
     scratch: &Path,
+    deadline: Duration,
 ) -> io::Result<Outcome> {
     if scratch.exists() {
         std::fs::remove_dir_all(scratch)?;
@@ -299,7 +299,10 @@ fn play(
     let start = Instant::now();
     // The shell caps the memory of the program it becomes.
     let mut child = parity::command(Path::new("/bin/sh"), &tmp, false)
-        .args(["-c", &format!("ulimit -v {MAX_MEMORY}; exec \"$0\" \"$@\"")])
+        .args([
+            "-c",
+            &format!("ulimit -v {MAX_MEMORY} 2>/dev/null; exec \"$0\" \"$@\""),
+        ])
         .arg(bin)
         .args(&c.args)
         .current_dir(&work)
@@ -312,100 +315,36 @@ fn play(
         if let Some(s) = child.try_wait()? {
             break s.to_string();
         }
-        if start.elapsed() > TIMEOUT {
+        if start.elapsed() > deadline {
             child.kill()?;
             child.wait()?;
-            break "timeout".to_string();
+            break TOO_LONG.to_string();
         }
         std::thread::sleep(nap);
         nap = (nap * 2).min(Duration::from_millis(5));
     };
-    let took = start.elapsed();
     Ok(Outcome {
         status,
         stdout: std::fs::read(&out)?,
         stderr: std::fs::read(&err)?,
         files: files(&work)?,
-        took,
     })
 }
 
-/// What differs between two outcomes: a short name to count it under, and
-/// an explanation.
-fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
-    if let Some(at) = rust.crash() {
-        let also = go
-            .crash()
-            .map_or(String::new(), |g| format!(" (Go too: {g})"));
-        return Some((format!("RUST CRASH {at}{also}"), String::new()));
-    }
-    if let Some(at) = go.crash() {
-        return Some((format!("GO CRASH {at}"), String::new()));
-    }
-    let text = |g: &[u8], r: &[u8]| crate::explain(g, r);
-    if go.status != rust.status {
-        return Some((
-            format!("exit: go {}, rust {}", go.status, rust.status),
-            format!(
-                "{}\n{}",
-                text(&go.stdout, &rust.stdout),
-                text(&go.stderr, &rust.stderr)
-            ),
-        ));
-    }
-    if go.stdout != rust.stdout {
-        return Some(("stdout".into(), text(&go.stdout, &rust.stdout)));
-    }
-    if go.stderr != rust.stderr {
-        return Some(("stderr".into(), text(&go.stderr, &rust.stderr)));
-    }
-    if go.files != rust.files {
-        let names: Vec<&String> = go
-            .files
-            .keys()
-            .chain(rust.files.keys())
-            .filter(|n| go.files.get(*n) != rust.files.get(*n))
-            .collect();
-        return Some((format!("files {}", names[0]), String::new()));
-    }
-    let (a, b) = (go.took, rust.took);
-    (a.max(b) > SLOW && a.max(b) > 10 * a.min(b))
-        .then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
-}
-
-/// Whether the port refuses at the save a member whose data the archive does
-/// not hold whole, writing nothing, while Go copies it: Go succeeds, or
-/// fails to open its own copy.
-fn refuses_cut_member(inputs: &BTreeMap<String, Vec<u8>>, go: &Outcome, rust: &Outcome) -> bool {
-    let error = String::from_utf8_lossy(&rust.stderr);
-    let go_copies = go.status.ends_with(": 0")
-        || String::from_utf8_lossy(&go.stderr).contains("share compressed data");
-    if !go_copies || rust.files != *inputs || !error.contains("\"code\":\"invalid_document\"") {
-        return false;
-    }
-    inputs.values().filter(|b| b.starts_with(b"PK")).any(|b| {
-        let Ok(z) = Reader::new(Rc::new(b.clone())) else {
-            return false;
-        };
-        z.file.iter().any(|f| {
-            f.raw().is_ok_and(|raw| !raw.is_whole())
-                && error.contains(&format!(
-                    "{} cannot be read: its zip member is damaged",
-                    f.header.name_str().trim_start_matches('/')
-                ))
-        })
-    })
-}
-
-/// Has the port read a package it wrote; what went wrong, or None.
-fn reopen(bin: &Path, c: &Case, b: &[u8], scratch: &Path) -> io::Result<Option<String>> {
+/// Has the program read a package it wrote; what went wrong, or None.
+fn reopen(
+    bin: &Path,
+    c: &Case,
+    b: &[u8],
+    scratch: &Path,
+    deadline: Duration,
+) -> io::Result<Option<String>> {
     let mut read = c.clone();
     let name = format!("again.{}", format(c));
     read.args = vec![format(c).into(), "read".into(), name.clone()];
     let files = BTreeMap::from([(name, b.to_vec())]);
-    let o = play(bin, &read, &files, &None, scratch)?;
-    Ok((!o.status.ends_with(": 0"))
-        .then(|| format!("the port cannot read its output: {}", reason(&o.stderr))))
+    let o = play(bin, &read, &files, &None, scratch, deadline)?;
+    Ok((!o.ok()).then(|| format!("it cannot read its output: {}", reason(&o.stderr))))
 }
 
 /// The start of an error's message with its numbers left out, to count by.
@@ -417,18 +356,19 @@ fn reason(stderr: &[u8]) -> String {
     text.chars()
         .filter(|c| !c.is_ascii_digit())
         .take(110)
-        .collect()
+        .collect::<String>()
+        .trim_end()
+        .to_string()
 }
 
-/// Writes a case's inputs and both answers into a directory.
+/// Writes a case's inputs and the answer into a directory.
 fn save(
     dir: &Path,
     c: &Case,
     inputs: &BTreeMap<String, Vec<u8>>,
     stdin: &Option<Vec<u8>>,
     what: &str,
-    go: &Outcome,
-    rust: &Outcome,
+    o: &Outcome,
 ) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     for (name, b) in inputs {
@@ -441,13 +381,11 @@ fn save(
         dir.join("cmd"),
         format!("{}\n# {}\n# {what}\n", c.command_line(), c.id),
     )?;
-    for (name, o) in [("go", go), ("rust", rust)] {
-        std::fs::write(dir.join(format!("{name}.out")), &o.stdout)?;
-        std::fs::write(dir.join(format!("{name}.err")), &o.stderr)?;
-        for (f, b) in &o.files {
-            if inputs.get(f) != Some(b) {
-                std::fs::write(dir.join(format!("{name}.file.{}", f.replace('/', "_"))), b)?;
-            }
+    std::fs::write(dir.join("stdout"), &o.stdout)?;
+    std::fs::write(dir.join("stderr"), &o.stderr)?;
+    for (f, b) in &o.files {
+        if inputs.get(f) != Some(b) {
+            std::fs::write(dir.join(format!("wrote.{}", f.replace('/', "_"))), b)?;
         }
     }
     Ok(())
@@ -496,18 +434,11 @@ fn recorded(
     Ok((c.clone(), (inputs, stdin)))
 }
 
-/// Runs the target on `--jobs` threads and returns the number of
-/// differences, which it prints grouped by what differs.
-pub fn run(o: &Options, target: &str) -> io::Result<u64> {
-    let Some((go_bin, rust_bin)) = o.go_program.as_ref().zip(o.program.as_ref()) else {
-        return Err(io::Error::other(
-            "the target needs --go-program and --program",
-        ));
-    };
-    let (go_bin, rust_bin) = (
-        std::fs::canonicalize(go_bin)?,
-        std::fs::canonicalize(rust_bin)?,
-    );
+/// Runs the target on `--jobs` threads and returns the number of faults,
+/// which it prints grouped by what they are.
+pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
+    let bin = std::fs::canonicalize(bin)?;
+    let deadline = Duration::from_secs(o.deadline.unwrap_or(DEADLINE));
     let store = Store {
         root: o
             .cases
@@ -535,9 +466,8 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         }
     }
     let (compared, written) = (AtomicU64::new(0), AtomicU64::new(0));
-    let refused = AtomicU64::new(0);
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
-    let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
+    let found: Mutex<BTreeMap<String, (u64, u64)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
     let failed: Mutex<Option<io::Error>> = Mutex::default();
     let work = |scratch: PathBuf| -> io::Result<()> {
@@ -567,65 +497,43 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             if inputs.values().any(|b| b.len() > MAX_INPUT) {
                 continue;
             }
-            let go = play(&go_bin, c, &inputs, &stdin, &scratch)?;
-            let rust = play(&rust_bin, c, &inputs, &stdin, &scratch)?;
-            if !go.status.ends_with(": 0") {
+            let done = play(&bin, c, &inputs, &stdin, &scratch, deadline)?;
+            if !done.ok() {
                 errors.fetch_add(1, Ordering::Relaxed);
                 if let Ok(mut reasons) = reasons.lock() {
-                    *reasons.entry(reason(&go.stderr)).or_insert(0) += 1;
+                    *reasons.entry(reason(&done.stderr)).or_insert(0) += 1;
                 }
             }
-            let mut differs = compare(&go, &rust);
-            if bad_text {
+            let mut fault = done.crash();
+            if fault.is_none() && !done.ok() && done.files != inputs {
+                fault = Some("a refused command changed a file".into());
+            }
+            if bad_text && fault.is_none() {
                 let mut n = 0;
-                if let Some(what) =
-                    crate::badtext::untouched(c, &inputs, &rust.stdout, &rust.files, &mut n)
-                {
-                    differs = Some((what, String::new()));
-                }
+                fault = crate::badtext::untouched(c, &inputs, &done.stdout, &done.files, &mut n);
                 compared.fetch_add(n, Ordering::Relaxed);
             }
-            if differs.is_some() && refuses_cut_member(&inputs, &go, &rust) {
-                refused.fetch_add(1, Ordering::Relaxed);
-                continue;
-            }
-            if headers && go.status != rust.status {
-                // Apart by the port's reason, for a refusal only it makes.
-                if let Some((what, _)) = &mut differs {
-                    *what = format!("{what}: {}", reason(&rust.stderr));
-                }
-            }
-            if headers && !rust.status.ends_with(": 0") && rust.files != inputs {
-                differs = Some(("a refused apply changed a file".into(), String::new()));
-            }
-            if headers && differs.is_none() {
-                for (name, b) in &rust.files {
+            if headers && fault.is_none() {
+                for (name, b) in &done.files {
                     if !b.starts_with(b"PK") || inputs.get(name) == Some(b) {
                         continue;
                     }
                     written.fetch_add(1, Ordering::Relaxed);
                     let what = match crate::headers::lost(&inputs, b) {
                         Some(what) => Some(what),
-                        None => reopen(&rust_bin, c, b, &scratch)?,
+                        None => reopen(&bin, c, b, &scratch, deadline)?,
                     };
-                    differs = differs.or(what.map(|w| (w, String::new())));
+                    fault = fault.or(what);
                 }
             }
-            let Some((what, why)) = differs else { continue };
-            // A plan that changes many places is expected to take Go longer.
-            if made_up
-                && go.took > rust.took
-                && (what.starts_with("slow") || what == "GO CRASH timeout")
-            {
+            let Some(what) = fault.or_else(|| done.blames_itself()) else {
                 continue;
-            }
+            };
             let group = c.group().to_string();
             let Ok(mut found) = found.lock() else {
                 return Ok(());
             };
-            let e = found
-                .entry(format!("{what} [{group}]"))
-                .or_insert((0, n, why));
+            let e = found.entry(format!("{what} [{group}]")).or_insert((0, n));
             e.0 += 1;
             if let Some(dir) = o.save.as_ref().filter(|_| e.0 <= o.show) {
                 save(
@@ -634,13 +542,12 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                     &inputs,
                     &stdin,
                     &what,
-                    &go,
-                    &rust,
+                    &done,
                 )?;
             }
         }
     };
-    let base = std::env::temp_dir().join(format!("difffuzz-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("fuzz-{}", std::process::id()));
     std::thread::scope(|s| {
         for j in 0..o.jobs {
             let (scratch, work, failed) = (base.join(j.to_string()), &work, &failed);
@@ -658,8 +565,8 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         return Err(e);
     }
     let found = found.into_inner().unwrap_or_default();
-    for (what, (times, n, why)) in &found {
-        println!("{target} {n} ({times} times): {what}\n{why}");
+    for (what, (times, n)) in &found {
+        println!("{target} {n} ({times} times): {what}");
     }
     let mut reasons: Vec<(String, u64)> = reasons
         .into_inner()
@@ -670,30 +577,28 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
     for (what, n) in reasons.iter().take(if o.reasons { 40 } else { 0 }) {
         println!("{n:6} {what}");
     }
-    let differ = found.values().map(|f| f.0).sum();
+    let faults = found
+        .iter()
+        .filter(|(what, _)| !what.starts_with(NOT_COUNTED))
+        .map(|(_, f)| f.0)
+        .sum();
     println!(
-        "{target}: {} cases from {} command lines, {} fail, {differ} differ",
+        "{target}: {} cases from {} command lines, {} refused, {faults} faults",
         o.count,
         cases.len(),
         errors.into_inner()
     );
-    let refused = refused.into_inner();
-    if refused > 0 {
-        println!(
-            "{target}: {refused} more where only the port refuses a member whose data is cut off"
-        );
-    }
     if headers {
         println!(
-            "{target}: {} packages the port wrote were opened again",
+            "{target}: {} packages it wrote were opened again",
             written.into_inner()
         );
     }
     if bad_text {
         println!(
-            "{target}: {} parts the port did not name were compared with the input",
+            "{target}: {} parts it did not name were compared with the input",
             compared.into_inner()
         );
     }
-    Ok(differ)
+    Ok(faults)
 }

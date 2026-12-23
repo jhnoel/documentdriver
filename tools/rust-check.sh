@@ -7,10 +7,13 @@
 #
 #   fmt      rustfmt changes nothing
 #   clippy   no warning in any target
+#   frozen   the Go trees cmd/ and internal/ are as they were deprecated
 #   test     every unit and integration test
 #   recycle  tests and committed cases, with every use of a recycled tree
 #            node refused (documentdriver's feature recycle-check)
 #   parity   the release program replays every committed case
+#   fuzz     a short run of crates/fuzz: no panic, abort, hang or runaway
+#            memory in the parsers and the program (make fuzz runs longer)
 #   sdkgen   the generated files of the SDKs are what the tables give
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
@@ -25,7 +28,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity sdkgen deps hygiene repro wasip1 wasm)
+steps=(fmt clippy frozen test recycle parity fuzz sdkgen deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -59,6 +62,26 @@ step_recycle() (
 step_parity() {
   cargo build --release --locked -p documentdriver -p parity &&
     "$target/release/parity" --bin "$target/release/documentdriver" --cases crates/parity/cases
+}
+
+# FUZZ_COUNT cases from FUZZ_SEED on for each parser, and half as many for
+# each target that runs the program.
+step_fuzz() {
+  local count="${FUZZ_COUNT:-1000}" seed="${FUZZ_SEED:-1}"
+  cargo build --release --locked -p documentdriver -p fuzz &&
+    "$target/release/fuzz" --seed "$seed" --count "$count" &&
+    "$target/release/fuzz" --seed "$seed" --count "$((count / 2))" --program "$target/release/documentdriver"
+}
+
+# The Go program is deprecated: the names, modes and contents of its files
+# in the index have the hash below, or the files are gone.
+frozen=2d355f1e563aa44b0a9e26940cdcbe124cb3704e617ae901c834622cf60e993d
+step_frozen() {
+  local files now
+  files="$(git ls-files -s -- cmd internal ":!cmd/DEPRECATED.md" ":!internal/DEPRECATED.md")" || return 1
+  [ -n "$files" ] || return 0
+  now="$(shasum -a 256 <<<"$files" | cut -d' ' -f1)"
+  [ "$now" = "$frozen" ] || { echo "cmd/ or internal/ changed (now $now). The Go program is deprecated and stays as it is (docs/switch.md); change crates/."; return 1; }
 }
 
 step_sdkgen() { cargo run --locked -p sdkgen -- --check; }

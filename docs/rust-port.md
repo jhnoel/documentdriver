@@ -1,8 +1,10 @@
-# Rust port: rules
+# The crates and the Go program they came from
 
-The Go tree (`internal/`, `cmd/`) is the reference; `crates/` is its port.
-Observable behaviour is identical: JSON, messages, exit codes, help text,
-and output files byte for byte (the DEFLATE writer is a port of Go's).
+`crates/` was ported from a Go program (`cmd/`, `internal/`), which is
+deprecated and frozen (`docs/switch.md`). New behaviour goes into `crates/`
+only. This page says how the crates are laid out and named, and what in
+them behaves as Go does because the recorded cases and written files hold
+it so (the DEFLATE writer, for one, is a port of Go's).
 
 ## Dependencies
 
@@ -19,16 +21,16 @@ No `unsafe`, without exception, tests included: every crate has
 maintainer decided this knowing its one measured cost: the CPU's SHA-256
 instructions cannot be reached from safe Rust, so hashing a file takes
 about 0.35 s for each 100 MB, and commands on files of many megabytes of
-media can take longer than in Go. Do not add a crate to get around it.
+media take that much longer. Do not add a crate to get around it.
 
 ## Layout
 
 - Go package `internal/a/b` is crate `a_b` in `crates/a_b` (`internal/ooxml/tree`
   -> `ooxml_tree`, `internal/docx/ops` -> `docx_ops`); `cmd/documentdriver` is `documentdriver`.
 - Go file `x.go` is `src/x.rs`. `lib.rs` declares each `mod x;` and
-  `pub use x::*;`, so every item is at the crate root, as in Go. Inside a
+  `pub use x::*;`, so every item is at the crate root. Inside a
   crate, files start with `use crate::*;`.
-- Items are `pub` when Go exports them and `pub(crate)` otherwise; fields likewise.
+- Items another crate uses are `pub`, others `pub(crate)`; fields likewise.
 
 ## Names
 
@@ -84,27 +86,21 @@ clone out, or take a short borrow in one statement.
 `encodeJSON` need `encode_plan`; Go types with `MarshalJSON` get a
 hand-written `ToJson`.
 
-## Porting a file
+## Writing in it
 
-Fill the `todo!()` bodies generated from the Go file; keep the doc
-comments. You may correct a generated signature in a file you own when it
-cannot express the Go behaviour; then fix every caller already ported
-(`grep -rn` in `crates/`). Keep changes to files you do not own to that.
-Write natural Rust inside bodies (`?`, `match`, iterators), but do not
-restructure logic, reorder checks or "fix" Go behaviour. Port the leaf
-unit tests that pin tricky behaviour; whole-document behaviour is covered
-by the recorded parity cases (`crates/parity`).
+Natural Rust inside bodies (`?`, `match`, iterators). A change of what the
+program writes or answers changes its recorded cases (`crates/parity`).
 
 A path held as a string may stand for one that is not UTF-8. Every call of
 the file system takes it through `gostd::os::path`, and a path or variable
 from the system becomes a string through `gostd::os::text`.
 
-## Known differences
+## Where it differed from the Go program at the freeze
 
 - When the reader of its output goes away, the program ends with exit code
   141, which is what a shell reports for a program ended by SIGPIPE.
 
-## What only the Rust program has
+## What the Go program never had
 
 - `pptx create` (`crates/pptx_create`, `crates/pptx_cli/src/create.rs`; `docs/design.md`, "pptx create"). Its golden parts are in `testdata/pptx/create`, its recorded cases are this program's own (`crates/parity/README.md`). The program's own help and the errors of `create` therefore name
   `pptx` too.
@@ -130,6 +126,6 @@ every push and must pass.
   files already in the repository, never from a user's document.
 - Code or tables taken from another project keep its licence and name
   their source.
-- A crash or security weakness found in the released Go program is
+- A crash or security weakness found in a released program is
   reported to the maintainer privately, not in a commit message, comment
   or public case, until they decide how to publish it.

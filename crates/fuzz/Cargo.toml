@@ -1,5 +1,5 @@
 [package]
-name = "difffuzz"
+name = "fuzz"
 version.workspace = true
 edition.workspace = true
 

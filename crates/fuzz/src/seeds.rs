@@ -17,12 +17,15 @@ pub fn is_text(target: &str) -> bool {
 }
 
 /// Inputs to mutate, and tokens to mutate them with.
-type Seeds = (Vec<Vec<u8>>, &'static [&'static [u8]]);
+pub type Seeds = (Vec<Vec<u8>>, &'static [&'static [u8]]);
 
 /// The seeds of a target, in a fixed order, and the tokens to mutate with.
 /// Those made at random are made from `seed`.
 pub fn load(root: &Path, target: &str, seed: u64) -> io::Result<Seeds> {
     let mut seeds = Vec::new();
+    if target == crate::targets::FAULTY {
+        return Ok((seeds, &[]));
+    }
     let dict = match target {
         "xml" | "scan" | "lex" | "codec" => {
             fixtures(root, &["testdata"], &["xml", "rels"], &mut seeds)?;
@@ -53,7 +56,7 @@ pub fn load(root: &Path, target: &str, seed: u64) -> io::Result<Seeds> {
                 &["html"],
                 &mut seeds,
             )?;
-            let list = std::fs::read(root.join("internal/htmlx/testdata/docx-inputs.json"))?;
+            let list = std::fs::read(root.join("crates/htmlx/testdata/docx-inputs.json"))?;
             let list = gostd::json::parse(&list).map_err(|e| io::Error::other(e.to_string()))?;
             seeds.extend(strings(&list));
             mutate::HTML

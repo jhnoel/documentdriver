@@ -2376,7 +2376,7 @@ Conventions for all output:
 
 ### xlsx apply and create details
 
-The doc comments of the types in `internal/xlsx/ops` and `internal/xlsx/apply`
+The doc comments of the types in `xlsx_ops` and `xlsx_apply`
 are the precise rules.
 
 - **`""` and `null` in plans.** In
@@ -2729,7 +2729,7 @@ and docx `markup`, all written in plans as `html`.
 
 Input policy, both tools: **HTML5 syntax, strict meaning.**
 
-- Parsed by one HTML5 tokenizer and tree builder (`internal/htmlx`). A
+- Parsed by one HTML5 tokenizer and tree builder (`crates/htmlx`). A
   tokenizer parse error refuses the plan, with the WHATWG error name and
   a `span`.
 - Repairs that cannot change meaning are applied: optional end tags
@@ -3614,7 +3614,7 @@ form in `read` output and in plans (`help values`).
 
 ### xlsx read and find details
 
-The doc comments of the types in `internal/xlsx/model` and `internal/xlsx/read`
+The doc comments of the types in `xlsx_model` and `xlsx_read`
 are the precise rules.
 
 - **find matches**: `{"base","matches":[{"cell":"Budget!A1","value":…}],"notes"}`; `value` is the cell as read shows it in the searched view (`--view values`: the value form of §7a; `--view formulas`: the formula string `"=…"`). Rationale: the address and the value are directly actionable.
@@ -3867,7 +3867,7 @@ Real files have defects the tool did not make. The rule:
 
 ## 13. Implementation notes (not for agents)
 
-- One decoder in `internal/cli` reads plans for both tools: it carries
+- One decoder in `crates/cli` reads plans for both tools: it carries
   the path of every value, detects duplicate keys, collects every
   document-independent error, and has no serde wording or number
   emulation.
@@ -3875,4 +3875,4 @@ Real files have defects the tool did not make. The rule:
   round-trip law passes on the corpus through the HTML5 parser, with
   tokenizer tests added; HTML errors carry the WHATWG code and a span,
   not Rust debug text.
-- vsdx: `internal/vsdx` packages, `docs/vsdx-design.md`.
+- vsdx: the `vsdx_*` crates, `docs/vsdx-design.md`.
