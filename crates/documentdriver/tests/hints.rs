@@ -203,21 +203,28 @@ fn near_commands() {
     }
 }
 
-/// The hint of an operation on a paragraph that names a cell of what an
-/// earlier one made: the alias of its paragraph.
+/// A cell of what an earlier operation made is an address of its own, so one
+/// is wrong only for its name or its numbers.
 #[test]
 fn cell_paragraph() {
     let files = Files::new("cell");
-    for (at, want) in [
-        ("$n/row:2/cell:3", "the paragraph of that cell is $n_r2c3"),
-        ("$n/row:0/cell:1", ""),
-        ("$n/row:1", ""),
+    let (_, read, _) = files.run("docx read in.docx");
+    let id = read.split(r#"<p id=\""#).nth(1).unwrap().get(..8).unwrap();
+    let made = format!(
+        r#"{{"op":"table.insert","at":"{id}","position":"after","rows":2,"columns":3,"as":"n"}},"#
+    );
+    let made = made.as_str();
+    for (made, at, want) in [
+        (made, "$n/row:2/cell:3", 0),
+        (made, "$n/row:2/cell:4", 1),
+        (made, "$n/row:0/cell:1", 1),
+        ("", "$n/row:2/cell:3", 1),
     ] {
         let op = format!(r#"{{"op":"paragraph.replace","at":"{at}","html":"<p>x</p>"}}"#);
-        let plan = format!(r#"{{"change_mode":"direct","ops":[{op}]}}"#);
+        let plan = format!(r#"{{"change_mode":"direct","ops":[{made}{op}]}}"#);
         std::fs::write(files.0.join("plan.json"), plan).unwrap();
         let (code, _, err) = files.run("docx apply in.docx plan.json --dry-run");
-        assert_eq!((code, hint(&err).as_str()), (1, want), "{at}: {err}");
+        assert_eq!(code, want, "{at}: {err}");
     }
 }
 

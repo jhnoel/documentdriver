@@ -163,22 +163,6 @@ pub(crate) fn bad_address(
     d.fail(cli::CODE_INVALID_OPERATION, path, v, msg);
 }
 
-/// bad_address for s, which stands where a paragraph is wanted. A cell of
-/// what an alias names ($n/row:1/cell:2) has a paragraph with an alias of its
-/// own, which the hint gives.
-fn bad_paragraph(d: &mut cli::Decoder, v: &cli::Value, path: &str, s: &str, msg: String) {
-    let mut err = cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg);
-    let number = |n| address_number(n).filter(|&n| n > 0);
-    if let Some((alias, rest)) = s.split_once("/row:")
-        && alias.strip_prefix('$').is_some_and(cli::valid_alias)
-        && let Some((row, cell)) = rest.split_once("/cell:")
-        && let (Some(r), Some(c)) = (number(row), number(cell))
-    {
-        err = err.with_hint(format!("the paragraph of that cell is {alias}_r{r}c{c}"));
-    }
-    d.add(err, v);
-}
-
 impl ParagraphAddress {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -187,7 +171,7 @@ impl ParagraphAddress {
         };
         match parse_paragraph_address(&s) {
             Ok(p) => *self = p,
-            Err(msg) => bad_paragraph(d, v, path, &s, msg),
+            Err(msg) => bad_address(d, v, path, msg),
         }
     }
 }
@@ -217,7 +201,7 @@ impl InsertAnchor {
         }
         match parse_paragraph_address(&s) {
             Ok(p) => *self = InsertAnchor(p.0),
-            Err(msg) => bad_paragraph(d, v, path, &s, msg),
+            Err(msg) => bad_address(d, v, path, msg),
         }
     }
 }
@@ -234,7 +218,7 @@ impl TextPlace {
         }
         match parse_paragraph_address(&s) {
             Ok(p) => *self = TextPlace(p.0),
-            Err(msg) => bad_paragraph(d, v, path, &s, msg),
+            Err(msg) => bad_address(d, v, path, msg),
         }
     }
 }
