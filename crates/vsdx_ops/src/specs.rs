@@ -932,7 +932,7 @@ pub struct PageSetSpec {
     #[tag(
         json = "layers,omitempty",
         plan = "optional",
-        doc = "The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer."
+        doc = "The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out."
     )]
     pub layers: Option<Vec<LayerSpec>>,
 }

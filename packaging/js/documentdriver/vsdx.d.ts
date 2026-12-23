@@ -134,13 +134,14 @@ export class Document extends Base {
    * The result's document is a new one; this one never changes.
    *
    * Applies a plan to the drawing and returns the edit result: base and new_base
-   * (the drawing's hash before and after), the addresses given to aliases, every
-   * changed object as `read()` shows it, deleted addresses, the hazards on the
-   * drawing after the plan (new marks those the plan introduced), the parts
-   * touched and unchanged ({"parts": n}, the parts that are as they were).
-   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
-   * nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
-   * read only.
+   * (the drawing's hash before and after), the addresses given to aliases,
+   * everything that is new or reads differently (pages, layers, objects, shape
+   * data, and the document for its properties), once, as `read()` shows it,
+   * deleted addresses, the hazards on the drawing after the plan (new marks those
+   * the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
+   * that are as they were). `applyDryRun()` checks a plan and makes no document. A
+   * plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
+   * stencils (.vssx, .vssm) are read only.
    *
    * plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -940,7 +941,7 @@ export interface PageRename {
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
  *   background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
  *   background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
- *   layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer.
+ *   layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out.
  *     layers[].id      string, optional. The address read shows; taken and not used.
  *     layers[].name    string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
  *     layers[].index   integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
@@ -969,7 +970,7 @@ export interface PageSet {
   background?: boolean;
   /** The address of the background page this page uses, as read shows background_page, or "none". Applied after background. */
   background_page?: string;
-  /** The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer. */
+  /** The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out. */
   layers?: readonly Layer[];
 }
 

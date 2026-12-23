@@ -2,7 +2,9 @@ usage: documentdriver vsdx apply <drawing.vsdx> <plan.json|-> [--dry-run] [-o <f
 
 Applies a plan (a JSON file, or - for stdin) to the drawing and prints
 the edit result: base and new_base (the drawing's hash before and after),
-the addresses given to aliases, every changed object as documentdriver vsdx read shows
+the addresses given to aliases, everything that is new or reads
+differently (pages, layers, objects, shape data, and the document for its
+properties), once, as documentdriver vsdx read shows
 it, deleted addresses, the hazards on the drawing after the plan (new
 marks those the plan introduced), the parts touched and unchanged
 ({"parts": n}, the parts that are as they were). Without -o the drawing

@@ -97,6 +97,17 @@ pub(crate) fn set_page_layers(
         return Ok(PageLayerChange::default());
     }
     let (wrote, objects, gone) = write_page_layer_rows(ws, r, page, &st, want)?;
+    let by_index = st.layers.iter().enumerate();
+    let by_index = by_index.map(|(i, l)| (l.index, i as i64)).collect();
+    let names: Vec<_> = want
+        .iter()
+        .map(|l| {
+            let was = kept_layer(l, &st.layers, &by_index).map(|c| c.name.clone());
+            let name = l.name.clone().or_else(|| was.clone());
+            (name.unwrap_or_default(), was)
+        })
+        .collect();
+    ws.relist_layers(page, &names);
     Ok(PageLayerChange {
         wrote,
         objects,

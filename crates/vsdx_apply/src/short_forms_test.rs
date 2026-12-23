@@ -710,3 +710,133 @@ fn named_copies_and_unpainted_objects() {
         assert_eq!(shown, want, "{page}");
     }
 }
+
+/// changed has everything read shows differently, once, as read shows it, and
+/// nothing else; deleted has what the input had and the plan removed.
+#[test]
+fn what_an_edit_result_holds() {
+    let (dir, lists) = (fixture("v5-glue"), |s: &str| s.replace('\'', "\""));
+    let run = |input: &[u8], ops: &str| {
+        let (plan, errs) = vsdx_ops::parse_plan(format!(r#"{{"ops":[{ops}]}}"#).as_bytes());
+        assert!(errs.is_empty(), "{errs}");
+        let (path, out) = (dir.dir.file("in.vsdx"), dir.dir.file("out.vsdx"));
+        std::fs::write(&path, input).unwrap();
+        let opt = Options {
+            out: out.clone(),
+            ..Default::default()
+        };
+        let res = crate::run(&path, plan.as_ref(), &opt).unwrap();
+        let changed: Vec<String> = res
+            .changed
+            .iter()
+            .map(|raw| {
+                let entry = gostd::json::raw_object(raw).unwrap();
+                let show = |k| {
+                    entry
+                        .get(k)
+                        .map(|v| String::from_utf8_lossy(v).into_owned())
+                };
+                let was = show("was").map_or(String::new(), |was| format!("<{was}"));
+                (show("id").unwrap() + &was).replace('"', "")
+            })
+            .collect();
+        (changed.join(" "), res.deleted.join(" "), out)
+    };
+    let glue = std::fs::read(fixture("v5-glue").path).unwrap();
+    let layered = run(
+        &glue,
+        &lists(
+            "{'op':'page.set','at':'page0','layers':[{'name':'A'},{'name':'B'},{'name':'C'}]},{'op':'object.set','at':'page0/s1','layers':['page0/layer:A']},{'op':'prop.add','at':'page0/s1','name':'P','type':'string','value':'1'}",
+        ),
+    );
+    assert_eq!(
+        (&*layered.0, &*layered.1),
+        (
+            "page0/s1 page0/s1/prop:P page0/layer:A page0/layer:B page0/layer:C",
+            ""
+        )
+    );
+    let layered = std::fs::read(layered.2).unwrap();
+    for (ops, changed, deleted) in [
+        // A rename has was; the object on the layer shows its new name.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0,'name':'Z'},{'index':1},{'index':2}]}",
+            "page0/s1 page0/layer:Z<page0/layer:A",
+            "",
+        ),
+        // Names exchanged, then one layer renamed again.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0,'name':'B'},{'index':1,'name':'A'},{'index':2}]},{'op':'page.set','at':'page0','layers':[{'index':0,'name':'D'},{'index':1},{'index':2}]}",
+            "page0/s1 page0/layer:D<page0/layer:A page0/layer:A<page0/layer:B",
+            "",
+        ),
+        // One removed, and another takes its name.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0},{'index':2,'name':'B'}]}",
+            "page0/layer:B<page0/layer:C",
+            "page0/layer:B",
+        ),
+        // A new one made and removed.
+        (
+            "{'op':'page.set','at':'page0','layers':[{'index':0},{'index':1},{'index':2},{'name':'N'}]},{'op':'page.set','at':'page0','layers':[{'index':0},{'index':1},{'index':2}]},{'op':'object.set','at':'page0/s2','name':'X'}",
+            "page0/s2",
+            "",
+        ),
+        (
+            "{'op':'prop.set','at':'page0/s1/prop:P','value':'2'}",
+            "page0/s1/prop:P",
+            "",
+        ),
+        (
+            "{'op':'prop.delete','at':'page0/s1/prop:P'}",
+            "",
+            "page0/s1/prop:P",
+        ),
+        (
+            "{'op':'object.set','at':'page0/s1','name':'X'},{'op':'object.move','at':'page0/s1','dx':3}",
+            "page0/s1 page0/s5",
+            "",
+        ),
+        // The connectors a removed shape was glued to.
+        (
+            "{'op':'object.delete','at':'page0/s2'}",
+            "page0/s3 page0/s6",
+            "page0/s2",
+        ),
+        (
+            "{'op':'document.set_properties','title':'T'}",
+            "document",
+            "",
+        ),
+        (
+            "{'op':'page.add','name':'New','as':'n'},{'op':'object.add','at':'$n','geom':'rect','box':[1,1,9,9]},{'op':'object.add','at':'$n','geom':'rect','box':[1,1,9,9],'as':'x'},{'op':'object.delete','at':'$x'}",
+            "page1 page1/s1",
+            "",
+        ),
+        (
+            "{'op':'page.set','at':'page0','size':[612,700]}",
+            "page0 page0/s1 page0/s2 page0/s3 page0/s4 page0/s5 page0/s6",
+            "",
+        ),
+    ] {
+        let got = run(&layered, &lists(ops));
+        assert_eq!((&*got.0, &*got.1), (changed, deleted), "{ops}");
+    }
+    let refs = std::fs::read(fixture("v20-refs").path).unwrap();
+    for (ops, changed) in [
+        (
+            "{'op':'page.rename','at':'page1','name':'Zed'}",
+            "page1 page0/s2 page2/s1",
+        ),
+        (
+            "{'op':'page.reorder','at':'page0','to':'page1','position':'after'}",
+            "page0",
+        ),
+        (
+            "{'op':'object.reorder','at':'page0/s1','to':'front'}",
+            "page0/s1",
+        ),
+    ] {
+        assert_eq!(run(&refs, &lists(ops)).0, changed, "{ops}");
+    }
+}

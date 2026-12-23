@@ -262,6 +262,7 @@ pub struct Workspace {
     /// left are the connector ends the plan left where they were though
     /// what they are glued to moved, each with the last reason (leave_end).
     pub(crate) left: RefCell<std::collections::BTreeMap<MovedEnd, &'static str>>,
+    pub(crate) layer_names: RefCell<LayerNames>,
 }
 
 impl plan::Workspace for Workspace {
@@ -350,6 +351,7 @@ pub(crate) fn open_workspace(
         inputs: RefCell::default(),
         grouped: RefCell::default(),
         left: RefCell::default(),
+        layer_names: RefCell::default(),
     }))
 }
 

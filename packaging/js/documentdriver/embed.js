@@ -1370,13 +1370,14 @@ Apply a plan of operations, all or nothing.
 The result's document is a new one; this one never changes.
 
 Applies a plan to the drawing and returns the edit result: base and new_base
-(the drawing's hash before and after), the addresses given to aliases, every
-changed object as \`read()\` shows it, deleted addresses, the hazards on the
-drawing after the plan (new marks those the plan introduced), the parts
-touched and unchanged ({"parts": n}, the parts that are as they were).
-\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
-nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
-read only.
+(the drawing's hash before and after), the addresses given to aliases,
+everything that is new or reads differently (pages, layers, objects, shape
+data, and the document for its properties), once, as \`read()\` shows it,
+deleted addresses, the hazards on the drawing after the plan (new marks those
+the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
+that are as they were). \`applyDryRun()\` checks a plan and makes no document. A
+plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
+stencils (.vssx, .vssm) are read only.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash \`read()\` shows: the plan is refused if
