@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","message":"no help for \"-h\"","hint":"flip_h is a field of object.set: run `documentdriver vsdx help <operation>`"},{"code":"usage","message":"no help for \"--bogus\"","hint":"run `documentdriver vsdx help`"}]}

@@ -20,7 +20,7 @@ fn list_set_laws() {
         let [a, b, ..] = &ids[..] else { continue };
         for (name, fields) in [
             ("new", r#""format":"decimal""#),
-            ("bullet", r#""format":"bullet","level":1,"start":3"#),
+            ("bullet", r#""format":"bullet","level":2,"start":3"#),
             ("remove", r#""remove":true"#),
             ("join", r#""num_id":1"#),
         ] {

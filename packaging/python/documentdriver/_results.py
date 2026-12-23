@@ -10,7 +10,7 @@ know stay reachable by subscript and in raw.
 import errno
 import os
 import stat
-from typing import IO, Any, Callable, Dict, Generic, Iterator, List, Mapping, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, IO, Any, Callable, Dict, Generic, Iterator, List, Mapping, Optional, TypeVar, cast
 
 from ._types import Path
 
@@ -107,6 +107,16 @@ class Result(Mapping[str, Any]):
     def __repr__(self) -> str:
         """The class and the JSON object."""
         return "%s(%r)" % (type(self).__name__, self._data)
+
+    if not TYPE_CHECKING:  # a checker would take every name for one the class has
+        def __getattr__(self, name: str) -> Any:
+            """Refuse a name the class has not, saying where its value is."""
+            says = "%r object has no attribute %r" % (type(self).__name__, name)
+            if name == "result":
+                says += ": it is the result itself, a mapping"
+            elif not name.startswith("_") and name in self._data:
+                says += ": write result[%r]" % name
+            raise AttributeError(says)
 
     @property
     def raw(self) -> Dict[str, Any]:

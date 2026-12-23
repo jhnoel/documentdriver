@@ -57,10 +57,10 @@ one_rust() { tools/rust-check.sh "$1" || { tail -n 20 "${CARGO_TARGET_DIR:-targe
 rust() { for s in "$@"; do step "$s" one_rust "$s"; done; }
 targets() { for t in "$@"; do step "$t" make --no-print-directory "$t"; done; }
 
-(rust fmt clippy test parity sdkgen wasip1 wasm; targets pysdk jssdk) &
+(rust fmt clippy test parity fuzz sdkgen wasip1 wasm; targets pysdk jssdk) &
 (rust recycle) &
 (rust repro) &
-(targets recipes go-tools; rust deps hygiene) &
+(targets recipes go-tools; rust frozen deps hygiene) &
 wait
 targets scaling
 

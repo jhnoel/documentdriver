@@ -8,13 +8,18 @@ pub(crate) fn media_command() -> cli::Command {
     let help = r#"Writes the bytes of one image to the file named by -o (required) and
 prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
 address is a picture (page0/s5) or a media part as read shows it in
-image (/visio/media/image1.png); anything else is not_found. It is the
+image (/visio/media/image1.png); anything else is not_found, and a
+picture whose image is missing or cannot be read unreadable_target. It is the
 only way vsdx gives out image bytes: read never inlines them. It
 writes only -o (docs/contract.md, sections 1 and 5)."#
         .to_string();
     cli::Command {
         name: "media".into(),
         args: vec!["drawing.vsdx".into(), "address".into()],
+        arg_hint: format!(
+            "`{}` shows the address of each object of a page",
+            cli::spell("vsdx", "read <file> <pageN>")
+        ),
         flags: vec![cli::required_out_flag()],
         json: true,
         summary: "write the bytes of one image to a file".into(),

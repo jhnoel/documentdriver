@@ -54,6 +54,7 @@ func findCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "find",
 		Args:    []string{"file.docx", "query"},
+		ArgHint: "the query is the text to look for: `" + cli.Spell("docx", "find <file> <text>") + "`",
 		JSON:    true,
 		Summary: "list the paragraphs whose text contains the query",
 		Flags: []cli.Flag{

@@ -60,6 +60,9 @@ alone, with an empty line between two. A topic there is none of does not
 keep the others from being printed: stdout has the pages found, stderr
 one errors object with a `usage` error for each topic that was not, and
 the exit code is 2.
+The hint for a topic that is a field of a plan names the operations that
+have it, the first three and how many more. The hint for a command there is
+none of names the near ones: `read` and `render` for `view`.
 
 **xlsx** has `read`, `find`, `apply`, `create`, `help` and `--version`;
 there is no `xml` or `render`. Its help topics are `ops`, `<op>` and
@@ -73,7 +76,7 @@ with the binary; the wheel carries the same files under
 Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause`).
 
 ```
-documentdriver xlsx read  <file> [<sheet|range>] [--range A] [--sheet Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
+documentdriver xlsx read  <file> [<sheet|range>] [--range A] [--sheet Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|comments] [--limit n]
 documentdriver xlsx find  <file> <query> [--ignore-case] [--sheet Name] [--view values|formulas] [--limit n]
 documentdriver xlsx apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full] [--recalc]
 documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
@@ -149,6 +152,8 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   drawing lacks is `not_found` at the flag. A number is never taken for
   a place in the list, here or in pptx `--slide`: the `hint` lists the
   pages, masters or slides the file has, the first 20 and how many.
+  So it does, with the sheets of a workbook, for a flag that needs one of
+  them where none is named, and for a sheet or range that is no address.
 - `media` writes the bytes of one image to the file named by `-o`
   (required) and prints `{"base","saved","image","type","bytes","sha256","px"}`.
   `<address>` is a picture (`page0/s5`) or a media part as `read`
@@ -2189,6 +2194,25 @@ from the same table.
   **xlsx** row heights are points; column widths are Excel's character
   widths, as `read` shows them.
 
+### Other forms a plan may take
+
+A value written another way is taken where it can mean one thing only, and
+does then exactly what the standard form does. Help and results show the
+standard form. Taken are:
+
+| Where | Taken for | Standard form |
+|---|---|---|
+| xlsx: a field that takes whole rows or columns | `Budget!5`, `Budget!C` | `Budget!5:5`, `Budget!C:C` |
+| xlsx: `at` and the other fields that take a sheet and nothing else | `Budget` | `sheet:Budget` |
+| xlsx: a colour | `#FFCC00` | `FFCC00` |
+| xlsx: `prompt` and `error` of `range.set_validation` | `"Pick one"` | `{"text": "Pick one"}` |
+| pptx: `line.color` | `"#4472C4"` | `{"hex": "#4472C4"}` |
+| pptx: `from_glue` and `to_glue` | `slide1/s4:2`, on slide1 | `s4:2` |
+
+What could mean more is refused, and the hint gives the form to write: a
+cell where whole rows or columns are wanted (`Budget!A5`: `Budget!5:5`),
+and pptx's `fill` and `line` as a string other than `"none"`.
+
 ## 4. Results
 
 Every result starts with `format`, the format the command ran as, named
@@ -2217,7 +2241,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and cell paragraph (`r_r1c1`), and `column.insert` each inserted cell (`c/row:1/cell:1`) and cell paragraph (`c_r1c1`), the alias forms a plan uses for them |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_speaker_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_speaker_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read` lists it in `names`; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
 | `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name |
 | `hazards` | places where the document now contradicts itself, or lost what `read` does not show (docx `lost-direction`); `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it |
@@ -2397,7 +2421,7 @@ Conventions for all output:
 
 ### xlsx apply and create details
 
-The doc comments of the types in `internal/xlsx/ops` and `internal/xlsx/apply`
+The doc comments of the types in `xlsx_ops` and `xlsx_apply`
 are the precise rules.
 
 - **`""` and `null` in plans.** In
@@ -2484,7 +2508,7 @@ are the precise rules.
   delete removed whole is left out): a range is
   `{"id":"Budget!A1:D3","cells":{…}}`, at most 10,000 cells with read's
   `truncated` when cut; a sheet `{"id":"sheet:Budget","formulas_adjusted":n}`;
-  a name `{"id":"name:Tax", …}` with read `--kind names`' fields.
+  a name `{"id":"name:Tax", …}` with the fields of `read`'s `names`.
   `row.format` and `column.format` report no unit. A plan that changes
   nothing reports `changed: []`.
 - **Hazards:** `stale-values` with `id` `"workbook"`; `ref-error` with `id`
@@ -2750,7 +2774,7 @@ and docx `markup`, all written in plans as `html`.
 
 Input policy, both tools: **HTML5 syntax, strict meaning.**
 
-- Parsed by one HTML5 tokenizer and tree builder (`internal/htmlx`). A
+- Parsed by one HTML5 tokenizer and tree builder (`crates/htmlx`). A
   tokenizer parse error refuses the plan, with the WHATWG error name and
   a `span`.
 - Repairs that cannot change meaning are applied: optional end tags
@@ -3332,7 +3356,8 @@ form in `read` output and in plans (`help values`).
   `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"validations":[…],"conditional_formats":[…],"auto_filter":{…},"notes":[]}`.
   `--view cells|values|formulas` (§7a); `--detail styles` adds
   `styles`, a list of `{"at", <format fields>}` regions;
-  `--kind workbook|names|tables|styles|comments`.
+  `--kind workbook|comments`: the names and tables are in the workbook
+  summary.
 - **xlsx** `read --detail styles` (with `--sheet` or `--range`; alone it
   is `usage`) lists rectangles of the stored cells in the rows read that
   share one format, in the order of their top-left cells:
@@ -3635,7 +3660,7 @@ form in `read` output and in plans (`help values`).
 
 ### xlsx read and find details
 
-The doc comments of the types in `internal/xlsx/model` and `internal/xlsx/read`
+The doc comments of the types in `xlsx_model` and `xlsx_read`
 are the precise rules.
 
 - **find matches**: `{"base","matches":[{"cell":"Budget!A1","value":…}],"notes"}`; `value` is the cell as read shows it in the searched view (`--view values`: the value form of §7a; `--view formulas`: the formula string `"=…"`). Rationale: the address and the value are directly actionable.
@@ -3888,7 +3913,7 @@ Real files have defects the tool did not make. The rule:
 
 ## 13. Implementation notes (not for agents)
 
-- One decoder in `internal/cli` reads plans for both tools: it carries
+- One decoder in `crates/cli` reads plans for both tools: it carries
   the path of every value, detects duplicate keys, collects every
   document-independent error, and has no serde wording or number
   emulation.
@@ -3896,4 +3921,4 @@ Real files have defects the tool did not make. The rule:
   round-trip law passes on the corpus through the HTML5 parser, with
   tokenizer tests added; HTML errors carry the WHATWG code and a span,
   not Rust debug text.
-- vsdx: `internal/vsdx` packages, `docs/vsdx-design.md`.
+- vsdx: the `vsdx_*` crates, `docs/vsdx-design.md`.

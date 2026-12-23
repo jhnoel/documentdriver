@@ -148,7 +148,7 @@ pub(crate) fn line_suite() -> LawSuite<LineSpec> {
             let l = o.line.borrow().clone().filter(|_| writable(&o))?;
             let v = LineSpec {
                 none: l.none,
-                w: l.has_w.then_some(l.w),
+                width: l.has_w.then_some(l.w),
                 color: l.color.clone(),
                 dash: l.dash.clone(),
                 ..Default::default()
@@ -161,7 +161,7 @@ pub(crate) fn line_suite() -> LawSuite<LineSpec> {
         true => "none".to_string(),
         false => format!(
             "w={} color={} dash={}",
-            v.w.map(format_num).unwrap_or_default(),
+            v.width.map(format_num).unwrap_or_default(),
             v.color,
             v.dash
         ),
@@ -178,9 +178,9 @@ pub(crate) fn line_suite() -> LawSuite<LineSpec> {
         set_op(&t.addr, |s| s.line = Some(v))
     };
     suite("line", read, show, set, |_, _, cur| {
-        let w = cur.w.filter(|_| !cur.none).unwrap_or_default() + 1.5;
+        let w = cur.width.filter(|_| !cur.none).unwrap_or_default() + 1.5;
         LineSpec {
-            w: Some(w),
+            width: Some(w),
             color: "#00FF00".into(),
             dash: "1".into(),
             ..Default::default()

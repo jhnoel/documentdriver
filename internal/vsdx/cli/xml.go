@@ -14,6 +14,7 @@ func xmlCommand() *cli.Command {
 		Name:    "xml",
 		XML:     true,
 		Args:    []string{"drawing.vsdx", "address"},
+		ArgHint: "`" + cli.Spell("vsdx", "read <file> <pageN>") + "` shows the address of each object of a page",
 		Summary: "print the source XML of one shape",
 		Help: `Prints the exact source bytes of one shape, addressed as ` + cli.Spell("vsdx", "read") + ` shows
 it (page0/s17, master2/s5), its nested shapes included. The output is

@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 ascii = { path = "../ascii" }
+cli = { path = "../cli" }
 docx_edit = { path = "../docx_edit" }
 docx_math = { path = "../docx_math" }
 docx_model = { path = "../docx_model" }
@@ -14,6 +15,7 @@ gostd = { path = "../gostd" }
 linkurl = { path = "../linkurl" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 ooxml_edit = { path = "../ooxml_edit" }
+ooxml_schema = { path = "../ooxml_schema" }
 ooxml_tree = { path = "../ooxml_tree" }
 
 [lints]

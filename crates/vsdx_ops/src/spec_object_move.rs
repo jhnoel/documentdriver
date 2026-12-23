@@ -15,14 +15,14 @@ pub struct ObjectMoveSpec {
     #[tag(
         json = "dx",
         plan = "optional",
-        doc = "Translation in points, or the plan's units, as read's box moves.",
+        doc = "How far to the right, in points or the plan's units. A connector moves by its ends that are not glued; ends glued to a shape that moves follow it, and those that cannot are reported as a hazard.",
         default_ = "0"
     )]
     pub dx: f64,
     #[tag(
         json = "dy",
         plan = "optional",
-        doc = "Translation in points, or the plan's units, as read's box moves.",
+        doc = "How far down, in points or the plan's units.",
         default_ = "0"
     )]
     pub dy: f64,
@@ -70,11 +70,10 @@ pub(crate) static OBJECT_MOVE_RULES: &[&str] = &["at must be a shape address or 
 /// objectMoveRefuses are object.move's document-dependent refusals,
 /// one per line. Chunk CC7.
 pub(crate) static OBJECT_MOVE_REFUSES: &[&str] = &[
-    "formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)",
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "a member of a container or list (Relationships DEPENDSON): its geometry and membership are not edited in v1",
-    "scaled-page geometry: geometry is not edited on a page with a drawing scale",
-    "masters and stencils: a master shape or a shape in a stencil cannot be edited",
-    "both-ends-glued move: a connector glued at both ends cannot be moved (set from_glue or to_glue to none first)",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout, or a member of one",
+    "a page with a drawing scale",
+    "a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells (at)",
+    "a connector glued at both ends: give from_glue or to_glue \"none\" first, with object.set",
     "a connector whose ends coincide",
 ];

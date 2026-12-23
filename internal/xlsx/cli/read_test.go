@@ -99,14 +99,14 @@ func TestReadFindCLI(t *testing.T) {
 		{[]string{"read", book, "--view", "values"}, cli.ExitUsage, cli.CodeUsage, "--view", ""},
 		{[]string{"read", book, "--sheet", "sheet:Budget", "--group"}, cli.ExitUsage, cli.CodeUsage, "--group", ""},
 		{[]string{"read", book, "--kind", "workbook", "--sheet", "sheet:Budget"}, cli.ExitUsage, cli.CodeUsage, "--kind", ""},
-		{[]string{"read", book, "--kind", "names"}, cli.ExitFailed, cli.CodeInvalidOperation, "--kind", ""},
+		{[]string{"read", book, "--kind", "names"}, cli.ExitUsage, cli.CodeUsage, "--kind", ""},
 		{[]string{"read", book, "--kind", "comments"}, cli.ExitOK, "", "", `"comments":[]`},
 		{[]string{"read", book, "--kind", "comments", "--sheet", "sheet:Budget"}, cli.ExitOK, "", "", `"comments":[]`},
 		{[]string{"read", book, "--kind", "comments", "--sheet", "sheet:Nope"}, cli.ExitFailed, cli.CodeNotFound, "--sheet", ""},
 		{[]string{"read", book, "--kind", "comments", "--range", "Budget!A1"}, cli.ExitUsage, cli.CodeUsage, "--range", ""},
-		// --kind is checked first: an unimplemented kind wins over a
+		// --kind is checked first: an unknown kind wins over a
 		// usage fault with --sheet.
-		{[]string{"read", book, "--kind", "tables", "--sheet", "sheet:Budget"}, cli.ExitFailed, cli.CodeInvalidOperation, "--kind", ""},
+		{[]string{"read", book, "--kind", "tables", "--sheet", "sheet:Budget"}, cli.ExitUsage, cli.CodeUsage, "--kind", ""},
 		{[]string{"read", book, "--detail", "styles"}, cli.ExitUsage, cli.CodeUsage, "--detail", ""},
 		{[]string{"read", book, "--detail", "styles", "--sheet", "sheet:Budget"}, cli.ExitOK, "", "", `"styles":[`},
 		{[]string{"read", book, "--sheet", "Budget"}, cli.ExitOK, "", "", `"range":"Budget!A1:B3"`},

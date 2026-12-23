@@ -123,6 +123,9 @@ export class BaseDocument {
   toBytes(): Uint8Array<ArrayBuffer>;
   /** Writes the document to a file, replacing one at once and keeping its mode. Not in a browser: use toBytes(). */
   save(path: string | URL): Promise<void>;
+  /** The format's help: how to work with it, or what methods, topics or operations do. */
+  help(...topics: [...string[], CallOptions]): Promise<string>;
+  help(...topics: string[]): Promise<string>;
   toJSON(): { format: string; base: string; methods: string };
 }
 

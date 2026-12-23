@@ -8,6 +8,10 @@ pub(crate) fn find_command() -> cli::Command {
     cli::Command {
         name: "find".into(),
         args: strings(&["file.xlsx", "query"]),
+        arg_hint: format!(
+            "the query is the text to look for: `{}`",
+            cli::spell("xlsx", "find <file> <text>")
+        ),
         json: true,
         summary: "list the cells whose value or formula contains the query".into(),
         flags: vec![

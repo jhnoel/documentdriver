@@ -264,6 +264,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 	case *AddSpec:
 		slide, id, ok := c.addr("at", s.At, false)
 		c.check(checkAdd(s))
+		s.Start, s.End = ownGlue(slide, s.Start), ownGlue(slide, s.End)
 		c.check(checkFields(s.fields(), units, s.HTML, text.Parse, nil))
 		if !ok {
 			return nil
@@ -276,6 +277,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 	case *SetSpec:
 		slide, id, ok := c.addr("at", s.Target, true)
 		kept := map[string]error{}
+		s.Start, s.End = ownGlue(slide, s.Start), ownGlue(slide, s.End)
 		c.check(checkFields(s.fields(), units, s.HTML, text.ParseEdit, kept))
 		s.Target = id
 		if !ok {
@@ -490,7 +492,11 @@ func checkAdd(s *AddSpec) error {
 			return errors.New("tx_box is for shapes")
 		}
 		if !s.From.Set || !s.To.Set {
-			return missing("from", "from and to are the connector's endpoints")
+			why := "from and to are the connector's endpoints"
+			if s.Start.Set || s.End.Set {
+				why += ", of a glued one too: `" + cli.Spell("pptx", "read <file> <slideN> --detail sites") + "` shows where the sites of an object are"
+			}
+			return missing("from", why)
 		}
 		if strings.HasPrefix(s.Geom.V, "bentConnector") && !s.First.Set {
 			return missing("first", "h or v: the direction of an elbow connector's first segment")

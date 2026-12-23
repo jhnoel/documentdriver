@@ -72,7 +72,7 @@ func (o *RangeFormat) Run(env *Env) error {
 		general, _ := numfmt.BuiltIn(0)
 		number = &general
 	}
-	f := edit.CellFormat{NumberFormat: number, Bold: o.Bold, Italic: o.Italic, Underline: o.Underline, Color: o.Color, Fill: o.Fill, Align: o.Align, Valign: o.Valign, Wrap: o.Wrap, Border: o.Border, BorderColor: o.BorderColor}
+	f := edit.CellFormat{NumberFormat: number, Bold: o.Bold, Italic: o.Italic, Underline: o.Underline, Color: rgb(o.Color), Fill: rgb(o.Fill), Align: o.Align, Valign: o.Valign, Wrap: o.Wrap, Border: o.Border, BorderColor: rgb(o.BorderColor)}
 	// WithFormat interns: the same base gives the same style, so it is
 	// asked once per distinct base, not once per cell.
 	memo := map[int]int{}

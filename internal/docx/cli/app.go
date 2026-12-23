@@ -45,6 +45,7 @@ func App(version string) *cli.App {
 		Topics: map[string]func() string{"ops": opsHelp, "html": htmlHelp, "schema": schemaHelp},
 		Topic:  opHelp,
 		Ops:    ops.OpNames,
+		OpDocs: opDocs,
 	}
 }
 

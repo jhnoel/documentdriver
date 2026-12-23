@@ -1,5 +1,5 @@
-{"op": "object.add", "at": "page0", "geom": "rect", "box": [72, 72, 144, 72], "html": "<p>Start</p>", "fill": {"hex": "#DDEBF7"}, "as": "start"}
-{"op": "object.set", "at": "page0/s5", "box": [72, 72, 144, 72], "fill": {"hex": "#DDEBF7"}}
+{"op": "object.add", "at": "page0", "geom": "rect", "box": [72, 72, 144, 72], "html": "<p>Start</p>", "fill": "#DDEBF7", "as": "start"}
+{"op": "object.set", "at": "page0/s5", "box": [72, 72, 144, 72], "fill": "#DDEBF7"}
 {"op": "text.set", "at": "page0/s5", "html": "<p><b>Start</b></p>"}
 {"op": "prop.add", "at": "page0/s5", "name": "Owner", "type": "string", "value": "Ada"}
 {"op": "prop.set", "at": "page0/s5/prop:Owner", "value": "Ada"}

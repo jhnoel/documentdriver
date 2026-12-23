@@ -105,12 +105,7 @@ pub(crate) fn parse_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
             err.to_string(),
         );
     }
-    if let Some(attr) = err.with_as(|at: &docx_html::AttrError| at.attr.clone()) {
-        return reject(
-            "invalid_operation",
-            &format!("{field}@{attr}"),
-            err.to_string(),
-        );
-    }
-    reject("invalid_operation", field, err.to_string())
+    let path = docx_html::fault_path(err, field);
+    let path = path.as_deref().unwrap_or(field);
+    reject("invalid_operation", path, err.to_string())
 }

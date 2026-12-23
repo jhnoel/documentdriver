@@ -7,7 +7,7 @@
 use crate::*;
 use gostd::strings::trim_space;
 use gostd::{ErrorValue, unicode};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -109,8 +109,6 @@ fn bare(name: &str) -> TagAttr {
 pub(crate) static EMPTY_MARKERS: LazyLock<BTreeMap<String, bool>> = LazyLock::new(|| {
     [
         "image",
-        "comment-start",
-        "comment-end",
         "header",
         "footer",
         "section",
@@ -151,19 +149,24 @@ gostd::sentinel! {
     pub(crate) fn err_math_ml = "MathML is not supported: write an equation as <equation display=\"inline\">LaTeX</equation> (or display=\"block\")"
 }
 
-/// htmlError prefixes tokenizer errors as docxdriver does; unsupported
+/// htmlError prefixes tokenizer errors and says where they are; unsupported
 /// constructs keep their own message, except <math>, which points at
 /// <equation>.
 pub(crate) fn html_error(prefix: &str, err: gostd::Error) -> gostd::Error {
-    if let Some(msg) = err.with_as(|syntax: &htmlx::SyntaxError| syntax.message()) {
-        return gostd::errorf!("{prefix}{msg}");
+    if let Some(at) = err.with_as(htmlx::SyntaxError::clone) {
+        let (code, line, column) = (at.code, at.line, at.column);
+        return gostd::errorf!("{prefix}{code} at line {line}, column {column}");
     }
     if err.with_as(|u: &htmlx::UnsupportedError| u.msg == "unsupported HTML element <math>")
         == Some(true)
     {
         return err_math_ml();
     }
-    err
+    let element = err.with_as(|u: &htmlx::UnsupportedError| {
+        let name = u.msg.strip_prefix("unsupported HTML element <")?;
+        name.strip_suffix('>').map(unknown_element)
+    });
+    element.flatten().unwrap_or(err)
 }
 
 /// lowerHTML parses and lowers input into dialect events (input.rs
@@ -174,6 +177,9 @@ pub(crate) fn lower_html(
     eq: LatexToOMML<'_>,
 ) -> gostd::Result<Vec<Ev>> {
     let root = parse_html(input, document)?;
+    if &*root.tag == "html" {
+        check_attrs(&root, document)?;
+    }
     Lower {
         document,
         eq,
@@ -285,36 +291,46 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
                 if document {
                     return Err(table_attr_err(&name, a));
                 }
-                gostd::bail!(
-                    "unsupported table formatting attribute {a} on <{name}>; set table formatting with table.format, row.format or cell.format"
-                );
+                return Err(fault(
+                    format!("@{a}"),
+                    format!(
+                        "unsupported table formatting attribute {a} on <{name}>; set table formatting with table.format, row.format or cell.format"
+                    ),
+                ));
             }
         }
     }
     if has("style") && !is_paragraph_tag(&name) && !table_style && !takes_run_style(n) {
-        gostd::bail!(
-            "unsupported HTML style attribute on <{name}>; apply formatting to paragraphs or inline spans"
-        );
+        return Err(fault(
+            "@style",
+            format!(
+                "unsupported HTML style attribute on <{name}>; apply formatting to paragraphs or inline spans"
+            ),
+        ));
     }
     if has(INDENT_CHARS_ATTR) && !is_paragraph_tag(&name) {
         return Err(indent_chars_err(format!(
             "is an attribute of a paragraph element (<p>, <h1>..<h6>), not of <{name}>"
         )));
     }
-    for a in names.iter().map(String::as_str) {
-        if a.starts_with("on") || a == "srcdoc" || a == "srcset" {
-            gostd::bail!("unsupported HTML attribute {a}");
-        }
-        if !KNOWN_ATTRS.contains(a) && (name != "section" || !SECTION_ATTRS.contains(&a)) {
-            if let Some(rest) = a.strip_prefix("data-docx-") {
-                gostd::bail!(
-                    "unknown HTML attribute {a} on <{name}>: attributes have no docx prefix, write data-{rest}"
-                );
-            }
-            gostd::bail!("unknown HTML attribute {a} on <{name}>");
-        }
+    match names.iter().find(|a| !takes_attribute(&name, a)) {
+        Some(a) => Err(unknown_attribute(&name, a)),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// unknown_attribute refuses attribute attr of element name, which the
+/// dialect does not have there.
+pub(crate) fn unknown_attribute(name: &str, attr: &str) -> gostd::Error {
+    let what = format!("unknown HTML attribute {attr} on <{name}>");
+    let instead = match attr {
+        "latex" => "; an equation's LaTeX is its text".to_string(),
+        _ => match attr.strip_prefix("data-docx-") {
+            Some(rest) => format!("; attributes have no docx prefix, write data-{rest}"),
+            None => String::new(),
+        },
+    };
+    fault(format!("@{attr}"), what + &instead)
 }
 
 /// takesRunStyle reports whether n is a formatting element whose style is
@@ -330,54 +346,22 @@ pub(crate) fn takes_run_style(n: &htmlx::Node) -> bool {
         "data-comment-start",
         "data-comment-end",
         "data-format-change",
-        "pending",
     ]
     .iter()
     .any(|a| has_attr(n, a))
 }
 
-/// knownAttrs are the attributes HTML input may carry: the ones the
-/// lowering reads, and the ones read writes to describe the document
-/// (list markers, authors, revision ids, addresses, losses), which are
-/// accepted and ignored. Any other attribute is refused by name, never
-/// dropped (docs/contract.md, section 7).
-#[rustfmt::skip]
-pub(crate) static KNOWN_ATTRS: LazyLock<BTreeSet<&str>> = LazyLock::new(|| BTreeSet::from([
-    // HTML's own, and the input's element attributes.
-    "id", "style", "class", "href", "src", "alt", "width", "height", "w", "h", "type", "start", "colspan", "rowspan",
-    "lang", "dir", "hidden", "display", "pending", "contenteditable", "xmlns", "instr", "author", "rid", "kind",
-    "first-page", "first", "even", "default", "latex", "name", "title",
-    // What the lowering reads.
-    "data-comment-start", "data-comment-end", "data-field", "data-first-page", "data-format-change", "data-kind",
-    "data-highlight", "data-break", "data-format", "data-style", INDENT_CHARS_ATTR, "data-list", "data-level",
-    "data-level-text",
-    // Derived from the level text: accepted and ignored.
-    "data-marker",
-    // What read writes to describe the document; ignored on input.
-    "data-ref", "data-ord", "data-revision", "data-author", "data-number",
-    "data-tab", "data-loss", "data-table", "data-section", "data-paragraph", "data-box", "data-notes", "data-note", "data-note-id",
-    "data-note-body", "data-break-ins", "data-break-del", "data-href", "data-image-part", "data-image-rid",
-    "data-image-width", "data-image-height", "data-image-alt", "data-image-unavailable",
-]));
-
-/// sectionAttrs are the section properties read writes on a <section>
-/// (view's sectionMeta): derived, accepted there and ignored, so that
-/// read's markup of a whole document is create's input unchanged.
-pub(crate) const SECTION_ATTRS: &[&str] = &[
-    "data-page-width-twips",
-    "data-page-height-twips",
-    "data-orientation",
-    "data-columns",
-    "data-column-spacing-twips",
-    "data-column-separator",
-    "data-break-type",
-    "data-page-number-format",
-    "data-page-number-start",
-];
-
 /// isParagraphTag reports whether name is p or a heading tag.
 pub(crate) fn is_paragraph_tag(name: &str) -> bool {
     matches!(name, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6")
+}
+
+/// unknown_element refuses element name, which the dialect does not have.
+pub(crate) fn unknown_element(name: &str) -> gostd::Error {
+    fault(
+        format!("<{name}>"),
+        format!("unsupported HTML element <{name}>"),
+    )
 }
 
 /// hasChildNamed reports whether n has an element child named in names.
@@ -415,6 +399,9 @@ impl Lower<'_> {
             } else {
                 t
             })]);
+        }
+        if known_element(name).is_none() {
+            return Err(unknown_element(name));
         }
         check_attrs(n, self.document)?;
         if self.document && name == "span" && is_page_field(n) {
@@ -508,7 +495,6 @@ impl Lower<'_> {
                     &[
                         ("colspan", "colspan"),
                         ("rowspan", "rowspan"),
-                        ("data-format", "data-format"),
                         ("style", "style"),
                     ],
                 );
@@ -543,7 +529,7 @@ impl Lower<'_> {
                     gostd::bail!("<a> requires href");
                 };
                 if !safe_url(href) {
-                    gostd::bail!("unsupported hyperlink URL scheme");
+                    return Err(fault("@href", "unsupported hyperlink URL scheme"));
                 }
                 if href == "#"
                     && let Some(kept) = n.attr("data-href")
@@ -558,10 +544,7 @@ impl Lower<'_> {
                 let body = self.children(n, true)?;
                 Ok(wrap("a", vec![valued("href", href)], body))
             }
-            "br" => Ok(vec![empty_ev(
-                "br",
-                attrs(n, &[("data-break", "type"), ("type", "type")]),
-            )]),
+            "br" => Ok(vec![empty_ev("br", attrs(n, &[("data-break", "type")]))]),
             "img" | "image" => {
                 if !inline {
                     gostd::bail!("images require a paragraph");
@@ -583,8 +566,6 @@ impl Lower<'_> {
                         ("src", "src"),
                         ("width", "w"),
                         ("height", "h"),
-                        ("w", "w"),
-                        ("h", "h"),
                         ("alt", "alt"),
                     ],
                 );
@@ -606,21 +587,11 @@ impl Lower<'_> {
                     vec![text_ev("1")],
                 ))
             }
-            "field" | "format" | "footnote" | "endnote" => {
-                let a = attrs(
-                    n,
-                    &[
-                        ("instr", "instr"),
-                        ("pending", "pending"),
-                        ("id", "id"),
-                        ("author", "author"),
-                    ],
-                );
+            "footnote" | "endnote" => {
                 let body = self.children(n, true)?;
-                Ok(wrap(name, a, body))
+                Ok(wrap(name, Vec::new(), body))
             }
-            "comment-start" | "comment-end" => Ok(vec![empty_ev(name, attrs(n, &[("id", "id")]))]),
-            _ => Err(gostd::errorf!("unsupported HTML element <{name}>")),
+            _ => Err(unknown_element(name)),
         }
     }
 }
@@ -697,6 +668,7 @@ pub(crate) static RUN_CSS_PROPERTIES: &[&str] = &[
     "font-weight",
     "font-style",
     "text-decoration",
+    "text-decoration-line",
     "vertical-align",
 ];
 
@@ -743,8 +715,6 @@ impl Lower<'_> {
                 ("data-style", "data-style"),
                 ("class", "class"),
                 ("style", "style"),
-                ("break-ins", "break-ins"),
-                ("break-del", "break-del"),
                 ("data-break-ins", "break-ins"),
                 ("data-break-del", "break-del"),
                 (INDENT_CHARS_ATTR, INDENT_CHARS_ATTR),
@@ -756,7 +726,7 @@ impl Lower<'_> {
         let mut body = self.children(n, true)?;
         let css = n.attr("style");
         if let Some(css) = &css {
-            paragraph_properties(css)?;
+            paragraph_properties(css).map_err(style_fault)?;
         }
         if let Some(chars) = n.attr(INDENT_CHARS_ATTR) {
             check_indent_chars(chars, css.unwrap_or(""))?;
@@ -874,11 +844,7 @@ impl Lower<'_> {
             "strike" => "s",
             name => name,
         };
-        if tag != "ins"
-            && tag != "del"
-            && !has_attr(n, "data-format-change")
-            && !has_attr(n, "pending")
-        {
+        if tag != "ins" && tag != "del" && !has_attr(n, "data-format-change") {
             let base = match tag {
                 "b" => "font-weight:bold",
                 "i" => "font-style:italic",
@@ -914,8 +880,6 @@ impl Lower<'_> {
                 ("data-author", "author"),
                 ("data-format-change", "pending"),
                 ("id", "id"),
-                ("author", "author"),
-                ("pending", "pending"),
             ],
         );
         let body = self.children(n, true)?;
@@ -957,9 +921,6 @@ impl Lower<'_> {
     /// < starts a tag, which is an error. The LaTeX is converted here, so a bad
     /// equation fails the input as a whole.
     pub(crate) fn equation(&self, n: &htmlx::Node) -> gostd::Result<Vec<Ev>> {
-        if has_attr(n, "latex") {
-            gostd::bail!("<equation> takes its LaTeX as text content, not a latex attribute");
-        }
         let Some(display) = n
             .attr("display")
             .filter(|d| matches!(*d, "inline" | "block"))
@@ -1206,7 +1167,7 @@ mod tests {
         let items = parse_fragment(
             concat!(
                 r#"<p>a<opaque data-ref="0000000a/opaque:1" data-kind="drawing"></opaque>"#,
-                r#"<span data-field="REF x" data-ref="0000000A/opaque:2" contenteditable="false">r<b>es</b></span>"#,
+                r#"<span data-field="REF x" data-ref="0000000A/opaque:2">r<b>es</b></span>"#,
                 r#"<img src="assets/i1.png" data-ref="opaque:3"></p>"#
             ),
             None,

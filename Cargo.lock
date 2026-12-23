@@ -35,20 +35,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "difffuzz"
-version = "0.0.0"
-dependencies = [
- "gostd",
- "htmlx",
- "ooxml_tree",
- "ooxml_xmlscan",
- "opc",
- "parity",
- "xlsx_model",
- "xlsx_read",
-]
-
-[[package]]
 name = "docs"
 version = "0.0.0"
 dependencies = [
@@ -126,10 +112,13 @@ dependencies = [
 name = "docx_cli"
 version = "0.0.0"
 dependencies = [
+ "ascii",
  "cli",
  "docs",
  "docx_apply",
+ "docx_build",
  "docx_create",
+ "docx_html",
  "docx_integrity",
  "docx_math",
  "docx_model",
@@ -138,6 +127,7 @@ dependencies = [
  "docx_view",
  "godrive",
  "gostd",
+ "laws",
  "ooxml_tree",
  "opc",
 ]
@@ -268,6 +258,7 @@ dependencies = [
  "cli",
  "docx_model",
  "docx_revise",
+ "docx_span",
  "docx_view",
  "godrive",
  "gostd",
@@ -307,6 +298,7 @@ name = "docx_view"
 version = "0.0.0"
 dependencies = [
  "ascii",
+ "cli",
  "docx_edit",
  "docx_math",
  "docx_model",
@@ -316,8 +308,25 @@ dependencies = [
  "linkurl",
  "ooxml_ctypes",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "opc",
+]
+
+[[package]]
+name = "fuzz"
+version = "0.0.0"
+dependencies = [
+ "gostd",
+ "htmlx",
+ "linkurl",
+ "ooxml_tree",
+ "ooxml_xmlscan",
+ "opc",
+ "parity",
+ "render_ttf",
+ "xlsx_model",
+ "xlsx_read",
 ]
 
 [[package]]
@@ -988,6 +997,7 @@ dependencies = [
  "vsdx_doc",
  "vsdx_inherit",
  "vsdx_model",
+ "vsdx_text",
  "vsdx_view",
  "vsdx_vsd",
 ]
@@ -1006,6 +1016,7 @@ dependencies = [
 name = "vsdx_text"
 version = "0.0.0"
 dependencies = [
+ "cli",
  "godrive",
  "gostd",
  "htmlx",

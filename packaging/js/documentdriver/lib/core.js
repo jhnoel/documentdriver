@@ -89,7 +89,7 @@ export class Engine {
       refusal = JSON.parse(text(stderr));
     } catch { /* said below */ }
     if (!refusal?.errors?.length) throw new EngineFailure(`the program broke (exit code ${code}): ${text(stderr).slice(0, 4096)}`);
-    throw new EngineError(refusal.format, refusal.errors);
+    throw new EngineError(refusal.format, refusal.errors.map(spoken));
   }
 
   /**
@@ -189,7 +189,7 @@ export class BaseDocument {
   toJSON() { return { format: this.format, base: this.base, methods: "await document.save(path), document.toBytes()" }; }
 
   [Symbol.for("nodejs.util.inspect.custom")]() {
-    const methods = Object.getOwnPropertyNames(this.constructor.prototype).filter((name) => name !== "constructor");
+    const { methods } = /** @type {{ methods: string[] }} */ (/** @type {unknown} */ (this.constructor));
     return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
   }
 }
@@ -205,11 +205,17 @@ export class BaseDocument {
 export function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
+    static methods = ["save", "toBytes", "help", ...methods.filter(({ shape }) => !shape.startsWith("create")).map(({ name }) => name)];
     // Here too, so that a listing of the prototype's names shows them.
     /** @override @param {string | URL} path */
     save(path) { return super.save(path); }
     /** @override */
     toBytes() { return super.toBytes(); }
+    /** @param {any[]} given  Topics and options, as help() of the format takes them. */
+    help(...given) {
+      const options = isOptions(given.at(-1)) ? given.pop() : {};
+      return help(...given, { engine: this.engine, ...options });
+    }
   }
   /** @type {Record<string, Function>} */ const made = {};
   for (const spec of methods) {
@@ -330,12 +336,13 @@ async function baseOf(bytes) {
  */
 async function call(Document, spec, doc, given, { read, keep }) {
   /** @type {string} */ const format = Document.format;
+  given = byName(spec, given);
   // A place is short for an option, so the options may come in its stead.
   const last = spec.args.length - 1;
   if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
-  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
+  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name, (name) => instead(spec, name));
   if (given.length > spec.args.length + 1) throw new TypeError(`${spec.name} takes ${spec.args.length + 1} arguments at most`);
   const engine = doc?.engine ?? options.engine ?? defaultEngine();
   /** The bytes of another document: a Document of the format, or a source. @param {any} value */
@@ -388,10 +395,71 @@ async function call(Document, spec, doc, given, { read, keep }) {
   return { document: next, ...result, written };
 }
 
+/**
+ * The arguments of a call whose first, a text, may be among the options:
+ * under its name, or as at when it is an address.
+ * @param {MethodSpec} spec @param {any[]} given
+ */
+function byName(spec, given) {
+  const [name, kind, optional] = spec.args[0] ?? [];
+  if (!name || (kind !== "string" && kind !== "place") || !isOptions(given[0])) return given;
+  const [options, ...more] = given;
+  // An option may have the argument's name, and is then the option.
+  const key = [name, ...(name === "query" ? [] : ["at"])].find((k) => Object.hasOwn(options, k) && !spec.flags.some(([flag]) => flag === k));
+  if (key !== undefined) {
+    const { [key]: value, ...rest } = options;
+    return [value, rest, ...more];
+  }
+  if (kind === "place") return given;
+  if (optional) return [undefined, ...given];
+  throw new TypeError(`${spec.name} takes ${name} before the options: ${spec.name}(${name}, { ... })`);
+}
+
+/** What to do in place of an option a method has not, when that is known. @param {MethodSpec} spec @param {string} name */
+function instead(spec, name) {
+  const plain = name.replace(/[-_]/g, "").toLowerCase();
+  const same = spec.flags.find(([flag]) => flag.toLowerCase() === plain);
+  if (same) return `write ${same[0]}`;
+  const edits = spec.shape === "apply" || spec.shape === "create";
+  if (edits && /^(o|out|output)$/.test(plain)) return "the result's document has save(path)";
+  if (edits && plain === "dryrun") return `${spec.name}DryRun() makes no document`;
+  if (plain === "pretty") return "a result is an object: JSON.stringify(result, null, 1) prints it";
+  if (plain === "regex") return "it looks for the text as it is, not for a pattern";
+}
+
 /** Refuses a file name that is more than a name. @param {unknown} name */
 function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
+}
+
+/**
+ * An error of the program with its hint in the SDK's words: a call for a
+ * command line, an option for a flag.
+ * @param {Record<string, any>} error @returns {Record<string, any>}
+ */
+function spoken(error) {
+  if (typeof error.hint !== "string") return error;
+  const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
+  const hint = error.hint.replace(line, (/** @type {string[]} */ ...[, format, command, rest, topics]) => {
+    const words = rest.split(" ").slice(1);
+    // The document is what the method is called on.
+    const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
+    const options = words.flatMap((w, i) => {
+      if (!w.startsWith("--")) return [];
+      const value = words[i + 1];
+      return `${optionName(w)}: ${value && !/^[<-]/.test(value) ? `"${value}"` : "true"}`;
+    });
+    if (options.length) args.push(`{ ${options.join(", ")} }`);
+    const on = command === "help" || command === "create" ? format : "doc";
+    return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
+  });
+  return { ...error, hint: hint.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName) };
+}
+
+/** The option of a flag: --ignore-case is ignoreCase. @param {string} flag */
+function optionName(flag) {
+  return flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 }
 
 /** The JSON object of a result. @param {string | Uint8Array} bytes @returns {Record<string, any>} */
@@ -411,7 +479,7 @@ function bare(name, flag, value) {
 
 /** @param {string} name @param {unknown} value */
 function string(name, value) {
-  if (typeof value !== "string") throw new TypeError(`${name} is a string`);
+  if (typeof value !== "string") throw new TypeError(`${name} is a string${typeof value === "number" && name !== "query" ? `, not ${value}: read() shows the addresses` : ""}`);
   // It would end the argument there.
   if (value.includes("\0")) throw new TypeError(`${name} has a NUL character`);
   return value;
@@ -571,10 +639,10 @@ function defined(o) {
   return /** @type {any} */ (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
 }
 
-/** Refuses a name that is no option, which would otherwise do nothing. @param {any} options @param {string[]} names @param {string} what */
-function checkOptions(options, names, what) {
+/** Refuses a name that is no option, which would otherwise do nothing. @param {any} options @param {string[]} names @param {string} what @param {(name: string) => string | undefined} [advice] */
+function checkOptions(options, names, what, advice) {
   if (options === null || typeof options !== "object") throw new TypeError(`the options of ${what} are an object`);
   for (const name of Object.keys(options)) {
-    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}; it has ${names.join(", ")}`);
+    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}: ${advice?.(name) ?? `it has ${names.join(", ")}`}`);
   }
 }

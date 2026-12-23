@@ -41,6 +41,9 @@ pub struct App {
     /// When set, returns the names of the operations, for the hint when a
     /// topic is none of them.
     pub ops: Option<fn() -> Vec<&'static str>>,
+    /// When set, returns the reference of the operations, for the hint when
+    /// a topic is a field of some.
+    pub op_docs: Option<fn() -> Vec<OpDoc>>,
     /// When set, runs the hidden debug command, whose output is outside the
     /// contract.
     pub debug: Option<DebugCommand>,
@@ -50,6 +53,12 @@ impl App {
     /// Returns the named command, or None when the app has none.
     pub(crate) fn command(&self, name: &str) -> Option<&Command> {
         self.commands.iter().find(|c| c.name == name)
+    }
+
+    /// The names of the commands that help lists.
+    pub(crate) fn command_names(&self) -> Vec<&str> {
+        let listed = self.commands.iter().filter(|c| !c.hidden);
+        listed.map(|c| c.name.as_str()).collect()
     }
 
     /// The top-level help.
@@ -91,17 +100,19 @@ impl App {
             return Ok(text);
         }
         let names = self.ops.map_or_else(Vec::new, |f| f());
-        let hint = if near(topic, &names).is_empty() {
-            let commands = self.commands.iter().map(|c| &c.name);
-            let names = self.topics.keys().chain(commands).map(String::as_str);
-            let names: Vec<&str> = names.collect();
-            format!(
-                "{}run `{}`",
-                did_you_mean(topic, &names),
-                spell(&self.tool, "help")
-            )
-        } else {
+        let docs = self.op_docs.map_or_else(Vec::new, |f| f());
+        let hint = if !near(topic, &names).is_empty() {
             ops_hint(&self.tool, topic, &names)
+        } else if let Some(hint) = field_hint(&self.tool, topic, &docs) {
+            hint
+        } else {
+            let mut names = self.command_names();
+            names.extend(self.topics.keys().map(String::as_str));
+            let ask = did_you_mean(topic, &names);
+            let field = near_field(topic, &docs).filter(|_| ask.is_empty());
+            field
+                .and_then(|name| field_hint(&self.tool, name, &docs))
+                .unwrap_or_else(|| format!("{ask}run `{}`", spell(&self.tool, "help")))
         };
         Err(err!(CODE_USAGE, "", "no help for {}", q(topic)).with_hint(hint))
     }
@@ -177,7 +188,8 @@ impl App {
         }
         let Some(c) = self.command(first) else {
             let use_ = self.instead.iter().find(|(name, _)| name == first);
-            let hint = use_.map_or(hint, |(_, text)| text.clone());
+            let ask = did_you_mean(first, &self.command_names());
+            let hint = use_.map_or(ask + &hint, |(_, text)| text.clone());
             return Err(err!(CODE_USAGE, "", "{} has no command {first}", self.tool)
                 .with_hint(hint)
                 .into());

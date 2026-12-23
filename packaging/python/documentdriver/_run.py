@@ -16,7 +16,7 @@ import threading
 import time
 import weakref
 from types import TracebackType
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Type, Union
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Type, Union
 
 from ._build import COMMANDS, TOOLS, format_name
 
@@ -168,8 +168,12 @@ def _error_class(code: Any) -> Type[EngineError]:
     return errors.BY_CODE.get(code, EngineError) if isinstance(code, str) else EngineError
 
 
-def _failure(tool: Optional[str], code: int, stderr: bytes) -> Exception:
-    """The exception for a non-zero exit: an EngineError when stderr is the contract's errors object."""
+def _failure(tool: Optional[str], code: int, stderr: bytes,
+             say: Callable[[List[Dict[str, Any]]], List[Dict[str, Any]]] = list) -> Exception:
+    """The exception for a non-zero exit: an EngineError when stderr is the contract's errors object.
+
+    say gives the errors as the caller's API words them.
+    """
     snippet = stderr.decode("utf-8", "replace")[:300]
     if code in (1, 2):
         try:
@@ -179,7 +183,7 @@ def _failure(tool: Optional[str], code: int, stderr: bytes) -> Exception:
         errors = payload.get("errors") if isinstance(payload, dict) else None
         if (isinstance(errors, list) and errors
                 and isinstance(payload, dict) and all(isinstance(e, dict) and "code" in e and "message" in e for e in errors)):
-            return _error_class(errors[0]["code"])(tool or payload.get("format"), errors, code)
+            return _error_class(errors[0]["code"])(tool or payload.get("format"), say(errors), code)
     return EngineFailure("%s: exit %d: %s" % (_label(tool), code, snippet))
 
 

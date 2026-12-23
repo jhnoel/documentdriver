@@ -14,6 +14,7 @@ func findCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "find",
 		Args:    []string{"deck.pptx", "query"},
+		ArgHint: "the query is the text to look for: `" + cli.Spell("pptx", "find <file> <text>") + "`",
 		JSON:    true,
 		Summary: "list the shapes, table cells and speaker notes whose text contains the query",
 		Flags: []cli.Flag{

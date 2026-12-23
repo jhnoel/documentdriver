@@ -48,6 +48,7 @@ mod table;
 mod table_css;
 mod table_css_refused;
 mod table_place;
+mod table_properties;
 
 pub use blocks::*;
 pub use check::*;
@@ -73,3 +74,4 @@ pub use table::*;
 pub use table_css::*;
 pub(crate) use table_css_refused::*;
 pub use table_place::*;
+pub use table_properties::*;

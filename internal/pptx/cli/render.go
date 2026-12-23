@@ -9,6 +9,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/opc"
+	"github.com/jhnoel/documentdriver/internal/pptx/model"
 	"github.com/jhnoel/documentdriver/internal/pptx/render"
 	sharedrender "github.com/jhnoel/documentdriver/internal/render"
 )
@@ -43,7 +44,12 @@ func runRender(p *cli.Parsed, stdout io.Writer) error {
 	deck, slide, out := p.Args[0], p.Get("slide"), p.Get("out")
 	switch {
 	case slide == "":
-		return cli.Errorf(cli.CodeUsage, "--slide", "render needs --slide")
+		err := cli.Errorf(cli.CodeUsage, "--slide", "render needs --slide")
+		if p, d, openErr := model.Open(deck); openErr == nil {
+			defer p.Close()
+			err.Hint = slidesHint(d)
+		}
+		return err
 	case out == "":
 		return cli.Errorf(cli.CodeUsage, "--out", "render needs -o, the PNG to write")
 	}

@@ -16,6 +16,7 @@ func mediaCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "media",
 		Args:    []string{"drawing.vsdx", "address"},
+		ArgHint: "`" + cli.Spell("vsdx", "read <file> <pageN>") + "` shows the address of each object of a page",
 		JSON:    true,
 		Summary: "write the bytes of one image to a file",
 		Flags:   []cli.Flag{cli.RequiredOutFlag()},

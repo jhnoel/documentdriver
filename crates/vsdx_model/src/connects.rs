@@ -147,7 +147,7 @@ pub(crate) fn link_connects(
         } else {
             ("to", "to_glue")
         };
-        {
+        let at = {
             let mut conns = p.connections.borrow_mut();
             let at = *index.entry(cr.from_id).or_insert_with(|| {
                 conns.push(Connection {
@@ -167,7 +167,8 @@ pub(crate) fn link_connects(
             if let Some(to) = to {
                 conn_end.clone_from(&to.obj.id);
             }
-        }
+            at
+        };
         let Some(to) = to else {
             p.hazards.borrow_mut().push(Hazard {
                 kind: "dangling_glue".into(),
@@ -180,7 +181,10 @@ pub(crate) fn link_connects(
             });
             continue;
         };
-        if let Some((reason, detail)) = l.stale(&cr, from, begin, to) {
+        let stale = l.stale(&cr, from, begin, to);
+        p.connections.borrow_mut()[at].at_glue[usize::from(!begin)] =
+            stale.as_ref().map(Option::is_none);
+        if let Some((reason, detail)) = stale.flatten() {
             p.hazards.borrow_mut().push(Hazard {
                 kind: "stale_connector".into(),
                 at: from.obj.id.clone(),
@@ -224,7 +228,8 @@ impl Linker<'_> {
     /// when its begin (begin true, which "from") or end (which "to") is
     /// farther than place.GlueTolerance from its point-glue site or outside
     /// its whole-shape target's box. An end or site that cannot be derived
-    /// is left unreported: staleness is unknown, not false. The end, the
+    /// gives None: staleness is unknown, not false. Some(None) is an end
+    /// that is where its glue puts it. The end, the
     /// target's box and its sites are read from the objects the walk
     /// already derived (From, To, Box, Sites, computed from the same
     /// cells in the same frame); only when a value was not derived there
@@ -237,7 +242,7 @@ impl Linker<'_> {
         from: &Placed,
         begin: bool,
         to: &Placed,
-    ) -> Option<(&'static str, String)> {
+    ) -> Option<Option<(&'static str, String)>> {
         let end = self.end_of(cr.from_id, from, begin)?;
         if cr.to_cell == vsdx_vsd::TO_CELL_PIN {
             let b = self.box_of(cr.to_id, to)?;
@@ -252,17 +257,19 @@ impl Linker<'_> {
                 }
             };
             let d = hypot(outside(local.x, b.w), outside(local.y, b.h));
-            return (d > vsdx_place::GLUE_TOLERANCE).then(|| {
+            return Some((d > vsdx_place::GLUE_TOLERANCE).then(|| {
                 (
                     "whole_shape_glue",
                     format!("{} pt outside shape", geom::format_num(d)),
                 )
-            });
+            }));
         }
         let site = self.site_point(cr.to_id, to, site_number(&cr.to_cell)?)?;
         let d = hypot(end.x - site.x, end.y - site.y);
-        (d > vsdx_place::GLUE_TOLERANCE)
-            .then(|| ("off_site", format!("{} pt from site", geom::format_num(d))))
+        Some(
+            (d > vsdx_place::GLUE_TOLERANCE)
+                .then(|| ("off_site", format!("{} pt from site", geom::format_num(d)))),
+        )
     }
 
     /// endOf returns the connector's begin (begin true) or end view point:

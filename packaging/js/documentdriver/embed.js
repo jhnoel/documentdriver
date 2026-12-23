@@ -177,7 +177,7 @@ class Engine {
       refusal = JSON.parse(text(stderr));
     } catch { }
     if (!refusal?.errors?.length) throw new EngineFailure(`the program broke (exit code ${code}): ${text(stderr).slice(0, 4096)}`);
-    throw new EngineError(refusal.format, refusal.errors);
+    throw new EngineError(refusal.format, refusal.errors.map(spoken));
   }
   async run({ args, stdin = "", files = [], out = false, binary = false, max = Infinity, timeout = Infinity }, options = {}) {
     checkOptions(options, ["signal"], "run");
@@ -239,15 +239,20 @@ class BaseDocument {
   }
   toJSON() { return { format: this.format, base: this.base, methods: "await document.save(path), document.toBytes()" }; }
   [Symbol.for("nodejs.util.inspect.custom")]() {
-    const methods = Object.getOwnPropertyNames(this.constructor.prototype).filter((name) => name !== "constructor");
+    const { methods } = ((this.constructor));
     return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
   }
 }
 function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
+    static methods = ["save", "toBytes", "help", ...methods.filter(({ shape }) => !shape.startsWith("create")).map(({ name }) => name)];
     save(path) { return super.save(path); }
     toBytes() { return super.toBytes(); }
+    help(...given) {
+      const options = isOptions(given.at(-1)) ? given.pop() : {};
+      return help(...given, { engine: this.engine, ...options });
+    }
   }
   const made = {};
   for (const spec of methods) {
@@ -336,11 +341,12 @@ async function baseOf(bytes) {
 }
 async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
+  given = byName(spec, given);
   const last = spec.args.length - 1;
   if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
-  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
+  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name, (name) => instead(spec, name));
   if (given.length > spec.args.length + 1) throw new TypeError(`${spec.name} takes ${spec.args.length + 1} arguments at most`);
   const engine = doc?.engine ?? options.engine ?? defaultEngine();
   const other = async (value) => {
@@ -389,9 +395,52 @@ async function call(Document, spec, doc, given, { read, keep }) {
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes((doc)), doc?.base);
   return { document: next, ...result, written };
 }
+function byName(spec, given) {
+  const [name, kind, optional] = spec.args[0] ?? [];
+  if (!name || (kind !== "string" && kind !== "place") || !isOptions(given[0])) return given;
+  const [options, ...more] = given;
+  const key = [name, ...(name === "query" ? [] : ["at"])].find((k) => Object.hasOwn(options, k) && !spec.flags.some(([flag]) => flag === k));
+  if (key !== undefined) {
+    const { [key]: value, ...rest } = options;
+    return [value, rest, ...more];
+  }
+  if (kind === "place") return given;
+  if (optional) return [undefined, ...given];
+  throw new TypeError(`${spec.name} takes ${name} before the options: ${spec.name}(${name}, { ... })`);
+}
+function instead(spec, name) {
+  const plain = name.replace(/[-_]/g, "").toLowerCase();
+  const same = spec.flags.find(([flag]) => flag.toLowerCase() === plain);
+  if (same) return `write ${same[0]}`;
+  const edits = spec.shape === "apply" || spec.shape === "create";
+  if (edits && /^(o|out|output)$/.test(plain)) return "the result's document has save(path)";
+  if (edits && plain === "dryrun") return `${spec.name}DryRun() makes no document`;
+  if (plain === "pretty") return "a result is an object: JSON.stringify(result, null, 1) prints it";
+  if (plain === "regex") return "it looks for the text as it is, not for a pattern";
+}
 function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
+}
+function spoken(error) {
+  if (typeof error.hint !== "string") return error;
+  const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
+  const hint = error.hint.replace(line, (...[, format, command, rest, topics]) => {
+    const words = rest.split(" ").slice(1);
+    const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
+    const options = words.flatMap((w, i) => {
+      if (!w.startsWith("--")) return [];
+      const value = words[i + 1];
+      return `${optionName(w)}: ${value && !/^[<-]/.test(value) ? `"${value}"` : "true"}`;
+    });
+    if (options.length) args.push(`{ ${options.join(", ")} }`);
+    const on = command === "help" || command === "create" ? format : "doc";
+    return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
+  });
+  return { ...error, hint: hint.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName) };
+}
+function optionName(flag) {
+  return flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 }
 function parse(bytes) {
   try {
@@ -405,7 +454,7 @@ function bare(name, flag, value) {
   return `--${flag}`;
 }
 function string(name, value) {
-  if (typeof value !== "string") throw new TypeError(`${name} is a string`);
+  if (typeof value !== "string") throw new TypeError(`${name} is a string${typeof value === "number" && name !== "query" ? `, not ${value}: read() shows the addresses` : ""}`);
   if (value.includes("\0")) throw new TypeError(`${name} has a NUL character`);
   return value;
 }
@@ -521,10 +570,10 @@ function isOptions(v) {
 function defined(o) {
   return (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
 }
-function checkOptions(options, names, what) {
+function checkOptions(options, names, what, advice) {
   if (options === null || typeof options !== "object") throw new TypeError(`the options of ${what} are an object`);
   for (const name of Object.keys(options)) {
-    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}; it has ${names.join(", ")}`);
+    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}: ${advice?.(name) ?? `it has ${names.join(", ")}`}`);
   }
 }
 const released = new WeakSet();
@@ -551,57 +600,176 @@ async function release(v) {
   }
 }
 const docx = Object.freeze(defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]],
-    help: `doc.read({ kind?, view? })
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
+    help: `doc.read({ kind?, view?, limit? })
 
 Show the document, or one kind of thing in it.
 
 Returns the document as JSON: markup (HTML, with each paragraph's address in
 its id), and the tables, sections, styles, equations and comments the markup
 refers to. \`kind\` lists one kind of thing instead: comments, revisions,
-bookmarks, styles or assets. Every result starts with base, the file's hash,
-and has notes: the parts that could not be read. Read never writes.
+bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or the
 header, footer or note) that holds it, each with its id. data-box is the
 placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in
-document order, then those of text boxes, headers, footers, footnotes and
-endnotes, in find's order. sections carries page layout. A story with
-explicit=false is inherited. same_as_row points to an earlier row layout in
-this table (1-based). Each row retains its own text and addresses in markup. A
-cell's properties are inline or a zero-based index into cell_properties. HTML
-retains direct formatting and names paragraph and character styles with
-data-style. \`kind: "styles"\` lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character styles
+with data-style. A header, footer or note paragraph whose id the file does not
+store has none. A text box Word stores in two forms is shown once; a note says
+where the two read differently.
+
+\`limit\` n keeps the first n paragraphs of the markup, headers and table cells
+counted, and the tables, equations, selections, images and comments that
+belong to them; sections and styles are the whole document's. With another
+\`kind\` it keeps the first n entries.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
 lists the parts.
+
+result (a key with nothing to say is left out):
+  base                      the file's hash, for a plan's base
+  kind, view                document, and the \`view\` shown
+  markup                    the document as HTML (content_type,
+                            projection_version: its form)
+  properties                the document's properties the file stores (title,
+                            creator, ...), as document.set_properties takes
+                            them
+  tables[]                  id; grid_twips, the column widths in twips;
+                            properties; rows[]
+  tables[].rows[]           properties, cells[]; or same_as_row alone, the
+                            number of an earlier row of this table with the
+                            same layout
+  tables[].rows[].cells[]   grid_column, its first grid column from 1;
+                            grid_span, when over 1; vertical_merge, restart or
+                            continue; logical, false for a cell merged into the
+                            one above; properties
+  properties (of a table, row or cell)
+                            the stored properties by their OOXML names in
+                            snake_case, with their attributes as stored (sz in
+                            eighths of a point), enumerated values in
+                            snake_case and colours as #RRGGBB:
+                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
+                            of a cell also an index from 0 into cell_properties
+  cell_properties[]         properties several cells share
+  sections[]                id; index, from 1; final; implicit, when the file
+                            stores no properties for it; boundary_after, the
+                            paragraph that ends it; paragraph_start,
+                            paragraph_end, its body paragraphs, from 0, the end
+                            not in it
+  sections[].page_size      w and h in points; orient
+  sections[].margins        top, right, bottom, left, header, footer, gutter,
+                            in points
+  sections[].columns        num; space, in points; sep; equal_width;
+                            definitions[]: width and spacing of each column, in
+                            points
+  sections[]                break_type (next_page, continuous, even_page,
+                            odd_page, next_column); first_page; page_numbering:
+                            fmt, start
+  sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
+                            (default, first, even), part, and explicit, false
+                            for one inherited
+  styles, default_style     the styles the markup names and the default, by id,
+                            each its resolved CSS
+  other_styles[]            the ids of the others; \`kind: "styles"\` describes them
+  equations[]               id; at, its paragraph; display, true for a block;
+                            editable, whether equation.replace takes it
+  comments[]                the threads, as \`kind: "comments"\` lists them
+  assets[]                  the images: url, as the markup's src; asset_url;
+                            mime; size; parts
+  selections.paragraphs[]   [at, text]: the paragraphs whose text may read
+                            differently in the markup (tracked changes,
+                            placeholders, notes), with the text select matches
+  selection_space           view, final: selections and anchors count the text
+                            with tracked changes accepted; offset_unit,
+                            unicode_scalar
+  id_repairs_needed         how many paragraphs have an id the file does not
+                            store yet; the first apply stores them
+  truncated.after           the last paragraph with an address, or the last
+                            entry of another \`kind\`, when \`limit\` cut the
+                            result
+  notes[]                   at, reason: each thing left out or not read
+
+result with another \`kind\` (and base, kind, notes):
+  comments[]                id; status, open or resolved; root and replies[],
+                            each author, date, text and the stored para_id and
+                            durable_id, a reply also id
+  comments[].anchor.ranges[]
+                            the text the thread is on: at, select and
+                            occurrence as a plan takes them; start and end, for
+                            reading only; marked_text, when the marked text
+                            holds deleted text
+  revisions[]               in the order body, headers and footers, notes: id;
+                            kind, the element's name (ins, del, moveFrom,
+                            moveTo, rPrChange, pPrChange, sectPrChange,
+                            tblPrChange, trPrChange, tcPrChange, cellIns,
+                            cellDel, cellMerge, ...); author; date; text;
+                            paragraph_index, from 0 in its part
+  revisions[].at            the table, row, cell or section a change of one is
+                            on
+  revisions[].paragraph     the id of the paragraph of a change in a text box,
+                            header, footer or note
+  revisions[].part          the part, when not the main one
+  revisions[].locator       where in the paragraph: p2:0-5, or what of it
+                            changed (numbering)
+  bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
+                            start and end, paragraph ids; text, at most 200
+                            characters; part
+  styles[]                  id; type; name; based_on; next; default, when it
+                            is; css, resolved, of a paragraph or character
+                            style
+  assets[]                  url; mime; size; parts; data_url, the image's bytes
 
 options:
   kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
       "assets" - what to list (default document)
   view: "markup" | "final" | "original" - the text with tracked changes
       shown (markup, the default), accepted (final) or rejected (original)
+  limit: number - at most n paragraphs of the document, or entries of
+      another \`kind\` (default 0, no limit)
 ` },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]],
-    help: `doc.find(query, { ignoreCase?, view? })
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, limit? })
 
 List the paragraphs whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when
-different, selectable_text. Use selectable_text when present (even if empty),
-otherwise text, for select. The empty query matches every paragraph. Body
-matches come first, then those of its text boxes, then headers and footers,
-then footnotes and endnotes; those have "story" (text_box, header, footer,
-footnote, endnote) and no index.
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at
+0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a ruby, a field, a drawing, a note, a content_control or alternate_content
+(stored in several forms), crosses the edge of a comment or of a text
+direction, or is unreadable, in content no operation edits. With
+"change_mode": "direct" text in a tracked change or a comment is refused too.
+Matches in the body come first and have index, the paragraph's place in it;
+then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section order;
+notes those the text refers to, in that order. Comments are not searched. In
+text an equation, image or other object is one character, U+FFFC, and its own
+content is not searched; a text.replace across one keeps that character in
+with. The empty query matches every paragraph with text.
+
+result:
+  base                      the file's hash
+  matches[].at              the paragraph's address
+  matches[].text            its whole text
+  matches[].index           a body paragraph's place, from 1
+  matches[].story           of any other paragraph: text_box, header, footer,
+                            footnote or endnote
+  matches[].not_replaceable
+                            why text.replace would refuse the match
+  truncated.after           the last at, when \`limit\` cut the search
+  notes[]                   at, reason: each thing not searched
 
 options:
-  ignoreCase: boolean - match letters of either case
-  view: "markup" | "final" | "original" - the text to search (default
-      markup)
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -672,14 +840,20 @@ Checks what apply would do and makes no document. See help("apply").
 Show what turns one document into the other.
 
 Compares two documents and returns what turns the first into the second, in
-the edit result's fields: base and other (the two files' hashes), every unit
-new or changed in other as \`read()\` shows it there, the paragraphs and comment
-threads of the first that other lacks (deleted), the parts that differ
-(parts), and how many paragraphs, tables, sections, comment threads and parts
-are the same (unchanged). Paragraphs are matched by address: the copy apply
-writes keeps them, and so does Word, so diff of a document and its edited copy
-lists exactly what changed. A paragraph that only gained its address counts as
-unchanged. diff never writes.
+the edit result's fields. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word, so
+diff of a document and its edited copy lists exactly what changed. A paragraph
+that only gained its address counts as unchanged. diff never writes.
+
+result:
+  base, other               the two files' hashes
+  changed[]                 every unit of other that is new or not as in the
+                            first, as read shows it: a paragraph id and html,
+                            tables, sections and comments as in read
+  deleted[]                 the paragraphs and comment threads other lacks
+  parts[]                   the parts that differ, and those only one file has
+  unchanged                 how many paragraphs, tables, sections, comments and
+                            parts are the same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -704,7 +878,20 @@ more of it than the original. That is the rule apply refuses an edit by;
 validate reports old faults too, so that a document edited by other means,
 such as its XML by hand, can be repaired there.
 
-A file that is not valid is no error: the result says so.
+A file that is not valid is no error: the result says so. A file that is not a
+package at all is a finding too.
+
+result:
+  base                      the file's hash
+  valid                     true when there is no finding
+  findings[].part           the part; empty for the package as a whole
+  findings[].message        what is wrong
+  findings[].count          how often it occurs in the part
+  findings[].at[]           up to five places: element (empty for XML that does
+                            not parse) and offset, in bytes; none for a fault
+                            of a whole part or the package
+  findings[].new            with \`against\`: true when the file has more of it
+                            than the original
 
 options:
   against: Document | Source - mark the faults the file has more of than
@@ -715,17 +902,24 @@ options:
 
 List the parts, or get the XML of a part or a paragraph.
 
-Without an argument, lists the package's parts as JSON text: name, content
-type and size in bytes. With a part's name (/word/document.xml), returns the
-part's bytes exactly as the file holds them. With a paragraph's address, the
-id \`read()\` shows in the main document, a header, a footer or a note
-(02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
-paragraph whose address the file does not hold yet is shown without
-w14:paraId; the tool writes it on the first save.
+Without an argument, lists the package's parts as JSON text: the result below.
+With a part's name (/word/document.xml; the slash may be left out, case is
+ignored), returns the part's bytes exactly as the file holds them. With a
+paragraph's address, the id \`read()\` shows in the main document, a header, a
+footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
+part writes it. A paragraph whose address the file does not hold yet is shown
+without w14:paraId; the tool writes it on the first save. The namespaces its
+prefixes stand for are declared on the part's root, not here.
 
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
 the file. The output is the XML itself, not JSON.
+
+result with the file alone:
+  base                      the file's hash
+  parts[].name              with its leading slash
+  parts[].content_type      empty when the package gives none
+  parts[].size              in bytes
 ` },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xmlBytes(partOrAddress?)
@@ -795,7 +989,7 @@ refused):
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
                            also gives
-  html@data-level          a level that is not 0 to 8
+  html@data-level          a level that is not 1 to 9
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
@@ -837,10 +1031,10 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
 
@@ -850,8 +1044,8 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ kind?, view? }) - Show the document, or one kind of thing in it
-  doc.find(query, { ignoreCase?, view? }) - List the paragraphs whose text contains the query
+  doc.read({ kind?, view?, limit? }) - Show the document, or one kind of thing in it
+  doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
@@ -1173,8 +1367,38 @@ background, size, orientation, object count) and the masters. With \`page\`,
 returns the page's objects in paint order (first is bottom) with their
 effective values after master and style inheritance, the glue between them
 (connections), its layers and hazards. Lengths are points on a page whose
-origin is the top-left corner, y down, unless \`units: "in"\`. Every result
-starts with base, the file's hash, and has notes.
+origin is the top-left corner, y down, unless \`units: "in"\`; on a page with a
+drawing scale they are shown as stored, with a note. Every result starts with
+base, the file's hash, and has notes. Legacy .vsd, .vdx and .vsx files are
+refused. A page or master that cannot be read is a note in the list, and
+unreadable_target when it is asked for.
+
+The list: pages, each {id, name, background, background_page, size,
+orientation, print_orientation, objects}; masters, each {id, name, name_u,
+hidden, objects}; properties; hazards (stale_values, when Visio is to
+recalculate the drawing). orientation is left out for a square page;
+print_orientation is the printer's and may differ. A stencil has masters and
+no pages. A second page or shape that has the ID of another is page0~2,
+page0/s5~2; a background_page that is not there is #7.
+
+A page: page, name, units, size, orientation, layers, objects, connections,
+hazards. An object has
+  id, kind (shape, connector, group, picture, other), type (of other),
+  name, name_u, master, parent, hidden
+  box, rot, flip_h, flip_v; geom, closed, points, paths
+  from, to, from_glue, to_glue, from_side, to_side: a connector's ends,
+    what each is glued to and on which side; glued: its other glue
+  fill, line, shadow, text_block, html, text
+  image, media {type, bytes, sha256, px}, crop: a picture's
+  props [{id, label, type, value, format, unit, hidden, linked}],
+  hyperlinks, layers
+  omitted: what could not be derived, each {prop, reason}
+Each is there only when it has something to say, in the form a plan takes it
+(help object.set). from_glue also shows glue a plan cannot write:
+s12@Geometry1.X2, and #12 for a shape that is not there. Objects of a
+background page are shown with that page only. \`detail: "sites"\` adds sites;
+\`detail: "full"\` adds origins (each value local, inherited, master, style or
+theme), z, and cells {n, v, u, f}, the stored ones.
 
 With \`readSvg()\` (and \`page\` or \`master\`) it writes the page as a
 self-contained SVG in points instead (the drawing view, the one render
@@ -1189,7 +1413,11 @@ data-notes lists what was left out or approximated, as read's notes do. Text
 is wrapped with estimated widths (Carlito, Liberation Sans and Liberation
 Serif metrics, matching Calibri, Arial and Times New Roman), so a line may
 break a word early or late in another viewer. \`ids\` and \`region\` keep objects
-as they do for JSON; \`detail\` and \`units\` do not apply.
+as they do for JSON; \`detail\` and \`units\` are refused. The marks of an object
+carry data-role: fill, pattern-bg, pattern, line, arrowhead (with data-arrow),
+text, picture or shadow; the root has data-base, data-page and data-units.
+Objects on a hidden layer are not drawn, and the colours of layers are not
+applied.
 
 The drawing's limits:
   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
@@ -1225,8 +1453,15 @@ List the shapes and shape data whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per shape whose text, or shape
 data row whose value, contains the query, as {"at", "text"}. A shape that
-shows its master's text matches on it. A cut search has truncated.after, the
-last match returned.
+shows its master's text matches on it. text.replace at that address takes the
+query, spelled as text shows it, as select. After "Q3 plan" is found at
+page0/s5:
+  {"ops": [{"op": "text.replace", "at": "page0/s5", "select": "Q3 plan", "with": "Q4 plan"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a field, a line_break or a paragraph_break, or is the text of a container (a
+list or a callout too), a picture or an object of kind other, or is shape_data
+(prop.set writes that). A cut search has truncated.after, the last match
+returned.
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -1258,8 +1493,9 @@ The result's content is the file made.
 Gives the bytes of one image as the result's content, beside {"base", "image",
 "type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
 part as read shows it in image (/visio/media/image1.png); anything else is
-not_found. It is the only way vsdx gives out image bytes: read never inlines
-them.
+not_found, and a picture whose image is missing or cannot be read
+unreadable_target. It is the only way vsdx gives out image bytes: read never
+inlines them.
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -1274,23 +1510,48 @@ changed object as \`read()\` shows it, deleted addresses, the hazards on the
 drawing after the plan (new marks those the plan introduced), the parts
 touched and unchanged ({"parts": n}, the parts that are as they were).
 \`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
-nothing.
+nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
+read only.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash \`read()\` shows: the plan is refused if
 the drawing has changed), units (pt, the default, or in).
 
-A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
-causes and a "detail" to read, whose wording may change. at is an address, a
-part name or "document"; new is true when the plan made the hazard, false when
-the input had it. read lists those marked (read) too, without new.
-  stale_values     at "document": stored results of formulas may be out of
-                   date until Office opens the file and recalculates
+For every operation:
+  - $name takes what follows the address it stands for: $r/prop:Cost,
+    $r/field:1, $p/s5, $r:2.
+  - A value equal to what read shows writes nothing, also where a new
+    value would be refused.
+  - A coordinate or distance beyond 1e300 is invalid_operation.
+  - What its help lists under refuses is operation_failed, at the
+    operation or the field, unless the line says otherwise. For a cell
+    bound to a formula, detail lists each one, as Width
+    F=User.DefaultWidth.
+
+In the result a changed page is its entry in read's summary, and a shape data
+row its entry in props. units is there when the plan sets it. A hazard is
+{"kind", "at", "new"}, with a "reason" where the kind has several causes and a
+"detail" to read, whose wording may change. at is an address, a part name or
+"document"; new is true when the plan made the hazard, false when the input
+had it. read lists those marked (read) too, without new.
+  stale_values     (read) at "document": stored results of formulas and
+                   connector routes may be out of date until Visio opens the
+                   file and recalculates
   stale_connector  (read) a connector's end is glued to a shape but is not at
                    the place it is glued to
-                   off_site          the end is away from its connection point
-                   whole_shape_glue  it is glued to the whole shape and lies
-                                     outside it
+                   off_site               the end is away from its connection
+                                          point
+                   whole_shape_glue       it is glued to the whole shape and
+                                          lies outside it
+                   route_geometry         the shape moved, and the connector
+                                          is not a straight line
+                   formula_not_evaluated  the shape moved, and the end is
+                                          computed by a formula that is not
+                                          evaluated
+                   target_moved           it is glued to a connector, which
+                                          moved
+                   site_not_derived       the shape moved, and where on it the
+                                          end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
   off_page         (read) an object lies wholly outside its page
   dead_reference   a formula, a link or a form control still names a shape,
@@ -1329,7 +1590,9 @@ The result's document is the new one.
 Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
 masters, and applies the plan to it when one is given. Returns dry_run and
 new_base, and with a plan its aliases, changed, deleted, hazards and parts,
-and units when the plan sets it. The plan must not have base.
+and units when the plan sets it. The plan must not have base. The page is
+page0; object.add with a master is not_found until there is one, which only a
+drawing that has masters can give.
 
 options:
   files: { [name]: source } - The files the input names, by plain file
@@ -1356,8 +1619,8 @@ the result's renderer says which one did:
                LibreOffice 26.2: it draws a shape's whole text in the
                formatting of its last run (Visio-written text too), so a
                label with mixed sizes or bold words shows one style; it
-               honours text_block box, angle, valign and margins, but
-               draws a background only behind the letters (no margins)
+               honours text_block box, angle, valign and insets, but
+               draws a background only behind the letters (no insets)
                and opaque (no transparency).
   svg          the drawing \`readSvg()\` writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
@@ -1374,6 +1637,11 @@ place, and a PDF rasteriser is on PATH) and svg otherwise; libreoffice without
 LibreOffice is operation_failed. Either picture is for checking, not proof of
 what Visio draws. Overlays come from the read model, in the page's
 coordinates.
+
+The result: saved, px [width, height] in pixels, size [width, height] in
+points, scale, hidden, key [{n, id}] (the number each marked object has in the
+picture), renderer, notes [{at, reason}] (what svg left out; always empty for
+libreoffice).
 
 options:
   page: string - the page (required)
@@ -1429,6 +1697,7 @@ method and its options.
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
   ["documentdriver vsdx read", "`read()`"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
+  ["read --detail sites", "`read({ detail: \"sites\" })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   validate: "the notes of `read()` say what of the file cannot be read",
@@ -1500,9 +1769,9 @@ options:
       filling a rectangle once, in groups (cells are then not in row order)
   limit: number - at most n cells, cut at a whole row (default 10000; 0 is
       no limit)
-  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
-      list (default workbook; comments: every cell comment, with \`sheet\` one
-      sheet's; names, tables and styles are not yet supported)
+  kind: "workbook" | "comments" - what to list (default workbook, with its
+      names and tables; comments: every cell comment, with \`sheet\` one
+      sheet's)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
       cells' formats in range.format's fields, and columns and rows, the
       widths and heights set by hand

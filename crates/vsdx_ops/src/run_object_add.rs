@@ -1078,7 +1078,7 @@ impl ObjectAddSpec {
                 && !line.none
             {
                 shape.line_hex = line.color.clone();
-                if let Some(w) = line.w {
+                if let Some(w) = line.width {
                     shape.line_weight = w * scale / vsdx_vsd::POINTS_PER_INCH as f64;
                 }
             }
@@ -1409,10 +1409,10 @@ fn stale_ends(addr: &str, route: bool, begin: bool, end: bool) -> String {
         parts.push(format!("{addr} route"));
     }
     if begin {
-        parts.push(format!("{addr} begin left stale (stale_connector)"));
+        parts.push(format!("{addr} begin"));
     }
     if end {
-        parts.push(format!("{addr} end left stale (stale_connector)"));
+        parts.push(format!("{addr} end"));
     }
     parts.join("; ")
 }
@@ -1952,7 +1952,7 @@ pub(crate) fn add_paint(
             if !line.color.is_empty() && !emitted {
                 cells.push(cell(vsdx_vsd::CELL_LINE_COLOR, &line.color));
             }
-            if let Some(w) = line.w
+            if let Some(w) = line.width
                 && !emitted
             {
                 cells.push(cell(

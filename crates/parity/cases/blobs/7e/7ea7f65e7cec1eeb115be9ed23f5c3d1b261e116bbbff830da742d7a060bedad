@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","message":"no help for \"-h\"","hint":"flip_h is a field of object.add, object.set: run `documentdriver pptx help <operation>`"},{"code":"usage","message":"no help for \"--bogus\"","hint":"run `documentdriver pptx help`"}]}

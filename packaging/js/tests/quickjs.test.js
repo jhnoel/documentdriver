@@ -126,7 +126,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
       const plan = `{ change_mode: "direct", ops: [{ op: "text.replace", at, select: "draft", with: "final 🎉" }] }`;
       const out = await inside(host, `
         const doc = await docx.open("${name}.docx");
-        const { matches: [{ id: at, text }] } = await doc.find("draft");
+        const { matches: [{ at, text }] } = await doc.find("draft");
         const { document, written } = await doc.apply(${plan});
         await document.save("${name}-out.docx");
         return { base: doc.base, next: document.base, written, text, xml: (await document.xmlBytes()).length };`);
@@ -170,7 +170,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
         const bases = [first.base];
         let doc = first;
         for (const [select, put] of [["draft", "second 🎉"], ["second", "third"], ["third", "final"], ["other", "last"]]) {
-          const { matches: [{ id: at }] } = await doc.find(select);
+          const { matches: [{ at }] } = await doc.find(select);
           const plan = { change_mode: "direct", ops: [{ op: "text.replace", at, select, with: put }] };
           if ((await doc.applyDryRun(plan)).written) throw new Error("a dry run wrote");
           ({ document: doc } = await doc.apply(plan));
@@ -265,7 +265,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
         let { document: doc } = await docx.create("<p>0</p>");
         const written = [];
         for (const [select, put] of [["0", "1"], ["1", "1"], ["1", "2"], ["2", "2"]]) {
-          const { matches: [{ id: at }] } = await doc.find(select);
+          const { matches: [{ at }] } = await doc.find(select);
           const next = await doc.apply({ change_mode: "direct", ops: [{ op: "text.replace", at, select, with: put }] });
           await dd.release(doc);
           await dd.release(doc); // counts once
@@ -291,7 +291,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
         const { document: made } = await docx.create("<p>a</p>");
         const busy = await dd.release(made).catch((e) => e.message);
         const [doc, content] = [await dd.open(path), await given.readFile(path)];
-        none.ops[0].at = (await doc.find("a")).matches[0].id;
+        none.ops[0].at = (await doc.find("a")).matches[0].at;
         await doc.diff(path);
         await doc.validate({ against: path });
         await dd.recognise(path);
@@ -317,7 +317,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
       const { run } = keeper(engine);
       await run(`
         const doc = await docx.open("${name}-big.docx");
-        const { matches: [{ id: at }] } = await doc.find("draft");
+        const { matches: [{ at }] } = await doc.find("draft");
         const { document } = await doc.apply({ change_mode: "direct", ops: [{ op: "text.replace", at, select: "draft", with: "final" }] });
         await document.save("${name}-big-out.docx");`, 16 << 20);
       const saved = await docx.open(join(dir, `${name}-big-out.docx`), { engine });

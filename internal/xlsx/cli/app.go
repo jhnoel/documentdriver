@@ -58,6 +58,7 @@ func App(version string) *cli.App {
 		Topics:   map[string]func() string{"values": valuesHelp, "ops": opsHelp, "hazards": hazardsHelp},
 		Topic:    opHelp,
 		Ops:      ops.OpNames,
+		OpDocs:   OpDocs,
 		Handlers: map[string]cli.Handler{
 			"read": runRead, "find": runFind, "apply": runApply, "create": runCreate,
 		},

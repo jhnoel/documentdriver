@@ -69,7 +69,7 @@ Overlays come from the read model, in the page's coordinates.`,
 func runRender(p *cli.Parsed, stdout io.Writer) error {
 	page, out := p.Get("page"), p.Get("out")
 	if page == "" {
-		return cli.Errorf(cli.CodeUsage, "--page", "render needs --page")
+		return pagesHint(p.Args[0], cli.Errorf(cli.CodeUsage, "--page", "render needs --page"))
 	}
 	if err := checkPageValue(p.Args[0], page, "--page", vsd.KindPage); err != nil {
 		return err

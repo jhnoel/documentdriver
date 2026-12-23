@@ -255,14 +255,6 @@ mod tests {
                 false,
             ),
             (
-                "comment at",
-                Parts {
-                    threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#,
-                    ..Default::default()
-                },
-                true,
-            ),
-            (
                 "pivot before",
                 Parts {
                     pivot_caches: vec![
@@ -304,6 +296,33 @@ mod tests {
             let got = guard(&p, "Budget", &e);
             assert_eq!(got.is_err(), want, "{name}: {got:?}");
             assert!(!want || is_refused(got), "{name}");
+        }
+        // Comments and their boxes are the caller's to move.
+        let note = "<xml><ClientData ObjectType=\"Note\"><Anchor>0, 0, 0, 0, 1, 0, 2, 0</Anchor><Row>0</Row><Column>0</Column></ClientData></xml>";
+        for (p, want) in [
+            (
+                Parts {
+                    threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#,
+                    ..Default::default()
+                },
+                true,
+            ),
+            (
+                Parts {
+                    comments: r#"<comments><comment ref="A2"/></comments>"#,
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                Parts {
+                    vml: note,
+                    ..Default::default()
+                },
+                true,
+            ),
+        ] {
+            assert_eq!(guard(&p, "Budget", &e).unwrap(), want, "{p:?}");
         }
     }
 

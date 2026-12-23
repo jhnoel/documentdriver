@@ -69,7 +69,6 @@ pub fn apply_inline_css(mut fmt: Fmt, css: &str) -> gostd::Result<Fmt> {
     for d in declarations(css)? {
         let value = d.value.as_str();
         match d.name.as_str() {
-            "--docx-highlight" => fmt.highlight = some(parse_highlight_color(value)?),
             "background-color" => fmt.highlight = some(highlight_from_css(value)?),
             "font-weight" => {
                 fmt.resets |= 1;
@@ -137,6 +136,7 @@ pub fn apply_inline_css(mut fmt: Fmt, css: &str) -> gostd::Result<Fmt> {
             }
             "font-family" => fmt.font_family = some(parse_font_family(value)?),
             "white-space" if matches!(value, "pre-wrap" | "normal" | "pre") => {}
+            "white-space" => gostd::bail!("white-space must be pre-wrap, pre or normal"),
             name => gostd::bail!("unsupported inline CSS property {name}"),
         }
     }
@@ -202,6 +202,7 @@ pub fn paragraph_properties_with(
                 let value = if value == "justify" { "both" } else { value };
                 out.push_str(&format!("<w:jc w:val=\"{}\"/>", side(value)));
             }
+            "text-align" => gostd::bail!("text-align must be left, right, center or justify"),
             "margin-top" => {
                 spacing.insert("before".to_string(), round_twips(points(value)?));
             }
@@ -245,9 +246,16 @@ pub fn paragraph_properties_with(
                 spacing.insert("line".to_string(), line);
                 line_exact = exact;
             }
-            "color" | "font-size" | "font-family" | "font-weight" | "font-style"
-            | "text-decoration" | "vertical-align" => {}
+            "color"
+            | "font-size"
+            | "font-family"
+            | "font-weight"
+            | "font-style"
+            | "text-decoration"
+            | "text-decoration-line"
+            | "vertical-align" => {}
             "white-space" if matches!(value, "pre-wrap" | "normal" | "pre") => {}
+            "white-space" => gostd::bail!("white-space must be pre-wrap, pre or normal"),
             name => gostd::bail!("unsupported paragraph CSS property {name}"),
         }
     }

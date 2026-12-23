@@ -1,11 +1,13 @@
+use crate::read_input;
 use gostd::Result;
+use std::rc::Rc;
 use xlsx_model::{AddressError, Ref};
 
 /// addressFlag parses the value of flag (--sheet or --range) with
 /// model.ParseRef, the grammar of read's addresses, and keeps it when ok
 /// accepts its kind. Any other value is a bad flag value: usage at the
 /// flag, exit 2 (contract section 2), with message msg and the grammar's
-/// reason as detail. A well-formed address the workbook lacks is left to
+/// reason as detail and the sheets of the file as hint. A well-formed address the workbook lacks is left to
 /// the reader, which reports not_found.
 pub(crate) fn address_flag(
     p: &cli::Parsed,
@@ -22,11 +24,21 @@ pub(crate) fn address_flag(
                 e.detail = reason;
             }
             if let Some(form) = xlsx_model::quoted_form(p.get(flag)) {
-                e.hint = format!("write {form}");
+                return Err(e.with_hint(format!("write {form}")).into());
             }
         }
     }
-    Err(e.into())
+    Err(sheets_hint(p, e))
+}
+
+/// Gives err, the error of a command line that names no sheet or names one
+/// wrongly, a hint that lists those of the file, when it can be read.
+pub(crate) fn sheets_hint(p: &cli::Parsed, err: cli::Error) -> gostd::Error {
+    let input = read_input(p).ok().map(Rc::new);
+    match input.and_then(|input| xlsx_read::exist(&input)) {
+        Some(have) => err.with_hint(have).into(),
+        None => err.into(),
+    }
 }
 
 /// sheetFlag checks --sheet for read, find and read --kind comments: the

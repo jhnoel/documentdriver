@@ -7,6 +7,10 @@ pub(crate) fn find_command() -> cli::Command {
     cli::Command {
         name: "find".into(),
         args: vec!["deck.pptx".into(), "query".into()],
+        arg_hint: format!(
+            "the query is the text to look for: `{}`",
+            cli::spell("pptx", "find <file> <text>")
+        ),
         json: true,
         summary: "list the shapes, table cells and speaker notes whose text contains the query"
             .into(),

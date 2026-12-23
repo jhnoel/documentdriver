@@ -1,0 +1,8 @@
+arg vsdx
+arg find
+arg in.vsdx
+arg 
+in 917b5d82a5ba5f80d447067d6242d0bf37ab0cd87693df87bf3f01cdaaeea808 in.vsdx
+exit 0
+stdout 46b53872cd4291b7ae32425a5ec915cc3c18a504f48de310618af7a80811be30
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

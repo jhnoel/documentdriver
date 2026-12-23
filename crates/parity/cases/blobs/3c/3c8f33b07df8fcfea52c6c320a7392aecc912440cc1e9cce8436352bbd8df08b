@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"usage","path":"--ids","message":"vsdx read: --ids goes with --page or --master"}]}

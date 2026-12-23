@@ -11,7 +11,7 @@ edition = "2024"
 unsafe_code = "forbid"
 
 # Allowed because a crate keeps the names, the signatures and the shapes of
-# the Go package it stands for, which its reader has beside it.
+# the Go package it was ported from (docs/rust-port.md).
 [workspace.lints.clippy]
 enum_variant_names = "allow"
 len_without_is_empty = "allow"

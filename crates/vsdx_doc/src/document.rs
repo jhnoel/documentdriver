@@ -39,7 +39,7 @@ pub struct Document {
     /// 0 to 23 are vsd.BuiltinColor and never stored).
     pub colors: RefCell<std::collections::BTreeMap<i64, String>>,
     /// Recalc is true when docProps/custom.xml holds RecalcDocument true
-    /// (read shows values_stale).
+    /// (read shows the hazard stale_values).
     pub recalc: Cell<bool>,
     pub notes: RefCell<Vec<Note>>,
     pub(crate) masters_: RefCell<std::collections::BTreeMap<u32, ooxml_tree::Document>>,

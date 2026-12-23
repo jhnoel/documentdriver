@@ -27,6 +27,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
         topic: Some(Rc::new(op_help)),
         ops: Some(pptx_ops::op_names),
+        op_docs: Some(crate::op_docs),
         debug: Some(Rc::new(run_debug)),
     })
 }

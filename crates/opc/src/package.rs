@@ -86,7 +86,8 @@ impl Package {
     /// Notes returns the pre-existing defects the package was opened despite,
     /// in the order met: a zip entry whose part name another entry already
     /// has (the first entry is the part; the later one is copied through on
-    /// save, untouched), a content types stream whose root is not Types (it
+    /// save, untouched), an entry with data under a directory's name (it is
+    /// no part, and copied through too), a content types stream whose root is not Types (it
     /// reads as declaring nothing). A defect the tool did not introduce never
     /// stops an edit or a save; only a file that is not a zip, has no main
     /// part or trips a safety limit is refused.
@@ -347,7 +348,14 @@ impl Contents {
         let mut notes = Vec::new();
         for zf in &zr.file {
             if zf.is_dir() {
-                continue; // directory entry: kept on save, not a part
+                // Kept on save, not a part.
+                if zf.compressed_size64 > 0 {
+                    notes.push(format!(
+                        "zip entry {} has data but the name of a directory: it is not a part, and a save keeps it",
+                        member_name(&zf.name)
+                    ));
+                }
+                continue;
             }
             let name = format!("/{}", member_name(&zf.name));
             let key = part_key(&name);

@@ -68,7 +68,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
         let made = definition(f, &ms, &speech::pairs(Lang::Js, program)?).map_err(named)?;
         files.push((
             format!("{DIR}{}.js", f.name),
-            MARKER.to_string() + &module(&ms, &made),
+            MARKER.to_string() + &module(f.name, &ms, &made),
         ));
         files.push((
             format!("{DIR}{}.d.ts", f.name),
@@ -313,15 +313,16 @@ pub fn union<S: AsRef<str>>(values: &[S]) -> String {
         .join(" | ")
 }
 
-/// Returns the module of a format: what lib/core.js makes of its table.
-fn module(ms: &[Method], definition: &str) -> String {
+/// Returns the module of a format: what lib/core.js makes of its table, and
+/// the module itself under the format's name, as index.js exports it.
+fn module(format: &str, ms: &[Method], definition: &str) -> String {
     let functions: String = ms
         .iter()
         .filter(|m| m.function())
         .map(|m| format!(", {}", m.name))
         .collect();
     format!(
-        "\nimport {{ defineFormat }} from \"./lib/core.js\";\n\nexport const {{ Document, open, help{functions} }} = /** @type {{any}} */ ({definition});\n"
+        "\nimport {{ defineFormat }} from \"./lib/core.js\";\n\nexport const {{ Document, open, help{functions} }} = /** @type {{any}} */ ({definition});\nexport * as {format} from \"./{format}.js\";\n"
     )
 }
 
