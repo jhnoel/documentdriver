@@ -61,7 +61,7 @@ func tooManyScans(data []byte) bool {
 func frameUnits(seg []byte, perUnit *[256]int64) int64 {
 	maxH, maxV := int64(1), int64(1)
 	for c := 6; c < len(seg); c += 3 {
-		h, v := int64(seg[c+1]>>4), int64(seg[c+1]&0x0f)
+		h, v := int64(seg[c+1]>>4), int64(seg[c+1]&0x0f) //nolint:gosec // G602: the caller checked that len(seg) is 6 plus 3 for each component
 		if seg[5] == 1 {
 			h, v = 1, 1
 		}
