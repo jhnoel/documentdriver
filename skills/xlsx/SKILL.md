@@ -91,6 +91,6 @@ Where to go next:
   documentdriver xlsx help <op>       one operation: its fields and what it refuses
   documentdriver xlsx help <command>  one command and its flags
 
-documentdriver xlsx --version prints the tool, release and contract version.
-The contract is docs/contract.md: one JSON result on stdout; on failure
-one errors object on stderr and exit 1 (2 for a wrong command line).
+documentdriver xlsx --version prints the tool, its release and the formats.
+A command prints one JSON result on stdout; on failure one errors object
+on stderr and exit 1 (2 for a wrong command line).

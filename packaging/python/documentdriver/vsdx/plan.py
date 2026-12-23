@@ -209,14 +209,13 @@ class Plan(_Plan):
     fields:
       units              pt|in, default pt. The unit of lengths in the plan and in its result.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "vsdx"
 
-    def __init__(self, *, units: Optional[Literal["pt", "in"]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
-        super().__init__(settings=(("units", units),), base=base, contract=contract)
+    def __init__(self, *, units: Optional[Literal["pt", "in"]] = None,
+                 base: Optional[str] = None) -> None:
+        super().__init__(settings=(("units", units),), base=base)
 
     def object_add(self, *, at: str, as_: Optional[str] = None,
                    kind: Optional[Literal["connector", "picture"]] = None,

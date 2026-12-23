@@ -159,7 +159,7 @@ pub(crate) fn op_help(name: &str) -> Option<String> {
 /// htmlHelp is `docx help html`.
 pub(crate) fn html_help() -> String {
     [
-        "HTML in docx results and plans (docs/contract.md, section 7).
+        "HTML in docx results and plans.
 
 ",
         &cli::spell("docx", "read"),
@@ -279,7 +279,7 @@ pub(crate) struct ApplyResult {
 /// contract's; a code that is already the contract's passes through, and
 /// any other is operation_failed.
 pub(crate) fn contract_code(code: &str) -> &'static str {
-    const CONTRACT: [&str; 12] = [
+    const SHARED: [&str; 12] = [
         cli::CODE_NOT_FOUND,
         cli::CODE_AMBIGUOUS,
         cli::CODE_REFUSED_IN_MODE,
@@ -300,7 +300,7 @@ pub(crate) fn contract_code(code: &str) -> &'static str {
             cli::CODE_INVALID_DOCUMENT
         }
         "invalid_now" => cli::CODE_USAGE,
-        _ => CONTRACT
+        _ => SHARED
             .into_iter()
             .find(|c| *c == code)
             .unwrap_or(cli::CODE_OPERATION_FAILED),

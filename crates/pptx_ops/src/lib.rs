@@ -5,6 +5,7 @@
 //! Hazards are reported, never fixed.
 #![forbid(unsafe_code)]
 
+mod aliases;
 mod copies;
 mod debug;
 mod document_properties;
@@ -28,6 +29,7 @@ mod text_timing;
 mod tx;
 mod validate;
 
+pub use aliases::*;
 pub use copies::*;
 pub use debug::*;
 pub use document_properties::*;

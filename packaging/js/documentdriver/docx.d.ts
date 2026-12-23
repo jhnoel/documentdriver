@@ -319,8 +319,6 @@ export interface Plan {
   styles?: readonly PlanStyles[];
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 
@@ -1693,7 +1691,7 @@ export interface DocumentSetEvenOddHeaders {
 /**
  * document.set_properties
  *
- * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+ * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Supply agreement", "creator": "Legal"}

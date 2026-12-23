@@ -32,8 +32,6 @@
 + (the file's hash before and after), dry_run, aliases
 - the hash docx read shows
 + the hash read shows
-- See the contract: docs/contract.md, sections 3 and 4.
-+
 - validate never writes and exits 0 whether or not the file is valid.
 + A file that is not valid is no error: the result says so.
 - With the file alone, lists the package's parts as JSON:
@@ -58,7 +56,7 @@
 + is operation_failed.
 - Writes the bytes of one image to the file named by -o (required) and prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
 + Gives the bytes of one image as the result's content, beside {"base", "image", "type", "bytes", "sha256", "px"}.
-- It writes only -o (docs/contract.md, sections 1 and 5).
+- It writes only -o.
 +
 - Writes a new drawing with one empty page
 + Makes a new drawing with one empty page

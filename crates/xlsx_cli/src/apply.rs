@@ -12,7 +12,7 @@ pub(crate) fn apply_help() -> String {
         r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows) and contract. A plan that fails changes no file.
+The plan envelope has ops, and optionally base (the hash read shows). A plan that fails changes no file.
 
 Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale_values hazard still apply.
 

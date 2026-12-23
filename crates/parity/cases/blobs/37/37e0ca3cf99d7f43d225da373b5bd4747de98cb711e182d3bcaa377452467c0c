@@ -20,5 +20,5 @@ format (docx, pptx, xlsx, vsdx).
 
 documentdriver help <format> [<command>|<topic>|<op>]... prints a format's help, or that of the commands,
 topics and operations named. documentdriver --version prints the version and the formats.
-The contract is docs/contract.md: one JSON result on stdout; on failure one
+A command prints one JSON result on stdout; on failure one
 errors object on stderr and exit 1 (2 for a wrong command line).

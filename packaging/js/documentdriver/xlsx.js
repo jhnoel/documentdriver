@@ -94,8 +94,8 @@ hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
 parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows) and
-contract. A plan that fails changes nothing.
+The plan envelope has ops, and optionally base (the hash read shows). A plan
+that fails changes nothing.
 
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the

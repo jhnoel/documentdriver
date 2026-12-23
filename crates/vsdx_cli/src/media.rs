@@ -10,7 +10,7 @@ prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
 address is a picture (page0/s5) or a media part as read shows it in
 image (/visio/media/image1.png); anything else is not_found. It is the
 only way vsdx gives out image bytes: read never inlines them. It
-writes only -o (docs/contract.md, sections 1 and 5)."#
+writes only -o."#
         .to_string();
     cli::Command {
         name: "media".into(),

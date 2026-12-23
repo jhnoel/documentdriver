@@ -120,6 +120,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
             .collect(),
         topic: Some(Rc::new(op_help)),
         ops: Some(xlsx_ops::op_names),
+        aliases: xlsx_ops::ALIASES,
         op_docs: Some(crate::op_docs),
         settings: None,
         debug: None,

@@ -34,6 +34,7 @@
 
 mod addresses;
 mod alias;
+mod aliases;
 mod autofilterkernel;
 mod build;
 mod cellplan;
@@ -124,6 +125,7 @@ mod write_value;
 
 pub use addresses::*;
 pub use alias::*;
+pub use aliases::*;
 pub use autofilterkernel::*;
 pub use build::*;
 pub use cellplan::*;

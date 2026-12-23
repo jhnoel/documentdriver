@@ -166,7 +166,7 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resul
 /// htmlHelp is `pptx help html`.
 pub(crate) fn html_help() -> String {
     format!(
-        r#"HTML in pptx results and plans (docs/contract.md, section 7).
+        r#"HTML in pptx results and plans.
 
 {read} writes an object's text body as HTML in html; a plan writes it
 in html (text.set, object.add, object.set). The input is HTML5: end tags

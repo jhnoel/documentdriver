@@ -160,8 +160,6 @@ impl Program {
             tool: &'a str,
             #[tag(json = "version")]
             version: &'a str,
-            #[tag(json = "contract")]
-            contract: i64,
             #[tag(json = "formats")]
             formats: Vec<&'a str>,
         }
@@ -171,7 +169,6 @@ impl Program {
         match marshal(&Version {
             tool: PROGRAM_NAME,
             version,
-            contract: CONTRACT,
             formats,
         }) {
             Ok(b) => write_text(
@@ -274,7 +271,7 @@ format ({}).{from_existing}
 
 {} prints a format's help, or that of the commands,
 topics and operations named. {} prints the version and the formats.
-The contract is docs/contract.md: one JSON result on stdout; on failure one
+A command prints one JSON result on stdout; on failure one
 errors object on stderr and exit 1 (2 for a wrong command line).
 ",
             spell("docx", "read in.docx"),

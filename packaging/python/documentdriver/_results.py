@@ -1,8 +1,7 @@
 """What the SDK's calls return (docs/python-sdk-design.md, section 3).
 
 A result is the program's JSON object, read-only, with a few properties
-for the keys the contract (docs/contract.md, section 4) gives every
-result of its kind. A property never invents a value: it is the key's
+for the keys that every result of its kind has. A property never invents a value: it is the key's
 value, or None when the result has no such key. Keys the SDK does not
 know stay reachable by subscript and in raw.
 """
@@ -140,7 +139,7 @@ class Result(Mapping[str, Any]):
 
 
 class EditResult(Result):
-    """The edit result of apply, create and their dry runs (contract, section 4)."""
+    """The edit result of apply, create and their dry runs."""
 
     def __init__(self, data: Dict[str, Any], written: bool = False) -> None:
         """Hold the result, and whether the call made a document."""

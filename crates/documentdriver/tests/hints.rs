@@ -230,7 +230,7 @@ fn suggested(err: &str) -> Vec<&str> {
 }
 
 /// The names agents wrote in trials (eval/surfaces/usage-errors.md) and the
-/// first name suggested for each.
+/// first name suggested for each, or the page of it when the name is an alias.
 #[test]
 fn names_agents_wrote() {
     for (format, names, want) in [
@@ -279,7 +279,11 @@ fn names_agents_wrote() {
         ("pptx", "line from_glue kind", "object.add"),
     ] {
         for name in names.split(' ') {
-            let (code, _, err) = run(Path::new("."), &format!("{format} help {name}"));
+            let (code, page, err) = run(Path::new("."), &format!("{format} help {name}"));
+            if code == 0 {
+                assert_eq!(page.lines().next(), Some(want), "{format} {name}");
+                continue;
+            }
             let first = suggested(&err).first().copied().unwrap_or("");
             assert_eq!((code, first), (2, want), "{format} {name}: {err}");
             assert!(err.contains(want), "{err}");
@@ -294,7 +298,7 @@ fn suggestions_say_how() {
     let files = Files::new("how");
     for (line, plan, want) in [
         (
-            "xlsx help rows.delete",
+            "xlsx help rows.remove",
             "",
             r#"{"name":"row.delete","usage":"at""#,
         ),
@@ -325,7 +329,7 @@ fn suggestions_say_how() {
         ),
         (
             "xlsx apply in.xlsx plan.json",
-            r#"{"ops":[{"op":"rows.insert"}]}"#,
+            r#"{"ops":[{"op":"rows.inserted"}]}"#,
             r#"{"name":"row.insert","usage":"at, position [count]","caption":"Inserts"#,
         ),
         (
@@ -595,6 +599,7 @@ fn forms_of_the_output() {
     );
     let (_, out, _) = files.run("docx read in.docx --format text");
     assert!(out.starts_with("<") && out.contains("One"), "{out}");
+    assert_eq!(files.run("docx read in.docx --plain").1, out);
     for line in [
         "docx read in.docx",
         "pptx read in.pptx",
@@ -611,7 +616,6 @@ fn forms_of_the_output() {
         assert!(out.starts_with("{\n  \"format\": "), "{line}: {out}");
     }
     for line in [
-        "docx read in.docx --plain",
         "docx read in.docx --format text --pretty",
         "xlsx find in.xlsx a --format text --pretty",
         "xlsx find in.xlsx a --limit +1",

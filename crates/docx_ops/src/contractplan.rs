@@ -17,7 +17,19 @@ use gostd::strconv::quote;
 /// A plan without a base has an empty Base: the caller fills in the
 /// document's hash, which is what "the file as it is" means.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &["author", "change_mode", "redline", "styles"]);
+    let (env, mut d) = cli::parse_plan(
+        text,
+        &cli::Grammar {
+            settings: &[
+                ("author", &[]),
+                ("change_mode", &["track", "direct"]),
+                ("redline", &["auto", "exact"]),
+                ("styles", &[]),
+            ],
+            aliases: ALIASES,
+            fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
+        },
+    );
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
@@ -743,8 +755,8 @@ mod tests {
                 &["invalid_plan change_mode"],
             ),
             (
-                r#"{"author":"Ann","change_mode":"direct","contract":2,"ops":[{"op":"revision.accept","all":true}]}"#,
-                &["invalid_plan contract"],
+                r#"{"author":"Ann","change_mode":"direct","contract":2,"ops":[{"op":"revision.accept","all":1}]}"#,
+                &["invalid_plan ops[0].all"],
             ),
             (
                 r##"{"author":"Ann","change_mode":"direct","ops":[

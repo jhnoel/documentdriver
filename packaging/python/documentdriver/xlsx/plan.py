@@ -156,13 +156,12 @@ class Plan(_Plan):
 
     fields:
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "xlsx"
 
-    def __init__(self, *, base: Optional[str] = None, contract: Optional[int] = None) -> None:
-        super().__init__(base=base, contract=contract)
+    def __init__(self, *, base: Optional[str] = None) -> None:
+        super().__init__(base=base)
 
     def cell_set(self, *, at: str, value: Json) -> "Plan":
         r"""cell.set

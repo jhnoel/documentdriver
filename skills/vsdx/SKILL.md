@@ -3,7 +3,7 @@ name: vsdx
 description: "Read, edit and create Visio drawings (.vsdx): shapes, text, connectors, shape data, pages, groups and layers. Use it whenever a Visio file is to be read or changed. Uses the documentdriver program."
 ---
 
-vsdx reads, edits and creates Visio drawings: pages, shapes, connectors, groups, shape data and their text; its command line, results and errors follow docs/contract.md.
+vsdx reads, edits and creates Visio drawings: pages, shapes, connectors, groups, shape data and their text.
 
 usage: documentdriver vsdx <command> [arguments]
 
@@ -93,6 +93,6 @@ Where to go next:
   documentdriver vsdx help <op>       one operation: its fields and what it refuses
   documentdriver vsdx help <command>  one command and its flags
 
-documentdriver vsdx --version prints the tool, release and contract version.
-The contract is docs/contract.md: one JSON result on stdout; on failure
-one errors object on stderr and exit 1 (2 for a wrong command line).
+documentdriver vsdx --version prints the tool, its release and the formats.
+A command prints one JSON result on stdout; on failure one errors object
+on stderr and exit 1 (2 for a wrong command line).

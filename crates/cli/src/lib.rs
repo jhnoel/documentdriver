@@ -12,6 +12,7 @@
 
 extern crate self as cli;
 
+mod alias;
 mod app;
 mod args;
 mod chars;
@@ -41,6 +42,7 @@ mod token;
 mod types;
 mod value;
 
+pub use alias::*;
 pub use app::*;
 pub use args::*;
 pub use chars::*;
@@ -70,6 +72,3 @@ pub use suggest::*;
 pub use token::*;
 pub use types::*;
 pub use value::*;
-
-/// The contract version this code implements.
-pub const CONTRACT: i64 = 1;

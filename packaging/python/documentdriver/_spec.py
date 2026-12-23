@@ -5,16 +5,13 @@ COMMANDS maps a format and a command to its positional arguments (args,
 then optional), whether its result is JSON (json), whether it takes no
 document (no_document), and its flags by name without the dashes: value
 is what help calls the flag's value ("" for a flag that takes none), enum
-its allowed values (empty when they are not enumerated). Hidden flags are
-outside the contract. --pretty, which every JSON command takes, and
---help are not listed.
+its allowed values (empty when they are not enumerated). Hidden flags,
+--pretty, which every JSON command takes, and --help are not listed.
 """
 
 from typing import Any, Dict, Tuple
 
-__all__ = ["CONTRACT", "FORMATS", "ERROR_CODES", "COMMANDS", "TOPICS", "OPS"]
-
-CONTRACT: int = 1
+__all__ = ["FORMATS", "ERROR_CODES", "COMMANDS", "TOPICS", "OPS"]
 
 FORMATS: Tuple[str, ...] = ("docx", "pptx", "vsdx", "xlsx")
 

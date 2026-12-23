@@ -1,4 +1,4 @@
-HTML in pptx results and plans (docs/contract.md, section 7).
+HTML in pptx results and plans.
 
 documentdriver pptx read writes an object's text body as HTML in html; a plan writes it
 in html (text.set, object.add, object.set). The input is HTML5: end tags

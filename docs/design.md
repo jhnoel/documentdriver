@@ -5962,6 +5962,23 @@ Agents kept calling `pptx find`; the contract section is in section 8.
 - **Not searched**: names, alternative text, charts, SmartArt, layouts and
   masters. `read` shows none of them as text a plan can change in place.
 
+## Aliases of spelling (all formats)
+
+A name that agents write for something there is, with one certain meaning,
+is taken without a word: `cli::Alias` rows in `crates/<format>_ops/src/aliases.rs`
+(`ALIASES`), one per operation, field, value, flag or command. The shared
+plan decoder and command grammar replace each by the standard name before
+anything else reads it, so results, errors and paths know the standard name
+only. A field row has a scope, the operation or the object it is in
+(`line`); a flag row its command, and it may give the flag's value
+(`--plain` is `format=text`). Without rows, any name may be written in other
+case or with `-` for `_`. Two spellings of one field together are
+invalid_plan. `help aliases` lists the rows from the tables; no other page
+shows one. `crates/documentdriver/tests/aliases.rs` compares every row and
+every spelling with its standard form, so a row needs no test of its own.
+A form that needs code, another shape or another address grammar is no
+alias.
+
 ## Names near a wrong one (all formats)
 
 An unknown operation, field, flag, command or help topic gets up to five

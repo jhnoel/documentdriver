@@ -15,10 +15,8 @@ EngineError, with one subclass per error code in documentdriver.errors;
 any other failure of a call is an EngineFailure.
 
 This wheel carries the one documentdriver executable for one platform;
-its command line, results and errors follow the agent contract
-(docs/contract.md in the documentdriver repository). run() is the
-low-level way to it: it makes one call in a private directory and returns
-the parsed result, or raises EngineError with the contract's errors:
+its help says how it is used. run() is the low-level way to it: it makes one call in a private directory and returns
+the parsed result, or raises EngineError with the program's errors:
 
     import documentdriver
     facts, _ = documentdriver.run("docx", ["read", "in.docx"], {"in.docx": data})
@@ -188,7 +186,7 @@ def recognise(source: _Source, *, engine: Optional[Engine] = None) -> str:
 
 
 def version(*, engine: Optional[Engine] = None) -> Dict[str, Any]:
-    """Return the program's version object: {"tool", "version", "contract", "formats"}."""
+    """Return the program's version object: {"tool", "version", "formats"}."""
     return (engine or Engine()).version()
 
 
