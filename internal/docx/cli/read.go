@@ -3,6 +3,7 @@ package docxcli
 import (
 	"io"
 	"os"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
@@ -20,6 +21,7 @@ func readCommand() *cli.Command {
 		Flags: []cli.Flag{
 			{Name: "kind", Value: "kind", Enum: read.Kinds, Help: "what to list (default document)"},
 			{Name: "view", Value: "view", Enum: views, Help: "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)"},
+			{Name: "plain", Help: "print the markup alone, not JSON"},
 		},
 		Help: `Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
@@ -57,6 +59,7 @@ func findCommand() *cli.Command {
 		Flags: []cli.Flag{
 			{Name: "ignore-case", Help: "match letters of either case"},
 			{Name: "view", Value: "view", Enum: views, Help: "the text to search (default markup)"},
+			{Name: "plain", Help: "print a line per match instead of JSON: id, tab, text (\\\\, \\t, \\n and \\r escaped)"},
 		},
 		Help: `Prints {"base", "matches", "notes"}: one entry per paragraph whose text
 contains the query, with its address (id), its text in the view and, only when different,
@@ -89,8 +92,31 @@ func writeResult(p *cli.Parsed, stdout io.Writer, res read.Result) error {
 	return nil
 }
 
+// checkPlain refuses --plain with a flag that shapes the JSON it replaces.
+func checkPlain(p *cli.Parsed) error {
+	if p.Has("plain") && p.Has("pretty") {
+		return cli.Errorf(cli.CodeUsage, "--plain", "--plain does not go with --pretty: its output is not JSON")
+	}
+	return nil
+}
+
+// writePlain writes the text --plain prints.
+func writePlain(stdout io.Writer, text string) error {
+	if _, err := io.WriteString(stdout, text); err != nil {
+		return cli.Errorf(cli.CodeIO, "", "write the result: %v", err)
+	}
+	return nil
+}
+
+// plainEscapes keeps a text on one line of find --plain: a backslash, a
+// tab and the line ends are written as in a JSON string.
+var plainEscapes = strings.NewReplacer("\\", `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+
 // runRead reads the named document and writes its JSON result.
 func runRead(p *cli.Parsed, stdout io.Writer, opt read.Options) error {
+	if err := checkPlain(p); err != nil {
+		return err
+	}
 	input, err := readFile(p.Args[0])
 	if err != nil {
 		return err
@@ -99,6 +125,9 @@ func runRead(p *cli.Parsed, stdout io.Writer, opt read.Options) error {
 	if p.Has("kind") {
 		kind = p.Get("kind")
 	}
+	if p.Has("plain") && kind != "document" {
+		return cli.Errorf(cli.CodeUsage, "--plain", "--plain goes with --kind document")
+	}
 	if p.Has("view") && kind != "document" {
 		return cli.Errorf(cli.CodeUsage, "--view", "--view goes with --kind document")
 	}
@@ -106,11 +135,32 @@ func runRead(p *cli.Parsed, stdout io.Writer, opt read.Options) error {
 	if err != nil {
 		return err
 	}
+	if markup, ok := res.Value["markup"].(string); ok && p.Has("plain") {
+		return writePlain(stdout, markup+"\n")
+	}
 	return writeResult(p, stdout, res)
 }
 
-// runFind searches the named document for paragraphs containing the query and writes JSON.
+// plainMatches are find's matches as --plain prints them: a line each, its
+// id (empty when the paragraph has none), a tab and its text.
+func plainMatches(res read.Result) string {
+	var b strings.Builder
+	matches, _ := res.Value["matches"].([]any) //nolint:errcheck // no matches print nothing
+	for _, m := range matches {
+		entry, _ := m.(read.Object)       //nolint:errcheck // find's entries are objects
+		id, _ := entry["id"].(string)     //nolint:errcheck // absent when read shows no id
+		text, _ := entry["text"].(string) //nolint:errcheck // every entry has a text
+		b.WriteString(id + "\t" + plainEscapes.Replace(text) + "\n")
+	}
+	return b.String()
+}
+
+// runFind searches the named document for paragraphs containing the query
+// and writes them as JSON, or as lines with --plain.
 func runFind(p *cli.Parsed, stdout io.Writer, opt read.Options) error {
+	if err := checkPlain(p); err != nil {
+		return err
+	}
 	input, err := readFile(p.Args[0])
 	if err != nil {
 		return err
@@ -122,6 +172,9 @@ func runFind(p *cli.Parsed, stdout io.Writer, opt read.Options) error {
 	res, err := read.Find(input, p.Args[1], p.Has("ignore-case"), view, opt)
 	if err != nil {
 		return err
+	}
+	if p.Has("plain") {
+		return writePlain(stdout, plainMatches(res))
 	}
 	return writeResult(p, stdout, res)
 }

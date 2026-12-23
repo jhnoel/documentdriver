@@ -3221,7 +3221,13 @@ form in `read` output and in plans (`help values`).
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
-  gives `{"base","matches":[…]}`. For each match use `selectable_text`
+  gives `{"base","matches":[…]}`. With `--plain` they print text instead
+  of JSON: `read` its `markup` and a line feed (only with `--kind
+  document`), `find` one line per match, its `id` (empty when it has
+  none), a tab and its `text`, in which a backslash, tab, line feed and
+  carriage return are `\\`, `\t`, `\n` and `\r`; no match prints
+  nothing. `base` and `notes` are not printed; `--pretty` with it is
+  `usage`; errors are as ever. For each match use `selectable_text`
   when present and `text` otherwise (§6). find searches every paragraph
   read shows: the body's matches come first (each with its `index`),
   then those of its text boxes, then those of the headers and footers (the parts the sections name, in
