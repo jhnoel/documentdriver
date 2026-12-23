@@ -62,8 +62,8 @@
 +
 - Writes a new drawing with one empty page
 + Makes a new drawing with one empty page
-- Prints dry_run, saved, new_base and units, and with a plan
-+ Returns dry_run, new_base and units, and with a plan
+- Prints what apply prints, without base and unchanged.
++ Returns what apply returns, without base and unchanged.
 - Writes a new workbook with one empty sheet
 + Makes a new workbook with one empty sheet
 - Writes a new deck and applies
