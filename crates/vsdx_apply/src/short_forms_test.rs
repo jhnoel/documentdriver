@@ -6,6 +6,35 @@ use crate::*;
 /// Operations on v5-glue that give a value in another form, with the ones
 /// that give it in the standard form.
 const FORMS: &[[&str; 2]] = &[
+    // Lengths with their unit, whatever the plan's.
+    [
+        r#"{"op":"object.set","at":"page0/s1","box":["1in","25.4mm","2.54cm","36pt"],"line":{"width":"0.5mm"}}"#,
+        r#"{"op":"object.set","at":"page0/s1","box":[72,72,72,36],"line":{"width":1.4173228346456692}}"#,
+    ],
+    [
+        r#"{"op":"object.move","at":"page0/s1","dx":"1in","dy":"-0.5in"}"#,
+        r#"{"op":"object.move","at":"page0/s1","dx":72,"dy":-36}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","geom":"polyline","points":[["1in","1in"],[144,"2in"]]}"#,
+        r#"{"op":"object.add","at":"page0","geom":"polyline","points":[[72,72],[144,144]]}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","shadow":{"color":"333333","transparency":50,"offset":["1mm","1mm"]},"text_block":{"insets":{"left":"1cm","right":0,"top":0,"bottom":0}}}"#,
+        r#"{"op":"object.set","at":"page0/s1","shadow":{"color":"333333","transparency":50,"offset":[2.8346456692913384,2.8346456692913384]},"text_block":{"insets":{"left":28.346456692913385,"right":0,"top":0,"bottom":0}}}"#,
+    ],
+    [
+        r#"{"op":"page.set","at":"page0","size":["210mm","297mm"]}"#,
+        r#"{"op":"page.set","at":"page0","size":[595.2755905511812,841.8897637795276]}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","line":{"w":2}}"#,
+        r#"{"op":"object.set","at":"page0/s1","line":{"width":2}}"#,
+    ],
+    [
+        r#"{"op":"page.add","name":"Two","at":"page0","position":"after"}"#,
+        r#"{"op":"page.add","name":"Two","to":"page0","position":"after"}"#,
+    ],
     [
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-weight:bold;font-style:italic'>a</span><span style='text-decoration:underline line-through'>b</span></p>"}"#,
         r#"{"op":"text.set","at":"page0/s1","html":"<p><b><i>a</i></b><u><s>b</s></u></p>"}"#,
@@ -184,8 +213,8 @@ const REFUSALS: &[[&str; 3]] = &[
     ],
     [
         "v5-glue",
-        r#"{"op":"object.set","at":"page0/s5","line":{"w":2}}"#,
-        "unknown field \"w\"",
+        r#"{"op":"object.set","at":"page0/s5","line":{"w":2,"width":3}}"#,
+        "ops[0].line.",
     ],
 ];
 

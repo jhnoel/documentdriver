@@ -133,7 +133,7 @@ pub struct ObjectAddSpec {
         json = "points,omitempty",
         plan = "optional",
         doc = "The points of a polyline or curve, [[x, y], ...], in points or the plan's units, y down, as read shows points; the shape's box is their bounds. A curve passes through every point.",
-        type_ = "list of list of 2 numbers"
+        type_ = "list of list of 2 lengths"
     )]
     pub points: Option<Vec<Vec<f64>>>,
     #[tag(
@@ -152,14 +152,14 @@ pub struct ObjectAddSpec {
         json = "box,omitempty",
         plan = "optional",
         doc = "[x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.",
-        type_ = "list of 4 numbers"
+        type_ = "list of 4 lengths"
     )]
     pub box_: Option<Vec<f64>>,
     #[tag(
         json = "pin,omitempty",
         plan = "optional",
         doc = "[x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub pin: Option<Vec<f64>>,
     #[tag(
@@ -190,14 +190,14 @@ pub struct ObjectAddSpec {
         json = "from,omitempty",
         plan = "optional",
         doc = "[x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector or a 1-D master. Left out, a glued end is at its site.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub from: Option<Vec<f64>>,
     #[tag(
         json = "to,omitempty",
         plan = "optional",
         doc = "[x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector or a 1-D master. Left out, a glued end is at its site.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub to: Option<Vec<f64>>,
     #[tag(
@@ -276,7 +276,7 @@ pub struct ObjectSetSpec {
         json = "box,omitempty",
         plan = "optional",
         doc = "[x, y, width, height], in points or the plan's units, y down, as read shows box. Children of a group whose size follows the group's scale with it; other children keep their place in it. Ends of connectors glued to the shape follow it, and those that cannot are reported as a hazard.",
-        type_ = "list of 4 numbers"
+        type_ = "list of 4 lengths"
     )]
     pub box_: Option<Vec<f64>>,
     #[tag(
@@ -319,14 +319,14 @@ pub struct ObjectSetSpec {
         json = "from,omitempty",
         plan = "optional",
         doc = "[x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector. Without from_glue it also takes the glue off, unless it is the point read shows.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub from: Option<Vec<f64>>,
     #[tag(
         json = "to,omitempty",
         plan = "optional",
         doc = "[x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector. Without to_glue it also takes the glue off, unless it is the point read shows.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub to: Option<Vec<f64>>,
     #[tag(
@@ -431,7 +431,7 @@ impl PathSpec {
             fields: vec![
                 cli::field_doc(
                     "points",
-                    "!list of list of 2 numbers",
+                    "!list of list of 2 lengths",
                     "[[x, y], ...], y down.",
                 ),
                 cli::field_doc("closed", "boolean", "The path returns to its first point."),
@@ -483,7 +483,7 @@ impl LineSpec {
         cli::ObjectHelp {
             name: "Line",
             fields: vec![
-                cli::field_doc("width", "number", "The width, 0 or more, in points or the plan's units."),
+                cli::field_doc("width", "length", "The width, 0 or more, in points or the plan's units."),
                 color_doc("color", ""),
                 cli::field_doc("dash", "string or integer", "The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored."),
                 cli::field_doc("begin", "string or object", "The arrowhead at from, of a connector or an open polyline or curve: \"none\", triangle, stealth or dot (a circle centred on the end), or another arrow's number as a string, \"1\" to \"45\", as read shows it; \"4\" is triangle, \"5\" stealth, \"10\" dot, \"0\" none. An object gives the size too. It may be given while the line is \"none\"; read then shows no arrowhead.").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "A whole number from 0 to 6; left out, the end keeps the size it has.")]),
@@ -550,7 +550,7 @@ impl ShadowSpec {
                 cli::field_doc("transparency", "number", "0, opaque, to 100 percent."),
                 cli::field_doc(
                     "offset",
-                    "list of 2 numbers",
+                    "list of 2 lengths",
                     "[dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.",
                 ),
             ],
@@ -591,7 +591,7 @@ impl TextBlockSpec {
             fields: vec![
                 cli::field_doc(
                     "box",
-                    "list of 4 numbers",
+                    "list of 4 lengths",
                     "[x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.",
                 ),
                 cli::field_doc(
@@ -659,7 +659,7 @@ pub(crate) fn clear_color_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
 /// The fields of a value for each side of a box, for help.
 fn side_fields() -> Vec<cli::FieldDoc> {
     cli::SIDES
-        .map(|s| cli::field_doc(s, "number", &format!("The {s} side.")))
+        .map(|s| cli::field_doc(s, "length", &format!("The {s} side.")))
         .to_vec()
 }
 
@@ -831,7 +831,7 @@ pub struct PageAddSpec {
         json = "size,omitempty",
         plan = "optional",
         doc = "[width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub size: Option<Vec<f64>>,
     #[tag(
@@ -907,7 +907,7 @@ pub struct PageSetSpec {
         json = "size,omitempty",
         plan = "optional",
         doc = "[width, height] in points, or the plan's units, as read shows size.",
-        type_ = "list of 2 numbers"
+        type_ = "list of 2 lengths"
     )]
     pub size: Option<Vec<f64>>,
     #[tag(

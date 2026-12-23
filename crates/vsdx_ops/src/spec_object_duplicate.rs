@@ -26,6 +26,7 @@ pub struct ObjectDuplicateSpec {
     pub name: Option<String>,
     #[tag(
         json = "dx",
+        type_ = "length",
         plan = "optional",
         doc = "Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).",
         default_ = "0"
@@ -33,6 +34,7 @@ pub struct ObjectDuplicateSpec {
     pub dx: f64,
     #[tag(
         json = "dy",
+        type_ = "length",
         plan = "optional",
         doc = "Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.",
         default_ = "0"
