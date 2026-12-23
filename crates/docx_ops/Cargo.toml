@@ -12,6 +12,7 @@ docx_edit = { path = "../docx_edit" }
 docx_html = { path = "../docx_html" }
 docx_math = { path = "../docx_math" }
 docx_model = { path = "../docx_model" }
+docx_read = { path = "../docx_read" }
 docx_revise = { path = "../docx_revise" }
 docx_span = { path = "../docx_span" }
 docx_view = { path = "../docx_view" }

@@ -47,6 +47,8 @@ pub struct Reading {
     /// are those they had when they were put there: next gives the present
     /// ones.
     after: Vec<Piece>,
+    /// Para's split, kept from one part to the next.
+    split: Option<(Node, Vec<Node>)>,
 }
 
 impl Reading {
@@ -56,6 +58,7 @@ impl Reading {
             node: para.node,
             before: Vec::with_capacity(para.segs.len()),
             after: Vec::new(),
+            split: None,
         };
         r.put(para);
         r
@@ -149,6 +152,7 @@ impl Reading {
             segs,
             shown,
             base,
+            split: self.split.take(),
         };
         para.check();
         para
@@ -156,6 +160,7 @@ impl Reading {
 
     /// Put takes back the part window gave, as isolating a span left it.
     pub fn put(&mut self, para: Para) {
+        self.split = para.split;
         for (seg, shown) in para.segs.into_iter().zip(para.shown) {
             let at = self.place();
             self.before.push(Piece { seg, shown, at });

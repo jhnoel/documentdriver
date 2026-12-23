@@ -30,6 +30,7 @@ pub(crate) use images::*;
 pub(crate) use notes::*;
 pub use scope::*;
 pub(crate) use template::*;
+pub use template::{BLANK_PARAGRAPH, blank};
 
 #[cfg(test)]
 mod laws_test;

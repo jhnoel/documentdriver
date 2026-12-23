@@ -2,55 +2,7 @@ use crate::*;
 use docx_read::Object;
 use gostd::json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-
-/// ChangedUnits builds the edit result's changed and deleted lists
-/// (docs/contract.md, section 4) by reading the document before and after
-/// the plan through the read side, as pptx does: nothing comes from what
-/// the operations reported. One entry per unit, in read's shape and under
-/// read's key for a unit's own address, id:
-///
-///   - a new paragraph, or one whose read differs (its element in the
-///     markup, with its list label; for one read does not show, in a
-///     text box, its bytes: rulings R1, R3), as {id, html}, html its
-///     markup in the document read, or as {id} alone when read does not
-///     show it;
-///   - a table whose structure or format changed, as read's tables entry;
-///   - a section whose properties changed, or whose headers' or
-///     footers' content outside their addressed paragraphs reads
-///     differently (a paragraph with no stored id: ruling B38), as
-///     read's sections entry;
-///   - a new or changed comment thread, as read's comments entry; one whose
-///     anchor only moved within its paragraph is not changed;
-///   - a new, changed or renamed bookmark, as read's bookmarks entry, a
-///     renamed one with was, its old address.
-///
-/// Deleted are the paragraphs, comments and bookmarks that are gone. Tables and
-/// sections are addressed by position, so one that was removed shows as a
-/// change of those after it.
-///
-/// With idsOnly each entry is the unit's address alone. A plan that
-/// changed nothing has no output model and no units. before are the
-/// input's units, read from apply's model of it (Options.Input); the
-/// output's model and the paragraphs' markup are apply's too.
-pub fn changed_units(
-    before: &Object,
-    res: &ApplyResult,
-    ids_only: bool,
-) -> (Vec<Value>, Vec<String>) {
-    let now = res.output.as_ref().map(|d| docx_read::units(d));
-    let same = |old: &Object, now: &Object| res.same_section(old, now);
-    unit_changes(
-        before,
-        now.as_ref(),
-        &res.changed,
-        &res.deleted,
-        &res.markup,
-        Some(&res.renamed),
-        ids_only,
-        Some(&same),
-        &mut Kept::default(),
-    )
-}
+use std::rc::Rc;
 
 /// Kept counts the tables, sections, comment threads and bookmarks read shows the
 /// same before and after a plan (the result's unchanged counts).
@@ -66,113 +18,351 @@ pub struct Kept {
 /// (unit_changes).
 pub type SameSection<'a> = &'a dyn Fn(&Object, &Object) -> bool;
 
-/// UnitChanges is ChangedUnits over two documents' units (read.Units):
-/// now is nil when a plan changed nothing, and then every unit of before
-/// is unchanged. paras, gone and markup are the changed and deleted
-/// paragraphs and the changed ones' markup (Compare,
-/// view.AffectedMarkup). The counts of units left as they were go into
-/// kept. sameSection, when not nil, also judges a section entry read shows
-/// the same (its headers and footers outside their addressed paragraphs,
-/// ruling B38). renamed is what a plan renamed, by the new address; None
-/// takes a bookmark that kept its id and place for a renamed one: docx diff,
-/// which has two documents and no plan.
-#[allow(clippy::too_many_arguments)]
-pub fn unit_changes(
-    before: &Object,
-    now: Option<&Object>,
-    paras: &[String],
-    gone: &[String],
-    markup: &docx_view::Affected,
-    renamed: Option<&BTreeMap<String, String>>,
-    ids_only: bool,
-    same_section: Option<SameSection>,
-    kept: &mut Kept,
-) -> (Vec<Value>, Vec<String>) {
-    let (mut changed, mut deleted) = (Vec::new(), gone.to_vec());
-    let kinds = [
-        ("tables", &mut kept.tables),
-        ("sections", &mut kept.sections),
-        ("comments", &mut kept.comments),
-        ("bookmarks", &mut kept.bookmarks),
-    ];
-    let Some(now) = now else {
-        for (kind, n) in kinds {
-            *n = entries(before, kind).len() as i64;
+/// Changes is what turned one document into another, as the documents tell:
+/// nothing comes from what the operations reported but the names bookmarks
+/// were given.
+#[derive(Default)]
+pub struct Changes<'a> {
+    /// changed and gone are the paragraphs that are new or read differently,
+    /// and those that are gone (compare), with the equations and
+    /// placeholders the operations deleted.
+    pub changed: &'a [String],
+    pub gone: &'a [String],
+    /// markup is that of the changed ones.
+    pub markup: Option<&'a docx_view::Affected>,
+    /// renamed are the bookmarks' new and old names, the last one first
+    /// named; None finds them in the documents.
+    pub renamed: Option<&'a BTreeMap<String, String>>,
+    /// same_section also judges a section entry read shows the same (its
+    /// headers and footers outside their addressed paragraphs, ruling B38).
+    pub same_section: Option<SameSection<'a>>,
+    /// ids_only makes each changed entry its address alone.
+    pub ids_only: bool,
+}
+
+/// What an entry's place in the document says, not what it is: a change of
+/// it alone is one of what is around the thing.
+const PLACE: [&str; 6] = [
+    "id",
+    "index",
+    "paragraph_start",
+    "paragraph_end",
+    "start",
+    "end",
+];
+
+impl Changes<'_> {
+    /// lists are the changed and deleted lists of a result (docs/contract.md,
+    /// section 5.4) for what turned before into now (None: nothing changed).
+    /// Both name each thing once, in document order, a container before what
+    /// it holds. changed has an entry for each thing that is new or reads
+    /// differently, in read's shape, under its final address:
+    ///
+    ///   - the document, for its properties and settings that changed;
+    ///   - a style that is new, under "style:" and its id;
+    ///   - a section, for its own properties, or for the content of its
+    ///     headers and footers that has no address (ruling B38);
+    ///   - a table, for its structure or format;
+    ///   - a paragraph as {id, html}, html its markup, a list item's in a
+    ///     list of its own, or {id} alone where read does not show it;
+    ///   - a comment thread or a bookmark; one renamed has `was`, its old
+    ///     address.
+    ///
+    /// A thing whose place alone changed is not an entry. deleted has what is
+    /// gone, a table, row or column for all it held. The numbers of things
+    /// left as they were go into kept.
+    pub fn lists(
+        &self,
+        before: &Things,
+        now: Option<&Things>,
+        kept: &mut Kept,
+    ) -> (Vec<Value>, Vec<String>) {
+        let was = &before.read;
+        let Some(now) = now else {
+            let count = |kind| entries(was, kind).len() as i64;
+            (kept.tables, kept.sections, kept.comments, kept.bookmarks) = (
+                count("tables"),
+                count("sections"),
+                count("comments"),
+                count("bookmarks"),
+            );
+            return Default::default();
+        };
+        let read = &now.read;
+        let mut changed = Vec::new();
+        if let Some(document) = document_changes(was, read) {
+            changed.push((DOCUMENT.to_string(), 0, document));
         }
-        return (changed, deleted);
-    };
-    for id in paras {
-        // A paragraph read does not show (one in a text box, inside a
-        // placeholder) is listed as {"id"} alone (rulings B15, R3).
-        if ids_only {
-            changed.push(id.as_str().into());
-            continue;
+        for (id, unit) in new_styles(was, read) {
+            changed.push((id, 0, unit));
         }
-        let mut unit = BTreeMap::from([("id".to_string(), Value::from(id.as_str()))]);
-        if let Some(html) = markup.get(id) {
-            unit.insert("html".to_string(), html.as_ref().into());
-        }
-        changed.push(unit.into());
-    }
-    for (kind, n) in kinds {
-        let mut was = by_id(before, kind);
-        let had: HashSet<String> = was.keys().cloned().collect();
-        let is = by_id(now, kind);
-        let mut gone = Vec::new();
-        // Without a plan, the bookmarks that are gone by what a rename
-        // leaves as it was.
-        let mut moved = HashMap::new();
-        if kind == "comments" || kind == "bookmarks" {
-            for unit in entries(before, kind).iter().filter_map(object) {
-                let id = address(unit).unwrap_or_default();
-                if !is.contains_key(&id) {
-                    if renamed.is_none()
-                        && kind == "bookmarks"
-                        && let Some(key) = unnamed(unit)
-                    {
-                        moved.insert(key, id.clone());
-                    }
-                    gone.push(id);
+        let deleted = removals_of(self.gone);
+        let tables = tables_of(before, now);
+        let mut deleted = removals(before, now, &tables, &deleted);
+
+        for (kind, n) in [
+            ("sections", &mut kept.sections),
+            ("comments", &mut kept.comments),
+        ] {
+            let old = by_id(was, kind);
+            for (id, unit) in addressed(read, kind) {
+                let same = old.get(&*id).is_some_and(|old| {
+                    same_thing(old, unit)
+                        && (kind != "sections" || self.same_section.is_none_or(|f| f(old, unit)))
+                });
+                if same {
+                    *n += 1;
+                } else {
+                    changed.push((id, now.place_of(unit), unit.clone()));
                 }
             }
+            let is = by_id(read, kind);
+            let ids = addressed(was, kind).map(|(id, _)| id);
+            deleted.extend(ids.filter(|id| !is.contains_key(id)));
         }
-        let mut claimed = HashSet::new();
-        for unit in entries(now, kind).iter().filter_map(object) {
-            let id = address(unit).unwrap_or_default();
-            let old = was.get_mut(&id).and_then(VecDeque::pop_front);
-            if let Some(old) = old
-                && same_unit(kind, old, unit)
-                && (kind != "sections" || same_section.is_none_or(|f| f(old, unit)))
-            {
-                *n += 1;
+
+        let old = by_id(was, "tables");
+        for (id, unit) in addressed(read, "tables") {
+            let had = table_number(&id)
+                .and_then(|j| tables.get(&j))
+                .and_then(|i| old.get(&format!("table:{}", i + 1)));
+            if had.is_some_and(|old| same_thing(old, unit)) {
+                kept.tables += 1;
+            } else {
+                changed.push((id, now.place_of(unit), unit.clone()));
+            }
+        }
+
+        let found;
+        let renamed = match self.renamed {
+            Some(renamed) => renamed,
+            None => {
+                found = renamed_in(was, read);
+                &found
+            }
+        };
+        let old = by_id(was, "bookmarks");
+        let is = by_id(read, "bookmarks");
+        let mut names = HashSet::new();
+        // Those of one name, in order.
+        let mut had: HashMap<String, VecDeque<&Object>> = HashMap::new();
+        for (id, unit) in addressed(was, "bookmarks") {
+            had.entry(id).or_default().push_back(unit);
+        }
+        for (id, unit) in addressed(read, "bookmarks") {
+            let had = had.get_mut(&id).and_then(VecDeque::pop_front);
+            if had.is_some_and(|old| same_thing(old, unit)) {
+                kept.bookmarks += 1;
                 continue;
             }
             let mut unit = unit.clone();
-            let was = match renamed {
-                Some(renamed) => renamed.get(&id).filter(|w| **w != id && had.contains(*w)),
-                None if old.is_none() && !moved.is_empty() => {
-                    unnamed(&unit).and_then(|key| moved.get(&key))
-                }
-                None => None,
-            };
-            if let Some(was) = was
-                && claimed.insert(was.clone())
+            // A plan's rename is known, whatever has the old name now.
+            let known = |name: &&String| **name != id && old.contains_key(*name);
+            if let Some(name) = renamed.get(&id).filter(known)
+                && names.insert(name.clone())
             {
-                unit.insert("was".into(), was.as_str().into());
+                unit.insert("was".into(), name.as_str().into());
             }
-            changed.push(if ids_only {
-                id.into()
-            } else {
-                Value::Object(unit)
-            });
+            changed.push((id, now.place_of(&unit), unit));
         }
-        deleted.extend(gone.into_iter().filter(|id| !claimed.contains(id)));
+        let ids = addressed(was, "bookmarks").map(|(id, _)| id);
+        deleted.extend(ids.filter(|id| !is.contains_key(id) && !names.contains(id)));
+
+        let mut items = ListItems::default();
+        for id in self.changed {
+            // A paragraph read does not show (one in a text box, inside a
+            // placeholder) is listed as {"id"} alone (rulings B15, R3).
+            let mut unit = Object::from([("id".to_string(), id.as_str().into())]);
+            if let Some(html) = self.markup.and_then(|m| m.get(id))
+                && !self.ids_only
+            {
+                unit.insert("html".to_string(), items.of(html, id).into());
+            }
+            changed.push((id.clone(), now.place(id), unit));
+        }
+
+        changed.sort_by_key(|(_, place, _)| *place);
+        let mut seen = HashSet::new();
+        changed.retain(|(id, _, _)| seen.insert(id.clone()));
+        deleted.sort_by_key(|id| before.place(id));
+        seen.clear();
+        deleted.retain(|id| seen.insert(id.clone()));
+        let entry = |(id, _, unit): (String, usize, Object)| match self.ids_only {
+            true => id.into(),
+            false => Value::Object(unit),
+        };
+        (changed.into_iter().map(entry).collect(), deleted)
     }
-    (changed, deleted)
+}
+
+/// DOCUMENT is the address of the document itself.
+const DOCUMENT: &str = "document";
+
+impl Things {
+    /// place is where the thing at address id is in document order; one in a
+    /// thing is where that is.
+    fn place(&self, id: &str) -> usize {
+        let around = std::iter::successors(Some(id), |id| Some(id.rsplit_once('/')?.0));
+        let place = around.filter_map(|id| self.places.get(id)).next();
+        // The document's own entry is before the first.
+        place.map_or(usize::MAX, |at| at + 1)
+    }
+
+    /// place_of is where the thing with the read entry unit is: its own
+    /// place, or that of the paragraph a comment or a bookmark starts in.
+    fn place_of(&self, unit: &Object) -> usize {
+        let text = |v: Option<&Value>| match v {
+            Some(Value::String(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let anchor = unit.get("anchor").and_then(object);
+        let ranges = anchor.map_or(&[][..], |a| entries(a, "ranges"));
+        let range = ranges.first().and_then(object);
+        text(unit.get("start"))
+            .or_else(|| text(range?.get("at")))
+            .or_else(|| address(unit))
+            .map_or(usize::MAX, |id| self.place(&id))
+    }
+}
+
+/// removals_of are the addresses of gone but those in another of them.
+fn removals_of(gone: &[String]) -> Vec<String> {
+    let whole: HashSet<&String> = gone.iter().collect();
+    let inside = |id: &str| {
+        id.split_once('/')
+            .is_some_and(|(p, _)| whole.contains(&p.to_string()))
+    };
+    let sections = |id: &str| id.starts_with("section:"); // read's entries tell
+    let ids = gone.iter().filter(|id| !inside(id) && !sections(id));
+    ids.cloned().collect()
+}
+
+/// table_number is the index of the table at address id.
+fn table_number(id: &str) -> Option<usize> {
+    let n: usize = id.strip_prefix("table:")?.parse().ok()?;
+    n.checked_sub(1)
+}
+
+/// document_changes is the entry of the document itself when a setting of
+/// its own changed: the keys that changed, each as read shows it after the
+/// plan, the properties without modified. A property that was cleared is not
+/// among the properties.
+fn document_changes(was: &Object, now: &Object) -> Option<Object> {
+    let mut out = Object::new();
+    let mut changed = false;
+    // The time of the save, which every plan that changes the document
+    // sets, is no change of its own.
+    let own = |o: &Object, key: &str| {
+        let mut value = o.get(key).cloned();
+        if let Some(Value::Object(properties)) = &mut value {
+            properties.remove("modified");
+        }
+        value
+    };
+    for key in ["properties", "even_and_odd"] {
+        let value = own(now, key);
+        if own(was, key) == value {
+            continue;
+        }
+        changed = true;
+        if let Some(value) = value {
+            out.insert(key.into(), value);
+        }
+    }
+    out.insert("id".into(), DOCUMENT.into());
+    changed.then_some(out)
+}
+
+/// renamed_in are the new names, each with the old one, of the bookmarks of
+/// was that now has under another name: with the same number in the file, in
+/// the same part, on the same text of the same paragraphs.
+fn renamed_in(was: &Object, now: &Object) -> BTreeMap<String, String> {
+    let key = |o: &Object| {
+        ["ooxml_id", "part", "start", "end", "text"]
+            .map(|k| docx_read::encode(o.get(k).unwrap_or(&Value::Null), false).unwrap_or_default())
+    };
+    let (old, new) = (by_id(was, "bookmarks"), by_id(now, "bookmarks"));
+    let gone: HashMap<_, _> = addressed(was, "bookmarks")
+        .filter(|(id, _)| !new.contains_key(id))
+        .map(|(id, o)| (key(o), id))
+        .collect();
+    addressed(now, "bookmarks")
+        .filter(|(id, _)| !old.contains_key(id))
+        .filter_map(|(id, o)| Some((id, gone.get(&key(o))?.clone())))
+        .collect()
+}
+
+/// ListItems cuts a list's markup to one item.
+#[derive(Default)]
+struct ListItems {
+    /// By the markup of the lists cut, each paragraph's own.
+    lists: HashMap<*const u8, HashMap<String, String>>,
+}
+
+impl ListItems {
+    /// of is what html, the markup of the block with paragraph id, shows of
+    /// that paragraph: in a list, the list with its item alone.
+    fn of(&mut self, html: &Rc<str>, id: &str) -> String {
+        if !html.starts_with("<ol") && !html.starts_with("<ul") {
+            return html.to_string();
+        }
+        let items = self
+            .lists
+            .entry(html.as_ptr())
+            .or_insert_with(|| list_items(html));
+        items
+            .get(id)
+            .map_or_else(|| html.to_string(), String::clone)
+    }
+}
+
+/// list_items are the items of the list html starts with, each paragraph's
+/// in the list it is an item of, with what follows the outer list (notes).
+fn list_items(html: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let html = &htmlx::normalize_newlines(html);
+    let options = htmlx::Options {
+        aside: true,
+        skip_text: true,
+        ..Default::default()
+    };
+    let Ok(root) = htmlx::parse_html(html, &options) else {
+        return out;
+    };
+    let part = |from: i64, to: i64| html.get(from as usize..to as usize).unwrap_or_default();
+    let Some(outer) = first_element(&root).filter(|n| n.end >= 0) else {
+        return out;
+    };
+    let rest = part(outer.end, html.len() as i64);
+    // Each list item on the way, with its list.
+    let mut stack = vec![(outer, None::<(Rc<htmlx::Node>, Rc<htmlx::Node>)>)];
+    while let Some((n, item)) = stack.pop() {
+        if let (Some(id), Some((list, li))) = (n.attr("id"), &item)
+            && is_paragraph_tag(&n.tag)
+        {
+            let own = [
+                part(list.start, list.off),
+                part(li.start, li.off),
+                part(n.start, n.end),
+                &format!("</li></{}>", list.tag),
+                rest,
+            ];
+            out.entry(id.to_string()).or_insert_with(|| own.concat());
+            continue;
+        }
+        for kid in n.kids.iter().filter(|k| !k.tag.is_empty()) {
+            let item = match &*kid.tag {
+                "li" => Some((n.clone(), kid.clone())),
+                _ => item.clone(),
+            };
+            stack.push((kid.clone(), item));
+        }
+    }
+    out
 }
 
 /// entries is the list o holds under kind, empty when it holds none.
-fn entries<'a>(o: &'a Object, kind: &str) -> &'a [Value] {
+pub(crate) fn entries<'a>(o: &'a Object, kind: &str) -> &'a [Value] {
     match o.get(kind) {
         Some(Value::Array(list)) => list,
         _ => &[],
@@ -180,7 +370,7 @@ fn entries<'a>(o: &'a Object, kind: &str) -> &'a [Value] {
 }
 
 /// object is a read value as the object it is, if it is one.
-fn object(v: &Value) -> Option<&Object> {
+pub(crate) fn object(v: &Value) -> Option<&Object> {
     match v {
         Value::Object(o) => Some(o),
         _ => None,
@@ -188,78 +378,88 @@ fn object(v: &Value) -> Option<&Object> {
 }
 
 /// address is a read entry's address, its id.
-fn address(unit: &Object) -> Option<String> {
+pub(crate) fn address(unit: &Object) -> Option<String> {
     match unit.get("id") {
         Some(Value::String(id)) => Some(id.clone()),
         _ => None,
     }
 }
 
-/// by_id is the entries of the list o holds under kind by their address,
-/// those of one address (bookmarks of one name) in order.
-fn by_id<'a>(o: &'a Object, kind: &str) -> HashMap<String, VecDeque<&'a Object>> {
-    let mut out: HashMap<_, VecDeque<_>> = HashMap::new();
-    for unit in entries(o, kind).iter().filter_map(object) {
-        if let Some(id) = address(unit) {
-            out.entry(id).or_default().push_back(unit);
-        }
+/// new_styles are the styles of now that was does not define, each under
+/// "style:" and its id.
+fn new_styles(was: &Object, now: &Object) -> Vec<(String, Object)> {
+    let old = by_id(was, "styles");
+    addressed(now, "styles")
+        .filter(|(id, _)| !old.contains_key(id))
+        .map(|(id, unit)| {
+            let id = format!("style:{id}");
+            let mut unit = unit.clone();
+            unit.insert("id".into(), id.as_str().into());
+            (id, unit)
+        })
+        .collect()
+}
+
+/// addressed are the entries of the list o holds under kind that have an
+/// address, with it.
+fn addressed<'a>(o: &'a Object, kind: &str) -> impl Iterator<Item = (String, &'a Object)> {
+    let units = entries(o, kind).iter().filter_map(object);
+    units.filter_map(|unit| Some((address(unit)?, unit)))
+}
+
+/// int is the number o holds under key.
+pub(crate) fn int(o: &Object, key: &str) -> Option<i64> {
+    match o.get(key) {
+        Some(Value::Int(i)) => Some(*i),
+        _ => None,
     }
-    out
 }
 
-/// unnamed is what a rename leaves of a bookmark's entry: where it is and
-/// the id the file gives it.
-fn unnamed(bookmark: &Object) -> Option<String> {
-    let keys = ["ooxml_id", "part", "start", "end"];
-    let values = keys.map(|k| bookmark.get(k).cloned().unwrap_or(Value::Null));
-    docx_read::encode(&Value::Array(values.into()), false).ok()
+/// byID indexes the entries of the list o holds under kind by their
+/// address.
+pub(crate) fn by_id<'a>(o: &'a Object, kind: &str) -> HashMap<String, &'a Object> {
+    entries(o, kind)
+        .iter()
+        .filter_map(|u| object(u))
+        .filter_map(|unit| Some((address(unit)?, unit)))
+        .collect()
 }
 
-/// same_unit reports whether two read entries of a kind say the same: for a
-/// comment, whatever the offsets of its anchor, which text before it moves.
-fn same_unit(kind: &str, a: &Object, b: &Object) -> bool {
-    same(a, b) || kind == "comments" && same(&without_offsets(a), &without_offsets(b))
-}
-
-/// without_offsets is a comment's entry without start and end of its
-/// anchor's ranges.
-fn without_offsets(comment: &Object) -> Object {
-    let mut comment = comment.clone();
-    if let Some(Value::Object(anchor)) = comment.get_mut("anchor")
-        && let Some(Value::Array(ranges)) = anchor.get_mut("ranges")
-    {
-        for range in ranges {
-            if let Value::Object(range) = range {
-                range.remove("start");
-                range.remove("end");
+/// same_thing reports whether two read entries are of a thing that did not
+/// change: equal as read prints them, but for its place (PLACE), a comment's
+/// also in its ranges.
+pub(crate) fn same_thing(a: &Object, b: &Object) -> bool {
+    let shown = |o: &Object| {
+        let mut o = o.clone();
+        let place = |k: &str, v: &Value| PLACE.contains(&k) && !matches!(v, Value::String(_));
+        o.retain(|k, v| k != "id" && !place(k, v));
+        if let Some(Value::Object(anchor)) = o.get_mut("anchor")
+            && let Some(Value::Array(ranges)) = anchor.get_mut("ranges")
+        {
+            for range in ranges {
+                if let Value::Object(range) = range {
+                    range.retain(|k, v| !place(k, v));
+                }
             }
         }
-    }
-    comment
-}
-
-/// same reports whether two read entries are equal as read prints them.
-pub(crate) fn same(a: &Object, b: &Object) -> bool {
-    let as_printed = |x: &Value, y: &Value| matches!((docx_read::encode(x, false), docx_read::encode(y, false)), (Ok(x), Ok(y)) if x == y);
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|((k, x), (l, y))| k == l && as_printed(x, y))
+        docx_read::encode(&Value::Object(o), false).ok()
+    };
+    matches!((shown(a), shown(b)), (Some(a), Some(b)) if a == b)
 }
 
 /// sameStories reports whether what read shows of the headers and
 /// footers of section entry old before the plan, outside their addressed
 /// paragraphs, is what it shows of those of entry now after it
 /// (Result's stories, by each entry's index).
-pub(crate) fn same_stories(res: &ApplyResult, old: &Object, now: &Object) -> bool {
-    let index = |o: &Object| match o.get("index") {
-        Some(Value::Int(i)) => Some(*i),
-        _ => None,
-    };
-    let (Some(i), Some(j)) = (index(old), index(now)) else {
+pub(crate) fn same_stories(
+    [before, after]: [&BTreeMap<i64, Sum>; 2],
+    old: &Object,
+    now: &Object,
+) -> bool {
+    let (Some(i), Some(j)) = (int(old, "index"), int(now, "index")) else {
         return true; // no index: nothing to compare, as before B38
     };
-    res.stories_before.get(&i) == res.stories_after.get(&j)
+    before.get(&i) == after.get(&j)
 }
 
 impl ApplyResult {
@@ -267,7 +467,7 @@ impl ApplyResult {
     /// the output show their headers and footers alike outside their
     /// addressed paragraphs (sameStories; ruling B38), for UnitChanges.
     pub fn same_section(&self, old: &Object, now: &Object) -> bool {
-        same_stories(self, old, now)
+        same_stories([&self.stories_before, &self.stories_after], old, now)
     }
 }
 
@@ -283,76 +483,15 @@ mod tests {
         ])
     }
 
-    /// units is a document's units with one kind of entries.
-    fn units(kind: &str, list: Vec<Object>) -> Object {
-        Object::from([(
-            kind.to_string(),
-            Value::Array(list.into_iter().map(Value::Object).collect()),
-        )])
-    }
-
-    #[test]
-    fn a_plan_that_changes_nothing_keeps_every_unit() {
-        let mut kept = Kept::default();
-        let before = units("tables", vec![unit("table:1", 1), unit("table:2", 2)]);
-        let (changed, deleted) = unit_changes(
-            &before,
-            None,
-            &[],
-            &["X".into()],
-            &BTreeMap::new(),
-            None,
-            false,
-            None,
-            &mut kept,
-        );
-        assert!(changed.is_empty());
-        assert_eq!(
-            (deleted, kept),
-            (
-                vec!["X".to_string()],
-                Kept {
-                    tables: 2,
-                    ..Default::default()
-                }
-            )
-        );
-    }
-
-    #[test]
-    fn paragraphs_show_their_markup_and_gone_comments_are_deleted() {
-        let before = units("comments", vec![unit("comment:1", 1)]);
-        let markup = BTreeMap::from([("A".to_string(), "<p>a</p>".into())]);
-        let paras = ["A".to_string(), "B".to_string()];
-        for (ids_only, want) in [
-            (false, r#"[{"html":"<p>a</p>","id":"A"},{"id":"B"}]"#),
-            (true, r#"["A","B"]"#),
-        ] {
-            let (changed, deleted) = unit_changes(
-                &before,
-                Some(&Object::new()),
-                &paras,
-                &[],
-                &markup,
-                None,
-                ids_only,
-                None,
-                &mut Kept::default(),
-            );
-            assert_eq!(
-                String::from_utf8(cli::marshal(&changed).unwrap()).unwrap(),
-                want
-            );
-            assert_eq!(deleted, ["comment:1"]);
-        }
-    }
-
     /// parsed is a list of units as read prints them.
-    fn parsed(kind: &str, list: &str) -> Object {
-        Object::from([(
-            kind.to_string(),
-            gostd::json::parse(list.as_bytes()).unwrap(),
-        )])
+    fn parsed(kind: &str, list: &str) -> Things {
+        Things {
+            read: Object::from([(
+                kind.to_string(),
+                gostd::json::parse(list.as_bytes()).unwrap(),
+            )]),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -370,11 +509,11 @@ mod tests {
         let list = |marks: &[String]| format!("[{}]", marks.join(","));
         let a = mark("A", 1, "P1", "x");
         for (kind, before, now, changed, deleted, kept) in [
-            // Renamed, with other text in it.
+            // Renamed.
             (
                 "bookmarks",
                 list(std::slice::from_ref(&a)),
-                list(&[mark("B", 1, "P1", "y")]),
+                list(&[mark("B", 1, "P1", "x")]),
                 "bookmark:B was bookmark:A",
                 "",
                 0,
@@ -409,17 +548,8 @@ mod tests {
             ("comments", note(2, "s"), note(2, "t"), "comment:1", "", 0),
         ] {
             let mut n = Kept::default();
-            let (units, gone) = unit_changes(
-                &parsed(kind, &before),
-                Some(&parsed(kind, &now)),
-                &[],
-                &[],
-                &BTreeMap::new(),
-                None,
-                false,
-                None,
-                &mut n,
-            );
+            let (units, gone) =
+                Changes::default().lists(&parsed(kind, &before), Some(&parsed(kind, &now)), &mut n);
             let said = |u: &Value| {
                 let f = |k| u.get(k).and_then(Value::as_str);
                 let was = f("was").map(|w| format!(" was {w}")).unwrap_or_default();
@@ -448,5 +578,41 @@ mod tests {
         res.stories_after.clear();
         assert!(!res.same_section(&unit("s", 1), &unit("s", 1)));
         assert!(res.same_section(&unit("s", 3), &unit("s", 3)));
+    }
+
+    /// The document's entry has the keys that changed as they are after the
+    /// plan; what was cleared is absent, never null.
+    #[test]
+    fn document_entry() {
+        let read = |title: &str, on: Option<bool>| {
+            let mut properties = Object::new();
+            properties.insert("creator".into(), "C".into());
+            if !title.is_empty() {
+                properties.insert("title".into(), title.into());
+            }
+            let mut o = Object::new();
+            o.insert("properties".into(), properties.into());
+            if let Some(on) = on {
+                o.insert("even_and_odd".into(), on.into());
+            }
+            o
+        };
+        let shown = |was: &Object, now: &Object| {
+            document_changes(was, now).map(|o| docx_read::encode(&o.into(), false).unwrap())
+        };
+        let full = read("T", Some(true));
+        assert_eq!(shown(&full, &full), None);
+        assert_eq!(
+            shown(&full, &read("", Some(true))).unwrap().trim(),
+            r#"{"id":"document","properties":{"creator":"C"}}"#
+        );
+        assert_eq!(
+            shown(&read("", None), &full).unwrap().trim(),
+            r#"{"even_and_odd":true,"id":"document","properties":{"creator":"C","title":"T"}}"#
+        );
+        assert_eq!(
+            shown(&full, &read("T", None)).unwrap().trim(),
+            r#"{"id":"document"}"#
+        );
     }
 }

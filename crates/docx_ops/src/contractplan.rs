@@ -17,18 +17,30 @@ use gostd::strconv::quote;
 /// A plan without a base has an empty Base: the caller fills in the
 /// document's hash, which is what "the file as it is" means.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
+    parse(text, false)
+}
+
+/// parse_create_plan is parse_plan for the plan of a new document: one
+/// without change_mode is direct, since there is nothing to track against,
+/// and one with a base is refused, since the document has none.
+pub fn parse_create_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
+    parse(text, true)
+}
+
+/// parse is parse_plan, or with create parse_create_plan.
+fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     let (env, mut d) = cli::parse_plan(
         text,
         &cli::Grammar {
             settings: &[
                 ("author", &[]),
-                ("change_mode", &["track", "direct"]),
-                ("redline", &["auto", "exact"]),
+                ("change_mode", unit_enum("ChangeMode")),
+                ("redline", unit_enum("Redline")),
                 ("styles", &[]),
             ],
             aliases: ALIASES,
             no_ops: NO_OPS,
-            fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
+            fields: &|op| lookup(op).map(|d| field_docs(&*d.new_spec(), None)),
         },
     );
     let Some(env) = env else {
@@ -38,7 +50,12 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         base: SourceHash(env.base.clone()),
         ..Default::default()
     };
+    if create && !env.base.is_empty() {
+        let msg = "a new document has no base: leave base out";
+        d.fail(cli::CODE_INVALID_PLAN, "base", &*env.root, msg);
+    }
     match env.settings.get("change_mode") {
+        None if create => p.change_mode = ChangeMode(MODE_DIRECT.into()),
         None => d.fail(
             cli::CODE_INVALID_PLAN,
             "change_mode",
@@ -75,6 +92,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
     }
     if let Some(v) = env.settings.get("redline") {
         d.value(v, "redline", &mut p.redline);
+        tracked_only(&mut d, &p.change_mode, v, "redline");
     }
     if let Some(v) = env.settings.get("styles") {
         let n = d.errs().len();
@@ -101,6 +119,9 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         if !decode_spec(&mut d, op, &at, &mut *spec) {
             continue;
         }
+        if let Some(v) = op.get("redline") {
+            tracked_only(&mut d, &p.change_mode, v, &cli::join(&at, "redline"));
+        }
         if let Some((code, msg, path)) = def.check(&*spec) {
             d.fail(&code, &cli::join(&at, &path), &**op, msg);
             continue;
@@ -117,17 +138,53 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         });
     }
     if author.is_none() && (p.change_mode.0 == MODE_TRACK || comments) {
-        d.fail(
-            cli::CODE_INVALID_PLAN,
-            "author",
-            &*env.root,
-            "missing field \"author\": a plan that tracks changes or comments names who made them",
-        );
+        let msg =
+            "missing field \"author\": a plan that tracks changes or comments names who made them";
+        let e = cli::Error::new(cli::CODE_INVALID_PLAN, "author", msg)
+            .with_hint("add this line to the plan, before \"ops\", with the name the reader is to see: \"author\": \"Your Name\",");
+        d.add(e, &*env.root);
     }
     if !d.errs().is_empty() {
-        return (None, d.errs().clone());
+        let mut errs = d.errs().clone();
+        field_hints::hint_text_fields(&mut errs, &env.names);
+        return (None, errs);
     }
     (Some(p), cli::Errors::default())
+}
+
+/// field_docs are cli::field_docs of an operation, a field of one of the
+/// plan's own enumerated types with its values. Lengths are points here:
+/// their decoders read a unit themselves and round to what a document
+/// stores.
+pub fn field_docs(
+    spec: &dyn cli::PlanStruct,
+    names: Option<&dyn Fn(&cli::Type) -> String>,
+) -> Vec<cli::FieldDoc> {
+    let named = |t: &cli::Type| {
+        let own = t.deref().name();
+        match names {
+            _ if !unit_enum(own).is_empty() => own.into(),
+            Some(names) => names(t),
+            None => cli::type_name(t),
+        }
+    };
+    let mut fields = cli::field_docs(spec, Some(&named));
+    for f in &mut fields {
+        let values = unit_enum(&f.type_);
+        if !values.is_empty() {
+            f.enum_ = values.iter().map(|v| v.to_string()).collect();
+            f.type_ = "string".into();
+        }
+    }
+    fields
+}
+
+/// tracked_only refuses v, the redline at path, in a direct plan.
+fn tracked_only(d: &mut cli::Decoder, mode: &ChangeMode, v: &cli::Value, path: &str) {
+    if mode.0 == MODE_DIRECT {
+        let msg = "redline is how tracked changes are marked, and change_mode direct tracks none: leave redline out";
+        d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
+    }
 }
 
 #[cfg(test)]
@@ -154,8 +211,9 @@ mod tests {
         }
     }
 
-    /// redline is auto or exact, on the plan and on an operation that
-    /// replaces text, in both modes; it moves no id (SeedJSON).
+    /// redline is diff or exact, on a tracked plan and on an operation of
+    /// one that replaces text; it moves no id (SeedJSON). A direct plan has
+    /// none.
     #[test]
     fn redlines() {
         let plan = |mode: &str, plan: &str, op: &str| {
@@ -163,30 +221,34 @@ mod tests {
                 r#"{{"author":"Ann","change_mode":"{mode}"{plan},"ops":[{{"op":"text.replace","at":"0000000A","select":"x","with":"redline"{op}}}]}}"#
             )
         };
-        let auto = parse_plan(plan("track", "", "").as_bytes()).0.unwrap();
-        for mode in ["track", "direct"] {
-            for (field, want) in [
-                (r#","redline":"auto""#, vec![]),
-                (r#","redline":"exact""#, vec!["redline"]),
-                (r#","redline":"exactly""#, vec!["invalid_operation redline"]),
-                (r#","redline":true"#, vec!["invalid_plan redline"]),
-                (r#","redline":null"#, vec!["invalid_plan redline"]),
-            ] {
-                let bad = want.first().is_some_and(|w| w.starts_with("invalid"));
-                let (on_plan, on_op) = (plan(mode, field, ""), plan(mode, "", field));
-                if bad {
-                    assert_eq!(faults(&on_plan), want, "{on_plan}");
-                    let code = want[0].replace(" ", " ops[0].");
-                    assert_eq!(faults(&on_op), [code], "{on_op}");
+        let without = parse_plan(plan("track", "", "").as_bytes()).0.unwrap();
+        for (value, code) in [
+            (r#""diff""#, ""),
+            (r#""exact""#, ""),
+            (r#""auto""#, ""),
+            (r#""exactly""#, "invalid_operation"),
+            ("true", "invalid_plan"),
+            ("null", "invalid_plan"),
+        ] {
+            let field = format!(r#","redline":{value}"#);
+            for (on_plan, on_op, path) in
+                [(&field[..], "", "redline"), ("", &field, "ops[0].redline")]
+            {
+                let direct = faults(&plan("direct", on_plan, on_op));
+                let refused = format!("invalid_plan {path}");
+                let bad = format!("{code} {path}");
+                assert!(
+                    direct.contains(&refused) || direct.contains(&bad),
+                    "{field}: {direct:?}"
+                );
+                let text = plan("track", on_plan, on_op);
+                if !code.is_empty() {
+                    assert_eq!(faults(&text), [format!("{code} {path}")], "{text}");
                     continue;
                 }
-                for text in [on_plan, on_op] {
-                    let p = parse_plan(text.as_bytes()).0.expect("a plan");
-                    assert!(p.canonical_json().contains(r#""redline":""#), "{text}");
-                    if mode == "track" {
-                        assert_eq!(p.seed_json(), auto.canonical_json(), "{text}");
-                    }
-                }
+                let p = parse_plan(text.as_bytes()).0.expect("a plan");
+                assert!(p.canonical_json().contains(r#""redline":""#), "{text}");
+                assert_eq!(p.seed_json(), without.canonical_json(), "{text}");
             }
         }
         check(&[(
@@ -343,25 +405,47 @@ mod tests {
                 "",
             ),
             (
-                r#"{"op":"row.format","at":"table:1/row:1","format":{"height":0.07}}"#,
-                "invalid_operation ops[0].format.height",
+                r#"{"op":"row.format","at":"table:1/row:1","height":0.07}"#,
+                "invalid_operation ops[0].height",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"padding":{"top":-1}}}"#,
-                "invalid_operation ops[0].format.padding.top",
+                r#"{"op":"table.format","at":"table:1","padding":{"top":-1}}"#,
+                "invalid_operation ops[0].padding.top",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":1e400}}}"#,
-                "invalid_operation ops[0].format.width.value",
+                r#"{"op":"table.format","at":"table:1","width":"1e400%"}"#,
+                "invalid_plan ops[0].width",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"width":{"unit":"auto","value":3}}}"#,
-                "invalid_plan ops[0].format.width.value",
+                r#"{"op":"table.format","at":"table:1","width":{"unit":"auto"}}"#,
+                "invalid_plan ops[0].width",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"width":{"unit":"auto"}}}"#,
+                r#"{"op":"table.format","at":"table:1","width":"150%"}"#,
+                "invalid_operation ops[0].width",
+            ),
+            (
+                r#"{"op":"table.format","at":"table:1","width":"33.3%"}"#,
                 "",
             ),
+            (r#"{"op":"table.format","at":"table:1","width":"12pt"}"#, ""),
+            (
+                r#"{"op":"table.format","at":"table:1","width":"12px"}"#,
+                "invalid_plan ops[0].width",
+            ),
+            (
+                r#"{"op":"table.format","at":"table:1","padding":"2mm","column_widths":[72,"2cm"]}"#,
+                "",
+            ),
+            (
+                r#"{"op":"row.format","at":"table:1/row:1","height":"-1cm"}"#,
+                "invalid_operation ops[0].height",
+            ),
+            (
+                r#"{"op":"paragraph.format","at":"0000000A","space_before":"12"}"#,
+                "invalid_operation ops[0].space_before",
+            ),
+            (r#"{"op":"table.format","at":"table:1","width":"auto"}"#, ""),
             (
                 r#"{"op":"paragraph.format","at":"0000000A","space_before":0.15}"#,
                 "",
@@ -384,7 +468,7 @@ mod tests {
             ),
             (
                 r#"{"op":"paragraph.format","at":"0000000A","space_after":"5pt"}"#,
-                "invalid_plan ops[0].space_after",
+                "",
             ),
             (
                 r#"{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"exact","value":-1}}"#,
@@ -527,7 +611,7 @@ mod tests {
                 "invalid_operation ops[0].at",
             ),
             (
-                r#"{"op":"paragraph.insert","at":"$1.x","position":"after","html":"x"}"#,
+                r#"{"op":"paragraph.insert","at":"$1 x","position":"after","html":"x"}"#,
                 "invalid_operation ops[0].at",
             ),
             (
@@ -571,23 +655,20 @@ mod tests {
                 "",
             ),
             (
-                r#"{"op":"row.format","at":"table:1/row:10","format":{"height":20}}"#,
+                r#"{"op":"row.format","at":"table:1/row:10","height":20}"#,
                 "",
             ),
             (
-                r#"{"op":"row.format","at":"table:1/row:01","format":{"height":20}}"#,
+                r#"{"op":"row.format","at":"table:1/row:01","height":20}"#,
+                "invalid_operation ops[0].at",
+            ),
+            (r#"{"op":"row.format","at":"$t/row:1","height":20}"#, ""),
+            (
+                r#"{"op":"row.format","at":"$t/row:+1","height":20}"#,
                 "invalid_operation ops[0].at",
             ),
             (
-                r#"{"op":"row.format","at":"$t/row:1","format":{"height":20}}"#,
-                "",
-            ),
-            (
-                r#"{"op":"row.format","at":"$t/row:+1","format":{"height":20}}"#,
-                "invalid_operation ops[0].at",
-            ),
-            (
-                r#"{"op":"row.format","at":"table:01/row:1","format":{"height":20}}"#,
+                r#"{"op":"row.format","at":"table:01/row:1","height":20}"#,
                 "invalid_operation ops[0].at",
             ),
             (r#"{"op":"comment.delete","at":"comment:7"}"#, ""),
@@ -601,6 +682,8 @@ mod tests {
                 "invalid_operation ops[0].at",
             ),
             (r#"{"op":"revision.accept","at":"revision:42"}"#, ""),
+            (r#"{"op":"revision.accept","at":"0000000A"}"#, ""),
+            (r#"{"op":"revision.accept","at":["0000000A"]}"#, ""),
             (r#"{"op":"revision.accept","at":"revision:0"}"#, ""),
             (r#"{"op":"revision.accept","at":"revision:0~2"}"#, ""),
             (
@@ -683,7 +766,7 @@ mod tests {
                 "invalid_plan ops[0]",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":["fixed"]}"#,
+                r#"{"op":"table.format","at":"table:1","format":{"layout":"fixed"}}"#,
                 "invalid_plan ops[0].format",
             ),
             (
@@ -862,44 +945,105 @@ mod tests {
         }
     }
 
-    /// A colour in lower case or without its # is taken; anything else is
-    /// refused with the form.
+    /// Every form that can only mean one colour is taken; anything else is
+    /// refused with the forms.
     #[test]
     fn colors() {
         let op = |op: &str, color: &str| {
             let plan = format!(r#"{{"change_mode":"direct","ops":[{{{op}{color}}}]}}"#);
             parse_plan(plan.as_bytes()).1
         };
-        for (what, member, end) in [
+        for (member, end) in [
             (
-                "color",
                 r#""op":"text.format","at":"0000000A","select":"x","color":"#,
                 "",
             ),
             (
-                "border color",
-                r#""op":"table.format","at":"table:1","format":{"borders":{"top":{"style":"single","color":"#,
-                "}}}",
+                r#""op":"table.format","at":"table:1","borders":{"top":{"style":"single","color":"#,
+                "}}",
             ),
             (
-                "cell fill",
-                r#""op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#,
-                "}",
+                r#""op":"cell.format","at":"table:1/row:1/cell:1","fill":"#,
+                "",
             ),
         ] {
-            for c in ["red", "#F00", "##FF0000", "FF00000"] {
+            for c in ["red", "F00", "##FF0000", "FF00000"] {
                 let errs = op(member, &format!(r#""{c}"{end}"#));
 
                 assert_eq!(
                     errs.iter().map(|e| &e.message[..]).collect::<Vec<_>>(),
-                    [format!("{what} must be #RRGGBB")]
+                    [format!(
+                        "\"{c}\" is not a colour: want {}",
+                        cli::COLOR_FORMS
+                    )]
                 );
             }
-            for c in ["#FF0000", "#ff0000", "ff0000"] {
+            for c in ["#FF0000", "#ff0000", "ff0000", "#F00"] {
                 let errs = op(member, &format!(r#""{c}"{end}"#));
-                assert!(errs.is_empty(), "{what} {c}");
+                assert!(errs.is_empty(), "{member} {c}");
             }
         }
+    }
+
+    /// An enumerated value is given as shown, in snake_case, or as OOXML
+    /// spells it, and is one plan either way.
+    #[test]
+    fn enumerated_values() {
+        let canonical = |op: &str| {
+            let plan = format!(r#"{{"change_mode":"direct","ops":[{{{op}}}]}}"#);
+            let (plan, errs) = parse_plan(plan.as_bytes());
+            plan.map(|p| p.canonical_json()).ok_or(errs)
+        };
+        for (op, shown, stored) in [
+            (
+                r#""op":"list.set","at":["0000000A"],"format":"#,
+                "lower_letter",
+                "lowerLetter",
+            ),
+            (
+                r#""op":"section.set_boundary","at":"0000000A","break_type":"#,
+                "next_page",
+                "nextPage",
+            ),
+            (
+                r#""op":"section.set_layout","page_number_format":"#,
+                "upper_roman",
+                "upperRoman",
+            ),
+            (
+                r#""op":"row.format","at":"table:1/row:1","height":9,"height_rule":"#,
+                "at_least",
+                "atLeast",
+            ),
+            (
+                r#""op":"text.format","at":"0000000A","select":"x","highlight":"#,
+                "dark_blue",
+                "darkBlue",
+            ),
+        ] {
+            let plan = |value: &str| canonical(&format!(r#"{op}"{value}""#));
+            let got = plan(shown).expect(shown);
+            assert!(got.contains(&format!(r#""{shown}""#)), "{got}");
+            assert_eq!(plan(stored).expect(stored), got);
+            let errs = plan("Next").expect_err("no such value");
+            assert_eq!(errs[0].code, cli::CODE_INVALID_OPERATION);
+            assert!(errs[0].message.contains(shown), "{}", errs[0].message);
+        }
+    }
+
+    /// One number is the padding of all four sides.
+    #[test]
+    fn padding() {
+        let canonical = |padding: &str| {
+            let plan = format!(
+                r#"{{"change_mode":"direct","ops":[{{"op":"table.format","at":"table:1","padding":{padding}}}]}}"#
+            );
+            parse_plan(plan.as_bytes()).0.map(|p| p.canonical_json())
+        };
+        let all = canonical(r#"{"top":4,"right":4,"bottom":4,"left":4}"#);
+        assert!(all.is_some());
+        assert_eq!(canonical("4"), all);
+        assert_eq!(canonical("{}"), None);
     }
 
     /// Equivalent LaTeX spellings are one plan, held in canonical form.

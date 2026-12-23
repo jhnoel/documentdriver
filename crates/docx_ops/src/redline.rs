@@ -10,10 +10,10 @@ use std::rc::Rc;
 
 // The exact redline (docs/contract.md, section 3, redline): a tracked
 // replacement strikes the whole old text and inserts the whole new text.
-// It is made from the auto redline: the operation first marks what
+// It is made from the diff redline: the operation first marks what
 // differs, then exact_redline strikes the text it left unmarked and
 // inserts a copy of it, and brings the deletions and the insertions
-// together. So accepting gives what accepting the auto redline gives,
+// together. So accepting gives what accepting the diff redline gives,
 // and both refuse the same.
 
 type Result<T> = std::result::Result<T, gostd::Error>;
@@ -104,7 +104,7 @@ impl Env {
     }
 
     /// unmarked reports whether segment s of paragraph p, in the
-    /// operation's ranges, is text the auto redline left as it was and a
+    /// operation's ranges, is text the diff redline left as it was and a
     /// tracked change can go into: live, outside the author's own insertions
     /// and outside skip.
     fn unmarked(&self, p: Node, s: &docx_model::Segment, skip: &HashSet<Node>) -> bool {
@@ -455,7 +455,7 @@ fn copy_run(h: &Rc<Handle>, r: Node) -> Result<Node> {
 
 /// joinRuns joins the neighbouring runs of revision wrapper w that differ
 /// in nothing but their text, where the plan made the second: the halves
-/// the auto redline cut a run into, and the copies and new runs beside
+/// the diff redline cut a run into, and the copies and new runs beside
 /// one another.
 fn join_runs(h: &Rc<Handle>, w: Node) -> Result<()> {
     let mut at = w.first_element();

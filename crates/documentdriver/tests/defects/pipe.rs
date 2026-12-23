@@ -14,7 +14,7 @@ use std::time::Duration;
 fn out_is_a_pipe() {
     let html = temp_file("in.html", b"<p>One</p>");
     let mut commands: Vec<Vec<String>> = vec![
-        vec!["docx".into(), "create".into(), html],
+        vec!["docx".into(), "create".into(), "--html".into(), html],
         vec!["xlsx".into(), "create".into()],
         vec!["vsdx".into(), "create".into()],
     ];

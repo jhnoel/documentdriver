@@ -296,6 +296,11 @@ fn unreadable_comment_parts() {
             "word/c.xml is missing, though the main document's relationships name it",
         ),
         (
+            vec![("rId2", ctypes::REL_COMMENTS_EXTENDED, "comments.xml")],
+            part(format!("<w:document{NS}/>")),
+            "word/comments.xml has no commentsEx root",
+        ),
+        (
             vec![comments, ("rId2", ctypes::REL_COMMENTS_EXTENDED, "x.xml")],
             part(format!("<w:comments{NS}/>")),
             "word/x.xml is missing, though the main document's relationships name it",

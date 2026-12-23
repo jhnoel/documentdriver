@@ -2,7 +2,7 @@ use crate::*;
 use ooxml_tree::Node;
 use std::rc::Rc;
 
-// The content and the aliases of new table cells, for table.insert,
+// The content and the ids of new table cells, for table.insert,
 // row.insert and column.insert.
 
 /// cellHTML parses the html s of a new cell, given at field; "" is an
@@ -80,12 +80,6 @@ fn line_field(i: usize) -> String {
     format!("cells[{i}]")
 }
 
-/// cellAlias names the paragraph of new row r, column c (from 0) of what
-/// alias names.
-fn cell_alias(alias: &str, r: i64, c: i64) -> String {
-    format!("{alias}_r{}c{}", r + 1, c + 1)
-}
-
 impl Env {
     /// fillLine writes contents (lineHTML) into the first of paras, the empty
     /// paragraphs of new cells. The groups are what a tracked insertion
@@ -116,30 +110,6 @@ impl Env {
         }
     }
 
-    /// cellAliasesFree refuses alias, which names a new kind ("table",
-    /// "row", "column"), when one of the names of its rows x cols cells is taken.
-    pub(crate) fn cell_aliases_free(
-        &self,
-        kind: &str,
-        alias: &str,
-        rows: i64,
-        cols: i64,
-    ) -> gostd::Result<()> {
-        let mut names = (0..rows).flat_map(|r| (0..cols).map(move |c| cell_alias(alias, r, c)));
-        match names.find(|name| self.work().registry().taken(name)) {
-            Some(name) => Err(reject(
-                "invalid_operation",
-                "as",
-                format!(
-                    "cell alias {} of {kind} alias {} is already defined",
-                    gostd::fmt::q(&name),
-                    gostd::fmt::q(alias)
-                ),
-            )),
-            None => Ok(()),
-        }
-    }
-
     /// cellIDs gives the paragraphs paras of new cells of part their ids, so
     /// that later operations address them.
     pub(crate) fn cell_ids(
@@ -147,7 +117,7 @@ impl Env {
         h: &Rc<ooxml_edit::Handle>,
         part: &str,
         paras: &[Node],
-    ) -> gostd::Result<Vec<String>> {
+    ) -> gostd::Result<()> {
         let (ws, w14) = (self.work(), docx_edit::w14());
         ws.core()
             .ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
@@ -156,18 +126,6 @@ impl Env {
         for (id, &p) in ids.iter().zip(paras) {
             h.set_node_attr(p, &para_id, id)?;
             ws.registry().bind_paragraph(id, p);
-        }
-        Ok(ids)
-    }
-
-    /// nameCells defines the aliases of new cells' paragraphs ids, row by row
-    /// of cols (cellAlias).
-    pub(crate) fn name_cells(&self, alias: &str, ids: &[String], cols: i64) -> gostd::Result<()> {
-        for (i, id) in (0..).zip(ids) {
-            self.work()
-                .registry()
-                .define_alias(&cell_alias(alias, i / cols, i % cols), id)
-                .map_err(|err| reject("invalid_operation", "as", err.to_string()))?;
         }
         Ok(())
     }

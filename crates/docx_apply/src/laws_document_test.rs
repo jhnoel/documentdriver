@@ -1,6 +1,6 @@
 //! The laws of document.set_even_odd_headers.
 use crate::laws_section_test::{apply_ops, section_mode_suite, stored_section_ids};
-use crate::laws_test::{law_inputs, read_file, refusal};
+use crate::laws_test::{law_inputs, read_file, refusal, refused};
 use docx_model as model;
 use laws::{ModeClass, Suite, Target};
 
@@ -40,7 +40,7 @@ fn even_odd_suite() -> Suite<'static, bool, String> {
         set: Box::new(|_, &on| set_op(on)),
         vary: Box::new(|_, _, on| !on),
         apply: Box::new(|src, dst, ops| apply_ops(src, dst, laws::DIRECT, ops)),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         units: docx_edit::units(),
         owns: Box::new(|_, _| true),
         fail: Box::new(|| r#"{"op":"section.set_margins","at":"section:999","top":1}"#.into()),

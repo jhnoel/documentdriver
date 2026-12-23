@@ -10,6 +10,16 @@ pub struct UnreadablePartError {
     pub why: String,
 }
 
+/// unrelated is the fault of part name, which the package holds and the main
+/// document does not relate to as kind: a new part cannot take its name, and
+/// what it holds is not the document's.
+pub(crate) fn unrelated(name: &str, kind: &str) -> gostd::Error {
+    gostd::Error::of(UnreadablePartError {
+        part: name.into(),
+        why: format!("is there, though the main document's relationships do not name it as {kind}"),
+    })
+}
+
 impl gostd::ErrorValue for UnreadablePartError {
     /// The error with the package prefix.
     fn message(&self) -> String {

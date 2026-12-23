@@ -119,7 +119,7 @@ def check_run(release):
         v, out = run(name, ["--version"])
         assert v["tool"] == "documentdriver" and v["version"] == release and out is None, v
 
-    res, docx = run("docx", ["create", "-", "-o", "new.docx"], stdin="<p>Hello run</p>", output="new.docx")
+    res, docx = run("docx", ["create", "--html", "-", "-o", "new.docx"], stdin="<p>Hello run</p>", output="new.docx")
     assert docx and docx[:2] == b"PK", res
     found, _ = run("docx", ["find", "in.docx", "Hello"], {"in.docx": docx})
     assert found["matches"], found
@@ -211,7 +211,7 @@ def check_sdk():
     """The SDK on the installed wheel: every format, one refusal of each kind, and the type marker."""
     assert os.path.isfile(os.path.join(os.path.dirname(documentdriver.__file__), "py.typed")), "the package has no py.typed"
 
-    doc = docx.create("<h1>Report</h1><p>This is a draft.</p>").document
+    doc = docx.create(html="<h1>Report</h1><p>This is a draft.</p>").document
     at = doc.find("draft")["matches"][0]["at"]
     plan = docx.Plan(change_mode="track", author="Ada", base=doc.base).text_replace(at=at, select="draft", with_="final")
     edited = doc.apply(plan).document

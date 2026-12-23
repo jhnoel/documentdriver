@@ -75,6 +75,35 @@ pub fn find(
     Ok(res)
 }
 
+/// Searched is one paragraph find looks in: its part and its address, None
+/// where it has none and find lists no match in it.
+pub struct Searched {
+    pub part: Rc<str>,
+    pub paragraph: Node,
+    pub address: Option<String>,
+}
+
+/// searched are the paragraphs find looks in, in its order.
+pub fn searched(st: &Rc<docx_model::Document>) -> Vec<Searched> {
+    let mut ids = addresses(st);
+    let shown = docx_view::new_visibility(docx_view::View::Markup);
+    let main: Rc<str> = st.pkg.document_part_name().into();
+    let body = st.xml.paragraphs().into_iter();
+    body.map(|p| (main.clone(), p.node))
+        .chain(
+            shown_story_paragraphs(st, &st.xml, View::All)
+                .into_iter()
+                .map(|p| (p.part, p.node)),
+        )
+        .filter(|(_, p)| shown.shown(*p))
+        .map(|(part, paragraph)| Searched {
+            part,
+            paragraph,
+            address: ids.remove(&paragraph),
+        })
+        .collect()
+}
+
 /// fold is the form of s the search compares.
 fn fold(s: &str, ignore_case: bool) -> Cow<'_, str> {
     if ignore_case {

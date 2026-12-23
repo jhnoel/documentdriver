@@ -6,7 +6,7 @@ use std::rc::Rc;
 pub struct BookmarkMove {
     #[tag(
         json = "at",
-        doc = "The bookmark, bookmark:Name as read --kind bookmarks shows it."
+        doc = "The bookmark, bookmark:Name as read --kind bookmarks shows it; upper and lower case are not told apart, as in Word."
     )]
     pub at: BookmarkAddress,
     #[tag(json = "to", doc = "The paragraph the bookmark moves to.")]

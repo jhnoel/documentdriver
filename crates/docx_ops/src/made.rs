@@ -9,21 +9,19 @@ impl Env {
         Ok(n.span_in(self.work().tree(part)?).is_some())
     }
 
-    /// dropMadeEmpty removes element n of part, through h, when this plan
-    /// made it and it is left with neither attributes nor content (the
-    /// w:pPr made to hold a section break that was removed again), so that
-    /// making something and removing it leaves the document as it was. An
-    /// element the input had stays, empty or not.
-    pub(crate) fn drop_made_empty(
+    /// drop_emptied removes element n, through h, when the operation left it
+    /// with neither attributes nor content: the w:pPr that held a section
+    /// break alone, so that making a break and removing it leaves the
+    /// document as it was.
+    pub(crate) fn drop_emptied(
         &self,
-        part: &str,
         h: &ooxml_edit::Handle,
         n: impl Into<Option<Node>>,
     ) -> std::result::Result<(), gostd::Error> {
         let Some(n) = n.into() else {
             return Ok(());
         };
-        if n.has_attrs() || n.first_child().is_some() || self.in_input(part, n)? {
+        if n.has_attrs() || n.first_child().is_some() {
             return Ok(());
         }
         h.remove_node(n)

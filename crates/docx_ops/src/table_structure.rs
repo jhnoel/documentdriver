@@ -105,8 +105,7 @@ impl Env {
             ));
         }
         if let Some(foreign) = foreign {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{at} holds another author's pending {}: accept or reject it before a structural edit",
@@ -225,18 +224,22 @@ pub(crate) fn blank_cell(env: &Env, src: Node) -> gostd::Result<Node> {
     Ok(c)
 }
 
+/// ROW_CELL_MARKS are what a cell of a new row does not take from the one it
+/// is made like: CELL_MARKS, and a vertical merge, which stays in its rows.
+const ROW_CELL_MARKS: &[&str] = &["tcPrChange", "cellIns", "cellDel", "cellMerge", "vMerge"];
+
 /// blankRow builds a new row like row src: its properties, without its
 /// revision marks and pending change, and a blank cell like each of its
-/// first width cells. It is detached; cells are its new cells.
-pub(crate) fn blank_row(env: &Env, src: Node, width: i64) -> gostd::Result<(Node, Vec<Node>)> {
+/// cells, as many columns wide. It is detached; cells are its new cells.
+pub(crate) fn blank_row(env: &Env, src: Node) -> gostd::Result<(Node, Vec<Node>)> {
     let p = prefix_of(src);
     let tr_pr = model::child_w(src, "trPr");
     let (kept_row, inner_row) = stripped(tr_pr, &["ins", "del", "trPrChange"]);
     let mut b = format!("<{p}tr>{}", container_markup(tr_pr, &kept_row, &inner_row));
     let mut cell_kept = Vec::new();
-    for tc in row_cells(src).into_iter().take(width.max(0) as usize) {
+    for tc in row_cells(src) {
         let tc_pr = model::child_w(tc, "tcPr");
-        let (kept, inner) = stripped(tc_pr, CELL_MARKS);
+        let (kept, inner) = stripped(tc_pr, ROW_CELL_MARKS);
         b.push_str(&format!(
             "<{p}tc>{}<{p}p/></{p}tc>",
             container_markup(tc_pr, &kept, &inner)

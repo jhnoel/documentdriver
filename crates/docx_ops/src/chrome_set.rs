@@ -194,6 +194,15 @@ impl Env {
                 ));
             }
         }
+        if !track
+            && let Some(part) = &part
+            && del.is_empty()
+            && (kind != "first" || title_page_on(sect))
+            && self.story_revised(part)
+            && self.story_unchanged(part, &paras, &opt, &shown, &tables)
+        {
+            return Ok(());
+        }
         // The op names this section's story: a part another reference names
         // too is copied for it before anything in it changes.
         if let (Some(ref_), Some(part)) = (ref_, &part)
@@ -203,6 +212,7 @@ impl Env {
             return self.on_own_story(c, sect, ref_, part, || self.set_story(c, at, k, src, given));
         }
 
+        self.story_styles(&paras, part.as_deref())?;
         let sh = self.section_handle(sect)?;
         if kind == "first" {
             self.title_page(&sh, sect)?;
@@ -229,7 +239,57 @@ impl Env {
             &shown,
             &tables,
         )?;
+        self.story_ids(&part, root)?;
         self.deleted.borrow_mut().extend(del);
+        Ok(())
+    }
+
+    /// story_ids gives the paragraphs the plan made in story root of part the
+    /// ids they lack, by which find lists them and later operations name them.
+    fn story_ids(&self, part: &str, root: Node) -> gostd::Result<()> {
+        let ws = self.work();
+        let made: Vec<Node> = model::descendants(root, &mut |n| model::is_w(n, "p"))
+            .into_iter()
+            .filter(|&p| ws.core().created(p) && model::attr(p, "paraId").is_none())
+            .collect();
+        if made.is_empty() {
+            return Ok(());
+        }
+        let w14 = docx_edit::w14();
+        ws.core()
+            .ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
+        let ids = ws.para_ids(part, self.index, 1, made.len() as i64)?;
+        for (&p, id) in made.iter().zip(&ids) {
+            ws.core()
+                .set_created_attr(p, &format!("{}:paraId", w14.prefix), id)?;
+        }
+        Ok(())
+    }
+
+    /// story_styles gives the document the built-in styles paras names and it
+    /// lacks (provide_style). Another style it does not define is refused,
+    /// unless a paragraph of the story in part names it already.
+    fn story_styles(&self, paras: &[Para], part: Option<&str>) -> gostd::Result<()> {
+        for p in paras {
+            let id = build::style_of(&p.attrs);
+            if id.is_empty() || self.provide_style("html", &id, "paragraph")? {
+                continue;
+            }
+            let named = match part {
+                Some(part) => {
+                    let mut named = false;
+                    self.story_root(part)?.walk(&mut |n| {
+                        named |= model::is_w(n, "pStyle") && model::attr_or(n, "val") == id;
+                        !named
+                    });
+                    named
+                }
+                None => false,
+            };
+            if !named {
+                return Err(self.undeclared("html", &id, &format!(" (from <{}>)", p.attrs.tag)));
+            }
+        }
         Ok(())
     }
 
@@ -256,7 +316,11 @@ impl Env {
         shown: &BTreeMap<String, String>,
         tables: &StoryTables,
     ) -> gostd::Result<()> {
-        if self.keep_story(h, part, root, paras, lists, link, shown, Some(tables))? {
+        // Directly, the story's tracked changes go with it, as it is replaced
+        // whole. It is then written anew where track mode, which leaves them,
+        // has to: a paragraph that held one is not edited in place.
+        let anew = !track && settle_story(h, root)? && trackable(&root.elements(), paras);
+        if !anew && self.keep_story(h, part, root, paras, lists, link, shown, Some(tables))? {
             return Ok(());
         }
         // A story that pairs keeps its placeholders where they are, in either
@@ -282,7 +346,13 @@ impl Env {
                 h.workspace().parse(root, b"<w:p/>", &ns),
                 "ops: a new paragraph did not parse",
             )?;
-            h.place_at(root, p, before)?;
+            h.place_at(root, p, before).map_err(|err| {
+                if !err.is(&ooxml_edit::err_not_a_child()) {
+                    return err;
+                }
+                let msg = format!("{} cannot write the story", tables.name());
+                unreadable("", msg, root_fault(part, None, "root element"))
+            })?;
             let refused = |err: gostd::Error| build_rejection(&err, "html");
             build::properties(h, p, &para.attrs).map_err(refused)?;
             lists.apply(h, p, &para.attrs).map_err(refused)?;
@@ -303,6 +373,16 @@ impl Env {
             return Ok(());
         }
         self.track_story(h, &olds, paras, Some(&mut make))
+    }
+
+    /// story_revised reports whether the content of story part holds a tracked
+    /// change.
+    fn story_revised(&self, part: &str) -> bool {
+        self.story_root(part).is_ok_and(|root| {
+            root.elements()
+                .into_iter()
+                .any(|p| !docx_revise::content_revisions(p).is_empty())
+        })
     }
 
     /// storyUnchanged reports whether setting story part's content to paras
@@ -327,6 +407,12 @@ impl Env {
         let orig = root.bytes();
         let Some(copy) = ooxml_tree::parse(&orig).ok().and_then(|doc| doc.root()) else {
             return false;
+        };
+        let h = ooxml_edit::private(&docx_edit::format(), copy);
+        let orig = match self.mode.0 == MODE_TRACK || settle_story(&h, copy).is_err() {
+            true => orig,
+            // Its tracked changes alone are not what the html changes.
+            false => copy.bytes(),
         };
         let Ok(mut lists) = self.story_lists(
             paras,
@@ -356,7 +442,6 @@ impl Env {
             link_anchor: Some(build::link_splitter(self.work(), part)),
             ..opt.clone()
         };
-        let h = ooxml_edit::private(&docx_edit::format(), copy);
         private
             .fill_story(
                 &h,
@@ -401,6 +486,7 @@ impl Env {
                 }
                 return Err(err);
             }
+            self.reviser().settle_mark(h, o)?;
             if i + 1 < old_ps.len() && model::paragraph_mark_del(o).is_none() {
                 self.reviser().mark_paragraph(h, o, "del")?;
             }
@@ -423,8 +509,7 @@ impl Env {
                     }
                 }
                 if !self.reviser().adopt_properties(h, last, p)? {
-                    return Err(reject(
-                        "operation_failed",
+                    return Err(reject_pending(
                         "html",
                         "the last paragraph of the current story has another author's pending property change (w:pPrChange); accept or reject it first",
                     ));
@@ -477,6 +562,16 @@ impl Env {
         self.reviser().property(h, sect, &mut || h.remove_node(t))?;
         Ok(())
     }
+}
+
+/// settle_story settles the tracked changes in the content of the paragraphs
+/// of story root, as what read shows of it. It reports whether there was one.
+fn settle_story(h: &Rc<ooxml_edit::Handle>, root: Node) -> gostd::Result<bool> {
+    let mut any = false;
+    for p in root.elements() {
+        any |= docx_revise::settle_content(h, p)?;
+    }
+    Ok(any)
 }
 
 /// emptySettings is a settings part without settings.

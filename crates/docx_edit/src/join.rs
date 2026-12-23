@@ -161,7 +161,7 @@ impl Workspace {
     /// plan's first join outside the main document part, a survivor taking
     /// the address of the paragraph whose identity moved onto it; a paragraph
     /// made since, whose id is fresh, is its stored id.
-    pub(crate) fn story_address(&self, p: Node) -> gostd::Result<String> {
+    pub fn story_address(&self, p: Node) -> gostd::Result<String> {
         let mut addr = stored_para_id(p);
         if addr.is_empty() {
             return Ok(addr);

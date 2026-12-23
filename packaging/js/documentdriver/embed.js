@@ -346,7 +346,8 @@ async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
   given = byName(spec, given);
   const last = spec.args.length - 1;
-  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
+  const [, stead, may] = spec.args[last] ?? [];
+  if ((stead === "place" || (stead === "plan" && may && !Object.hasOwn(given[last] ?? {}, "ops"))) && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name, (name) => instead(spec, name));
@@ -359,11 +360,13 @@ async function call(Document, spec, doc, given, { read, keep }) {
   };
   const args = [format, spec.command, ...(spec.fixed ?? [])];
   const operands = doc ? [keep(BaseDocument._bytes(doc))] : [];
-  let stdin = "";
+  let stdin;
+  const texts = [];
   for (const [name, flag, kind] of spec.flags) {
     const value = options[name];
     if (value === undefined || value === null || value === false) continue;
     if (kind === "document") args.push(`--${flag}`, await other(value));
+    else if (kind === "text") texts.push([flag, textOrBytes(name, value)]);
     else args.push(kind === "boolean" ? bare(name, flag, value) : `--${flag}=${flagText(name, kind, value)}`);
   }
   for (const [i, [name, kind, optional]] of spec.args.entries()) {
@@ -376,6 +379,12 @@ async function call(Document, spec, doc, given, { read, keep }) {
       operands.push("-");
     }
   }
+  for (const [flag, value] of texts) {
+    if (stdin === undefined) {
+      stdin = value;
+      args.push(`--${flag}=-`);
+    } else args.push(`--${flag}`, typeof value === "string" ? utf8(value) : value);
+  }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await read(source, options.signal);
     checkFileName(name);
@@ -383,7 +392,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
   }));
   const writes = ["file", "apply", "create"].includes(spec.shape);
   const names = writes || spec.shape === "createDryRun";
-  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin, files, out: names, binary: spec.shape === "bytes", signal: options.signal });
+  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin: stdin ?? "", files, out: names, binary: spec.shape === "bytes", signal: options.signal });
   if (spec.shape === "bytes") return typeof stdout === "string" ? new TextEncoder().encode(stdout) : ownBytes(stdout);
   if (spec.shape === "text") return text(stdout);
   const { saved, ...result } = parse(stdout);
@@ -397,6 +406,10 @@ async function call(Document, spec, doc, given, { read, keep }) {
   if (written ? !out : !doc) throw new EngineFailure("the program made no document");
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes((doc)), doc?.base);
   return { document: next, ...result, written };
+}
+function utf8(text) {
+  const escaped = encodeURIComponent(text.replace(/[\ud800-\udfff]/gu, "\ufffd"));
+  return Uint8Array.from(escaped.replace(/%(..)/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), (c) => c.charCodeAt(0));
 }
 function byName(spec, given) {
   const [name, kind, optional] = spec.args[0] ?? [];
@@ -806,20 +819,28 @@ The result's document is a new one; this one never changes.
 
 Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
-changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
-section, a comment thread, a bookmark; a renamed one with was, its old
-address), deleted addresses, hazards, the parts changed and unchanged (how
+thing that is new or changed, once, as \`read()\` shows it (a paragraph as its
+id and html, a table, section, comment or bookmark, a new style as style: and
+its id, and id document with the properties that changed; was is the old
+address of a renamed bookmark), the addresses that are gone (a row, column or
+table stands for what it held), hazards, the parts changed and unchanged (how
 many paragraphs, tables, sections, comments, bookmarks and parts are as they
 were). \`applyDryRun()\` checks a plan and makes no document. A plan that fails
 changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
-change_mode is track (record revisions) or direct. author is required when the
-plan tracks changes or adds a comment. base is optional: the hash read shows;
-the plan is refused if the document has changed. redline is how a tracked
-replacement is marked: auto (default) marks the words that differ, exact
-strikes the whole old text and inserts the whole new text.
+
+base, optional, is the hash read shows: the plan is refused if the document
+has changed since. The other members:
+  change_mode        track|direct, required. track records revisions; direct changes the document without them.
+  author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
+  redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
+  styles             list of object, optional. New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
+    styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
+    styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+    styles[].based_on string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
+    styles[].css     string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
 
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a
@@ -839,13 +860,10 @@ the input had it.
                   package    a part, content type or relationship that is
                              missing or wrong
 
-A direct plan can add persistent styles before its operations:
+A direct plan with a style of its own:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
-Use a new name. Reuse it with paragraph.format style or <p
-data-style="Callout">. paragraph.format at accepts one address or a nonempty
-list. Use based_on to inherit from an existing or earlier style of the same
-type. For inline styles use type "character" with text.format style or <span
-data-style="Key">. Existing direct formatting takes precedence.
+and then "style":"Callout" in paragraph.format, or <p data-style="Callout">.
+Formatting on the text itself wins over its style.
 
 \`docx.help("ops")\` lists the operations; \`docx.help(op)\` gives one;
 \`docx.help("schema")\` returns the plan's JSON Schema.
@@ -874,14 +892,16 @@ that only gained its address counts as unchanged. diff never writes.
 
 result:
   base, other               the two files' hashes
-  changed[]                 every unit of other that is new or not as in the
-                            first, as read shows it: a paragraph id and html,
-                            tables, sections, comments and bookmarks as in
-                            read; was, the old address of a bookmark that looks
-                            renamed: another name, but the id, part and
-                            paragraphs of one that is gone
-  deleted[]                 the paragraphs, comment threads and bookmarks other
-                            lacks
+  changed[]                 every thing with an address that is new or not as
+                            in the first, once, as read shows it: a paragraph's
+                            id and html; tables, sections, comments and
+                            bookmarks as in read; a style the first does not
+                            define, id style: and its id, with type, name,
+                            based_on, next, default and css; id document, with
+                            what changed of the properties; was, the old
+                            address of a renamed bookmark
+  deleted[]                 the addresses only the first has; a row, column or
+                            table stands for what it held
   parts[]                   the parts that differ, and those only one file has
   unchanged                 how many paragraphs, tables, sections, comments,
                             bookmarks and parts are the same
@@ -959,17 +979,33 @@ result with the file alone:
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [],
-    help: `docx.create(html)
+  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["html", "html", "text"]],
+    help: `docx.create(plan?, { html? })
 
-Make a new document from HTML.
+Make a new document, optionally with a plan applied.
 
 The result's document is the new one.
 
-Makes a new Word document whose body is the HTML. The HTML is the dialect
-\`read()\` shows (\`docx.help("html")\`). The result holds the document and its
-hash, new_base, the base of a plan on the new document, and counts its body:
-{"contents": {"paragraphs", "tables", "figures"}}, tables by address.
+Makes a new document and applies the plan to it when one is given. The
+document has one empty paragraph, 00000001, on Letter paper with margins of 72
+points, or with \`html\` the body the HTML gives. The plan must not have base,
+and may leave change_mode out: it is then direct.
+
+Returns the edit result without base (author, change_mode, redline, new_base,
+dry_run, aliases, changed, deleted, hazards, parts) and contents, which counts
+what the body holds: {"paragraphs", "tables", "pictures"}. changed is what the
+plan changed, not what the HTML gave.
+
+A plan for a new document:
+{"ops": [
+  {"op": "paragraph.replace", "at": "00000001", "html": "<h1>Report</h1>"},
+  {"op": "paragraph.insert", "at": "00000001", "position": "after",
+   "html": ["First.", "Second."], "as": "text"},
+  {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
+   "cells": [["Rent", "1200"]]}
+]}
+
+\`html\` takes the dialect \`read()\` shows (\`docx.help("html")\`).
 
 Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
 document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -979,18 +1015,19 @@ equations, page-number and page-count fields), lists (<ol start type>, <ul>,
 nested; data-list, data-level, data-format and data-level-text as read shows
 them: the lists of one data-list are one numbering, its number the data-list,
 continuing from list to list, data-level its level and data-level-text its
-level's number text; a list without data-list takes the lowest number no
-data-list names, and one without data-level-text the template's; a level of a
-numbering no list of its data-list is at takes the kind of the data-list's
-first list (a bullet, or its number format), that kind's template text and
-start 1; in a level text, % and one digit n stands for level n's number, so
-%10 is level 1's number and a 0; data-marker is derived from the level text
-and ignored), sections (<section/>, <section first-page/>) with their headers
-and footers (<header>, <header first>, <header even>, likewise <footer>), and
-tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
-read writes on a table, row or cell: width, table-layout, margin-left/right as
-alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding, border; \`docx.help("html")\` gives their values), and
+level's number text; a list without data-list in an item of another is the
+next level of that list's numbering, or a numbering of its own where that
+level has another format or would not continue with its start; any other list
+without data-list takes the lowest number no data-list names, and one without
+data-level-text has the template's; a level of a numbering no list of its
+data-list is at takes the kind of the data-list's first list (a bullet, or its
+number format), that kind's template text and start 1; in a level text, % and
+one digit n stands for level n's number, so %10 is level 1's number and a 0;
+data-marker is derived from the level text and ignored), sections (<section/>,
+<section first-page/>) with their headers and footers (<header>, <header
+first>, <header even>, likewise <footer>), and tables (<table> <tr> <td> <th>,
+colspan, rowspan, nested tables, and the style of a table, row or cell:
+\`docx.help("html")\` lists its properties and which element takes each), and
 images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
 CSS pixels; with neither size the image's own, with one its aspect), and
 footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
@@ -1013,7 +1050,7 @@ refused):
   html<footnote>           a footnote in a header or footer, or inside
                            a footnote's or an endnote's content
   html<endnote>            likewise an endnote
-  html<comment-start>      comment markers
+  html@data-comment-start  a comment's marker (likewise data-comment-end)
   html@data-style          a span's data-style that names no character
                            style of the new document
   html@class               a class that names no style of the new document
@@ -1040,7 +1077,8 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del),
+                           data-break-ins, data-break-del,
+                           data-format-change),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field
@@ -1051,11 +1089,12 @@ refused):
                            paragraph at all.
 
 options:
+  html: string | Uint8Array - the body of the new document
   files: { [name]: source } - The files the input names, by plain file
       name.
 ` },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"],
-    help: `docx.createDryRun(html)
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["html", "html", "text"]], fixed: ["--dry-run"],
+    help: `docx.createDryRun(plan?, { html? })
 
 Checks what create would do and makes no document. See help("create").
 ` },
@@ -1085,8 +1124,8 @@ Methods, each giving a promise:
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
   doc.xml(partOrAddress?) - List the parts, or get the XML of a part, a paragraph or a table
-  docx.create(html) - Make a new document from HTML
-  docx.createDryRun(html) - Checks what create would do and makes no document
+  docx.create(plan?, { html? }) - Make a new document, optionally with a plan applied
+  docx.createDryRun(plan?, { html? }) - Checks what create would do and makes no document
 
 Common operations:
   change words, keep formatting: text.replace, text.format
@@ -2055,10 +2094,8 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given (a plan of apply's form, without base).
-
-The result has dry_run, saved and new_base (the new file's hash); with a plan
-also its aliases, changed, deleted and hazards, as apply returns them.
+when one is given. Returns the edit result without base: dry_run, new_base,
+aliases, changed, deleted, hazards and parts. The plan must not have base.
 
 options:
   recalc: boolean - compute formula values with LibreOffice, as

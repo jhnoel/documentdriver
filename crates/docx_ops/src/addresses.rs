@@ -68,11 +68,12 @@ impl SectionAddress {
         address_number(rest).filter(|v| *v > 0).map(|v| (v, false))
     }
 
-    /// Alias returns the name of a section alias ("section:$name").
+    /// Alias returns what a section alias names, a paragraph that ends a
+    /// section ("section:$name", "section:$name/paragraph:2").
     pub fn alias(&self) -> Option<String> {
         self.0
             .strip_prefix("section:$")
-            .filter(|name| cli::valid_alias(name))
+            .filter(|name| valid_paragraph_alias(name))
             .map(str::to_string)
     }
 

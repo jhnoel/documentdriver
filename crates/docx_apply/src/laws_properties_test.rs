@@ -114,7 +114,7 @@ fn props_suite() -> Suite<'static, String, String> {
         set: Box::new(|t, v| props_op(&t.addr, v)),
         vary: Box::new(|rng, _, v| format!("{v} <&> {}", rng.int_n(1000))),
         apply: Box::new(|src, dst, ops| apply_ops(src, dst, laws::DIRECT, ops)),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         units: docx_edit::units(),
         owns: Box::new(|_, _| true),
         fail: Box::new(|| r#"{"op":"section.set_margins","at":"section:999","top":1}"#.into()),

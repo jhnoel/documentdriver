@@ -1,0 +1,93 @@
+{
+  "format": "docx",
+  "base": "sha256:12966bea41b6a08ff2594a39f5d563d6ce3845ae283e9b3500dfb5c6746f4f71",
+  "author": "Law Author",
+  "change_mode": "direct",
+  "new_base": "sha256:cff85cef2b537eb0c96d65355011220ff23e15d776eeddbdf3247d292ac27be6",
+  "dry_run": false,
+  "saved": "out.docx",
+  "aliases": {},
+  "changed": [
+    {
+      "boundary_after": "5A000001",
+      "final": false,
+      "first_page": false,
+      "id": "section:5A000001",
+      "index": 1,
+      "page_size": {
+        "h": 792,
+        "w": 612
+      },
+      "paragraph_end": 1,
+      "paragraph_start": 0
+    },
+    {
+      "html": "<p id=\"5A000001\" style=\"text-align:center;\">a</p>",
+      "id": "5A000001"
+    },
+    {
+      "columns": {
+        "space": 36
+      },
+      "final": true,
+      "first_page": false,
+      "id": "section:final",
+      "index": 2,
+      "margins": {
+        "bottom": 72,
+        "footer": 36,
+        "gutter": 0,
+        "header": 36,
+        "left": 72,
+        "right": 72,
+        "top": 72
+      },
+      "page_size": {
+        "h": 792,
+        "w": 612
+      },
+      "paragraph_end": 2,
+      "paragraph_start": 1,
+      "stories": [
+        {
+          "explicit": true,
+          "kind": "default",
+          "part": "/word/header1.xml",
+          "scope": "hdr"
+        },
+        {
+          "explicit": true,
+          "kind": "default",
+          "part": "/word/footer1.xml",
+          "scope": "ftr"
+        }
+      ]
+    },
+    {
+      "html": "<p id=\"77FE4B8C\">h</p>",
+      "id": "77FE4B8C"
+    },
+    {
+      "html": "<p id=\"3C1328AC\">f</p>",
+      "id": "3C1328AC"
+    }
+  ],
+  "deleted": [
+    "section:5A000002",
+    "5A000002",
+    "43AA52E0",
+    "14CE6BE2"
+  ],
+  "hazards": [],
+  "parts": [
+    "/word/document.xml"
+  ],
+  "unchanged": {
+    "paragraphs": 1,
+    "tables": 0,
+    "sections": 0,
+    "comments": 0,
+    "bookmarks": 0,
+    "parts": 7
+  }
+}

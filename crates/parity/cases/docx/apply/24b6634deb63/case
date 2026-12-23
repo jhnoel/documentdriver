@@ -6,8 +6,8 @@ arg --dry-run
 arg in.docx
 arg plan.json
 in db3041e5e6d2c35a7652610e66471acb03547ecb1690c6fc29588e22c9cbea00 in.docx
-in 2cfe2402114a51a18d68e92018d3817ce738dd4a581a2b07103766bf1820e8ad plan.json
+in f3df0bd318fc1911ed6f0f35607b409fe83ff9771c54bfc8dbd1d7ccc7b9fda6 plan.json
 ops row.insert text.insert
 exit 0
-stdout 6a818eec81d3087545ce855204600efaf4f1dbd7f9b811d57ec709d72c9bedc4
+stdout 167286f259a4d1d1e484489e4e4ef462d61a3d14f1a1d821515aee7bbd1fe279
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

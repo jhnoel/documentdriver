@@ -2,7 +2,7 @@
 //! change-mode law of every bookmark operation.
 use crate::boxcopies_test::reviewed;
 use crate::laws_test::*;
-use crate::{REJECTED, changed_units, read_input};
+use crate::{Changes, Kept, REJECTED, read_input, things};
 use gostd::Result;
 use gostd::json::Value;
 use laws::{Report, Suite, Target};
@@ -112,7 +112,7 @@ fn rename_suite<'a>() -> Suite<'a, String, Rename> {
             )
         }),
         apply: Box::new(apply_renames),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         units: docx_edit::units(),
         owns: Box::new(owns_bookmark),
         fail: Box::new(|| None),
@@ -193,7 +193,7 @@ fn renamed_bookmarks_say_what_they_were() {
     };
     let (_dir, path) = write_docx(&(mark(1, "A", "one") + &mark(2, "B", "two")));
     let input = docx_model::open_document(&read_input(&path).unwrap()).unwrap();
-    let before = docx_read::units(&input);
+    let before = things(&input);
     let rename = |at: &str, name: &str| {
         format!(r#"{{"op":"bookmark.rename","at":"bookmark:{at}","name":"{name}"}}"#)
     };
@@ -233,7 +233,15 @@ fn renamed_bookmarks_say_what_they_were() {
     ] {
         let r = reviewed(&path, laws::DIRECT, &ops.join(","));
         assert_ne!(r.outcome, REJECTED, "{ops:?}: {:?}", r.diagnostic);
-        let (units, gone) = changed_units(&before, &r, false);
+        let changes = Changes {
+            changed: &r.changed,
+            gone: &r.deleted,
+            markup: Some(&r.markup),
+            renamed: Some(&r.renamed),
+            ..Default::default()
+        };
+        let after = r.output.as_ref().map(things);
+        let (units, gone) = changes.lists(&before, after.as_ref(), &mut Kept::default());
         let name = |v: Option<&gostd::json::Value>| {
             let address = v.and_then(|v| v.as_str())?;
             address.strip_prefix("bookmark:").map(str::to_string)
