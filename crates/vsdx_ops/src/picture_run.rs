@@ -268,7 +268,7 @@ pub(crate) fn set_picture(
             let hd = ws.core().target(part, &addr, &[node]);
             hd.set_node_attr(rel, "r:id", &rel_id)?;
             hd.set_node_attr(foreign, "CompressionType", input.compression)?;
-            release_media(ws, part, root, &[old_id])?;
+            ws.release_rels(part, root, &[old_id])?;
             wrote = true;
         }
     }
@@ -303,25 +303,6 @@ pub(crate) fn cell_of(n: Node, name: &str) -> Option<Node> {
 /// attrOf returns attribute name of n, "" when absent.
 pub(crate) fn attr_of(n: Node, name: &str) -> String {
     n.attr(name).unwrap_or_default().into_owned()
-}
-
-/// picturePage returns the page part and working root of a's page.
-pub(crate) fn picture_page(
-    ws: &vsdx_edit::Workspace,
-    a: &vsdx_vsd::Address,
-) -> Result<PictureNode> {
-    let no_page = || -> Error { cli::err!(cli::CODE_NOT_FOUND, "at", "no page").into() };
-    let part = page_part_of(ws, a);
-    if part.is_empty() {
-        return Err(no_page());
-    }
-    let root = ws.core().tree(&part)?.root().ok_or_else(no_page)?;
-    Ok(PictureNode {
-        part,
-        node: None,
-        foreign: None,
-        root: Some(root),
-    })
 }
 
 /// cellsXML writes cells as Cell elements with single-quoted attributes.

@@ -1,4 +1,5 @@
 use crate::*;
+use ooxml_tree::Node;
 
 impl Workspace {
     /// AddPart adds a part of the given content type (a ctypes constant),
@@ -42,10 +43,68 @@ impl Workspace {
         Ok(())
     }
 
-    /// DeletePart removes a part and its Override, declaring both.
+    /// DeletePart removes a part, its Override and its relationships part,
+    /// declaring them.
     pub fn delete_part(&self, name: &str) -> std::result::Result<(), gostd::Error> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        let rels = opc::rels_name(name);
+        if self.pkg.has(&rels) {
+            self.core.declare_part(&rels);
+            self.pkg.delete_part(&rels).map_err(wrap_edit)?;
+        }
         self.pkg.delete_part(name).map_err(wrap_edit)
     }
+
+    /// releaseParts deletes those of the parts names, and of the parts they
+    /// refer to, that nothing else in the package refers to any more
+    /// (Package::only_from).
+    pub(crate) fn release_parts(&self, names: &[String]) -> gostd::Result<()> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        for name in self.pkg.only_from(names) {
+            self.delete_part(&name)?;
+        }
+        Ok(())
+    }
+
+    /// ReleaseRels removes the relationships of part among ids that no
+    /// element under root, the part's root, uses any more, and releases the
+    /// parts they name (a picture, an embedded document). Relationships that
+    /// cannot be read, a defect the drawing already has, stay as they are.
+    pub fn release_rels(&self, part: &str, root: Node, ids: &[String]) -> gostd::Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let Ok(rels) = self.pkg.rels(part) else {
+            return Ok(());
+        };
+        let used = used_rels(root);
+        let mut targets = Vec::new();
+        for id in ids.iter().filter(|id| !used.contains(*id)) {
+            let Some(rel) = rels.get(id) else { continue };
+            if !rel.external() {
+                targets.extend(rels.target_part(&rel));
+            }
+            self.remove_rel(part, id)?;
+        }
+        self.release_parts(&targets)
+    }
+}
+
+/// usedRels returns what the elements under n may use as a relationship
+/// id: the value of every prefixed attribute, namespace
+/// declarations aside (r:id is the one Visio writes).
+pub(crate) fn used_rels(n: Node) -> std::collections::BTreeSet<String> {
+    let mut ids = std::collections::BTreeSet::new();
+    n.walk(&mut |e| {
+        for a in e.attrs() {
+            if a.name.split_once(':').is_some_and(|(p, _)| p != "xmlns") {
+                ids.insert(a.value.to_string());
+            }
+        }
+        true
+    });
+    ids
 }

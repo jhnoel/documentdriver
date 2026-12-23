@@ -228,6 +228,16 @@ pub struct Workspace {
     /// highest named over the transaction (pageIDs), across the writes
     /// that drop a page's shape index.
     pub(crate) page_ids: RefCell<std::collections::BTreeMap<String, Rc<PageIDs>>>,
+    /// outside is, by page ID, the highest shape ID something outside the
+    /// page's part names (namedOutside), None until it is needed.
+    pub(crate) outside: RefCell<Option<std::collections::HashMap<u32, u32>>>,
+    /// byID is what is named by ID outside the page parts (namedByID).
+    pub(crate) by_id: RefCell<Option<IdRefs>>,
+    /// pageRefs are the cells that name a page, by the parts the plan has
+    /// not changed (scanPageNames).
+    pub(crate) page_refs: RefCell<std::collections::HashMap<String, Vec<CellRef>>>,
+    /// gone is what the plan deleted, by name (DeadReferences).
+    pub(crate) gone: RefCell<GoneRefs>,
     /// sheets are the shape and page sheet elements whose cells the
     /// plan wrote, in first-write order, with their parts: what
     /// SettleCells walks (settle.go).
@@ -322,6 +332,10 @@ pub(crate) fn open_workspace(
         pages_part: pages,
         shapes: RefCell::default(),
         page_ids: RefCell::default(),
+        outside: RefCell::default(),
+        gone: RefCell::default(),
+        page_refs: RefCell::default(),
+        by_id: RefCell::default(),
         sheets: RefCell::default(),
         sheet_seen: RefCell::default(),
         texts: RefCell::default(),
@@ -800,8 +814,7 @@ impl Workspace {
     pub fn next_shape_ids(&self, page: &str, need: i64) -> std::result::Result<u32, gostd::Error> {
         let a = want_page(page)?;
         let (part, root) = self.page_root(&a)?;
-        self.shape_index_for(&part, root)
-            .next(&vsdx_vsd::page_id(a.container, a.page_dup), need)
+        self.next_ids(&self.shape_index_for(&part, root), &a, need)
     }
 
     /// InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -852,7 +865,7 @@ impl Workspace {
                 ));
             }
         };
-        let id = idx.next(&page_addr, shapes_of(u).len() as i64)?;
+        let id = self.next_ids(&idx, &a, shapes_of(u).len() as i64)?;
         let shapes = self.ensure_child(&part, label, container, vsdx_vsd::ELEM_SHAPES)?;
         let pos = self.shapes_pos(&idx, shapes)?;
         self.core

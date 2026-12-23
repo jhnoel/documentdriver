@@ -10,7 +10,8 @@ import (
 )
 
 // Run applies page.rename: the name read shows for the page is a
-// no-op (NameU is kept); any other name sets Name and NameU.
+// no-op (NameU is kept); any other name sets Name and NameU, and what
+// names the page by its name follows.
 func (s *PageRenameSpec) Run(ws *edit.Workspace, aliases map[string]string, _ string, _ ids.Source) (string, []string, []string, string, error) {
 	addr, err := resolvePage(s.At, aliases)
 	if err != nil {
@@ -22,10 +23,11 @@ func (s *PageRenameSpec) Run(ws *edit.Workspace, aliases map[string]string, _ st
 	if shown, ok := shownPageName(ws, addr); ok && shown == s.Name {
 		return "", nil, nil, "", nil
 	}
-	if err := ws.RenamePage(addr, s.Name); err != nil {
+	changed, err := ws.RenamePage(addr, s.Name)
+	if err != nil {
 		return "", nil, nil, "", renameRefusal(err, s.Name)
 	}
-	return "", []string{addr}, nil, "", nil
+	return "", append([]string{addr}, changed...), nil, "", nil
 }
 
 // shownPageName returns the name read shows for the page at addr

@@ -3,8 +3,11 @@ use ooxml_tree::Node;
 
 impl Workspace {
     /// DeletePage deletes a page: its pages.xml entry, its part, the part's
-    /// Override and the pages relationship that points at it. It refuses a
-    /// page another page uses as BackPage, and the last foreground page.
+    /// Override and relationships, the pages relationship that points at it,
+    /// the parts only the page uses (its pictures and embedded documents) and
+    /// what names the page by ID (dropIDRefs). It refuses a page another
+    /// page names as BackPage or AssociatedPage, and the last foreground
+    /// page.
     /// Chunk PGD.
     pub fn delete_page(&self, page: &str) -> std::result::Result<(), gostd::Error> {
         let a = want_page(page)?;
@@ -41,6 +44,12 @@ impl Workspace {
                     "vsdx edit: {page} is the background of {user}; delete {user} first"
                 ));
             }
+            if connect_id(p, "AssociatedPage") == Some(a.container) {
+                let user = vsdx_vsd::page_id(pid, *count);
+                return Err(gostd::errorf!(
+                    "vsdx edit: {page} is the associated page of {user}; delete {user} first"
+                ));
+            }
             if !background(p) {
                 foreground_others += 1;
             }
@@ -73,21 +82,33 @@ impl Workspace {
             rels.remove(&rel_id);
         }
         if !part_name.is_empty() && self.pkg.has(&part_name) {
-            self.core.declare_part(&part_name);
-            self.core.declare_part(opc::CONTENT_TYPES_NAME);
-            if let Err(e) = self.pkg.delete_part(&part_name)
-                && !e.is(&opc::err_no_part())
-            {
-                return Err(gostd::errorf!(wrap e; "vsdx edit: delete part {part_name}: {e}"));
-            }
+            // The page's own relationships name what may go with it.
+            let held: Vec<String> = match self.pkg.rels(&part_name) {
+                Ok(own) => own
+                    .all()
+                    .iter()
+                    .filter(|rel| !rel.external())
+                    .filter_map(|rel| own.target_part(rel).ok())
+                    .collect(),
+                Err(_) => Vec::new(),
+            };
+            self.delete_part(&part_name)
+                .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: delete part {part_name}: {e}"))?;
+            self.release_parts(&held)?;
         }
         let mut pages = self.doc.pages.borrow_mut();
         if let Some(i) = page_entry_index(&pages, &a) {
-            pages.remove(i);
+            let p = pages.remove(i);
+            self.note_gone_page(page, &p.name, &p.name_u);
         }
         if !part_name.is_empty() {
             self.drop_index(&part_name);
         }
-        Ok(())
+        let same_id = pages.iter().any(|p| p.id == a.container);
+        drop(pages);
+        if same_id {
+            return Ok(()); // another page has the ID: what names it names that one
+        }
+        self.drop_id_refs(a.container, None)
     }
 }

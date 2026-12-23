@@ -1,17 +1,20 @@
 package edit
 
 import (
-	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/opc"
+	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
 // DeletePage deletes a page: its pages.xml entry, its part, the part's
-// Override and the pages relationship that points at it. It refuses a
-// page another page uses as BackPage, and the last foreground page.
+// Override and relationships, the pages relationship that points at it,
+// the parts only the page uses (its pictures and embedded documents) and
+// what names the page by ID (dropIDRefs). It refuses a page another page
+// names as BackPage or AssociatedPage, and the last foreground page.
 // Chunk PGD.
 func (w *Workspace) DeletePage(page string) error {
 	a, err := vsd.Parse(page)
@@ -58,6 +61,10 @@ func (w *Workspace) DeletePage(page string) error {
 					page, vsd.PageID(pid, counts[pid]), vsd.PageID(pid, counts[pid]))
 			}
 		}
+		if other, ok := connectID(p, "AssociatedPage"); ok && other == a.Container {
+			return fmt.Errorf("vsdx edit: %s is the associated page of %s; delete %s first",
+				page, vsd.PageID(pid, counts[pid]), vsd.PageID(pid, counts[pid]))
+		}
 		if !bg {
 			foregroundOthers++
 		}
@@ -90,12 +97,20 @@ func (w *Workspace) DeletePage(page string) error {
 		rels.Remove(relID)
 	}
 	if partName != "" && w.pkg.Has(partName) {
-		w.core.DeclarePart(partName)
-		w.core.DeclarePart(opc.ContentTypesName)
-		if err := w.pkg.DeletePart(partName); err != nil {
-			if !errors.Is(err, opc.ErrNoPart) {
-				return fmt.Errorf("vsdx edit: delete part %s: %w", partName, err)
+		// The page's own relationships name what may go with it.
+		var held []string
+		if own, err := w.pkg.Rels(partName); err == nil {
+			for _, rel := range own.All() {
+				if t, err := own.TargetPart(rel); err == nil && !rel.External() {
+					held = append(held, t)
+				}
 			}
+		}
+		if err := w.DeletePart(partName); err != nil {
+			return fmt.Errorf("vsdx edit: delete part %s: %w", partName, err)
+		}
+		if err := w.releaseParts(held); err != nil {
+			return err
 		}
 	}
 	seen := 0
@@ -105,6 +120,7 @@ func (w *Workspace) DeletePage(page string) error {
 		}
 		seen++
 		if seen == a.PageDup {
+			w.noteGonePage(page, w.doc.Pages[i].Name, w.doc.Pages[i].NameU)
 			w.doc.Pages = append(w.doc.Pages[:i], w.doc.Pages[i+1:]...)
 			break
 		}
@@ -112,5 +128,8 @@ func (w *Workspace) DeletePage(page string) error {
 	if w.shapes != nil && partName != "" {
 		delete(w.shapes, partName)
 	}
-	return nil
+	if slices.ContainsFunc(w.doc.Pages, func(p doc.PageEntry) bool { return p.ID == a.Container }) {
+		return nil // another page has the ID: what names it names that one
+	}
+	return w.dropIDRefs(a.Container, nil)
 }

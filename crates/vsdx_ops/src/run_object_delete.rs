@@ -5,7 +5,8 @@ use vsdx_edit::Unreadable;
 impl ObjectDeleteSpec {
     /// Run implements object.delete: it deletes the shape at At with its
     /// children, every Connect row naming them, and the glue formulas of
-    /// surviving connectors glued to them, keeping each freed cell's V.
+    /// surviving connectors glued to them, keeping each freed cell's V, with
+    /// the pictures and embedded documents nothing else uses.
     /// Changed: the freed connectors' addresses. Deleted: the deleted
     /// shapes' addresses. A master shape and a stencil are refused with
     /// operation_failed at at; a missing shape is not_found at at; an
@@ -29,16 +30,6 @@ impl ObjectDeleteSpec {
         }
         target_refusal(ws, &shape_addr, "at", true)?;
         inherited_sub_shape_refusal(ws, &shape_addr, "at")?;
-        // The pictures in the deleted subtree release their media after
-        // the delete (docs/contract.md §3, Pictures).
-        let mut rel_ids = Vec::new();
-        let mut page = None;
-        if let Some((_, node, a)) = target_node(ws, &shape_addr) {
-            rel_ids = picture_rel_ids(node);
-            if let Ok(pn) = picture_page(ws, &a) {
-                page = pn.root.map(|root| (pn.part, root));
-            }
-        }
         let (deleted, changed) = ws
             .delete_shape(&shape_addr)
             .map_err(|err| -> gostd::Error {
@@ -50,11 +41,6 @@ impl ObjectDeleteSpec {
                 }
                 cli::err!(cli::CODE_INTERNAL, "", "{err}").into()
             })?;
-        if let Some((part, root)) = page
-            && !part.is_empty()
-        {
-            release_media(ws, &part, root, &rel_ids)?;
-        }
         Ok((String::new(), changed, deleted, String::new()))
     }
 }

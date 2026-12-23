@@ -63,7 +63,7 @@ impl Workspace {
         };
         let page_addr = vsdx_vsd::page_id(a.container, a.page_dup);
         let orig = shapes_of(node);
-        let next = idx.next(&page_addr, orig.len() as i64)?;
+        let next = self.next_ids(&idx, &a, orig.len() as i64)?;
         let mut ids = std::collections::BTreeMap::new();
         let mut old_ids = Vec::with_capacity(orig.len());
         for (k, &n) in orig.iter().enumerate() {

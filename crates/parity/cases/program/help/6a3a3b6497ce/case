@@ -1,0 +1,6 @@
+arg help
+arg vsdx
+arg group.ungroup
+exit 0
+stdout abd916afcac0487c8b0e4a348bdeedecf5d31cdc820cf718738f43cedd38fca9
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
