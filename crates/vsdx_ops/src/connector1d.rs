@@ -57,17 +57,22 @@ pub(crate) fn trigger_formula(target: u32) -> String {
 /// dynamicMasterName is the name of Visio's master with dynamic glue.
 const DYNAMIC_MASTER_NAME: &str = "Dynamic connector";
 
-/// wholeGlueRefusal refuses whole-shape glue, raw in the plan, on a
+/// wholeGlueRefusal refuses whole-shape glue g, raw in the plan, on a
 /// connector whose master lacks Visio's dynamic glue cells. The hint names
-/// the ways out the drawing d has: a side of the same shape, and the
-/// Dynamic connector master when d holds it.
+/// the ways out the drawing d has: a connection point of the same shape
+/// (point_hint), and the Dynamic connector master when d holds it. A target
+/// located lacks is refused as such.
 pub(crate) fn whole_glue_refusal(
     d: &vsdx_doc::Document,
     r: &vsdx_inherit::Resolver,
     connector: &str,
     field: &str,
     raw: &str,
+    (g, located, height): (&AddGlue, &Located, f64),
 ) -> Error {
+    if let Err(err) = validate_glue_target(g, located, field) {
+        return err;
+    }
     let q = gostd::fmt::q;
     let named: Vec<u32> = d
         .masters
@@ -77,10 +82,7 @@ pub(crate) fn whole_glue_refusal(
         .filter(|m| !m.part.is_empty())
         .map(|m| m.id)
         .collect();
-    let mut hint = format!(
-        "glue to a connection point or side, as {}",
-        q(&format!("{raw}:right"))
-    );
+    let mut hint = point_hint(&located[&g.target], &g.target, field, raw, height);
     if named
         .iter()
         .any(|&id| has_dynamic_master(r, Some(&instance_of(id))))

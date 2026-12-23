@@ -1454,7 +1454,10 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point && !has_dynamic_master(r, master_h) {
-                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
+                let target = BTreeMap::from([(g.target.clone(), true)]);
+                let located = add_locate(ws, pg, page_addr, &target, r);
+                let at = (&g, &located, pg.height);
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw, at));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
@@ -1714,7 +1717,10 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point {
-                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
+                let target = BTreeMap::from([(g.target.clone(), true)]);
+                let located = add_locate(ws, pg, page_addr, &target, r);
+                let at = (&g, &located, pg.height);
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw, at));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
