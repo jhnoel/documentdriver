@@ -4,7 +4,10 @@ use std::rc::Rc;
 /// BookmarkRename is bookmark.rename (docxdriver's bookmark_rename).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkRename {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The bookmark, bookmark:Name as read --kind bookmarks shows it."
+    )]
     pub at: BookmarkAddress,
     #[tag(json = "name", doc = "The new name.")]
     pub name: String,

@@ -279,7 +279,7 @@ fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> 
             kind,
             typ,
             doc: f.help.clone(),
-            optional: true,
+            optional: !f.required,
         });
     }
     Ok((out, other_views))

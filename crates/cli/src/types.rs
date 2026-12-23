@@ -35,6 +35,8 @@ pub struct Type {
     pub custom: bool,
     /// Its own help type (`HelpTyper`).
     pub help: Option<String>,
+    /// The object it holds, as its own `help_object` describes it.
+    pub object: fn() -> Option<ObjectHelp>,
     name: &'static str,
     elem: Option<fn() -> Type>,
     fields: fn() -> Vec<Field>,
@@ -66,6 +68,7 @@ impl Type {
             len: 0,
             custom: false,
             help: None,
+            object: || None,
             name: short_name::<T>(),
             elem: None,
             fields: Vec::new,
@@ -79,10 +82,16 @@ impl Type {
         }
     }
     /// The type with what `#[derive(Plan)]` found of its own.
-    pub fn hooked(self, custom: bool, help: Option<String>) -> Type {
+    pub fn hooked(
+        self,
+        custom: bool,
+        help: Option<String>,
+        object: fn() -> Option<ObjectHelp>,
+    ) -> Type {
         Type {
             custom: custom || self.custom,
             help: help.or(self.help),
+            object,
             ..self
         }
     }
@@ -121,6 +130,16 @@ impl Type {
                 Some(e) => t = e,
                 None => break,
             }
+        }
+        t
+    }
+    /// The type under its pointers and its optional fields (Opt).
+    pub fn held(&self) -> Type {
+        let mut t = self.clone();
+        while matches!(t.kind, TypeKind::Pointer | TypeKind::Struct)
+            && let Some(e) = t.elem()
+        {
+            t = e;
         }
         t
     }
@@ -211,8 +230,8 @@ pub trait PlanValue: Sized + 'static {
     }
 }
 
-/// How `#[derive(Plan)]` finds a type's own `decode_plan`, `help_type` and
-/// `encode_plan`: inherent methods win over these of the same name.
+/// How `#[derive(Plan)]` finds a type's own `decode_plan`, `help_type`,
+/// `help_object` and `encode_plan`: inherent methods win over these of the same name.
 #[doc(hidden)]
 pub mod hooks {
     use super::*;
@@ -226,6 +245,9 @@ pub mod hooks {
             Fallback
         }
         fn help_type(&self) -> Option<String> {
+            None
+        }
+        fn help_object(&self) -> Option<ObjectHelp> {
             None
         }
         fn encode_plan(&self) -> Option<Encoded> {

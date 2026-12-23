@@ -29,6 +29,45 @@ pub struct LayerSpec {
     pub color: Option<Rc<LayerColorSpec>>,
 }
 
+impl LayerSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Layer",
+            fields: vec![
+                cli::field_doc("id", "string", "As read shows it; not used."),
+                cli::field_doc("name", "string", "The layer's name; needed for a new one."),
+                cli::field_doc(
+                    "index",
+                    "integer",
+                    "The existing layer; left out: a new one.",
+                ),
+                cli::field_doc("visible", "boolean", "Its shapes are shown."),
+                cli::field_doc("print", "boolean", "Its shapes are printed."),
+                cli::field_doc("lock", "boolean", "Its shapes cannot be changed in Visio."),
+                cli::field_doc(
+                    "color",
+                    "string or object",
+                    "\"none\", #RRGGBB, or an object.",
+                )
+                .holding(
+                    "Background",
+                    vec![
+                        cli::field_doc("hex", "!string", "#RRGGBB."),
+                        cli::field_doc("transparency", "number", "0 to 100 percent."),
+                    ],
+                ),
+            ],
+            forms: &[],
+        }
+    }
+
+    /// HelpType names LayerSpec's plan type in help.
+    pub fn help_type(&self) -> String {
+        "object".into()
+    }
+}
+
 /// LayerColorSpec is a layer's colour in page.set's layers: None
 /// ("none") stores Color 255, a layer with no colour, whose shapes keep
 /// their own; otherwise Hex (#RRGGBB, upper case) with Transparency in

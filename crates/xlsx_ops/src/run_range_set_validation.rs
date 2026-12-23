@@ -13,12 +13,14 @@ pub struct RangeSetValidation {
     pub at: SqrefAddress,
     #[tag(
         json = "type",
-        doc = "none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom."
+        doc = "none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom.",
+        enum_ = "none,whole,decimal,list,date,time,text_length,custom"
     )]
     pub type_: String,
     #[tag(
         json = "operator",
-        doc = "For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal."
+        doc = "For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal.",
+        enum_ = "between,not_between,equal,not_equal,greater_than,less_than,greater_than_or_equal,less_than_or_equal"
     )]
     pub operator: Option<String>,
     #[tag(
@@ -85,7 +87,8 @@ pub struct ValidationInput {
 pub struct ValidationError {
     #[tag(
         json = "style",
-        doc = "stop (the default when left out), warning or information."
+        doc = "stop (the default when left out), warning or information.",
+        enum_ = "stop,warning,information"
     )]
     pub style: Option<String>,
     #[tag(json = "title", doc = "The alert's title.")]

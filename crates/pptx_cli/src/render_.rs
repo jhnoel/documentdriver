@@ -12,7 +12,10 @@ pub(crate) fn render_command() -> cli::Command {
         json: true,
         summary: "rasterise a slide to a PNG, with optional overlays".into(),
         flags: vec![
-            flag("slide", "slideN", &[], "the slide (required)"),
+            cli::Flag {
+                required: true,
+                ..flag("slide", "slideN", &[], "the slide (required)")
+            },
             cli::out_flag(),
             flag("overlay", "ids,sites,glue", &[], "marks to draw"),
             flag(

@@ -4,11 +4,22 @@ use std::rc::Rc;
 /// SetFooter is footer.set (docxdriver's set_footer).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetFooter {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name."
+    )]
     pub at: SectionAddress,
-    #[tag(json = "kind", default_ = "null")]
+    #[tag(
+        json = "kind",
+        default_ = "null",
+        doc = "default when left out; first is the first page's, even the even pages'."
+    )]
     pub kind: Option<ChromeKind>,
-    #[tag(json = "html", chars = "xml")]
+    #[tag(
+        json = "html",
+        chars = "xml",
+        doc = "The whole footer, as read shows it: one or more paragraphs."
+    )]
     pub html: String,
     #[tag(
         json = "delete",

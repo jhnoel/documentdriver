@@ -2,7 +2,9 @@
 
 import { docx, open, xlsx, type EngineError } from "../documentdriver/index.js";
 import type { Embed, Embedded, EmbedWithHandles, Handle, Host, RunRequest } from "../documentdriver/embed.js";
-import type { Op } from "../documentdriver/pptx.js";
+import type { Color, Line, Op } from "../documentdriver/pptx.js";
+import type { Op as DrawingOp } from "../documentdriver/vsdx.js";
+import type { Op as WordOp } from "../documentdriver/docx.js";
 
 export async function types(e: EngineError): Promise<void> {
   const doc = await docx.open("a.docx");
@@ -28,8 +30,51 @@ export async function types(e: EngineError): Promise<void> {
   await xlsx.create({ ops: [{ op: "cell.set", at: "A!A1", valeu: 1, value: 2 }] });
   // @ts-expect-error: a value outside the list
   await doc.read({ view: "finl" });
+  // @ts-expect-error: a render names its slide
+  if (any.format === "pptx") await any.render();
   // @ts-expect-error: a document is made by open or create
   new docx.Document();
+}
+
+export function nested(): void {
+  const colors: ("none" | Color)[] = [
+    "none",
+    { hex: "#FF0000" },
+    { scheme: "accent1", mods: [{ lumMod: 75000 }, "inv"], hex: "#112233" },
+    { hsl: [0, 1, 2] },
+    { type: "gradFill" },
+  ];
+  const lines: Line[] = [{}, { w: 2, color: { hex: "#FF0000" }, dash: "sysDash", tail: "triangle w=med len=lg" }, { head: "oval" }];
+  const shape: Op = { op: "object.add", at: "slide1", kind: "shape", name: "", geom: "rect", fill: { scheme: "tx1" }, line: "none", text: { insets: { top: 4 } }, adj: { adj: 5 } };
+  const link: DrawingOp = { op: "object.add", at: "page0", kind: "connector", line: { color: "#FF0000", begin: "dot", end: { arrow: "triangle", size: 3 } } };
+  const hatch: DrawingOp = { op: "object.set", at: "page0/s1", fill: { pattern: "hatch_up", bg: { hex: "#FFFFFF" } } };
+  const spaced: WordOp = { op: "paragraph.format", at: "0A1B2C3D", line_spacing: { mode: "exact", value: 14 }, clear: ["style"] };
+  void [colors, lines, shape, link, hatch, spaced];
+  // @ts-expect-error: a colour is an object
+  const text: Color = "#FF0000";
+  // @ts-expect-error: no such key
+  const key: Color = { color: "red" };
+  // @ts-expect-error: hex takes no mods
+  const mods: Color = { hex: "#FF0000", mods: [{ alpha: 1 }] };
+  // @ts-expect-error: one colour, not two
+  const two: Color = { scheme: "accent1", rgb: "FF0000" };
+  // @ts-expect-error: no such theme colour
+  const scheme: Color = { scheme: "accent9" };
+  // @ts-expect-error: the width is w
+  const width: Line = { width: 2 };
+  // @ts-expect-error: no such dash
+  const dash: Line = { dash: "dashed" };
+  // @ts-expect-error: no such arrowhead
+  const head: Line = { head: "triangle w=big" };
+  // @ts-expect-error: no such kind of shape
+  const kind: DrawingOp = { op: "object.add", at: "page0", kind: "shape" };
+  // @ts-expect-error: a solid fill has no background
+  const solid: DrawingOp = { op: "object.set", at: "page0/s1", fill: { hex: "#FF0000", bg: "none" } };
+  // @ts-expect-error: line spacing needs its value
+  const spacing: WordOp = { op: "paragraph.format", at: "0A1B2C3D", line_spacing: { mode: "exact" } };
+  // @ts-expect-error: a list of paragraphs
+  const gone: WordOp = { op: "paragraph.delete", at: "0A1B2C3D" };
+  void [text, key, mods, two, scheme, width, dash, head, kind, solid, spacing, gone];
 }
 
 export async function embedded(embed: Embed, embedWithHandles: EmbedWithHandles, run: Host["run"], kept: Host<Uint8Array | Handle>, handle: Handle, unknown: unknown): Promise<void> {

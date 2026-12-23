@@ -8,6 +8,7 @@
 mod app;
 mod apply;
 mod debug;
+mod guide;
 mod marks;
 mod read;
 mod render_;

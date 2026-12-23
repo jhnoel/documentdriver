@@ -331,7 +331,7 @@ class Document(_Document):
         """
         return cls._create_dry_run(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
-    def render(self, *, page: Optional[str] = None, overlay: Optional[Union[str, Sequence[str]]] = None,
+    def render(self, *, page: str, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None,
                renderer: Optional[Literal["auto", "libreoffice", "svg"]] = None) -> Output:
         r"""Rasterise a page to a PNG, with optional overlays.
@@ -358,7 +358,7 @@ class Document(_Document):
                        honours text_block box, angle, valign and margins, but
                        draws a background only behind the letters (no margins)
                        and opaque (no transparency).
-          svg          the drawing read --format svg writes, rasterised in Go with
+          svg          the drawing read --format svg writes, rasterised with
                        no other program: the same paths, hatches, dashes, arrowheads
                        and pictures, and text drawn with embedded open fonts
                        (Carlito, Liberation Sans and Serif: the metrics of Calibri,
@@ -379,7 +379,7 @@ class Document(_Document):
           --overlay <ids,sites,glue>   marks to draw
           --ids <ids>                  limit the marks to these objects and their descendants
           --scale <n>                  pixels per point (default 1.5)
-          --renderer auto|libreoffice|svg who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go)
+          --renderer auto|libreoffice|svg who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)
           --pretty                     indent the JSON
         """
         return self._file("render", (("--page", page), ("--overlay", overlay), ("--ids", ids), ("--scale", scale),

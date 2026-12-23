@@ -9,9 +9,16 @@ use std::rc::Rc;
 /// ReplaceParagraph is paragraph.replace (docxdriver's replace_paragraph).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceParagraph {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "html", chars = "xml")]
+    #[tag(
+        json = "html",
+        chars = "xml",
+        doc = "The paragraph as read shows it, or its content alone."
+    )]
     pub html: String,
     #[tag(
         json = "delete",
@@ -69,8 +76,7 @@ pub(crate) fn refuse_comment() -> Refusal {
         code: "operation_failed".into(),
         path: "at".into(),
         gist: "a comment that cannot be safely preserved".into(),
-        note: "a comment's range or reference in its content; resolve or remove the comment first"
-            .into(),
+        note: "a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)".into(),
     }
 }
 

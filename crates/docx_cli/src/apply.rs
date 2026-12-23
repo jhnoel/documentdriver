@@ -488,5 +488,7 @@ mod tests {
             ["address", "before|after", "html, or a list of html"]
         );
         assert!(op_help("paragraph.insert").is_some() && op_help("paragraph.nope").is_none());
+        let format = op_help("paragraph.format").unwrap();
+        assert!(format.contains(" list of style|alignment|"), "{format}");
     }
 }

@@ -102,7 +102,12 @@ generation. Shapes: `apply` and `create` (with `applyDryRun`,
 `createDryRun`), `file` (a command with `-o`: `render`, `media`), `text`
 (with a `…Bytes` method) and `json` (with a method per other `--format`:
 `readSvg`). Arguments and flag values are in `tools/jssdkgen/methods.go`,
-the type words of plan fields in `tools/jssdkgen/types.go`.
+the type words of plan fields in `tools/jssdkgen/types.go`. The Rust
+generator, `crates/sdkgen`, reads the words once for both SDKs
+(`words.rs`); the table is in `docs/python-sdk-design.md`, section 4. An
+object with several forms is a union in which the keys of the other forms
+are `never`, so `{ scheme, rgb }` is refused. A flag the command needs
+(`render`'s `slide`, `page`) is a key the options must have.
 
 ## 5. Tests and release
 

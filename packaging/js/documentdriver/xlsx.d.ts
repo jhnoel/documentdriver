@@ -466,15 +466,15 @@ export interface ColumnFormat {
  * fields:
  *   at                 address, required. The range: Budget!A1:D10 (whole rows or columns format their row or column style).
  *   number_format      string, optional. An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General.
- *   bold               boolean, optional
- *   italic             boolean, optional
+ *   bold               boolean, optional. Bold on or off.
+ *   italic             boolean, optional. Italic on or off.
  *   underline          boolean, optional. Single underline.
  *   color              string, optional. Font colour, RRGGBB.
  *   fill               string, optional. Solid fill colour, RRGGBB.
- *   align              general|left|center|right|fill|justify|centerContinuous|distributed, optional
- *   valign             top|center|bottom|justify|distributed, optional
+ *   align              general|left|center|right|fill|justify|centerContinuous|distributed, optional. Where the content stands, left to right.
+ *   valign             top|center|bottom|justify|distributed, optional. Where the content stands, top to bottom.
  *   wrap               boolean, optional. Wrap text.
- *   border             string, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
+ *   border             none|thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
  *   border_color       string, optional. The border colour, RRGGBB; with border (default: automatic).
  *
  * rules:
@@ -494,7 +494,9 @@ export interface RangeFormat {
   at: string;
   /** An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General. */
   number_format?: string;
+  /** Bold on or off. */
   bold?: boolean;
+  /** Italic on or off. */
   italic?: boolean;
   /** Single underline. */
   underline?: boolean;
@@ -502,12 +504,14 @@ export interface RangeFormat {
   color?: string;
   /** Solid fill colour, RRGGBB. */
   fill?: string;
+  /** Where the content stands, left to right. */
   align?: "general" | "left" | "center" | "right" | "fill" | "justify" | "centerContinuous" | "distributed";
+  /** Where the content stands, top to bottom. */
   valign?: "top" | "center" | "bottom" | "justify" | "distributed";
   /** Wrap text. */
   wrap?: boolean;
   /** Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them. */
-  border?: string;
+  border?: "none" | "thin" | "medium" | "dashed" | "dotted" | "thick" | "double" | "hair" | "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot";
   /** The border colour, RRGGBB; with border (default: automatic). */
   border_color?: string;
 }
@@ -570,8 +574,8 @@ export interface RangeDeleteHyperlink {
  *
  * fields:
  *   at                 address, required. The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations).
- *   type               string, required. none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom.
- *   operator           string, optional. For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal.
+ *   type               none|whole|decimal|list|date|time|text_length|custom, required. none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom.
+ *   operator           between|not_between|equal|not_equal|greater_than|less_than|greater_than_or_equal|less_than_or_equal, optional. For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal.
  *   formula1           string, optional. = and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at.
  *   formula2           string, optional. = and a formula: the upper bound, for between and not_between.
  *   items              list of string, optional. For a list, its choices, instead of formula1: ["Yes","No"], stored as Excel stores a typed list.
@@ -583,7 +587,7 @@ export interface RangeDeleteHyperlink {
  *     prompt.title     string, optional. The message's title.
  *     prompt.text      string, optional. The message.
  *   error              object, optional. The error alert: {"style": stop, warning or information, "title":..., "text":...}.
- *     error.style      string, optional. stop (the default when left out), warning or information.
+ *     error.style      stop|warning|information, optional. stop (the default when left out), warning or information.
  *     error.title      string, optional. The alert's title.
  *     error.text       string, optional. The alert's message.
  *
@@ -607,9 +611,9 @@ export interface RangeSetValidation {
   /** The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). */
   at: string;
   /** none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom. */
-  type: string;
+  type: "none" | "whole" | "decimal" | "list" | "date" | "time" | "text_length" | "custom";
   /** For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal. */
-  operator?: string;
+  operator?: "between" | "not_between" | "equal" | "not_equal" | "greater_than" | "less_than" | "greater_than_or_equal" | "less_than_or_equal";
   /** = and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at. */
   formula1?: string;
   /** = and a formula: the upper bound, for between and not_between. */
@@ -641,7 +645,7 @@ export interface RangeSetValidationPrompt {
 /** error of range.set_validation. */
 export interface RangeSetValidationError {
   /** stop (the default when left out), warning or information. */
-  style?: string;
+  style?: "stop" | "warning" | "information";
   /** The alert's title. */
   title?: string;
   /** The alert's message. */
@@ -673,9 +677,9 @@ export interface RangeDeleteValidation {
  * fields:
  *   at                 address, required. The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats).
  *   rules              list of object, required. The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"FFC7CE","color":"9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
- *     rules[].type     string, required. cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).
+ *     rules[].type     cell_is|expression|contains_text|not_contains_text|begins_with|ends_with|contains_blanks|not_contains_blanks|top10|above_average|duplicate_values|unique_values, required. cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).
  *     rules[].priority integer, optional. The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last.
- *     rules[].operator string, optional. For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.
+ *     rules[].operator less_than|less_than_or_equal|equal|not_equal|greater_than_or_equal|greater_than|between|not_between, optional. For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.
  *     rules[].formulas list of string, optional. = and a formula: cell_is's value (two for between and not_between), expression's test (=$A2>B2). References are relative to the top-left cell of at.
  *     rules[].text     string, optional. For contains_text, not_contains_text, begins_with and ends_with: the text, matched without regard to case.
  *     rules[].rank     integer, optional. For top10: how many items (1 to 1000), or with percent the percentage (1 to 100).
@@ -690,7 +694,7 @@ export interface RangeDeleteValidation {
  *       rules[].dxf.underline boolean, optional. Single underline on or off.
  *       rules[].dxf.color string, optional. Font colour, RRGGBB.
  *       rules[].dxf.fill string, optional. Solid fill colour, RRGGBB.
- *       rules[].dxf.border string, optional. Line style of all four edges (thin, medium, dashed, ...).
+ *       rules[].dxf.border thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Line style of all four edges (thin, medium, dashed, ...).
  *       rules[].dxf.border_color string, optional. Edge colour, RRGGBB; with border.
  *     rules[].stop_if_true boolean, optional. true: rules after this one are not applied to a cell it matches.
  *
@@ -718,11 +722,11 @@ export interface RangeSetConditionalFormat {
 /** rules of range.set_conditional_format. */
 export interface RangeSetConditionalFormatRules {
   /** cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only). */
-  type: string;
+  type: "cell_is" | "expression" | "contains_text" | "not_contains_text" | "begins_with" | "ends_with" | "contains_blanks" | "not_contains_blanks" | "top10" | "above_average" | "duplicate_values" | "unique_values";
   /** The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last. */
   priority?: number;
   /** For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between. */
-  operator?: string;
+  operator?: "less_than" | "less_than_or_equal" | "equal" | "not_equal" | "greater_than_or_equal" | "greater_than" | "between" | "not_between";
   /** = and a formula: cell_is's value (two for between and not_between), expression's test (=$A2>B2). References are relative to the top-left cell of at. */
   formulas?: readonly string[];
   /** For contains_text, not_contains_text, begins_with and ends_with: the text, matched without regard to case. */
@@ -758,7 +762,7 @@ export interface RangeSetConditionalFormatRulesDxf {
   /** Solid fill colour, RRGGBB. */
   fill?: string;
   /** Line style of all four edges (thin, medium, dashed, ...). */
-  border?: string;
+  border?: "thin" | "medium" | "dashed" | "dotted" | "thick" | "double" | "hair" | "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot";
   /** Edge colour, RRGGBB; with border. */
   border_color?: string;
 }
@@ -792,7 +796,7 @@ export interface RangeDeleteConditionalFormat {
  *     columns[].values list of string, optional. The values shown, as stored.
  *     columns[].blank  boolean, optional. Blank cells are shown too.
  *     columns[].custom list of object, optional. One or two conditions: [{"operator":"greater_than","value":"100"}].
- *       columns[].custom[].operator string, required. equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal or greater_than.
+ *       columns[].custom[].operator equal|less_than|less_than_or_equal|not_equal|greater_than_or_equal|greater_than, required. equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal or greater_than.
  *       columns[].custom[].value string, required. The value compared, as stored (* and ? are wildcards).
  *     columns[].and    boolean, optional. Both conditions must hold (else either).
  *
@@ -829,7 +833,7 @@ export interface RangeSetAutoFilterColumns {
 /** columns[].custom of range.set_auto_filter. */
 export interface RangeSetAutoFilterColumnsCustom {
   /** equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal or greater_than. */
-  operator: string;
+  operator: "equal" | "less_than" | "less_than_or_equal" | "not_equal" | "greater_than_or_equal" | "greater_than";
   /** The value compared, as stored (* and ? are wildcards). */
   value: string;
 }
@@ -961,7 +965,7 @@ export interface SheetRename {
  *
  * fields:
  *   at                 address, required. The sheet: sheet:Budget, or $name.
- *   state              string, optional. visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it.
+ *   state              visible|hidden|very_hidden, optional. visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it.
  *   freeze             string, optional. The first cell that scrolls, as read shows it: B2 keeps row 1 and column A in view, A2 the top row, B1 the first column; A1 unfreezes.
  *
  * rules:
@@ -974,7 +978,7 @@ export interface SheetSet {
   /** The sheet: sheet:Budget, or $name. */
   at: string;
   /** visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it. */
-  state?: string;
+  state?: "visible" | "hidden" | "very_hidden";
   /** The first cell that scrolls, as read shows it: B2 keeps row 1 and column A in view, A2 the top row, B1 the first column; A1 unfreezes. */
   freeze?: string;
 }

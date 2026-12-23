@@ -6,9 +6,12 @@ use std::sync::LazyLock;
 /// FormatTable is table.format (docxdriver's format_table).
 #[derive(Clone, Default, godrive::Plan)]
 pub struct FormatTable {
-    #[tag(json = "at")]
+    #[tag(json = "at", doc = "The table, table:1 as read shows it, or $name.")]
     pub at: String,
-    #[tag(json = "format")]
+    #[tag(
+        json = "format",
+        doc = "The properties to set; those left out keep their value."
+    )]
     pub format: TableFormat,
 }
 

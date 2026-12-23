@@ -174,6 +174,20 @@ pub(crate) fn comment_spans(para: &docx_span::Para) -> Vec<[i64; 2]> {
     out
 }
 
+/// What stops an operation, named by action, whose selection crosses a
+/// structure with the label, and what gets past it. A resolved comment is
+/// still one: only deleting it helps.
+pub(crate) fn crossing(label: &str, action: &str) -> String {
+    if label == "comment" {
+        return format!(
+            "the selection crosses the edge of a comment — before {action}, delete the comment (comment.delete), or select text wholly inside or wholly outside it"
+        );
+    }
+    format!(
+        "the selection crosses a {label} that cannot be safely preserved — select text that leaves it out, or remove it before {action}"
+    )
+}
+
 /// directGuard is the direct-mode refusal of a selection of para that
 /// overlaps a tracked change or a comment range (docxdriver's untracked
 /// replacement guards; OpDef.DirectGuards). comments are para's
@@ -202,7 +216,7 @@ pub(crate) fn direct_guard(
                 "operation_failed",
                 field,
                 format!(
-                    "blocked in paragraph {id}: the selection intersects a comment range — untracked replacement requires removing or resolving the comment first"
+                    "blocked in paragraph {id}: the selection intersects a comment range — untracked replacement requires deleting the comment first (comment.delete), or a selection outside it"
                 ),
             ));
         }
@@ -278,8 +292,9 @@ impl Env {
                 "operation_failed",
                 field,
                 format!(
-                    "blocked in paragraph {}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before editing this content",
-                    t.id
+                    "blocked in paragraph {}: {}",
+                    t.id,
+                    crossing(label, "editing this content")
                 ),
             ));
         }

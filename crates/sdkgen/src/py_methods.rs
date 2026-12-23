@@ -153,6 +153,15 @@ fn flag_param(format: &str, f: &cli::Flag) -> Result<Param> {
             ));
         }
     };
+    if f.required {
+        return Ok(Param {
+            name: name.into(),
+            typ: typ.into(),
+            flag: flag.into(),
+            value: name.into(),
+            ..Default::default()
+        });
+    }
     Ok(Param::optional(name, typ, flag))
 }
 

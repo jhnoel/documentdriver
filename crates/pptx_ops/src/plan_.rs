@@ -156,16 +156,19 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
 /// degrees, flips.
 #[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct Transform {
-    #[tag(json = "box")]
+    #[tag(
+        json = "box",
+        doc = "[x, y, width, height] on the slide, in the plan's units, y down, before rotation."
+    )]
     pub box_: Opt<[f64; 4]>,
     #[tag(
         json = "rot",
         doc = "Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270)."
     )]
     pub rot: Opt<f64>,
-    #[tag(json = "flip_h")]
+    #[tag(json = "flip_h", doc = "Mirrored left to right.")]
     pub flip_h: Opt<bool>,
-    #[tag(json = "flip_v")]
+    #[tag(json = "flip_v", doc = "Mirrored top to bottom.")]
     pub flip_v: Opt<bool>,
 }
 
@@ -178,27 +181,54 @@ pub struct Transform {
 /// {"type": "gradFill"}, writable only unchanged.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct ColorSpec {
-    #[tag(json = "scheme")]
+    #[tag(
+        json = "scheme",
+        doc = "A colour of the slide's theme.",
+        enum_ = "bg1,tx1,bg2,tx2,accent1,accent2,accent3,accent4,accent5,accent6,hlink,folHlink,dk1,lt1,dk2,lt2",
+        schema = "a:ST_SchemeColorVal"
+    )]
     pub scheme: Opt<String>,
-    #[tag(json = "rgb")]
+    #[tag(json = "rgb", doc = "RRGGBB without #: the form that takes mods.")]
     pub rgb: Opt<String>,
-    #[tag(json = "sys")]
+    #[tag(
+        json = "sys",
+        doc = "A system colour by its OOXML name, such as windowText."
+    )]
     pub sys: Opt<String>,
-    #[tag(json = "preset")]
+    #[tag(
+        json = "preset",
+        doc = "A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue."
+    )]
     pub preset: Opt<String>,
-    #[tag(json = "hsl")]
+    #[tag(
+        json = "hsl",
+        doc = "[hue in 60000ths of a degree, saturation, luminance in thousandths of a percent]."
+    )]
     pub hsl: Opt<[i64; 3]>,
-    #[tag(json = "scrgb")]
+    #[tag(
+        json = "scrgb",
+        doc = "[red, green, blue], linear, in thousandths of a percent."
+    )]
     pub sc_rgb: Opt<[i64; 3]>,
-    #[tag(json = "mods")]
+    #[tag(
+        json = "mods",
+        type_ = "list of (string or object of numbers)",
+        doc = "Changes to the colour, in order, by their OOXML names: {\"lumMod\": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma."
+    )]
     pub mods: Opt<Vec<gostd::json::RawMessage>>,
-    #[tag(json = "hex")]
+    #[tag(
+        json = "hex",
+        doc = "#RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match."
+    )]
     pub hex: Opt<String>,
-    #[tag(json = "type")]
+    #[tag(
+        json = "type",
+        doc = "A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged."
+    )]
     pub type_: Opt<String>,
     /// XML is the raw fill element read --detail full shows beside type:
     /// sent back, it must be the fill the object holds.
-    #[tag(json = "xml")]
+    #[tag(json = "xml", doc = "That fill's XML, as read --detail full shows it.")]
     pub xml: Opt<String>,
 }
 
@@ -213,7 +243,38 @@ pub struct FillSpec {
     pub color: Option<ColorSpec>,
 }
 
+impl ColorSpec {
+    /// Its fields in help, and which of them go together.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        const WITH: &[&str] = &["mods", "hex"];
+        cli::ObjectHelp {
+            name: "Color",
+            fields: cli::field_docs(&ColorSpec::default(), None),
+            forms: &[
+                (&["hex"], &[]),
+                (&["scheme"], WITH),
+                (&["rgb"], WITH),
+                (&["sys"], WITH),
+                (&["preset"], WITH),
+                (&["hsl"], WITH),
+                (&["scrgb"], WITH),
+                (&["type"], &["xml"]),
+            ],
+        }
+    }
+}
+
 impl FillSpec {
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        "object|\"none\"".into()
+    }
+
+    /// Its fields in help: a colour's.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        ColorSpec::default().help_object()
+    }
+
     /// DecodePlan implements cli.PlanDecoder: "none" or a colour object, with
     /// the path of any fault inside it.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -256,7 +317,56 @@ pub struct LineSpec {
     pub tail: Opt<String>,
 }
 
+/// LineFields is the object a LineSpec is written as.
+#[derive(Default, godrive::Plan)]
+struct LineFields {
+    #[tag(json = "w", doc = "The width, in the plan's units.")]
+    w: Opt<f64>,
+    #[tag(json = "color", doc = "A colour, as fill takes one.")]
+    color: Option<ColorSpec>,
+    #[tag(
+        json = "dash",
+        doc = "The dash pattern; custom is taken only where read shows it.",
+        enum_ = "solid,dot,dash,lgDash,dashDot,lgDashDot,lgDashDotDot,sysDash,sysDot,sysDashDot,sysDashDotDot,custom",
+        schema = "a:ST_PresetLineDashVal"
+    )]
+    dash: Opt<String>,
+    #[tag(
+        json = "cap",
+        doc = "How dashes end: round, square or flat.",
+        enum_ = "rnd,sq,flat",
+        schema = "a:ST_LineCap"
+    )]
+    cap: Opt<String>,
+    #[tag(
+        json = "head",
+        type_ = "arrowhead",
+        doc = "The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: \"triangle w=sm len=lg\" (sm, med, lg)."
+    )]
+    head: Opt<String>,
+    #[tag(
+        json = "tail",
+        type_ = "arrowhead",
+        doc = "The same where the line ends (to)."
+    )]
+    tail: Opt<String>,
+}
+
 impl LineSpec {
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        "object|\"none\"".into()
+    }
+
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Line",
+            fields: cli::field_docs(&LineFields::default(), None),
+            forms: &[],
+        }
+    }
+
     /// DecodePlan implements cli.PlanDecoder: "none" or an object of the
     /// properties to set, with the path of any fault inside it.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -273,22 +383,7 @@ impl LineSpec {
             self.none = true;
             return;
         }
-        #[derive(Default, cli::Plan)]
-        struct Wire {
-            #[tag(json = "w")]
-            w: Opt<f64>,
-            #[tag(json = "color")]
-            color: Option<ColorSpec>,
-            #[tag(json = "dash")]
-            dash: Opt<String>,
-            #[tag(json = "cap")]
-            cap: Opt<String>,
-            #[tag(json = "head")]
-            head: Opt<String>,
-            #[tag(json = "tail")]
-            tail: Opt<String>,
-        }
-        let mut w = Wire::default();
+        let mut w = LineFields::default();
         d.struct_(v, path, &mut w, &[]);
         *self = LineSpec {
             none: false,
@@ -314,7 +409,29 @@ pub struct InsetsSpec {
     pub sides: [Opt<f64>; 4],
 }
 
+/// SideFields is the object an InsetsSpec may be written as.
+#[derive(Default, godrive::Plan)]
+struct SideFields {
+    #[tag(json = "left", doc = "The left side.")]
+    left: Opt<f64>,
+    #[tag(json = "top", doc = "The top side.")]
+    top: Opt<f64>,
+    #[tag(json = "right", doc = "The right side.")]
+    right: Opt<f64>,
+    #[tag(json = "bottom", doc = "The bottom side.")]
+    bottom: Opt<f64>,
+}
+
 impl InsetsSpec {
+    /// Its fields in help, when it is an object.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Insets",
+            fields: cli::field_docs(&SideFields::default(), None),
+            forms: &[],
+        }
+    }
+
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::Array {
@@ -331,18 +448,7 @@ impl InsetsSpec {
             d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
             return;
         }
-        #[derive(Default, cli::Plan)]
-        struct Wire {
-            #[tag(json = "left")]
-            left: Opt<f64>,
-            #[tag(json = "top")]
-            top: Opt<f64>,
-            #[tag(json = "right")]
-            right: Opt<f64>,
-            #[tag(json = "bottom")]
-            bottom: Opt<f64>,
-        }
-        let mut w = Wire::default();
+        let mut w = SideFields::default();
         d.struct_(v, path, &mut w, &[]);
         self.sides = [w.left, w.top, w.right, w.bottom];
         if self.sides.iter().all(|s| !s.set) && v.members.is_empty() {
@@ -366,46 +472,97 @@ impl InsetsSpec {
 /// Properties left out keep the value shown.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct BodySpec {
-    #[tag(json = "anchor")]
+    #[tag(
+        json = "anchor",
+        doc = "Where the text stands in the shape: top, centre, bottom, justified or distributed.",
+        enum_ = "t,ctr,b,just,dist",
+        schema = "a:ST_TextAnchoringType"
+    )]
     pub anchor: Opt<String>,
-    #[tag(json = "wrap")]
+    #[tag(
+        json = "wrap",
+        doc = "square wraps lines at the shape's width, none does not.",
+        enum_ = "none,square",
+        schema = "a:ST_TextWrappingType"
+    )]
     pub wrap: Opt<String>,
     #[tag(
         json = "insets",
-        doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values."
+        doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values.",
+        type_ = "list of 4 numbers or object"
     )]
     pub insets: Option<InsetsSpec>,
-    #[tag(json = "autofit")]
+    #[tag(
+        json = "autofit",
+        doc = "none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.",
+        enum_ = "none,shape,shrink"
+    )]
     pub autofit: Opt<String>,
-    #[tag(json = "font_scale")]
+    #[tag(
+        json = "font_scale",
+        doc = "The font size in percent of the text's own; only with autofit shrink."
+    )]
     pub font_scale: Opt<f64>,
-    #[tag(json = "ln_spc_reduction")]
+    #[tag(
+        json = "ln_spc_reduction",
+        doc = "What is taken off the line spacing, in percent; only with autofit shrink."
+    )]
     pub ln_spc_reduction: Opt<f64>,
-    #[tag(json = "vert")]
+    #[tag(
+        json = "vert",
+        doc = "The direction the text runs in.",
+        enum_ = "horz,vert,vert270,wordArtVert,eaVert,mongolianVert,wordArtVertRtl",
+        schema = "a:ST_TextVerticalType"
+    )]
     pub vert: Opt<String>,
-    #[tag(json = "rot")]
+    #[tag(json = "rot", doc = "The text's rotation in the shape, in degrees.")]
     pub rot: Opt<f64>,
-    #[tag(json = "num_col")]
+    #[tag(json = "num_col", doc = "The number of text columns, 1 to 16.")]
     pub num_col: Opt<i64>,
-    #[tag(json = "spc_col")]
+    #[tag(
+        json = "spc_col",
+        doc = "The space between columns, in the plan's units."
+    )]
     pub spc_col: Opt<f64>,
-    #[tag(json = "rtl_col")]
+    #[tag(json = "rtl_col", doc = "Columns run right to left.")]
     pub rtl_col: Opt<bool>,
-    #[tag(json = "anchor_ctr")]
+    #[tag(
+        json = "anchor_ctr",
+        doc = "The text is centred as a block, left to right."
+    )]
     pub anchor_ctr: Opt<bool>,
-    #[tag(json = "upright")]
+    #[tag(
+        json = "upright",
+        doc = "The text stays upright when the shape is rotated."
+    )]
     pub upright: Opt<bool>,
-    #[tag(json = "vert_overflow")]
+    #[tag(
+        json = "vert_overflow",
+        doc = "What becomes of text below the shape.",
+        enum_ = "overflow,ellipsis,clip",
+        schema = "a:ST_TextVertOverflowType"
+    )]
     pub vert_overflow: Opt<String>,
-    #[tag(json = "horz_overflow")]
+    #[tag(
+        json = "horz_overflow",
+        doc = "What becomes of text beside the shape.",
+        enum_ = "overflow,clip",
+        schema = "a:ST_TextHorzOverflowType"
+    )]
     pub horz_overflow: Opt<String>,
-    #[tag(json = "compat_ln_spc")]
+    #[tag(
+        json = "compat_ln_spc",
+        doc = "Line spacing as PowerPoint 95 computed it."
+    )]
     pub compat_ln_spc: Opt<bool>,
-    #[tag(json = "spc_first_last_para")]
+    #[tag(
+        json = "spc_first_last_para",
+        doc = "Space before the first and after the last paragraph counts."
+    )]
     pub spc_first_last_para: Opt<bool>,
-    #[tag(json = "from_word_art")]
+    #[tag(json = "from_word_art", doc = "The text came from WordArt.")]
     pub from_word_art: Opt<bool>,
-    #[tag(json = "force_aa")]
+    #[tag(json = "force_aa", doc = "The text is always drawn with smooth edges.")]
     pub force_aa: Opt<bool>,
 }
 
@@ -495,11 +652,17 @@ pub(crate) fn emu_string(x: f64) -> String {
 pub struct AddSpec {
     /// At is the slide ("slide3") or group ("slide3/s40", "$name") to add
     /// into, in front.
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The slide (slide3) or the group (slide3/s40, $name) to add into."
+    )]
     pub at: String,
-    #[tag(json = "as")]
+    #[tag(
+        json = "as",
+        doc = "A name for the new object; later operations write $name for it."
+    )]
     pub alias: Opt<String>,
-    #[tag(json = "kind", enum_ = "shape,connector,picture")]
+    #[tag(json = "kind", enum_ = "shape,connector,picture", doc = "What to add.")]
     pub kind: String,
     #[tag(
         json = "name",
@@ -507,37 +670,67 @@ pub struct AddSpec {
         doc = "Every object has a name; \"\" is allowed."
     )]
     pub name: Opt<String>,
-    #[tag(json = "geom")]
+    #[tag(
+        json = "geom",
+        doc = "A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3."
+    )]
     pub geom: Opt<String>,
-    #[tag(json = "path")]
+    #[tag(
+        json = "path",
+        type_ = "string or list of object",
+        doc = "A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box."
+    )]
     pub path: Opt<PathSpec>,
     #[tag(embed)]
     pub transform: Transform,
-    #[tag(json = "custom")]
+    #[tag(
+        json = "custom",
+        doc = "A freeform's connection sites and text rectangle, as read --detail full shows custom."
+    )]
     pub custom: Opt<CustomSpec>,
     /// the group to add into, from At (Compile)
     #[tag(json = "-")]
     pub parent: Opt<String>,
-    #[tag(json = "fill")]
+    #[tag(
+        json = "fill",
+        doc = "\"none\", or a colour: {\"scheme\": \"accent1\"}, {\"hex\": \"#FF0000\"}."
+    )]
     pub fill: Opt<FillSpec>,
-    #[tag(json = "line")]
+    #[tag(
+        json = "line",
+        doc = "\"none\", or the properties of the outline to set; those left out keep their value."
+    )]
     pub line: Opt<LineSpec>,
-    #[tag(json = "html")]
+    #[tag(json = "html", doc = "The text, as read shows html (see help html).")]
     pub html: Opt<String>,
-    #[tag(json = "text")]
+    #[tag(
+        json = "text",
+        doc = "Properties of the text's frame; those left out keep their value."
+    )]
     pub text: Opt<BodySpec>,
     /// glue: "s12:3" or "$name:1"
-    #[tag(json = "from_glue")]
+    #[tag(
+        json = "from_glue",
+        doc = "What a connector's start is glued to: \"s12:3\" (object s12 of the same slide, site 3, counted from 0 as read lists sites), \"$name:1\", or \"none\". It does not move the end: give from too."
+    )]
     pub start: Opt<String>,
-    #[tag(json = "to_glue")]
+    #[tag(json = "to_glue", doc = "The same for a connector's end; give to too.")]
     pub end: Opt<String>,
-    #[tag(json = "from")]
+    #[tag(json = "from", doc = "[x, y], a connector's start on the slide.")]
     pub from: Opt<[f64; 2]>,
-    #[tag(json = "to")]
+    #[tag(json = "to", doc = "[x, y], a connector's end on the slide.")]
     pub to: Opt<[f64; 2]>,
-    #[tag(json = "first")]
+    #[tag(
+        json = "first",
+        doc = "Which way an elbow connector leaves its start: h, level, or v, upright.",
+        enum_ = "h,v"
+    )]
     pub first: Opt<String>,
-    #[tag(json = "adj")]
+    #[tag(
+        json = "adj",
+        type_ = "object of (number or string)",
+        doc = "The preset's adjust values by name, as read shows adj: {\"adj\": 16667}; a string is a formula."
+    )]
     pub adj: Opt<BTreeMap<String, gostd::json::Value>>,
     #[tag(embed)]
     pub picture_fields: PictureFields,
@@ -557,13 +750,16 @@ impl PlanOp for AddSpec {
 /// PowerPoint's text box) as a boolean.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct NonVisual {
-    #[tag(json = "descr")]
+    #[tag(json = "descr", doc = "The alternative text; \"\" removes it.")]
     pub descr: Opt<String>,
-    #[tag(json = "title")]
+    #[tag(
+        json = "title",
+        doc = "The title of the alternative text; \"\" removes it."
+    )]
     pub title: Opt<String>,
-    #[tag(json = "hidden")]
+    #[tag(json = "hidden", doc = "The object is not shown.")]
     pub hidden: Opt<bool>,
-    #[tag(json = "tx_box")]
+    #[tag(json = "tx_box", doc = "The shape is a text box.")]
     pub tx_box: Opt<bool>,
 }
 
@@ -576,17 +772,36 @@ pub struct NonVisual {
 /// others.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct PictureFields {
-    #[tag(json = "image")]
+    #[tag(
+        json = "image",
+        doc = "A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it."
+    )]
     pub image: Opt<String>,
-    #[tag(json = "svg")]
+    #[tag(
+        json = "svg",
+        doc = "An SVG file (or part) that newer PowerPoint draws in place of image; \"none\" removes it."
+    )]
     pub svg: Opt<String>,
-    #[tag(json = "crop")]
+    #[tag(
+        json = "crop",
+        doc = "[left, top, right, bottom] cut off the image, in percent of its size."
+    )]
     pub crop: Opt<[f64; 4]>,
-    #[tag(json = "fit")]
+    #[tag(
+        json = "fit",
+        doc = "How the image fills the picture; tile is taken only where read shows it.",
+        enum_ = "stretch,tile"
+    )]
     pub fit: Opt<String>,
-    #[tag(json = "fill_rect")]
+    #[tag(
+        json = "fill_rect",
+        doc = "[left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size."
+    )]
     pub fill_rect: Opt<[f64; 4]>,
-    #[tag(json = "locks")]
+    #[tag(
+        json = "locks",
+        doc = "What PowerPoint keeps a user from doing to the picture, as read shows locks: {\"no_change_aspect\": true}; those left out stay."
+    )]
     pub locks: Opt<BTreeMap<String, bool>>,
 }
 
@@ -606,39 +821,75 @@ impl PictureFields {
 /// is left as it is. Fields take the form the views show them in.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct SetSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name."
+    )]
     pub target: String,
-    #[tag(json = "name")]
+    #[tag(json = "name", doc = "The object's name.")]
     pub name: Opt<String>,
     #[tag(embed)]
     pub transform: Transform,
-    #[tag(json = "geom")]
+    #[tag(
+        json = "geom",
+        doc = "A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3."
+    )]
     pub geom: Opt<String>,
-    #[tag(json = "adj")]
+    #[tag(
+        json = "adj",
+        type_ = "object of (number or string)",
+        doc = "The preset's adjust values by name, as read shows adj: {\"adj\": 16667}; a string is a formula."
+    )]
     pub adj: Opt<BTreeMap<String, gostd::json::Value>>,
-    #[tag(json = "path")]
+    #[tag(
+        json = "path",
+        type_ = "string or list of object",
+        doc = "A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box."
+    )]
     pub path: Opt<PathSpec>,
-    #[tag(json = "custom")]
+    #[tag(
+        json = "custom",
+        doc = "A freeform's connection sites and text rectangle, as read --detail full shows custom."
+    )]
     pub custom: Opt<CustomSpec>,
-    #[tag(json = "fill")]
+    #[tag(
+        json = "fill",
+        doc = "\"none\", or a colour: {\"scheme\": \"accent1\"}, {\"hex\": \"#FF0000\"}."
+    )]
     pub fill: Opt<FillSpec>,
-    #[tag(json = "line")]
+    #[tag(
+        json = "line",
+        doc = "\"none\", or the properties of the outline to set; those left out keep their value."
+    )]
     pub line: Opt<LineSpec>,
-    #[tag(json = "html")]
+    #[tag(json = "html", doc = "The text, as read shows html (see help html).")]
     pub html: Opt<String>,
-    #[tag(json = "text")]
+    #[tag(
+        json = "text",
+        doc = "Properties of the text's frame; those left out keep their value."
+    )]
     pub text: Opt<BodySpec>,
-    #[tag(json = "from_glue")]
+    #[tag(
+        json = "from_glue",
+        doc = "What a connector's start is glued to: \"s12:3\" (object s12 of the same slide, site 3, counted from 0 as read lists sites), \"$name:1\", or \"none\". It does not move the end: give from too."
+    )]
     pub start: Opt<String>,
-    #[tag(json = "to_glue")]
+    #[tag(json = "to_glue", doc = "The same for a connector's end; give to too.")]
     pub end: Opt<String>,
-    #[tag(json = "from")]
+    #[tag(json = "from", doc = "[x, y], a connector's start on the slide.")]
     pub from: Opt<[f64; 2]>,
-    #[tag(json = "to")]
+    #[tag(json = "to", doc = "[x, y], a connector's end on the slide.")]
     pub to: Opt<[f64; 2]>,
-    #[tag(json = "first")]
+    #[tag(
+        json = "first",
+        doc = "Which way an elbow connector leaves its start: h, level, or v, upright.",
+        enum_ = "h,v"
+    )]
     pub first: Opt<String>,
-    #[tag(json = "elbows")]
+    #[tag(
+        json = "elbows",
+        doc = "The corners [x, y] of an elbow connector, as read shows elbows."
+    )]
     pub elbows: Opt<Vec<[f64; 2]>>,
     #[tag(embed)]
     pub picture_fields: PictureFields,
@@ -656,7 +907,10 @@ impl PlanOp for SetSpec {
 /// stored EMU.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct MoveSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name."
+    )]
     pub target: String,
     #[tag(
         json = "dx",
@@ -676,7 +930,10 @@ impl PlanOp for MoveSpec {
 /// DeleteSpec is object.delete.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name."
+    )]
     pub target: String,
 }
 
@@ -689,9 +946,15 @@ impl PlanOp for DeleteSpec {
 /// DuplicateSpec is object.duplicate.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct DuplicateSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name."
+    )]
     pub target: String,
-    #[tag(json = "as")]
+    #[tag(
+        json = "as",
+        doc = "A name for the copy; later operations write $name for it."
+    )]
     pub alias: Opt<String>,
     #[tag(json = "dx", doc = "As object.move's dx.")]
     pub dx: Opt<f64>,
@@ -709,7 +972,10 @@ impl PlanOp for DuplicateSpec {
 /// another object with position before or after.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReorderSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name."
+    )]
     pub target: String,
     #[tag(
         json = "to",
@@ -736,11 +1002,21 @@ impl PlanOp for ReorderSpec {
 /// GroupCreateSpec is group.create.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupCreateSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The objects to group, all of one slide or one group."
+    )]
     pub targets: Vec<String>,
-    #[tag(json = "as")]
+    #[tag(
+        json = "as",
+        doc = "A name for the new group; later operations write $name for it."
+    )]
     pub alias: Opt<String>,
-    #[tag(json = "name", plan = "needed")]
+    #[tag(
+        json = "name",
+        plan = "needed",
+        doc = "The group's name; \"\" is allowed."
+    )]
     pub name: Opt<String>,
 }
 
@@ -753,7 +1029,7 @@ impl PlanOp for GroupCreateSpec {
 /// GroupUngroupSpec is group.ungroup.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupUngroupSpec {
-    #[tag(json = "at")]
+    #[tag(json = "at", doc = "The group (slide3/s40), or $name.")]
     pub target: String,
 }
 
@@ -766,7 +1042,7 @@ impl PlanOp for GroupUngroupSpec {
 /// GroupFitSpec is group.fit.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupFitSpec {
-    #[tag(json = "at")]
+    #[tag(json = "at", doc = "The group (slide3/s40), or $name.")]
     pub target: String,
 }
 
@@ -782,9 +1058,16 @@ impl PlanOp for GroupFitSpec {
 /// equations html leaves out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextSetSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1."
+    )]
     pub target: String,
-    #[tag(json = "html", plan = "needed")]
+    #[tag(
+        json = "html",
+        plan = "needed",
+        doc = "The whole text, as read shows html (see help html)."
+    )]
     pub html: Opt<String>,
     #[tag(
         json = "delete",
@@ -804,7 +1087,10 @@ impl PlanOp for TextSetSpec {
 /// needs occurrence (1-based) or all.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextReplaceSpec {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1."
+    )]
     pub target: String,
     #[tag(json = "select", plan = "needed", doc = "Exact text, not empty.")]
     pub find: Opt<String>,
@@ -876,7 +1162,12 @@ pub struct SlideReorderSpec {
     pub at: String,
     #[tag(json = "to", doc = "Another slide, such as slide1.")]
     pub to: String,
-    #[tag(json = "position", plan = "needed", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        plan = "needed",
+        enum_ = "before,after",
+        doc = "Before or after to."
+    )]
     pub pos: Opt<String>,
 }
 

@@ -68,6 +68,13 @@ impl PaintSpec {
 }
 ```
 
+A type help calls an object lists its fields with an inherent
+`fn help_object(&self) -> cli::ObjectHelp`: the name of its kind, which the
+SDKs give its type, its fields (`cli::field_docs` of a struct with its wire
+form, or `cli::field_doc` one by one), and its `forms` when only some sets of
+them go together. `test_objects` in `crates/sdkgen` compares them with what
+`decode_plan` reads.
+
 Go's `HelpType` on a **pointer** receiver (pptx `InsetsSpec`) is never
 consulted: do not port it as `help_type`, delete it.
 

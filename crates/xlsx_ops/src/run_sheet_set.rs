@@ -12,7 +12,8 @@ pub struct SheetSet {
     pub at: SheetAddress,
     #[tag(
         json = "state",
-        doc = "visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it."
+        doc = "visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it.",
+        enum_ = "visible,hidden,very_hidden"
     )]
     pub state: Option<String>,
     #[tag(

@@ -4,7 +4,10 @@ use std::rc::Rc;
 /// InsertText is text.insert (the contract's own; docxdriver has no counterpart).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertText {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
     #[tag(
         json = "select",
@@ -12,9 +15,16 @@ pub struct InsertText {
         default_ = "null"
     )]
     pub select: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "position")]
+    #[tag(
+        json = "position",
+        doc = "Before or after select, or the paragraph's start or end."
+    )]
     pub position: InsertPosition,
     #[tag(
         json = "with",

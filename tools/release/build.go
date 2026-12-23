@@ -118,8 +118,9 @@ func buildPrograms(root, version, dir string) error {
 	return nil
 }
 
-// readProgram returns the program for t from the directory programs. It must
-// not name the directories private, those of the machine that built it.
+// readProgram returns the program for t from the directory programs, once its
+// header says it is one. It must not name the directories private, those of
+// the machine that built it.
 func readProgram(programs, version string, t target, private []string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(programs, programName(version, t))) //nolint:gosec // G304: the directory the caller named or the build's own
 	if err != nil {
@@ -127,6 +128,9 @@ func readProgram(programs, version string, t target, private []string) ([]byte, 
 	}
 	if err := checkNoPaths(b, private); err != nil {
 		return nil, fmt.Errorf("the program for %s: %w", t.platform(), err)
+	}
+	if err := checkPlatform(b, t); err != nil {
+		return nil, fmt.Errorf("the program for %s: %s: %w", t.platform(), programName(version, t), err)
 	}
 	return b, nil
 }

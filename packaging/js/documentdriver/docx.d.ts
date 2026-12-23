@@ -415,10 +415,10 @@ export interface PlanStyles {
  * Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
  *
  * fields:
- *   at                 address, required
- *   select             string, required
+ *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   select             string, required. The exact text, as read shows it.
  *   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
- *   occurrence         integer, optional
+ *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   all                boolean, default false. Replace every match of `select` in the paragraph. Not with `occurrence`.
  *
  * rules:
@@ -428,10 +428,13 @@ export interface PlanStyles {
  */
 export interface TextReplace {
   op: "text.replace";
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at: string;
+  /** The exact text, as read shows it. */
   select: string;
   /** Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here. */
   with: string;
+  /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
   /**
    * Replace every match of `select` in the paragraph. Not with `occurrence`.
@@ -446,13 +449,13 @@ export interface TextReplace {
  * Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
  *
  * fields:
- *   at                 address, optional
+ *   at                 address, optional. The paragraph, by the id read shows (0A1B2C3D), or $name.
  *   all                boolean, default false. The whole body, in place of at.
- *   within             string, optional
- *   occurrence         integer, optional
- *   edits              list of object, required
- *     edits[].select   string, required
- *     edits[].with     string, required
+ *   within             string, optional. The text to look in: only matches inside it count. Left out: all of at.
+ *   occurrence         integer, optional. Which match of within, counting from 1.
+ *   edits              list of object, required. The replacements, all found in the text as it was before the operation.
+ *     edits[].select   string, required. The exact text, as read shows it.
+ *     edits[].with     string, required. The new text; "" deletes. Plain text: a tab is \t, a line break \n.
  *     edits[].occurrence integer, optional. 1-based match within the scope; omit when `select` is unique there.
  *     edits[].all      boolean, default false. Replace every match within the scope.
  *
@@ -467,20 +470,26 @@ export interface TextReplace {
  */
 export interface TextRevise {
   op: "text.revise";
+  /** The replacements, all found in the text as it was before the operation. */
   edits: readonly TextReviseEdits[];
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at?: string;
   /**
    * The whole body, in place of at.
    * Default: false.
    */
   all?: boolean;
+  /** The text to look in: only matches inside it count. Left out: all of at. */
   within?: string;
+  /** Which match of within, counting from 1. */
   occurrence?: number;
 }
 
 /** edits of text.revise. */
 export interface TextReviseEdits {
+  /** The exact text, as read shows it. */
   select: string;
+  /** The new text; "" deletes. Plain text: a tab is \t, a line break \n. */
   with: string;
   /** 1-based match within the scope; omit when `select` is unique there. */
   occurrence?: number;
@@ -497,10 +506,10 @@ export interface TextReviseEdits {
  * Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
  *
  * fields:
- *   at                 address, required
+ *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
  *   select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
- *   occurrence         integer, optional
- *   position           before|after, required
+ *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
+ *   position           before|after, required. Before or after select, or the paragraph's start or end.
  *   with               string, optional. Plain text: a tab is \t, a line break \n; no U+FFFC. One of with and html.
  *   html               string, optional. Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.
  *
@@ -513,10 +522,13 @@ export interface TextReviseEdits {
  */
 export interface TextInsert {
   op: "text.insert";
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at: string;
+  /** Before or after select, or the paragraph's start or end. */
   position: "before" | "after";
   /** Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph. */
   select?: string;
+  /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
   /** Plain text: a tab is \t, a line break \n; no U+FFFC. One of with and html. */
   with?: string;
@@ -530,47 +542,62 @@ export interface TextInsert {
  * Tracked: w:rPrChange. Direct: applied, no revision.
  *
  * fields:
- *   at                 address, required
- *   select             string, required
- *   occurrence         integer, optional
+ *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   select             string, required. The exact text, as read shows it.
+ *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   style              string, optional. Declared character style id.
- *   bold               boolean, optional
- *   italic             boolean, optional
- *   underline          boolean, optional
- *   strike             boolean, optional
- *   superscript        boolean, optional
- *   subscript          boolean, optional
- *   color              string, optional
- *   highlight          string, optional
- *   font_size          points, optional
- *   clear              bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []
+ *   bold               boolean, optional. true sets it, false turns it off, also where the style has it.
+ *   italic             boolean, optional. true sets it, false turns it off, also where the style has it.
+ *   underline          boolean, optional. true sets it, false turns it off, also where the style has it.
+ *   strike             boolean, optional. true sets it, false turns it off, also where the style has it.
+ *   superscript        boolean, optional. true sets it, false turns it off, also where the style has it.
+ *   subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
+ *   color              string, optional. #RRGGBB, with A to F in upper case.
+ *   highlight          black|blue|cyan|green|magenta|red|yellow|white|darkBlue|darkCyan|darkGreen|darkMagenta|darkRed|darkYellow|darkGray|lightGray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
+ *   font_size          points, optional. 1 to 1638, in steps of 0.5.
+ *   clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
  *
  * rules:
  *   font_size must be a multiple of 0.5 between 1 and 1638 points
  *   select must be non-empty
  *   occurrence must be positive
  *   superscript and subscript cannot both be enabled
- *   color must be #RRGGBB
+ *   color must be #RRGGBB with A to F in upper case
  *   text.format requires a property
  *   text.format clear contains an unknown property
  */
 export interface TextFormat {
   op: "text.format";
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at: string;
+  /** The exact text, as read shows it. */
   select: string;
+  /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
   /** Declared character style id. */
   style?: string;
+  /** true sets it, false turns it off, also where the style has it. */
   bold?: boolean;
+  /** true sets it, false turns it off, also where the style has it. */
   italic?: boolean;
+  /** true sets it, false turns it off, also where the style has it. */
   underline?: boolean;
+  /** true sets it, false turns it off, also where the style has it. */
   strike?: boolean;
+  /** true sets it, false turns it off, also where the style has it. */
   superscript?: boolean;
+  /** true sets it, false turns it off, also where the style has it. */
   subscript?: boolean;
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
-  highlight?: string;
+  /** Word's highlight colours; none turns it off, also where the style has one. */
+  highlight?: "black" | "blue" | "cyan" | "green" | "magenta" | "red" | "yellow" | "white" | "darkBlue" | "darkCyan" | "darkGreen" | "darkMagenta" | "darkRed" | "darkYellow" | "darkGray" | "lightGray" | "none";
+  /** 1 to 1638, in steps of 0.5. */
   font_size?: number;
-  /** Default: []. */
+  /**
+   * Properties to remove from the text, so that it has its style's.
+   * Default: [].
+   */
   clear?: readonly ("bold" | "italic" | "underline" | "strike" | "superscript" | "subscript" | "highlight" | "color" | "font_size" | "style")[];
 }
 
@@ -580,11 +607,11 @@ export interface TextFormat {
  * One paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>_N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
  *
  * fields:
- *   at                 address, required
- *   position           before|after, required
- *   html               html, or a list of html, default ""
- *   style              string, optional
- *   as                 string, optional
+ *   at                 address, required. A paragraph or a body table (table:1) to insert beside, as read shows it, or $name.
+ *   position           before|after, required. Before or after at.
+ *   html               html, or a list of html, default "". The paragraph as read shows one, or its content alone; a list gives one paragraph per item.
+ *   style              string, optional. The id of a paragraph style of the document. Left out: that of the paragraph beside it.
+ *   as                 string, optional. A name for what is new; later operations write $name for it.
  *
  * rules:
  *   as must match [A-Za-z_][A-Za-z0-9_]*
@@ -592,11 +619,18 @@ export interface TextFormat {
  */
 export interface ParagraphInsert {
   op: "paragraph.insert";
+  /** A paragraph or a body table (table:1) to insert beside, as read shows it, or $name. */
   at: string;
+  /** Before or after at. */
   position: "before" | "after";
-  /** Default: "". */
+  /**
+   * The paragraph as read shows one, or its content alone; a list gives one paragraph per item.
+   * Default: "".
+   */
   html?: string | readonly string[];
+  /** The id of a paragraph style of the document. Left out: that of the paragraph beside it. */
   style?: string;
+  /** A name for what is new; later operations write $name for it. */
   as?: string;
 }
 
@@ -606,19 +640,21 @@ export interface ParagraphInsert {
  * Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
  *
  * fields:
- *   at                 address, required
- *   html               string, required
+ *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   html               string, required. The paragraph as read shows it, or its content alone.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
  *
  * rules:
  *   delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
  *   refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
  *   refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
- *   refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content; resolve or remove the comment first
+ *   refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
  */
 export interface ParagraphReplace {
   op: "paragraph.replace";
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at: string;
+  /** The paragraph as read shows it, or its content alone. */
   html: string;
   /**
    * Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
@@ -633,13 +669,14 @@ export interface ParagraphReplace {
  * Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
  *
  * fields:
- *   at                 list of address, required
+ *   at                 list of address, required. The paragraphs, always a list: ["0A1B2C3D"].
  *
  * rules:
  *   at must not be empty
  */
 export interface ParagraphDelete {
   op: "paragraph.delete";
+  /** The paragraphs, always a list: ["0A1B2C3D"]. */
   at: readonly string[];
 }
 
@@ -650,15 +687,17 @@ export interface ParagraphDelete {
  *
  * fields:
  *   at                 address or list of addresses, required. One address or a nonempty list. Group aliases expand in a list.
- *   style              string, optional
- *   alignment          left|center|right|justify, optional
- *   indent_left        points, optional
- *   indent_right       points, optional
+ *   style              string, optional. The id of a paragraph style of the document.
+ *   alignment          left|center|right|justify, optional. Where the lines stand.
+ *   indent_left        points, optional. From the left margin, -1584 to 1584.
+ *   indent_right       points, optional. From the right margin, -1584 to 1584.
  *   first_line_indent  points, optional. Signed first-line offset: negative means hanging; zero explicitly disables it.
- *   space_before       points, optional
- *   space_after        points, optional
- *   line_spacing       object, optional
- *   clear              list of string, default []
+ *   space_before       points, optional. 0 to 1584.
+ *   space_after        points, optional. 0 to 1584.
+ *   line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
+ *     line_spacing.mode multiple|exact|at_least, required. What value counts.
+ *     line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
+ *   clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing, default []. Properties to remove from the paragraph, so that it has its style's.
  *
  * rules:
  *   space_before and space_after must be between 0 and 1584 points
@@ -674,17 +713,35 @@ export interface ParagraphFormat {
   op: "paragraph.format";
   /** One address or a nonempty list. Group aliases expand in a list. */
   at: string | readonly string[];
+  /** The id of a paragraph style of the document. */
   style?: string;
+  /** Where the lines stand. */
   alignment?: "left" | "center" | "right" | "justify";
+  /** From the left margin, -1584 to 1584. */
   indent_left?: number;
+  /** From the right margin, -1584 to 1584. */
   indent_right?: number;
   /** Signed first-line offset: negative means hanging; zero explicitly disables it. */
   first_line_indent?: number;
+  /** 0 to 1584. */
   space_before?: number;
+  /** 0 to 1584. */
   space_after?: number;
-  line_spacing?: Json;
-  /** Default: []. */
-  clear?: readonly string[];
+  /** {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points. */
+  line_spacing?: LineSpacing;
+  /**
+   * Properties to remove from the paragraph, so that it has its style's.
+   * Default: [].
+   */
+  clear?: readonly ("style" | "alignment" | "indent_left" | "indent_right" | "first_line_indent" | "space_before" | "space_after" | "line_spacing")[];
+}
+
+/** LineSpacing of paragraph.format and others. */
+export interface LineSpacing {
+  /** What value counts. */
+  mode: "multiple" | "exact" | "at_least";
+  /** Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least. */
+  value: number;
 }
 
 /**
@@ -693,24 +750,24 @@ export interface ParagraphFormat {
  * Assign selected paragraphs to a new or existing list. `remove` explicitly suppresses inherited numbering. Tracked: w:pPrChange; rejecting it also removes the list definitions it added once nothing refers to them (definitions the input already left unreferenced stay). Direct: applied, no revision.
  *
  * fields:
- *   levels             list of object, optional
- *     levels[].format  bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required
- *     levels[].label   string, required
- *     levels[].start   integer, optional
+ *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
+ *     levels[].format  bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
+ *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
+ *     levels[].start   integer, optional. The level's first number.
  *     levels[].restart_after integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
- *     levels[].indent_left points, optional
- *     levels[].indent_right points, optional
- *     levels[].first_line_indent points, optional
- *     levels[].marker_bold boolean, optional
- *     levels[].marker_italic boolean, optional
- *     levels[].marker_font string, optional
- *     levels[].marker_color string, optional
- *   at                 list of address, required
- *   num_id             integer, optional
- *   format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, optional
- *   level              integer, default 0
- *   start              integer, optional
- *   remove             boolean, default false
+ *     levels[].indent_left points, optional. From the left margin, -1584 to 1584.
+ *     levels[].indent_right points, optional. From the right margin, -1584 to 1584.
+ *     levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
+ *     levels[].marker_bold boolean, optional. The marker is bold.
+ *     levels[].marker_italic boolean, optional. The marker is italic.
+ *     levels[].marker_font string, optional. The marker's font.
+ *     levels[].marker_color string, optional. RRGGBB, without #.
+ *   at                 list of address, required. The body paragraphs that become list items, in order.
+ *   num_id             integer, optional. An existing list to join: the number in read's data-list.
+ *   format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, optional. A new list: bullets, or numbers of this kind.
+ *   level              integer, default 0. The level of the items, counting from 0 (0 to 8).
+ *   start              integer, optional. The number the list starts at.
+ *   remove             boolean, default false. Take the paragraphs out of their list; with at alone.
  *
  * rules:
  *   levels requires a new list with 1..9 definitions covering the selected level
@@ -722,30 +779,51 @@ export interface ParagraphFormat {
  */
 export interface ListSet {
   op: "list.set";
+  /** The body paragraphs that become list items, in order. */
   at: readonly string[];
+  /** A new list with a format of its own for each level, the first item for level 0; in place of format. */
   levels?: readonly ListSetLevels[];
+  /** An existing list to join: the number in read's data-list. */
   num_id?: number;
+  /** A new list: bullets, or numbers of this kind. */
   format?: "bullet" | "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
-  /** Default: 0. */
+  /**
+   * The level of the items, counting from 0 (0 to 8).
+   * Default: 0.
+   */
   level?: number;
+  /** The number the list starts at. */
   start?: number;
-  /** Default: false. */
+  /**
+   * Take the paragraphs out of their list; with at alone.
+   * Default: false.
+   */
   remove?: boolean;
 }
 
 /** levels of list.set. */
 export interface ListSetLevels {
+  /** Bullets, or numbers of this kind. */
   format: "bullet" | "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
+  /** The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character. */
   label: string;
+  /** The level's first number. */
   start?: number;
   /** Restart after this zero-based ancestor level; omitted uses Word's default. */
   restart_after?: number;
+  /** From the left margin, -1584 to 1584. */
   indent_left?: number;
+  /** From the right margin, -1584 to 1584. */
   indent_right?: number;
+  /** The first line's, from indent_left; negative is hanging. -1584 to 1584. */
   first_line_indent?: number;
+  /** The marker is bold. */
   marker_bold?: boolean;
+  /** The marker is italic. */
   marker_italic?: boolean;
+  /** The marker's font. */
   marker_font?: string;
+  /** RRGGBB, without #. */
   marker_color?: string;
 }
 
@@ -755,9 +833,9 @@ export interface ListSetLevels {
  * Replace one current equation with the LaTeX `latex`, without matching its reconstructed LaTeX. Tracked: the old equation deleted, the new one inserted. Direct: replaced.
  *
  * fields:
- *   at                 address, required
+ *   at                 address, required. The equation, as read shows it (0A1B2C3D/equation:1).
  *   latex              string, required. The new equation, in LaTeX.
- *   display            boolean, optional
+ *   display            boolean, optional. true: on a line of its own; false: in the line of text. Left out: as it was.
  *
  * rules:
  *   latex is LaTeX the equation converter reads (display math unless display is false)
@@ -765,9 +843,11 @@ export interface ListSetLevels {
  */
 export interface EquationReplace {
   op: "equation.replace";
+  /** The equation, as read shows it (0A1B2C3D/equation:1). */
   at: string;
   /** The new equation, in LaTeX. */
   latex: string;
+  /** true: on a line of its own; false: in the line of text. Left out: as it was. */
   display?: boolean;
 }
 
@@ -777,13 +857,14 @@ export interface EquationReplace {
  * Delete one current equation. A paragraph with other content keeps it; an equation that is all its paragraph holds (a display equation on its own line) takes the paragraph with it, as paragraph.delete does, where paragraph.delete takes that paragraph (not in a table cell, text box or note, which keep an empty paragraph). Tracked: a tracked deletion. Direct: removed.
  *
  * fields:
- *   at                 address, required
+ *   at                 address, required. The equation, as read shows it (0A1B2C3D/equation:1).
  *
  * rules:
  *   equation must be positive (1-based)
  */
 export interface EquationDelete {
   op: "equation.delete";
+  /** The equation, as read shows it (0A1B2C3D/equation:1). */
   at: string;
 }
 
@@ -793,12 +874,12 @@ export interface EquationDelete {
  * A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, cell row N column M is the paragraph alias `$<as>_rNcM` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
  *
  * fields:
- *   at                 address, required
- *   position           before|after, required
- *   rows               integer, required
- *   columns            integer, required
- *   cells              list of list of string, optional
- *   as                 string, optional
+ *   at                 address, required. The paragraph to insert beside, by the id read shows, or $name.
+ *   position           before|after, required. Before or after at.
+ *   rows               integer, required. 1 to 100.
+ *   columns            integer, required. 1 to 100.
+ *   cells              list of list of string, optional. The cells' content, a list for each row: inline HTML. Cells left out are empty.
+ *   as                 string, optional. A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ...
  *
  * rules:
  *   table.insert dimensions must be 1..100
@@ -808,11 +889,17 @@ export interface EquationDelete {
  */
 export interface TableInsert {
   op: "table.insert";
+  /** The paragraph to insert beside, by the id read shows, or $name. */
   at: string;
+  /** Before or after at. */
   position: "before" | "after";
+  /** 1 to 100. */
   rows: number;
+  /** 1 to 100. */
   columns: number;
+  /** The cells' content, a list for each row: inline HTML. Cells left out are empty. */
   cells?: readonly (readonly string[])[];
+  /** A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ... */
   as?: string;
 }
 
@@ -822,13 +909,14 @@ export interface TableInsert {
  * Delete the table. Tracked: every row a tracked deletion. Direct: removed, no revision.
  *
  * fields:
- *   at                 string, required
+ *   at                 string, required. The table, table:1 as read shows it, or $name.
  *
  * rules:
  *   at is a table:N address (N from 1), or $name with an alias an earlier as defined
  */
 export interface TableDelete {
   op: "table.delete";
+  /** The table, table:1 as read shows it, or $name. */
   at: string;
 }
 
@@ -838,45 +926,47 @@ export interface TableDelete {
  * Tracked: w:tblPrChange. Direct: applied, no revision.
  *
  * fields:
- *   at                 string, required
- *   format             object, required
- *     format.width     object, optional
- *     format.column_widths list of points, optional
- *     format.layout    autofit|fixed, optional
- *     format.alignment left|center|right, optional
- *     format.borders   object, optional
- *       format.borders.top object, optional
- *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.top.color string, optional
- *         format.borders.top.width points, optional
- *       format.borders.left object, optional
- *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.left.color string, optional
- *         format.borders.left.width points, optional
- *       format.borders.bottom object, optional
- *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.bottom.color string, optional
- *         format.borders.bottom.width points, optional
- *       format.borders.right object, optional
- *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.right.color string, optional
- *         format.borders.right.width points, optional
- *       format.borders.inside_horizontal object, optional
- *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.inside_horizontal.color string, optional
- *         format.borders.inside_horizontal.width points, optional
- *       format.borders.inside_vertical object, optional
- *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.inside_vertical.color string, optional
- *         format.borders.inside_vertical.width points, optional
- *     format.cell_spacing points, optional
- *     format.padding   object, optional
- *       format.padding.top points, optional
- *       format.padding.right points, optional
- *       format.padding.bottom points, optional
- *       format.padding.left points, optional
- *     format.style     string, optional
- *     format.clear     width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []
+ *   at                 string, required. The table, table:1 as read shows it, or $name.
+ *   format             object, required. The properties to set; those left out keep their value.
+ *     format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
+ *       format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
+ *       format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
+ *     format.column_widths list of points, optional. One width for each column of the grid.
+ *     format.layout    autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
+ *     format.alignment left|center|right, optional. Where the table stands between the margins.
+ *     format.borders   object, optional. The sides given are set, the others stay.
+ *       format.borders.top object, optional. The top edge.
+ *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.left object, optional. The left edge.
+ *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.bottom object, optional. The bottom edge.
+ *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.right object, optional. The right edge.
+ *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.inside_horizontal object, optional. The lines between rows.
+ *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.inside_vertical object, optional. The lines between columns.
+ *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
+ *     format.cell_spacing points, optional. The space between cells.
+ *     format.padding   object, optional. The space inside every cell; the sides given are set.
+ *       format.padding.top points, optional. 0 to 1584.
+ *       format.padding.right points, optional. 0 to 1584.
+ *       format.padding.bottom points, optional. 0 to 1584.
+ *       format.padding.left points, optional. 0 to 1584.
+ *     format.style     string, optional. The id of a table style of the document.
+ *     format.clear     list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
  *
  * rules:
  *   at is a table:N address (N from 1), or $name with an alias an earlier as defined
@@ -884,7 +974,7 @@ export interface TableDelete {
  *   column_widths cannot be cleared: the grid must retain its dimensions
  *   table percentage width must be > 0 and <= 100
  *   unsupported table border style
- *   border color must be #RRGGBB
+ *   border color must be #RRGGBB with A to F in upper case
  *   border width must be 0.25..12 points in quarter-point increments
  *   format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
  *   layout must be autofit or fixed
@@ -894,81 +984,130 @@ export interface TableDelete {
  */
 export interface TableFormat {
   op: "table.format";
+  /** The table, table:1 as read shows it, or $name. */
   at: string;
+  /** The properties to set; those left out keep their value. */
   format: TableFormatFormat;
 }
 
 /** format of table.format. */
 export interface TableFormatFormat {
-  width?: Json;
+  /** {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}. */
+  width?: Width;
+  /** One width for each column of the grid. */
   column_widths?: readonly number[];
+  /** fixed keeps the column widths; autofit lets Word fit them to the content. */
   layout?: "autofit" | "fixed";
+  /** Where the table stands between the margins. */
   alignment?: "left" | "center" | "right";
+  /** The sides given are set, the others stay. */
   borders?: TableFormatFormatBorders;
+  /** The space between cells. */
   cell_spacing?: number;
+  /** The space inside every cell; the sides given are set. */
   padding?: TableFormatFormatPadding;
+  /** The id of a table style of the document. */
   style?: string;
-  /** Default: []. */
+  /**
+   * Properties to remove, so that the table has its style's.
+   * Default: [].
+   */
   clear?: readonly ("width" | "column_widths" | "layout" | "alignment" | "borders" | "cell_spacing" | "padding" | "style")[];
+}
+
+/** Width of table.format and others. */
+export interface Width {
+  /** What value counts; auto lets Word choose the width. */
+  unit: "auto" | "points" | "percent";
+  /** Points, 0 to 1584, or a percentage above 0, at most 100; not with auto. */
+  value?: number;
 }
 
 /** format.borders of table.format. */
 export interface TableFormatFormatBorders {
+  /** The top edge. */
   top?: TableFormatFormatBordersTop;
+  /** The left edge. */
   left?: TableFormatFormatBordersLeft;
+  /** The bottom edge. */
   bottom?: TableFormatFormatBordersBottom;
+  /** The right edge. */
   right?: TableFormatFormatBordersRight;
+  /** The lines between rows. */
   inside_horizontal?: TableFormatFormatBordersInsideHorizontal;
+  /** The lines between columns. */
   inside_vertical?: TableFormatFormatBordersInsideVertical;
 }
 
 /** format.borders.top of table.format. */
 export interface TableFormatFormatBordersTop {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.left of table.format. */
 export interface TableFormatFormatBordersLeft {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.bottom of table.format. */
 export interface TableFormatFormatBordersBottom {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.right of table.format. */
 export interface TableFormatFormatBordersRight {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.inside_horizontal of table.format. */
 export interface TableFormatFormatBordersInsideHorizontal {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.inside_vertical of table.format. */
 export interface TableFormatFormatBordersInsideVertical {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.padding of table.format. */
 export interface TableFormatFormatPadding {
+  /** 0 to 1584. */
   top?: number;
+  /** 0 to 1584. */
   right?: number;
+  /** 0 to 1584. */
   bottom?: number;
+  /** 0 to 1584. */
   left?: number;
 }
 
@@ -978,10 +1117,10 @@ export interface TableFormatFormatPadding {
  * Insert `count` rows before or after the row `at`. With `as`, the rows are the group `$<as>`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
  *
  * fields:
- *   at                 string, required
- *   position           before|after, required
- *   count              integer, required
- *   as                 string, optional
+ *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
+ *   position           before|after, required. Before or after at.
+ *   count              integer, required. 1 to 100.
+ *   as                 string, optional. A name for what is new; later operations write $name for it.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
@@ -990,9 +1129,13 @@ export interface TableFormatFormatPadding {
  */
 export interface RowInsert {
   op: "row.insert";
+  /** The row, table:1/row:2 (counting from 1), or $name/row:2. */
   at: string;
+  /** Before or after at. */
   position: "before" | "after";
+  /** 1 to 100. */
   count: number;
+  /** A name for what is new; later operations write $name for it. */
   as?: string;
 }
 
@@ -1002,8 +1145,8 @@ export interface RowInsert {
  * Delete `count` rows from the row `at`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
  *
  * fields:
- *   at                 string, required
- *   count              integer, required
+ *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
+ *   count              integer, required. 1 to 100, at included.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
@@ -1011,7 +1154,9 @@ export interface RowInsert {
  */
 export interface RowDelete {
   op: "row.delete";
+  /** The row, table:1/row:2 (counting from 1), or $name/row:2. */
   at: string;
+  /** 1 to 100, at included. */
   count: number;
 }
 
@@ -1021,13 +1166,13 @@ export interface RowDelete {
  * Tracked: w:trPrChange. Direct: applied, no revision.
  *
  * fields:
- *   at                 string, required
- *   format             object, required
- *     format.height    points, optional
- *     format.height_rule auto|at_least|exact, optional
- *     format.repeating_header boolean, optional
- *     format.allow_split boolean, optional
- *     format.clear     height|height_rule|repeating_header|allow_split, default []
+ *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
+ *   format             object, required. The properties to set; those left out keep their value.
+ *     format.height    points, optional. The height height_rule speaks of.
+ *     format.height_rule auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
+ *     format.repeating_header boolean, optional. The row is repeated at the top of each page (with the rows above it).
+ *     format.allow_split boolean, optional. The row may break across pages.
+ *     format.clear     list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
@@ -1038,17 +1183,26 @@ export interface RowDelete {
  */
 export interface RowFormat {
   op: "row.format";
+  /** The row, table:1/row:2 (counting from 1), or $name/row:2. */
   at: string;
+  /** The properties to set; those left out keep their value. */
   format: RowFormatFormat;
 }
 
 /** format of row.format. */
 export interface RowFormatFormat {
+  /** The height height_rule speaks of. */
   height?: number;
+  /** auto: as high as the content; at_least: height or more; exact: height, whatever the content. */
   height_rule?: "auto" | "at_least" | "exact";
+  /** The row is repeated at the top of each page (with the rows above it). */
   repeating_header?: boolean;
+  /** The row may break across pages. */
   allow_split?: boolean;
-  /** Default: []. */
+  /**
+   * Properties to remove from the row.
+   * Default: [].
+   */
   clear?: readonly ("height" | "height_rule" | "repeating_header" | "allow_split")[];
 }
 
@@ -1058,10 +1212,10 @@ export interface RowFormatFormat {
  * Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.
  *
  * fields:
- *   at                 string, required
- *   position           before|after, required
- *   count              integer, required
- *   as                 string, optional
+ *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
+ *   position           before|after, required. Before or after at.
+ *   count              integer, required. 1 to 100.
+ *   as                 string, optional. A name for what is new; later operations write $name for it.
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
@@ -1070,9 +1224,13 @@ export interface RowFormatFormat {
  */
 export interface ColumnInsert {
   op: "column.insert";
+  /** The column, table:1/column:2 (counting from 1), or $name/column:2. */
   at: string;
+  /** Before or after at. */
   position: "before" | "after";
+  /** 1 to 100. */
   count: number;
+  /** A name for what is new; later operations write $name for it. */
   as?: string;
 }
 
@@ -1082,8 +1240,8 @@ export interface ColumnInsert {
  * Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.
  *
  * fields:
- *   at                 string, required
- *   count              integer, required
+ *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
+ *   count              integer, required. 1 to 100, at included.
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
@@ -1091,7 +1249,9 @@ export interface ColumnInsert {
  */
 export interface ColumnDelete {
   op: "column.delete";
+  /** The column, table:1/column:2 (counting from 1), or $name/column:2. */
   at: string;
+  /** 1 to 100, at included. */
   count: number;
 }
 
@@ -1101,9 +1261,9 @@ export interface ColumnDelete {
  * Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Refused in track mode: Word does not track it. Direct only.
  *
  * fields:
- *   at                 string, required
- *   row_span           integer, required
- *   column_span        integer, required
+ *   at                 string, required. The block's top left cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
+ *   row_span           integer, required. The rows of the block, at included.
+ *   column_span        integer, required. The columns of the block, at included.
  *
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
@@ -1111,8 +1271,11 @@ export interface ColumnDelete {
  */
 export interface CellMerge {
   op: "cell.merge";
+  /** The block's top left cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1. */
   at: string;
+  /** The rows of the block, at included. */
   row_span: number;
+  /** The columns of the block, at included. */
   column_span: number;
 }
 
@@ -1122,13 +1285,14 @@ export interface CellMerge {
  * Split the merged cell `at`. Refused in track mode: Word does not track it. Direct only.
  *
  * fields:
- *   at                 string, required
+ *   at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
  *
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
  */
 export interface CellSplit {
   op: "cell.split";
+  /** The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1. */
   at: string;
 }
 
@@ -1138,129 +1302,169 @@ export interface CellSplit {
  * Tracked: w:tcPrChange. Direct: applied, no revision.
  *
  * fields:
- *   at                 string, required
- *   format             object, required
- *     format.width     object, optional
- *     format.borders   object, optional
- *       format.borders.top object, optional
- *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.top.color string, optional
- *         format.borders.top.width points, optional
- *       format.borders.left object, optional
- *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.left.color string, optional
- *         format.borders.left.width points, optional
- *       format.borders.bottom object, optional
- *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.bottom.color string, optional
- *         format.borders.bottom.width points, optional
- *       format.borders.right object, optional
- *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.right.color string, optional
- *         format.borders.right.width points, optional
- *       format.borders.inside_horizontal object, optional
- *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.inside_horizontal.color string, optional
- *         format.borders.inside_horizontal.width points, optional
- *       format.borders.inside_vertical object, optional
- *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
- *         format.borders.inside_vertical.color string, optional
- *         format.borders.inside_vertical.width points, optional
- *     format.fill      string, optional
- *     format.padding   object, optional
- *       format.padding.top points, optional
- *       format.padding.right points, optional
- *       format.padding.bottom points, optional
- *       format.padding.left points, optional
- *     format.vertical_alignment top|center|bottom, optional
- *     format.clear     width|borders|fill|padding|vertical_alignment, default []
+ *   at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
+ *   format             object, required. The properties to set; those left out keep their value.
+ *     format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
+ *       format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
+ *       format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
+ *     format.borders   object, optional. The sides given are set, the others stay.
+ *       format.borders.top object, optional. The top edge.
+ *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.left object, optional. The left edge.
+ *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.bottom object, optional. The bottom edge.
+ *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.right object, optional. The right edge.
+ *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.inside_horizontal object, optional. The lines between rows.
+ *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.inside_vertical object, optional. The lines between columns.
+ *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *         format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
+ *     format.fill      string, optional. #RRGGBB, with A to F in upper case.
+ *     format.padding   object, optional. The space inside the cell; the sides given are set.
+ *       format.padding.top points, optional. 0 to 1584.
+ *       format.padding.right points, optional. 0 to 1584.
+ *       format.padding.bottom points, optional. 0 to 1584.
+ *       format.padding.left points, optional. 0 to 1584.
+ *     format.vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
+ *     format.clear     list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
  *
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
  *   table, row and cell lengths must be between 0 and 1584 points
  *   table percentage width must be > 0 and <= 100
  *   unsupported table border style
- *   border color must be #RRGGBB
+ *   border color must be #RRGGBB with A to F in upper case
  *   border width must be 0.25..12 points in quarter-point increments
  *   format.clear lists only width, borders, fill, padding, vertical_alignment
- *   cell fill must be #RRGGBB
+ *   cell fill must be #RRGGBB with A to F in upper case
  *   vertical_alignment must be top, center or bottom
  *   cell.format requires a property
  */
 export interface CellFormat {
   op: "cell.format";
+  /** The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1. */
   at: string;
+  /** The properties to set; those left out keep their value. */
   format: CellFormatFormat;
 }
 
 /** format of cell.format. */
 export interface CellFormatFormat {
-  width?: Json;
+  /** {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}. */
+  width?: Width;
+  /** The sides given are set, the others stay. */
   borders?: CellFormatFormatBorders;
+  /** #RRGGBB, with A to F in upper case. */
   fill?: string;
+  /** The space inside the cell; the sides given are set. */
   padding?: CellFormatFormatPadding;
+  /** Where the content stands in the cell. */
   vertical_alignment?: "top" | "center" | "bottom";
-  /** Default: []. */
+  /**
+   * Properties to remove, so that the cell has its table's.
+   * Default: [].
+   */
   clear?: readonly ("width" | "borders" | "fill" | "padding" | "vertical_alignment")[];
 }
 
 /** format.borders of cell.format. */
 export interface CellFormatFormatBorders {
+  /** The top edge. */
   top?: CellFormatFormatBordersTop;
+  /** The left edge. */
   left?: CellFormatFormatBordersLeft;
+  /** The bottom edge. */
   bottom?: CellFormatFormatBordersBottom;
+  /** The right edge. */
   right?: CellFormatFormatBordersRight;
+  /** The lines between rows. */
   inside_horizontal?: CellFormatFormatBordersInsideHorizontal;
+  /** The lines between columns. */
   inside_vertical?: CellFormatFormatBordersInsideVertical;
 }
 
 /** format.borders.top of cell.format. */
 export interface CellFormatFormatBordersTop {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.left of cell.format. */
 export interface CellFormatFormatBordersLeft {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.bottom of cell.format. */
 export interface CellFormatFormatBordersBottom {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.right of cell.format. */
 export interface CellFormatFormatBordersRight {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.inside_horizontal of cell.format. */
 export interface CellFormatFormatBordersInsideHorizontal {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.borders.inside_vertical of cell.format. */
 export interface CellFormatFormatBordersInsideVertical {
+  /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
+  /** #RRGGBB, with A to F in upper case. */
   color?: string;
+  /** 0.25 to 12, in steps of 0.25. */
   width?: number;
 }
 
 /** format.padding of cell.format. */
 export interface CellFormatFormatPadding {
+  /** 0 to 1584. */
   top?: number;
+  /** 0 to 1584. */
   right?: number;
+  /** 0 to 1584. */
   bottom?: number;
+  /** 0 to 1584. */
   left?: number;
 }
 
@@ -1271,13 +1475,13 @@ export interface CellFormatFormatPadding {
  *
  * fields:
  *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
- *   top                points, optional
- *   right              points, optional
- *   bottom             points, optional
- *   left               points, optional
- *   header             points, optional
- *   footer             points, optional
- *   gutter             points, optional
+ *   top                points, optional. From the page's edge to the text.
+ *   right              points, optional. From the page's edge to the text.
+ *   bottom             points, optional. From the page's edge to the text.
+ *   left               points, optional. From the page's edge to the text.
+ *   header             points, optional. From the page's top edge to the header.
+ *   footer             points, optional. From the page's bottom edge to the footer.
+ *   gutter             points, optional. Extra space for the binding.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
@@ -1288,12 +1492,19 @@ export interface SectionSetMargins {
   op: "section.set_margins";
   /** The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted. */
   at?: string;
+  /** From the page's edge to the text. */
   top?: number;
+  /** From the page's edge to the text. */
   right?: number;
+  /** From the page's edge to the text. */
   bottom?: number;
+  /** From the page's edge to the text. */
   left?: number;
+  /** From the page's top edge to the header. */
   header?: number;
+  /** From the page's bottom edge to the footer. */
   footer?: number;
+  /** Extra space for the binding. */
   gutter?: number;
 }
 
@@ -1304,18 +1515,18 @@ export interface SectionSetMargins {
  *
  * fields:
  *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
- *   page_size          letter|legal|a4|a3|a5, optional
- *   width              points, optional
- *   height             points, optional
- *   orientation        portrait|landscape, optional
- *   columns            integer, optional
- *   column_spacing     points, optional
- *   column_widths      list of points, optional
- *   column_separator   boolean, optional
- *   break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional
- *   page_number_format decimal|upperRoman|lowerRoman|upperLetter|lowerLetter, optional
- *   page_number_start  integer, optional
- *   page_number_continue boolean, optional
+ *   page_size          letter|legal|a4|a3|a5, optional. In place of width and height.
+ *   width              points, optional. The page's width; with height.
+ *   height             points, optional. The page's height; with width.
+ *   orientation        portrait|landscape, optional. landscape is wider than high: the page's sides change places when they must.
+ *   columns            integer, optional. The number of text columns, 1 to 45.
+ *   column_spacing     points, optional. The space between columns.
+ *   column_widths      list of points, optional. A width for each column, when they differ.
+ *   column_separator   boolean, optional. A line between the columns.
+ *   break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional. Where the section starts.
+ *   page_number_format decimal|upperRoman|lowerRoman|upperLetter|lowerLetter, optional. How page numbers are written.
+ *   page_number_start  integer, optional. The section's first page number.
+ *   page_number_continue boolean, optional. Only true: numbering goes on from the section before.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
@@ -1339,17 +1550,29 @@ export interface SectionSetLayout {
   op: "section.set_layout";
   /** The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted. */
   at?: string;
+  /** In place of width and height. */
   page_size?: "letter" | "legal" | "a4" | "a3" | "a5";
+  /** The page's width; with height. */
   width?: number;
+  /** The page's height; with width. */
   height?: number;
+  /** landscape is wider than high: the page's sides change places when they must. */
   orientation?: "portrait" | "landscape";
+  /** The number of text columns, 1 to 45. */
   columns?: number;
+  /** The space between columns. */
   column_spacing?: number;
+  /** A width for each column, when they differ. */
   column_widths?: readonly number[];
+  /** A line between the columns. */
   column_separator?: boolean;
+  /** Where the section starts. */
   break_type?: "nextPage" | "continuous" | "oddPage" | "evenPage" | "nextColumn";
+  /** How page numbers are written. */
   page_number_format?: "decimal" | "upperRoman" | "lowerRoman" | "upperLetter" | "lowerLetter";
+  /** The section's first page number. */
   page_number_start?: number;
+  /** Only true: numbering goes on from the section before. */
   page_number_continue?: boolean;
 }
 
@@ -1359,9 +1582,9 @@ export interface SectionSetLayout {
  * Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.
  *
  * fields:
- *   at                 address, required
- *   remove             boolean, default false
- *   break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional
+ *   at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
+ *   remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
+ *   break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional. Where the next page or column of text starts.
  *
  * rules:
  *   removing a boundary cannot set break_type
@@ -1369,9 +1592,14 @@ export interface SectionSetLayout {
  */
 export interface SectionSetBoundary {
   op: "section.set_boundary";
+  /** A body paragraph, by the id read shows, or $name: the section ends with it. */
   at: string;
-  /** Default: false. */
+  /**
+   * The paragraph stops ending a section, which joins the one after it.
+   * Default: false.
+   */
   remove?: boolean;
+  /** Where the next page or column of text starts. */
   break_type?: "nextPage" | "continuous" | "oddPage" | "evenPage" | "nextColumn";
 }
 
@@ -1450,9 +1678,9 @@ export interface DocumentSetProperties {
  * Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
  *
  * fields:
- *   at                 address, required
- *   kind               default|first|even, optional
- *   html               string, required
+ *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
+ *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
+ *   html               string, required. The whole header, as read shows it: one or more paragraphs.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.
  *
  * rules:
@@ -1461,8 +1689,11 @@ export interface DocumentSetProperties {
  */
 export interface HeaderSet {
   op: "header.set";
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. */
   at: string;
+  /** The whole header, as read shows it: one or more paragraphs. */
   html: string;
+  /** default when left out; first is the first page's, even the even pages'. */
   kind?: "default" | "first" | "even";
   /**
    * Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.
@@ -1477,15 +1708,17 @@ export interface HeaderSet {
  * Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
  *
  * fields:
- *   at                 address, required
- *   kind               default|first|even, optional
+ *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
+ *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
  */
 export interface HeaderDelete {
   op: "header.delete";
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. */
   at: string;
+  /** default when left out; first is the first page's, even the even pages'. */
   kind?: "default" | "first" | "even";
 }
 
@@ -1495,9 +1728,9 @@ export interface HeaderDelete {
  * Tracked and direct as `header.set`.
  *
  * fields:
- *   at                 address, required
- *   kind               default|first|even, optional
- *   html               string, required
+ *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
+ *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
+ *   html               string, required. The whole footer, as read shows it: one or more paragraphs.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.
  *
  * rules:
@@ -1506,8 +1739,11 @@ export interface HeaderDelete {
  */
 export interface FooterSet {
   op: "footer.set";
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. */
   at: string;
+  /** The whole footer, as read shows it: one or more paragraphs. */
   html: string;
+  /** default when left out; first is the first page's, even the even pages'. */
   kind?: "default" | "first" | "even";
   /**
    * Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.
@@ -1522,15 +1758,17 @@ export interface FooterSet {
  * Tracked and direct as `header.delete`.
  *
  * fields:
- *   at                 address, required
- *   kind               default|first|even, optional
+ *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
+ *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
  */
 export interface FooterDelete {
   op: "footer.delete";
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. */
   at: string;
+  /** default when left out; first is the first page's, even the even pages'. */
   kind?: "default" | "first" | "even";
 }
 
@@ -1540,10 +1778,10 @@ export interface FooterDelete {
  * Applied directly in both change modes: Word does not track comments.
  *
  * fields:
- *   at                 address, required
- *   select             string, optional
- *   occurrence         integer, optional
- *   text               string, required
+ *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
+ *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
+ *   text               string, required. The comment, plain text; \n starts a new paragraph.
  *
  * rules:
  *   comment text must be non-empty
@@ -1552,9 +1790,13 @@ export interface FooterDelete {
  */
 export interface CommentAdd {
   op: "comment.add";
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at: string;
+  /** The comment, plain text; \n starts a new paragraph. */
   text: string;
+  /** The exact text, as read shows it. Left out: the whole paragraph. */
   select?: string;
+  /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
 }
 
@@ -1565,7 +1807,7 @@ export interface CommentAdd {
  *
  * fields:
  *   at                 address, required. The comment replied to (comment:N).
- *   text               string, required
+ *   text               string, required. The reply, plain text; \n starts a new paragraph.
  *
  * rules:
  *   at must be a comment address: comment:N, N the comment's decimal id
@@ -1575,6 +1817,7 @@ export interface CommentReply {
   op: "comment.reply";
   /** The comment replied to (comment:N). */
   at: string;
+  /** The reply, plain text; \n starts a new paragraph. */
   text: string;
 }
 
@@ -1585,7 +1828,7 @@ export interface CommentReply {
  *
  * fields:
  *   at                 address, required. The comment (comment:N).
- *   status             open|resolved, required
+ *   status             open|resolved, required. The state of the comment's whole thread.
  *
  * rules:
  *   at must be a comment address: comment:N, N the comment's decimal id
@@ -1594,6 +1837,7 @@ export interface CommentSetStatus {
   op: "comment.set_status";
   /** The comment (comment:N). */
   at: string;
+  /** The state of the comment's whole thread. */
   status: "open" | "resolved";
 }
 
@@ -1620,10 +1864,10 @@ export interface CommentDelete {
  * Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). Body paragraphs only.
  *
  * fields:
- *   at                 address, required
- *   name               string, required
- *   select             string, optional
- *   occurrence         integer, optional
+ *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   name               string, required. A letter, then letters, digits or _, 40 characters at most; not one the document has.
+ *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
+ *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *
  * rules:
  *   name: a bookmark name starts with a letter, continues with letters, digits or underscores, and has at most 40 characters (for example "Clause_4_2")
@@ -1633,9 +1877,13 @@ export interface CommentDelete {
  */
 export interface BookmarkAdd {
   op: "bookmark.add";
+  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
   at: string;
+  /** A letter, then letters, digits or _, 40 characters at most; not one the document has. */
   name: string;
+  /** The exact text, as read shows it. Left out: the whole paragraph. */
   select?: string;
+  /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
 }
 
@@ -1645,7 +1893,7 @@ export interface BookmarkAdd {
  * Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).
  *
  * fields:
- *   at                 address, required
+ *   at                 address, required. The bookmark, bookmark:Name as read --kind bookmarks shows it.
  *   name               string, required. The new name.
  *
  * rules:
@@ -1654,6 +1902,7 @@ export interface BookmarkAdd {
  */
 export interface BookmarkRename {
   op: "bookmark.rename";
+  /** The bookmark, bookmark:Name as read --kind bookmarks shows it. */
   at: string;
   /** The new name. */
   name: string;
@@ -1665,10 +1914,10 @@ export interface BookmarkRename {
  * Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).
  *
  * fields:
- *   at                 address, required
+ *   at                 address, required. The bookmark, bookmark:Name as read --kind bookmarks shows it.
  *   to                 address, required. The paragraph the bookmark moves to.
- *   select             string, optional
- *   occurrence         integer, optional
+ *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
+ *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *
  * rules:
  *   at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
@@ -1678,10 +1927,13 @@ export interface BookmarkRename {
  */
 export interface BookmarkMove {
   op: "bookmark.move";
+  /** The bookmark, bookmark:Name as read --kind bookmarks shows it. */
   at: string;
   /** The paragraph the bookmark moves to. */
   to: string;
+  /** The exact text, as read shows it. Left out: the whole paragraph. */
   select?: string;
+  /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
 }
 
@@ -1691,13 +1943,14 @@ export interface BookmarkMove {
  * Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).
  *
  * fields:
- *   at                 address, required
+ *   at                 address, required. The bookmark, bookmark:Name as read --kind bookmarks shows it.
  *
  * rules:
  *   at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
  */
 export interface BookmarkDelete {
   op: "bookmark.delete";
+  /** The bookmark, bookmark:Name as read --kind bookmarks shows it. */
   at: string;
 }
 

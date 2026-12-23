@@ -31,6 +31,34 @@ pub struct HyperlinkSpec {
 }
 
 impl HyperlinkSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Hyperlink",
+            fields: vec![
+                cli::field_doc(
+                    "name",
+                    "string",
+                    "The row's name; Row_1, Row_2, ... by place when left out.",
+                ),
+                cli::field_doc("address", "string", "A URL: http, https, mailto or tel."),
+                cli::field_doc(
+                    "sub_address",
+                    "string",
+                    "A place in the target: a page, or page/shape.",
+                ),
+                cli::field_doc("description", "string", "What Visio shows for the link."),
+                cli::field_doc("extra_info", "string", "What is sent with the URL."),
+                cli::field_doc("frame", "string", "The browser frame it opens in."),
+                cli::field_doc("sort_key", "string", "Where it stands in Visio's menu."),
+                cli::field_doc("new_window", "boolean", "It opens in a new window."),
+                cli::field_doc("default", "boolean", "It is the one a click follows."),
+                cli::field_doc("invisible", "boolean", "It is not in Visio's menu."),
+            ],
+            forms: &[],
+        }
+    }
+
     /// HelpType names HyperlinkSpec's plan type in help.
     pub fn help_type(&self) -> String {
         "object".into()

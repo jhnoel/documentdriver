@@ -515,6 +515,7 @@ dependencies = [
  "geom",
  "godrive",
  "gostd",
+ "laws",
  "opc",
  "pptx_apply",
  "pptx_derive",

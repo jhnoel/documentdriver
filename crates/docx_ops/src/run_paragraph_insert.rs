@@ -6,15 +6,31 @@ use std::rc::Rc;
 /// InsertParagraph is paragraph.insert (docxdriver's insert_paragraph).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertParagraph {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "A paragraph or a body table (table:1) to insert beside, as read shows it, or $name."
+    )]
     pub at: InsertAnchor,
-    #[tag(json = "position")]
+    #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "html", default_ = "\"\"", chars = "xml")]
+    #[tag(
+        json = "html",
+        default_ = "\"\"",
+        chars = "xml",
+        doc = "The paragraph as read shows one, or its content alone; a list gives one paragraph per item."
+    )]
     pub html: ParagraphContent,
-    #[tag(json = "style", default_ = "null")]
+    #[tag(
+        json = "style",
+        default_ = "null",
+        doc = "The id of a paragraph style of the document. Left out: that of the paragraph beside it."
+    )]
     pub style: Option<String>,
-    #[tag(json = "as", default_ = "null")]
+    #[tag(
+        json = "as",
+        default_ = "null",
+        doc = "A name for what is new; later operations write $name for it."
+    )]
     pub alias: Option<String>,
 }
 

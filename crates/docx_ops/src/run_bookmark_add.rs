@@ -4,13 +4,27 @@ use std::rc::Rc;
 /// BookmarkAdd is bookmark.add (docxdriver's bookmark_add).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkAdd {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "name")]
+    #[tag(
+        json = "name",
+        doc = "A letter, then letters, digits or _, 40 characters at most; not one the document has."
+    )]
     pub name: String,
-    #[tag(json = "select", default_ = "null")]
+    #[tag(
+        json = "select",
+        default_ = "null",
+        doc = "The exact text, as read shows it. Left out: the whole paragraph."
+    )]
     pub select: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
 }
 

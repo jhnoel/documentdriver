@@ -28,16 +28,74 @@ pub struct FieldDoc {
     /// list, named by path (`edits[].select`, `box.width`); empty for any
     /// other type.
     pub fields: Vec<FieldDoc>,
+    /// The name of the object's kind, which fields that hold the same one
+    /// share ("Color"); "" for an object only this field holds.
+    pub object: &'static str,
+    /// The sets of fields the object takes, when not every one goes with
+    /// every other.
+    pub forms: &'static [Form],
+}
+
+/// One set of fields an object takes: those it needs, and those it may
+/// have besides.
+pub type Form = (&'static [&'static str], &'static [&'static str]);
+
+/// What an object with a wire form of its own holds, for the reference: a
+/// plan type's `help_object`.
+#[derive(Clone, Default, Debug)]
+pub struct ObjectHelp {
+    /// `FieldDoc::object`.
+    pub name: &'static str,
+    /// Its fields, named by path from the object.
+    pub fields: Vec<FieldDoc>,
+    /// `FieldDoc::forms`.
+    pub forms: &'static [Form],
+}
+
+/// A field of an [`ObjectHelp`] that no struct declares: optional, unless
+/// its type word starts with `!`.
+pub fn field_doc(name: &str, type_: &str, doc: &str) -> FieldDoc {
+    FieldDoc {
+        name: name.into(),
+        type_: type_.trim_start_matches('!').into(),
+        doc: doc.into(),
+        required: type_.starts_with('!'),
+        ..FieldDoc::default()
+    }
+}
+
+impl FieldDoc {
+    /// The field with the object it holds: its kind's name, and its fields
+    /// named from the object.
+    pub fn holding(self, object: &'static str, fields: Vec<FieldDoc>) -> FieldDoc {
+        let sep = object_separator(&self.type_).unwrap_or(".");
+        FieldDoc {
+            fields: under(&format!("{}{sep}", self.name), fields),
+            object,
+            ..self
+        }
+    }
+}
+
+/// The fields under the path prefix, at every depth.
+fn under(prefix: &str, fields: Vec<FieldDoc>) -> Vec<FieldDoc> {
+    let one = |f: FieldDoc| FieldDoc {
+        name: format!("{prefix}{}", f.name),
+        fields: under(prefix, f.fields),
+        ..f
+    };
+    fields.into_iter().map(one).collect()
 }
 
 /// Names a field's type for the reference.
 pub type TypeNamer<'a> = &'a dyn Fn(&Type) -> String;
 
 /// Describes the plan fields of a spec struct from its tags: json (the
-/// name), doc, default and enum (comma-separated; an entry "a=b" documents
-/// a). type_name names a field's type for the reference; None uses
-/// type_name. A field type_name calls "object" or "list of object" also
-/// lists the fields of that object.
+/// name), doc, default, enum (comma-separated; an entry "a=b" documents
+/// a) and type (the type's name, when the Rust type does not say it).
+/// type_name names a field's type for the reference; None uses type_name.
+/// A field whose type's name holds the word "object" also lists the fields
+/// of that object: its struct's, or those of its own `help_object`.
 pub fn field_docs(spec: &dyn PlanStruct, type_namer: Option<TypeNamer<'_>>) -> Vec<FieldDoc> {
     docs(
         &spec.plan_fields(),
@@ -63,7 +121,10 @@ fn docs(
         let t = (f.ty)();
         let mut fd = FieldDoc {
             name: format!("{prefix}{}", f.name),
-            type_: namer(&t),
+            type_: f
+                .tag
+                .lookup("type")
+                .map_or_else(|| namer(&t), str::to_string),
             doc: f.tag.get("doc").to_string(),
             required: f.required || f.needed,
             ..FieldDoc::default()
@@ -84,7 +145,13 @@ fn docs(
             && !seen.contains(&sub.id)
         {
             seen.push(sub.id);
-            fd.fields = docs(&sub.fields(), namer, &format!("{}{sep}", fd.name), seen);
+            let path = format!("{}{sep}", fd.name);
+            if let Some(o) = (sub.object)() {
+                fd.fields = under(&path, o.fields);
+                (fd.object, fd.forms) = (o.name, o.forms);
+            } else {
+                fd.fields = docs(&sub.fields(), namer, &path, seen);
+            }
             seen.pop();
         }
         out.push(fd);
@@ -92,26 +159,31 @@ fn docs(
     out
 }
 
-/// Returns the struct type a field of type t holds when the reference calls
-/// it typ "object" or "list of object", with the separator its fields'
-/// paths take ("." or "[]."); None otherwise.
-fn object_of(t: &Type, typ: &str) -> Option<(Type, &'static str)> {
-    let mut t = t.deref();
-    let sep = match typ {
-        "object" => ".",
-        "list of object" => {
-            if t.kind != TypeKind::Slice {
-                return None;
-            }
-            t = t.elem()?.deref();
-            "[]."
-        }
-        _ => return None,
-    };
-    if t.kind != TypeKind::Struct || t.custom || t.fields().is_empty() {
-        return None;
+/// What stands between the path of a field whose type is typ and a key of
+/// the object it holds: "[]." when it is in a list, "." when it is not;
+/// None for a type that holds none.
+pub fn object_separator(typ: &str) -> Option<&'static str> {
+    if typ.contains("list of object") {
+        return Some("[].");
     }
-    Some((t, sep))
+    let mut words = typ.split(|c: char| !c.is_ascii_alphanumeric());
+    words.any(|w| w == "object").then_some(".")
+}
+
+/// Returns the type of the object a field of type t holds when the
+/// reference's name for it, typ, holds one, with its separator.
+fn object_of(t: &Type, typ: &str) -> Option<(Type, &'static str)> {
+    let sep = object_separator(typ)?;
+    let mut t = t.held();
+    if (t.object)().is_none() && sep == "[]." {
+        if t.kind != TypeKind::Slice {
+            return None;
+        }
+        t = t.elem()?.held();
+    }
+    let known =
+        (t.object)().is_some() || t.kind == TypeKind::Struct && !t.custom && !t.fields().is_empty();
+    known.then_some((t, sep))
 }
 
 /// Names a plan type as a plan reader sees it.
@@ -133,7 +205,8 @@ pub fn type_name(t: &Type) -> String {
         TypeKind::Array => format!("list of {} {}s", t.len, elem()),
         // An optional field (Opt) is named by what it holds.
         TypeKind::Struct if t.elem().is_some() => elem(),
-        TypeKind::Map | TypeKind::Struct => "object".to_string(),
+        TypeKind::Map => format!("object of {}s", elem()),
+        TypeKind::Struct => "object".to_string(),
         TypeKind::Any => "value".to_string(),
     }
 }
@@ -200,10 +273,15 @@ pub fn op_help(op: &OpDoc) -> String {
 /// Writes one field's line of `help <op>`, indented and padded to width,
 /// then the fields of the object it holds, two spaces further in.
 fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
+    let list = if f.type_.starts_with("list of ") {
+        "list of "
+    } else {
+        ""
+    };
     let kind = if f.enum_.is_empty() {
         f.type_.clone()
     } else {
-        f.enum_.join("|")
+        format!("{list}{}", f.enum_.join("|"))
     };
     let need = if f.required {
         "required".to_string()
@@ -216,6 +294,9 @@ fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
     if !f.doc.is_empty() {
         *b += &format!(". {}", f.doc);
     }
+    if !f.forms.is_empty() {
+        *b += &format!(" It takes {}.", forms(f.forms));
+    }
     b.push('\n');
     for sub in &f.fields {
         write_field_help(
@@ -225,4 +306,16 @@ fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
             width.saturating_sub(2).max(1),
         );
     }
+}
+
+/// Names the sets of fields an object takes: "hex; or scheme [mods]".
+fn forms(forms: &[Form]) -> String {
+    let one = |(needs, may): &Form| {
+        let mut s = needs.join(", ");
+        if !may.is_empty() {
+            s += &format!(" [{}]", may.join(", "));
+        }
+        s
+    };
+    forms.iter().map(one).collect::<Vec<_>>().join("; or ")
 }

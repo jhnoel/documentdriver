@@ -23,7 +23,8 @@ pub struct RangeSetConditionalFormat {
 pub struct CondRule {
     #[tag(
         json = "type",
-        doc = "cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only)."
+        doc = "cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).",
+        enum_ = "cell_is,expression,contains_text,not_contains_text,begins_with,ends_with,contains_blanks,not_contains_blanks,top10,above_average,duplicate_values,unique_values"
     )]
     pub type_: String,
     #[tag(
@@ -33,7 +34,8 @@ pub struct CondRule {
     pub priority: Option<i64>,
     #[tag(
         json = "operator",
-        doc = "For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between."
+        doc = "For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.",
+        enum_ = "less_than,less_than_or_equal,equal,not_equal,greater_than_or_equal,greater_than,between,not_between"
     )]
     pub operator: Option<String>,
     #[tag(
@@ -100,7 +102,8 @@ pub struct CondDxf {
     pub fill: Option<String>,
     #[tag(
         json = "border",
-        doc = "Line style of all four edges (thin, medium, dashed, ...)."
+        doc = "Line style of all four edges (thin, medium, dashed, ...).",
+        enum_ = "thin,medium,dashed,dotted,thick,double,hair,mediumDashed,dashDot,mediumDashDot,dashDotDot,mediumDashDotDot,slantDashDot"
     )]
     pub border: Option<String>,
     #[tag(json = "border_color", doc = "Edge colour, RRGGBB; with border.")]

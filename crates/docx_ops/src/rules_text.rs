@@ -230,7 +230,7 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
             r#"{"op":"text.format","at":"0000000A","select":"x","superscript":true,"subscript":true}"#,
         ),
         rule(
-            "color must be #RRGGBB",
+            "color must be #RRGGBB with A to F in upper case",
             "color",
             |f: &FormatText| f.color.as_ref().is_some_and(|c| !text_color(c)),
             r##"{"op":"text.format","at":"0000000A","select":"x","color":"#abcdef"}"##,

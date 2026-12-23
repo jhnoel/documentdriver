@@ -10,6 +10,7 @@ mod app;
 mod apply;
 mod create;
 mod diff;
+mod guide;
 mod read;
 mod validate;
 mod xml;
