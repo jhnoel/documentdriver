@@ -61,6 +61,8 @@ mod laws_text_ops_test;
 #[cfg(test)]
 mod laws_text_test;
 #[cfg(test)]
+mod names_test;
+#[cfg(test)]
 mod read_test;
 #[cfg(test)]
 mod scaling_test;

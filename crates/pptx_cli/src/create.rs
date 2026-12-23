@@ -218,8 +218,8 @@ mod tests {
             assert_eq!(code, 0, "{err}");
             assert!(out.contains("\"hazards\": []"), "{out}");
             assert!(!out.contains("\"base\""), "{out}");
-            assert!(out.contains("\"slide\":\"slide4\""), "{out}");
-            assert!(!out.contains("\"slide\":\"slide5\""), "{out}");
+            assert!(out.contains("\"id\":\"slide4\""), "{out}");
+            assert!(!out.contains("\"id\":\"slide5\""), "{out}");
         }
         let (_, out, _) = run(&["read", &deck, "--slide", "slide2"]);
         assert!(out.contains("\"accent1\":\"#C0392B\""), "{out}");

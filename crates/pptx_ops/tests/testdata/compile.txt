@@ -1,5 +1,5 @@
 {"op": "object.add", "at": "slide1", "kind": "shape", "geom": "rect", "box": [1,2,3,4]}
-invalid_plan ops[0].name: missing field "name" (every object has a name; give one, "" allowed)
+ok object.add [slide1]
 {"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "box": [1,2,3,4]}
 invalid_plan ops[0].geom: missing field "geom" (the preset geometry, such as rect or straight_connector1, or a path for a freeform)
 {"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect"}
@@ -130,13 +130,13 @@ ok object.set [slide1]
 ok object.set [slide1]
 {"op": "object.set", "at": "slide1/s1", "line": {"end": "triangle x=1"}}
 ok object.set [slide1]
-{"op": "group.create", "at": ["slide1/s1", "slide1/s2"]}
-invalid_plan ops[0].name: missing field "name" (every object has a name; give one, "" allowed)
-{"op": "group.create", "name": "G", "at": []}
+{"op": "object.group", "at": ["slide1/s1", "slide1/s2"]}
+ok object.group [slide1]
+{"op": "object.group", "name": "G", "at": []}
 invalid_operation ops[0].at: at is empty; give the objects to group
-{"op": "group.create", "name": "G", "at": ["slide1/s1", "slide2/s2", "slide1/s1", "x"]}
+{"op": "object.group", "name": "G", "at": ["slide1/s1", "slide2/s2", "slide1/s1", "x"]}
 invalid_operation ops[0].at[1]: slide2/s2 is on another slide than slide1; invalid_operation ops[0].at[2]: slide1/s1 is named twice (also at[0]); name each object once; invalid_operation ops[0].at[3]: "x" is not an address; an object is slide3/s17, an alias $name
-{"op": "group.create", "name": "G", "as": "g", "at": ["slide1/s1", "slide1/s3"]}, {"op": "group.fit", "at": "$g"}, {"op": "group.ungroup", "at": "$g/s1"}, {"op": "slide.delete", "at": "$g"}, {"op": "group.create", "name": "G", "as": "g", "at": ["slide1/s1"]}
+{"op": "object.group", "name": "G", "as": "g", "at": ["slide1/s1", "slide1/s3"]}, {"op": "object.fit", "at": "$g"}, {"op": "object.ungroup", "at": "$g/s1"}, {"op": "slide.delete", "at": "$g"}, {"op": "object.group", "name": "G", "as": "g", "at": ["slide1/s1"]}
 invalid_operation ops[2].at: "$g/s1": $g names an object, and an object alias stands alone; a slide alias (slide.add or slide.duplicate with as) takes an object id, such as $g/s2; invalid_operation ops[3].at: $g is an alias of an object; at takes a slide such as slide3, or the alias of one slide.add or slide.duplicate made; invalid_operation ops[4].as: alias "g" is already defined by an earlier operation
 {"op": "slide.add", "layout": "slideLayout2", "as": "n"}, {"op": "object.move", "at": "$n/s2", "dx": 1}, {"op": "object.move", "at": "$n", "dx": 1}, {"op": "object.move", "at": "$n/2", "dx": 1}, {"op": "slide.reorder", "at": "$n", "to": "slide1", "position": "before"}
 invalid_operation ops[2].at: "$n" names a slide; this operation needs an object, such as $n/s17; invalid_operation ops[3].at: "$n/2" is not an object address; after a slide alias comes s and an object id as documentdriver pptx read shows it, such as $n/s17

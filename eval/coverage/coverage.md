@@ -147,7 +147,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 
 | operation | shape | connector | group | picture | other | slide | document | 
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `object.add` | implemented | implemented | refused-by-design (groups come from group.create) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | | 
+| `object.add` | implemented | implemented | refused-by-design (groups come from object.group) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | | 
 | `object.add` path | implemented (a freeform: box plus path; open paths with fill none and arrows on the line) | refused-by-design (a connector is drawn by its preset) | | | | | | 
 | `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)) | implemented | | implemented | | | | 
 | `object.set` name | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
@@ -172,9 +172,9 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.duplicate` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.reorder` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
-| `group.create` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | | 
-| `group.ungroup` | | | implemented (children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill) | | | | | 
-| `group.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
+| `object.group` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | | 
+| `object.ungroup` | | | implemented (children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill) | | | | | 
+| `object.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
 | `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
 | `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | | 
 | `row.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new rows copy the row's height and cell properties, empty; a row span the insertion falls inside grows) | | | 

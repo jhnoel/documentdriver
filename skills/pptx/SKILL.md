@@ -46,7 +46,7 @@ What was asked, and what does it:
   join two shapes with a connector  object.add
   copy, remove                      object.duplicate, object.delete
   bring to front, send to back      object.reorder
-  group, ungroup                    group.create, group.ungroup
+  group, ungroup                    object.group, object.ungroup
   a table's rows and columns        row.insert, row.delete, column.insert, column.delete
   add, copy, move, remove a slide   slide.add, slide.duplicate, slide.reorder, slide.delete
   speaker notes                     slide.set_speaker_notes

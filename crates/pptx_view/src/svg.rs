@@ -866,7 +866,7 @@ pub fn slide_list(
 /// from it gets, each as read shows an object's ph.
 pub(crate) fn layout_entry(l: &pptx_model::LayoutInfo) -> Obj {
     let mut e = Obj::default()
-        .with("layout", pptx_model::short_name(&l.part))
+        .with("id", pptx_model::short_name(&l.part))
         .with("part", l.part.as_str());
     if l.has_name {
         e.set("name", l.name.as_str());
@@ -884,15 +884,15 @@ pub(crate) fn layout_entry(l: &pptx_model::LayoutInfo) -> Obj {
     )
 }
 
-/// slideEntry is one slide of the slide list: its 1-based index in
-/// presentation order, address, part, title and object count, and its
+/// slideEntry is one slide of the slide list: its address, 1-based index in
+/// presentation order, part, title and object count, and its
 /// speaker notes as HTML when it has a notes slide whose text can be
-/// shown. A slide that cannot be read shows only index, address and
+/// shown. A slide that cannot be read shows only address, index and
 /// part.
 pub(crate) fn slide_entry(index: i64, s: &pptx_model::SlideInfo) -> Obj {
     let mut e = Obj::default()
+        .with("id", s.name.as_str())
         .with("index", index)
-        .with("slide", s.name.as_str())
         .with("part", s.part.as_str());
     if s.unreadable {
         return e;

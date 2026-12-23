@@ -259,9 +259,9 @@ export type Op =
   | ObjectReorder
   | TextSet
   | TextReplace
-  | GroupCreate
-  | GroupUngroup
-  | GroupFit
+  | ObjectGroup
+  | ObjectUngroup
+  | ObjectFit
   | RowInsert
   | RowDelete
   | ColumnInsert
@@ -276,7 +276,7 @@ export type Op =
 /**
  * object.add
  *
- * Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), its ends (from_glue or from, to_glue or to), and first (h or v) for elbow presets; a picture takes image and box. name is required ("" allowed).
+ * Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), its ends (from_glue or from, to_glue or to), and first (h or v) for elbow presets; a picture takes image and box.
  *
  * example:
  *   {"op": "object.add", "at": "slide3", "kind": "shape", "name": "Note", "geom": "round_rect", "box": [72, 72, 200, 60], "fill": {"scheme": "accent1"}, "html": "<p>Next steps</p>"}
@@ -285,7 +285,7 @@ export type Op =
  *   at                 string, required. The slide (slide3) or the group (slide3/s40, $name) to add into.
  *   as                 string, optional. A name for the new object; later operations write $name for it.
  *   kind               shape|connector|picture, required. What to add.
- *   name               string, required. Every object has a name; "" is allowed.
+ *   name               string, optional. The object's name; left out, the one PowerPoint gives: what it is and its id less one, "Rectangle 5".
  *   geom               string, optional. A preset shape by its name in OOXML, such as rect, round_rect, ellipse or right_arrow; for a connector straight_connector1, bent_connector3 or curved_connector3.
  *   path               string or list of object, optional. A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box.
  *     path[].d         string, required. The path as SVG path text.
@@ -374,10 +374,10 @@ export interface ObjectAdd {
   at: string;
   /** What to add. */
   kind: "shape" | "connector" | "picture";
-  /** Every object has a name; "" is allowed. */
-  name: string;
   /** A name for the new object; later operations write $name for it. */
   as?: string;
+  /** The object's name; left out, the one PowerPoint gives: what it is and its id less one, "Rectangle 5". */
+  name?: string;
   /** A preset shape by its name in OOXML, such as rect, round_rect, ellipse or right_arrow; for a connector straight_connector1, bent_connector3 or curved_connector3. */
   geom?: string;
   /** A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box. */
@@ -1032,58 +1032,58 @@ export interface TextReplace {
 }
 
 /**
- * group.create
+ * object.group
  *
- * Group the objects `at` (a list, all in one container). name is required ("" allowed).
+ * Group the objects `at` (a list, all in one container).
  *
  * example:
- *   {"op": "group.create", "at": ["slide3/s17", "slide3/s18"], "name": "Legend"}
+ *   {"op": "object.group", "at": ["slide3/s17", "slide3/s18"], "name": "Legend"}
  *
  * fields:
  *   at                 list of string, required. The objects to group, all of one slide or one group.
  *   as                 string, optional. A name for the new group; later operations write $name for it.
- *   name               string, required. The group's name; "" is allowed.
+ *   name               string, optional. The group's name; left out, the one PowerPoint gives: "Group 5", its id less one.
  */
-export interface GroupCreate {
-  op: "group.create";
+export interface ObjectGroup {
+  op: "object.group";
   /** The objects to group, all of one slide or one group. */
   at: readonly string[];
-  /** The group's name; "" is allowed. */
-  name: string;
   /** A name for the new group; later operations write $name for it. */
   as?: string;
+  /** The group's name; left out, the one PowerPoint gives: "Group 5", its id less one. */
+  name?: string;
 }
 
 /**
- * group.ungroup
+ * object.ungroup
  *
  * Dissolve the group, keeping its children where they are.
  *
  * example:
- *   {"op": "group.ungroup", "at": "slide3/s20"}
+ *   {"op": "object.ungroup", "at": "slide3/s20"}
  *
  * fields:
  *   at                 string, required. The group (slide3/s40), or $name.
  */
-export interface GroupUngroup {
-  op: "group.ungroup";
+export interface ObjectUngroup {
+  op: "object.ungroup";
   /** The group (slide3/s40), or $name. */
   at: string;
 }
 
 /**
- * group.fit
+ * object.fit
  *
  * Fit the group's frame to its children.
  *
  * example:
- *   {"op": "group.fit", "at": "slide3/s20"}
+ *   {"op": "object.fit", "at": "slide3/s20"}
  *
  * fields:
  *   at                 string, required. The group (slide3/s40), or $name.
  */
-export interface GroupFit {
-  op: "group.fit";
+export interface ObjectFit {
+  op: "object.fit";
   /** The group (slide3/s40), or $name. */
   at: string;
 }

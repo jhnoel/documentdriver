@@ -630,7 +630,7 @@ impl Compiler {
         Box::new(Reorder { slide, spec: s })
     }
 
-    /// compile_group_create compiles group.create.
+    /// compile_group_create compiles object.group.
     fn compile_group_create(&mut self, mut s: GroupCreateSpec) -> Box<dyn Op> {
         let mut slide = String::new();
         if s.targets.is_empty() {
@@ -661,10 +661,7 @@ impl Compiler {
             }
             ids.push(id);
         }
-        if !s.name.set {
-            let why = "every object has a name; give one, \"\" allowed";
-            self.check(Err(missing_field("name", why)));
-        } else {
+        if s.name.set {
             self.check(check_chars("name", &s.name.v));
         }
         s.targets = ids;
@@ -725,9 +722,6 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
     }
     if s.text_block.set && !s.html.set {
         return missing("html", "text_block needs a text, which html gives");
-    }
-    if !s.name.set {
-        return missing("name", "every object has a name; give one, \"\" allowed");
     }
     if freeform && s.kind != "shape" {
         bail!(
@@ -825,9 +819,9 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
     Ok(())
 }
 
-/// checkAddPicture checks object.add of a picture: name, box and image are
-/// required (the schema needs a name; where the picture goes and what it
-/// shows are the agent's choices); geometry, line, crop, fit, fill
+/// checkAddPicture checks object.add of a picture: box and image are
+/// required (where the picture goes and what it shows are the agent's
+/// choices); geometry, line, crop, fit, fill
 /// rectangle, locks and svg are written only when given.
 pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
     let missing = |f: &str, why: &str| Err(missing_field(f, why));

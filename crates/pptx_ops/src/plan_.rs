@@ -64,7 +64,7 @@ fn def<T: PlanOp + Default>(name: &'static str, summary: String, pending: bool) 
 /// Ops is the operation table.
 pub static OPS: LazyLock<Vec<OpDef>> = LazyLock::new(|| {
     vec![
-        def::<AddSpec>("object.add", "Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), its ends (from_glue or from, to_glue or to), and first (h or v) for elbow presets; a picture takes image and box. name is required (\"\" allowed).".into(), false),
+        def::<AddSpec>("object.add", "Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), its ends (from_glue or from, to_glue or to), and first (h or v) for elbow presets; a picture takes image and box.".into(), false),
         def::<SetSpec>("object.set", format!("Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `{}` shows.", cli::spell("pptx", "read")), false),
         def::<MoveSpec>("object.move", "Translate the object by dx, dy, applied to the exact stored position.".into(), false),
         def::<DeleteSpec>("object.delete", "Delete the object.".into(), false),
@@ -72,9 +72,9 @@ pub static OPS: LazyLock<Vec<OpDef>> = LazyLock::new(|| {
         def::<ReorderSpec>("object.reorder", "Change the paint order: to is front or back, or the address of another object with position before or after.".into(), false),
         def::<TextSetSpec>("text.set", "Make the object's text body show html (\"\" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref=\"slide3/s17/equation:1\" data-kind=\"equation\"></opaque> and a field (a slide number, a date) as <opaque data-ref=\"slide3/s17/field:1\" data-kind=\"field\" data-text=\"3\"></opaque>: sent back it stays what it is, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names none of the text, or one twice, is not_found. A shape PowerPoint keeps a picture of, for programs that cannot show its equations, takes text edits and keeps the picture as it was (hazard stale-picture), but refuses (operation_failed) an equation's deletion or reordering.".into(), false),
         def::<TextReplaceSpec>("text.replace", "Replace select (not empty) by with (\"\" deletes) in the object's text, keeping the formatting of the run where each match starts. One match needs nothing more; several need occurrence (1-based) or all. at may be a table cell, slide3/s17/row:2/cell:1.".into(), false),
-        def::<GroupCreateSpec>("group.create", "Group the objects `at` (a list, all in one container). name is required (\"\" allowed).".into(), false),
-        def::<GroupUngroupSpec>("group.ungroup", "Dissolve the group, keeping its children where they are.".into(), false),
-        def::<GroupFitSpec>("group.fit", "Fit the group's frame to its children.".into(), false),
+        def::<GroupCreateSpec>("object.group", "Group the objects `at` (a list, all in one container).".into(), false),
+        def::<GroupUngroupSpec>("object.ungroup", "Dissolve the group, keeping its children where they are.".into(), false),
+        def::<GroupFitSpec>("object.fit", "Fit the group's frame to its children.".into(), false),
         def::<RowInsertSpec>("row.insert", "Insert count (default 1) empty rows before or after the row at of a table, slide3/s17/row:2 (1-based, as read lists the table's cells). Each new row copies that row's height and every cell's properties (a:tcPr) and paragraph and end-of-paragraph formatting, with no text; spans and merges are not copied, except that rows inserted strictly inside a cell merged down across rows join it (its row_span grows by count). The frame grows by the new rows' height. changed lists the table as read lists it. not_found: a row outside the table, or an object that is not a table. unreadable_target: a table whose cols, rows, cells or frame size read leaves out.".into(), false),
         def::<RowDeleteSpec>("row.delete", "Delete count (default 1) rows of a table from the row at, slide3/s17/row:2, with their cells and text. A cell merged down across deleted and kept rows loses the deleted ones from its row_span. The frame shrinks by the deleted rows' height. Refused (operation_failed): deleting every row (delete the table instead); deleting the row of a cell merged down past the rows deleted (its text would have no cell; delete those rows too, or the others first). not_found: rows outside the table. unreadable_target as row.insert.".into(), false),
         def::<ColumnInsertSpec>("column.insert", "Insert count (default 1) empty grid columns before or after the column at of a table, slide3/s17/column:2 (1-based; cell:C of a row is column C). Each new column copies that column's width and, in every row, its cell's properties and paragraph formatting, with no text; columns inserted strictly inside a cell merged across columns join it (its column_span grows by count). The other columns keep their widths and the frame grows by the new columns' width. changed lists the table. not_found and unreadable_target as row.insert.".into(), false),
@@ -195,8 +195,7 @@ pub struct AddSpec {
     pub kind: String,
     #[tag(
         json = "name",
-        plan = "needed",
-        doc = "Every object has a name; \"\" is allowed."
+        doc = "The object's name; left out, the one PowerPoint gives: what it is and its id less one, \"Rectangle 5\"."
     )]
     pub name: Opt<String>,
     #[tag(
@@ -527,7 +526,7 @@ impl PlanOp for ReorderSpec {
     }
 }
 
-/// GroupCreateSpec is group.create.
+/// GroupCreateSpec is object.group.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupCreateSpec {
     #[tag(
@@ -542,19 +541,18 @@ pub struct GroupCreateSpec {
     pub alias: Opt<String>,
     #[tag(
         json = "name",
-        plan = "needed",
-        doc = "The group's name; \"\" is allowed."
+        doc = "The group's name; left out, the one PowerPoint gives: \"Group 5\", its id less one."
     )]
     pub name: Opt<String>,
 }
 
 impl PlanOp for GroupCreateSpec {
     fn op_name(&self) -> String {
-        "group.create".into()
+        "object.group".into()
     }
 }
 
-/// GroupUngroupSpec is group.ungroup.
+/// GroupUngroupSpec is object.ungroup.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupUngroupSpec {
     #[tag(json = "at", doc = "The group (slide3/s40), or $name.")]
@@ -563,11 +561,11 @@ pub struct GroupUngroupSpec {
 
 impl PlanOp for GroupUngroupSpec {
     fn op_name(&self) -> String {
-        "group.ungroup".into()
+        "object.ungroup".into()
     }
 }
 
-/// GroupFitSpec is group.fit.
+/// GroupFitSpec is object.fit.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupFitSpec {
     #[tag(json = "at", doc = "The group (slide3/s40), or $name.")]
@@ -576,7 +574,7 @@ pub struct GroupFitSpec {
 
 impl PlanOp for GroupFitSpec {
     fn op_name(&self) -> String {
-        "group.fit".into()
+        "object.fit".into()
     }
 }
 

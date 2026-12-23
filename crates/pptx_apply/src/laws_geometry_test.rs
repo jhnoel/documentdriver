@@ -309,7 +309,7 @@ fn create_ungroup(src: &Source, slide: &RawSlide, a: &str, b: &str, c: &mut Coun
     let (what, dir) = ("create and ungroup", TempDir::new());
     let dst = dir.file("pair.pptx");
     let create = op(
-        "group.create",
+        "object.group",
         "",
         &[
             ("at", vec![a, b].into()),
@@ -317,7 +317,7 @@ fn create_ungroup(src: &Source, slide: &RawSlide, a: &str, b: &str, c: &mut Coun
             ("as", "g".into()),
         ],
     );
-    if let Err(e) = apply_plan(&src.path, &dst, &[create, op("group.ungroup", "$g", &[])]) {
+    if let Err(e) = apply_plan(&src.path, &dst, &[create, op("object.ungroup", "$g", &[])]) {
         return c.add(
             format!(
                 "{what} {}",
@@ -353,7 +353,7 @@ fn create_ungroup(src: &Source, slide: &RawSlide, a: &str, b: &str, c: &mut Coun
     c.add(what, 1);
 }
 
-/// regroup runs a group operation (group.ungroup or group.fit) on the group
+/// regroup runs a group operation (object.ungroup or object.fit) on the group
 /// at an address: its descendants stay, or the operation refuses; while
 /// budget lasts, everything but the objects in changed keeps its own XML.
 fn regroup(
@@ -370,7 +370,7 @@ fn regroup(
     if let Err(e) = apply_plan(&src.path, &dst, &[op(name, at, &[])]) {
         let why = refusal(&e);
         assert!(
-            why.is_some() || name == "group.ungroup",
+            why.is_some() || name == "object.ungroup",
             "{} {at}: {name}: {e}",
             src.path
         );
@@ -428,8 +428,8 @@ fn group_laws(src: &Source, budget: usize, c: &mut Counts) {
                 .keys()
                 .filter(|id| parent(&s.model, id).is_some_and(|p| p == at));
             let changed: Vec<&str> = children.map(String::as_str).chain([at.as_str()]).collect();
-            regroup("group.ungroup", src, s, &at, &changed, &mut left, c);
-            regroup("group.fit", src, s, &at, &[&at], &mut left, c);
+            regroup("object.ungroup", src, s, &at, &changed, &mut left, c);
+            regroup("object.fit", src, s, &at, &[&at], &mut left, c);
         }
     }
 }
@@ -477,7 +477,7 @@ fn fit_keeps_extents() {
         let got = apply_plan(
             &src,
             &dir.file("fit.pptx"),
-            &[op("group.fit", "slide1/s2", &[])],
+            &[op("object.fit", "slide1/s2", &[])],
         );
         assert_eq!(
             got.is_err_and(|e| e.is(&prop::err_inexpressible())),
@@ -502,10 +502,10 @@ fn geometry_laws() {
         "create and ungroup",
         "create and ungroup shown the same",
         "create and ungroup identical",
-        "group.ungroup",
-        "group.ungroup untargeted",
-        "group.fit",
-        "group.fit untargeted",
-        "group.fit changed the slide",
+        "object.ungroup",
+        "object.ungroup untargeted",
+        "object.fit",
+        "object.fit untargeted",
+        "object.fit changed the slide",
     ]);
 }

@@ -104,10 +104,10 @@ fn add(kind: &str, at: &str, name: &str, fields: &[(&str, Value)]) -> String {
     )
 }
 
-/// group is a group.create of the objects at the addresses.
+/// group is a object.group of the objects at the addresses.
 fn group(at: &[&str], name: &str, alias: &str) -> String {
     format!(
-        r#"{{"op":"group.create","at":["{}"],"name":"{name}","as":"{alias}"}}"#,
+        r#"{{"op":"object.group","at":["{}"],"name":"{name}","as":"{alias}"}}"#,
         at.join(r#"",""#)
     )
 }
@@ -238,9 +238,9 @@ fn cross_feature() {
     // Links survive ungroup, and group and ungroup of the freeform with
     // another shape; a path set on the linked shape keeps its text.
     let ops = [
-        op("group.ungroup", &g, &[]),
+        op("object.ungroup", &g, &[]),
         group(&[&addr(ff), "slide1/s3"], "H", "h"),
-        op("group.ungroup", "$h", &[]),
+        op("object.ungroup", "$h", &[]),
         op(
             "object.set",
             "slide1/s2",
@@ -319,7 +319,7 @@ fn cross_feature() {
     let deck = laws::private(&out);
     let state = snapshot(&deck.path);
     let ops = [
-        op("group.ungroup", &g, &[]),
+        op("object.ungroup", &g, &[]),
         op("text.set", "slide1/s2", &[("html", linked.into())]),
         op("object.delete", "slide1/s999", &[]),
     ];

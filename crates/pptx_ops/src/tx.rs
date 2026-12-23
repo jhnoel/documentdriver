@@ -64,7 +64,7 @@ pub struct Tx {
     /// them as they were before the plan, in the order first written.
     pub(crate) stale_pictures: RefCell<Vec<String>>,
     /// made are the objects the plan created (object.add, the copy of
-    /// object.duplicate with its descendants, group.create), by
+    /// object.duplicate with its descendants, object.group), by
     /// edit.Ref.Key: their equations and fields are not the
     /// input's, so deleting
     /// them lists nothing in deleted.

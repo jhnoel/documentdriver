@@ -6,9 +6,9 @@
 {"op": "object.reorder", "at": "slide3/s17", "to": "front"}
 {"op": "text.set", "at": "slide3/s17", "html": "<p><b>Next steps</b></p><p>Hire two people</p>"}
 {"op": "text.replace", "at": "slide3/s17", "select": "2024", "with": "2025", "all": true}
-{"op": "group.create", "at": ["slide3/s17", "slide3/s18"], "name": "Legend"}
-{"op": "group.ungroup", "at": "slide3/s20"}
-{"op": "group.fit", "at": "slide3/s20"}
+{"op": "object.group", "at": ["slide3/s17", "slide3/s18"], "name": "Legend"}
+{"op": "object.ungroup", "at": "slide3/s20"}
+{"op": "object.fit", "at": "slide3/s20"}
 {"op": "row.insert", "at": "slide3/s9/row:2", "position": "after"}
 {"op": "row.delete", "at": "slide3/s9/row:2"}
 {"op": "column.insert", "at": "slide3/s9/column:2", "position": "after"}

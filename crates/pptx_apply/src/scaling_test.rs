@@ -385,18 +385,18 @@ fn group_members() {
         )
     };
     let on = |objects: &[String], op: String| applying(decks::deck(&decks::slide(objects)), op);
-    check_both("group_members", "apply group.create", &move |n| {
+    check_both("group_members", "apply object.group", &move |n| {
         let at: Vec<String> = (3..n + 3).map(|id| format!(r#""slide1/s{id}""#)).collect();
         on(
             &boxes(n),
             format!(
-                r#"{{"op":"group.create","at":[{}],"name":"g"}}"#,
+                r#"{{"op":"object.group","at":[{}],"name":"g"}}"#,
                 at.join(",")
             ),
         )
     });
     for (name, fields) in [
-        ("group.ungroup", ""),
+        ("object.ungroup", ""),
         ("object.duplicate", r#","as":"copy""#),
     ] {
         check_both(

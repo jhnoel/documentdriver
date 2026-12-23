@@ -606,6 +606,9 @@ impl Op for Add {
         t.bind(&s.alias, &r).map_err(|e| refuse_at("as", "", e))?;
         let who = format!("the new {}", s.kind);
         let mut fields = s.fields();
+        if !fields.name.set {
+            fields.name = some(s.new_name(&r));
+        }
         for (field, name, spec, end) in [
             ("from_glue", "from", &s.start, &mut fields.from),
             ("to_glue", "to", &s.end, &mut fields.to),
