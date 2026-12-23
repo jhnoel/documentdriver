@@ -902,7 +902,7 @@ impl PartCtx {
     /// put_table_attrs writes a table, row or cell's address (its id, as the
     /// contract has an element's address) and supported CSS to out.
     fn put_table_attrs(&self, out: &mut String, n: Node, tag: &str, original: bool) {
-        if let Some(h) = self.tables.get(&n) {
+        if let Some(h) = self.tables.get(&n).filter(|_| !self.in_box.get()) {
             put(out, &[" id=\"", h, "\""]);
         }
         let css = table_css(n, tag, original);

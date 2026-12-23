@@ -15,18 +15,19 @@ const (
 
 // storyParagraph is a paragraph of a story other than the body that
 // read shows, with the name of its story (header, footer, footnote,
-// endnote).
+// endnote, text_box).
 type storyParagraph struct {
 	node  *tree.Node
 	story string
 }
 
 // storyEntries returns the find entries of the paragraphs of the other
-// stories read shows, after the body's: those of the headers and footers
+// stories read shows, after the body's: those of the body's text boxes,
+// then those of the headers and footers
 // the sections name (in section order, headers default, first, even, then
 // footers, each part once), then those of the regular footnotes and then
 // endnotes whose references the view shows, each in the order first
-// referenced. An entry is paragraphEntry's with the story's name; its
+// referenced, the text boxes of a header, footer or note after it. An entry is paragraphEntry's with the story's name; its
 // id is the address the text operations resolve it by (view's
 // StoryParagraphs, given in ids), absent when it has none. match gives each
 // paragraph's text as read shows it and whether to list it. main is
@@ -55,11 +56,68 @@ func storyEntries(st *model.Document, main *model.XML, ids map[*tree.Node]string
 	return out, nil
 }
 
-// shownStoryParagraphs lists the paragraphs of the headers, footers and
-// notes read shows in view v, in storyEntries' order, as main's sections
+// boxParagraphs returns the paragraphs of the text boxes that the
+// paragraphs paras of the story under root hold, as read shows them in
+// view v (view.TextBoxParagraphs).
+func boxParagraphs(root *tree.Node, paras []*tree.Node, v model.View) []*tree.Node {
+	shown := map[model.View]view.View{model.All: view.Markup, model.Current: view.Final, model.Baseline: view.Original}[v]
+	return view.TextBoxParagraphs(paras, model.FindTextBoxes(root).ByHost(), shown)
+}
+
+// nodesOf returns the nodes of paras.
+func nodesOf(paras []model.Paragraph) []*tree.Node {
+	out := make([]*tree.Node, len(paras))
+	for i, p := range paras {
+		out[i] = p.Node
+	}
+	return out
+}
+
+// noteBoxCopies records a note for each text box of the stories read
+// shows whose stored copy reads differently (model.BoxCopy): Word shows
+// one, an older program the other.
+func noteBoxCopies(st *model.Document) {
+	roots := map[string]*tree.Node{st.Pkg.DocumentPartName(): st.XML.Root()}
+	names := []string{st.Pkg.DocumentPartName()}
+	for _, name := range append(view.ChromePartNames(st.Pkg, st.XML), footnotesPart, endnotesPart) {
+		if x, ok := st.Pkg.Part(name); ok && roots[name] == nil {
+			roots[name] = x.Root()
+			names = append(names, name)
+		}
+	}
+	ids := st.ParaIDs().IDs
+	for _, name := range names {
+		for _, c := range model.FindTextBoxes(roots[name]).Copies {
+			if c.Same() {
+				continue
+			}
+			at := name
+			if id, ok := ids[c.Host]; ok {
+				at = id.ID
+			}
+			st.Pkg.Note(at, "a text box is stored twice, and the copy for older programs reads differently from the one shown here; an edit changes the one shown and leaves that copy as it is")
+		}
+	}
+}
+
+// shownStoryParagraphs lists the paragraphs of the text boxes, headers,
+// footers and notes read shows in view v, in storyEntries' order, as main's sections
 // and references name them.
 func shownStoryParagraphs(st *model.Document, main *model.XML, v model.View) []storyParagraph {
 	var out []storyParagraph
+	// add lists paras, of the story under root, and those of their text
+	// boxes.
+	add := func(root *tree.Node, paras []*tree.Node, story string) {
+		if story != "" { // not the body's
+			for _, p := range paras {
+				out = append(out, storyParagraph{p, story})
+			}
+		}
+		for _, p := range boxParagraphs(root, paras, v) {
+			out = append(out, storyParagraph{p, "text_box"})
+		}
+	}
+	add(st.XML.Body(), nodesOf(st.XML.Paragraphs()), "")
 	seen := map[string]bool{}
 	var chrome []*tree.Node
 	for _, s := range view.ChromeMap(st.Pkg, main) {
@@ -77,9 +135,7 @@ func shownStoryParagraphs(st *model.Document, main *model.XML, v model.View) []s
 			if slot.Scope == "ftr" {
 				story = "footer"
 			}
-			for _, p := range model.ParagraphsIn(x.Root()) {
-				out = append(out, storyParagraph{p.Node, story})
-			}
+			add(x.Root(), nodesOf(model.ParagraphsIn(x.Root())), story)
 		}
 	}
 	roots := []*tree.Node{main.Doc.Node()}
@@ -91,9 +147,7 @@ func shownStoryParagraphs(st *model.Document, main *model.XML, v model.View) []s
 		}
 		for _, id := range referencedNotes(roots, k.tag+"Reference", v) {
 			if n, ok := notes[id]; ok {
-				for _, p := range model.ParagraphsIn(n) {
-					out = append(out, storyParagraph{p.Node, k.tag})
-				}
+				add(n, nodesOf(model.ParagraphsIn(n)), k.tag)
 			}
 		}
 	}

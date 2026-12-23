@@ -48,7 +48,9 @@ import (
 //     sections' own reads): a changed block that holds one of them, or a
 //     render of candidates that shows a note reference, takes the full
 //     comparison;
-//   - table numbers (data-table, tablePositions): they are on table, row
+//   - text boxes (list labels counted across them): a changed block that
+//     holds one takes the full comparison;
+//   - table numbers (data-table, TablePositions): they are on table, row
 //     and cell elements, never in a paragraph's read;
 //   - complex fields (fieldInstructions) and comment ranges: read per
 //     paragraph group, which in the markup view is the paragraph;
@@ -98,7 +100,7 @@ type blockFact struct {
 // readFacts reads d's docFacts.
 func readFacts(d *model.Document) docFacts {
 	ids := d.ParaIDs().IDs
-	paras := d.XML.AllParagraphs()
+	paras := d.XML.ShownParagraphs()
 	f := docFacts{has: make(map[string]bool, len(paras)), stories: map[string]bool{}}
 	f.order = make([]string, 0, len(paras))
 	for _, p := range paras {
@@ -190,7 +192,7 @@ const (
 	kindRevision
 	// kindShared elements reach other paragraphs' reads: a move or a
 	// custom XML revision and its range markers, a cell revision, a note
-	// reference, a section break.
+	// reference, a section break, a text box.
 	kindShared
 )
 
@@ -205,7 +207,7 @@ func localKind(local string) elementKind {
 		strings.HasPrefix(local, "customXmlIns"), strings.HasPrefix(local, "customXmlDel"),
 		strings.HasPrefix(local, "customXmlMove"),
 		local == "footnoteReference", local == "endnoteReference",
-		local == "sectPr":
+		local == "sectPr", local == "txbxContent":
 		return kindShared
 	}
 	return kindLocal

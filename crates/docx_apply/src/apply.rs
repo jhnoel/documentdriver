@@ -456,6 +456,7 @@ fn fold_operations(
     opt: &Options,
 ) -> Result<Folded> {
     let mut rep = empty_report();
+    let copies = find_box_copies(&ws);
     if !p.styles.is_empty()
         && let Err(err) = tx.run("styles", &mut || p.define_styles(&ws))
     {
@@ -571,6 +572,10 @@ fn fold_operations(
         changed_by.extend(changed.iter().map(|name| (plan::part_key(name), i)));
     }
     opt.mark("operations done");
+    let unsynced = match &copies {
+        Some(copies) => copies.sync(&ws)?,
+        None => Vec::new(),
+    };
     // Notes whose last reference the plan removed go with it, and then
     // the parts and relationships the plan made and no longer uses
     // (docs/contract.md §4: a comment, header or note made and deleted
@@ -638,6 +643,7 @@ fn fold_operations(
             detail: h.detail,
             new: true,
         }));
+        f.hazards.extend(unsynced.iter().cloned());
         f.snapshot = Some(Rc::new(out.to_vec()));
         Ok(plan::new_result())
     });
@@ -667,7 +673,7 @@ fn fold_operations(
     // of the transaction's, and nothing else has the workspace, or the
     // package would be shared and left alone. What goes on, f and removed,
     // is addresses, text and the saved bytes.
-    drop((p, ws, oplog));
+    drop((p, ws, oplog, copies));
     pkg.recycle();
     // One read model of the output: the report's markup, the changed
     // paragraphs and the CLI's changed units.

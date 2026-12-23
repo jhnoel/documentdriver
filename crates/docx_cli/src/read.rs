@@ -42,8 +42,12 @@ revisions, bookmarks, styles or assets. Every result starts with base,
 the file's hash, and has notes: the parts that could not be read. Read
 never writes.
 
+A text box's paragraphs are in an <aside data-box> after the section (or
+the header, footer or note) that holds it, each with its id. data-box is
+the placeholder of the drawing.
+
 selections.paragraphs lists [at, selectable_text] pairs: the body's in document order,
-then those of headers, footers, footnotes and endnotes, in find's order.
+then those of text boxes, headers, footers, footnotes and endnotes, in find's order.
 sections carries page layout. A story with explicit=false is inherited.
 same_as_row points to an earlier row layout in this table (1-based).
 Each row retains its own text and addresses in markup.
@@ -83,9 +87,9 @@ pub(crate) fn find_command() -> cli::Command {
 contains the query, with its address (id), its text in the view and, only when different,
 selectable_text. Use selectable_text when present (even if empty), otherwise
 text, for select. The empty query matches
-every paragraph. Body matches come first, then those of headers and
-footers, then footnotes and endnotes; those have "story" (header, footer,
-footnote, endnote) and no index."#
+every paragraph. Body matches come first, then those of its text boxes,
+then headers and footers, then footnotes and endnotes; those have "story"
+(text_box, header, footer, footnote, endnote) and no index."#
             .into(),
         ..Default::default()
     }

@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// boxDoc is a body whose first paragraph holds a VML text box (read
-// shows it as a placeholder) with a tracked insertion in a paragraph of
+// boxDoc is a body whose first paragraph holds a VML text box with a tracked insertion in a paragraph of
 // its own and a table, then a table read shows.
 const boxDoc = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"` +
 	` xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:v="urn:schemas-microsoft-com:vml"><w:body>` +
@@ -21,12 +20,11 @@ const boxDoc = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordproce
 	`<w:p w14:paraId="0000000F"/></w:body></w:document>`
 
 // TestHiddenTablesAndParagraphs: read's tables and an edit's changed
-// agree with what the markup shows (hunt6 #3). A table inside content
-// read shows as a placeholder (a text box) is left out of tables with a
-// note and refused by name by the table operations, as its paragraphs
-// are not addressable; a changed paragraph read does not show is listed
-// as {"id"} alone, and the paragraph holding the text box, whose read (a
-// placeholder) is the same, is not listed (rulings B15, R1, R3).
+// agree with what the markup shows (hunt6 #3). A table inside a text
+// box, which the markup shows without table addresses, is left out of
+// tables with a note and refused by name by the table operations; a
+// changed paragraph of the box has its markup, and the paragraph holding
+// the box, whose read (a placeholder) is the same, is not listed.
 func TestHiddenTablesAndParagraphs(t *testing.T) {
 	doc := filepath.Join(t.TempDir(), "box.docx")
 	writePackage(t, doc, boxDoc)
@@ -52,9 +50,9 @@ func TestHiddenTablesAndParagraphs(t *testing.T) {
 		t.Errorf("read: tables %v, want [table:2] as the markup shows: %s", ids, r.Markup)
 	}
 	if !slices.ContainsFunc(r.Notes, func(n struct{ At, Reason string }) bool {
-		return n.At == "table:1" && strings.Contains(n.Reason, "placeholder")
+		return n.At == "table:1" && strings.Contains(n.Reason, "text box")
 	}) {
-		t.Errorf("read: no note for the table read does not show: %+v", r.Notes)
+		t.Errorf("read: no note for the table without an address: %+v", r.Notes)
 	}
 
 	for _, at := range []string{"table:1", "table:1/row:1", "table:1/row:1/cell:1", "table:1/column:1"} {
@@ -68,22 +66,18 @@ func TestHiddenTablesAndParagraphs(t *testing.T) {
 			op = `{"op":"column.insert","at":"` + at + `","position":"after","count":1}`
 		}
 		code, _, errs := applyPlan(t, doc, `{"change_mode":"direct","ops":[`+op+`]}`, "--dry-run")
-		if code != 1 || len(errs) != 1 || errs[0].Code != "operation_failed" || errs[0].Path != "ops[0].at" || !strings.Contains(errs[0].Message, "placeholder") {
-			t.Errorf("%s: %d %+v, want operation_failed at ops[0].at naming the placeholder", op, code, errs)
+		if code != 1 || len(errs) != 1 || errs[0].Code != "operation_failed" || errs[0].Path != "ops[0].at" || !strings.Contains(errs[0].Message, "text box") {
+			t.Errorf("%s: %d %+v, want operation_failed at ops[0].at naming the text box", op, code, errs)
 		}
 	}
 
-	hidden := map[string]bool{"0000000B": true, "0000000C": true, "0000000D": true}
 	usable := func(name string, res map[string]any) {
 		t.Helper()
 		for _, u := range res["changed"].([]any) {
 			e := u.(map[string]any)
 			id, _ := e["id"].(string)
 			_, ok := e["html"]
-			if hidden[id] && (ok || len(e) != 1) {
-				t.Errorf("%s: changed entry %v of a paragraph read does not show is not {id} alone", name, e)
-			}
-			if !ok && !hidden[id] && !strings.HasPrefix(id, "table:") && !strings.HasPrefix(id, "section:") {
+			if !ok && !strings.HasPrefix(id, "table:") && !strings.HasPrefix(id, "section:") {
 				t.Errorf("%s: changed entry %v has no html", name, e)
 			}
 		}

@@ -19,9 +19,8 @@ type Story struct {
 	// document order (storyRef, the paragraphs of text boxes included).
 	// A paragraph read addresses (a stored w14:paraId, storyParaIDs)
 	// gives "<id>/equation:N" or "<id>/opaque:N"; the others keep the
-	// story-wide address. One read does not show (in a text box's
-	// paragraph, inside a drawing read shows as one placeholder) has no
-	// entry.
+	// story-wide address. One in a text box, which is not part of the
+	// story's markup, has no entry.
 	Refs map[string]string
 }
 
@@ -35,11 +34,11 @@ func ReadStory(d *model.Document, part string, opt Options) (Story, error) {
 	r := newRenderer(d, d.XML, Markup, opt, nil, true)
 	r.story = r.storyParaIDs(d.ParaIDs().IDs)
 	r.shown = map[string]string{}
-	html, _, blank, sink := r.renderChromeInner(part)
+	html, _, blank, ctx := r.renderChromeInner(part)
 	if r.err != nil {
 		return Story{}, r.err
 	}
-	if sink != nil && len(sink.sources) > 0 {
+	if ctx != nil && len(ctx.sink.sources) > 0 {
 		html = AliasSources(html, model.AssetAliases(d.Pkg))
 	}
 	return Story{HTML: html, Blank: blank, Refs: r.shown}, nil

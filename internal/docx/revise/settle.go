@@ -139,7 +139,7 @@ func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
 	if scope == nil {
 		return 0, nil
 	}
-	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedMath, s.emptiedLinks, s.marks, s.cells, s.properties, s.numbering, s.emptiedMarkProps, s.pad, s.moveMarkers} {
+	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedMath, s.emptiedLinks, s.marks, s.cells, s.properties, s.merges, s.numbering, s.emptiedMarkProps, s.pad, s.moveMarkers} {
 		if err := step(scope); err != nil {
 			return s.count, err
 		}
@@ -204,16 +204,15 @@ func each(scope *tree.Node, keep func(*tree.Node) bool, settle func(*tree.Node) 
 // row), otherwise only the marker does; a row can hold both markers.
 func (s *settler) rows(scope *tree.Node) error {
 	marked := func(n *tree.Node) bool {
-		if !model.IsW(n, "tr") {
-			return false
-		}
-		m := model.RowRevision(n)
-		return m != nil && s.picked(m)
+		return model.IsW(n, "tr") && slices.ContainsFunc(model.RowRevisions(n), s.picked)
 	}
 	return each(scope, marked, func(row *tree.Node) error {
-		for marked(row) {
+		for _, m := range model.RowRevisions(row) {
+			if !s.picked(m) {
+				continue
+			}
 			s.count++
-			if err := s.resolveRow(row); err != nil {
+			if err := s.resolveRow(row, m); err != nil {
 				return err
 			}
 			if row.Parent() == nil {
@@ -224,10 +223,9 @@ func (s *settler) rows(scope *tree.Node) error {
 	})
 }
 
-// resolveRow settles one row revision, removing the row or its marker.
-func (s *settler) resolveRow(row *tree.Node) error {
-	marker := model.RowRevision(row)
-	if model.RowGoes(row, s.accept) {
+// resolveRow settles marker, a revision of row, removing the row or the marker.
+func (s *settler) resolveRow(row, marker *tree.Node) error {
+	if model.IsW(marker, "del") == s.accept {
 		table := ancestor(row, "tbl")
 		if err := s.remove(row); err != nil {
 			return err
@@ -288,7 +286,8 @@ func (s *settler) resolveContent(w *tree.Node) error {
 	return wrap(s.h.Unwrap(w))
 }
 
-// marks settles the selected paragraph-mark revisions, the last
+// marks settles the selected paragraph-mark revisions, a text box's
+// included, the last
 // paragraph's first: a joined mark moves the paragraph's content to the
 // front of the next paragraph, whose mark and identity win; a rejected
 // inserted paragraph with nothing to join goes.
@@ -302,9 +301,7 @@ func (s *settler) marks(scope *tree.Node) error {
 		}
 		return nil
 	}
-	paras := model.ParagraphsIn(scope)
-	for _, para := range slices.Backward(paras) {
-		p := para.Node
+	for _, p := range slices.Backward(everyParagraph(scope)) {
 		for p.Parent() != nil {
 			m := mark(p)
 			if m == nil {
@@ -318,6 +315,18 @@ func (s *settler) marks(scope *tree.Node) error {
 		}
 	}
 	return nil
+}
+
+// everyParagraph returns the story paragraphs under scope, then those of
+// every text box there, stored copies included.
+func everyParagraph(scope *tree.Node) []*tree.Node {
+	var out []*tree.Node
+	for _, root := range append([]*tree.Node{scope}, model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "txbxContent") })...) {
+		for _, p := range model.ParagraphsIn(root) {
+			out = append(out, p.Node)
+		}
+	}
+	return out
 }
 
 // onlyProperties reports whether paragraph p holds only paragraph properties.
@@ -421,8 +430,7 @@ func (s *settler) emptiedMarkProps(*tree.Node) error {
 // insertion or an accepted deletion.
 func (s *settler) cells(scope *tree.Node) error {
 	return each(scope, func(n *tree.Node) bool {
-		return (model.IsW(n, "cellIns") || model.IsW(n, "cellDel")) && n.Parent() != nil &&
-			model.IsW(n.Parent(), "tcPr") && s.picked(n)
+		return isCellMark(n) && !model.IsW(n, "cellMerge") && s.picked(n)
 	}, func(m *tree.Node) error {
 		s.count++
 		cell := m.Parent().Parent()
@@ -431,6 +439,51 @@ func (s *settler) cells(scope *tree.Node) error {
 		}
 		return s.removeCell(cell)
 	})
+}
+
+// mergeStates are the w:vMerge values of a w:cellMerge's states.
+var mergeStates = map[string]string{"rest": "restart", "cont": "continue"}
+
+// merges settles the selected tracked vertical merges and splits: a
+// w:cellMerge in a cell's w:tcPr gives the cell's state after the change
+// (w:vMerge) and before it (w:vMergeOrig), none when the attribute is
+// absent; accept writes the first as the cell's own w:vMerge, reject the
+// second. A record that gives neither only goes. It runs after the
+// property records, whose snapshots replace the cell's properties.
+func (s *settler) merges(scope *tree.Node) error {
+	return each(scope, func(n *tree.Node) bool { return isCellMark(n) && model.IsW(n, "cellMerge") && s.picked(n) }, func(m *tree.Node) error {
+		s.count++
+		return s.resolveMerge(m)
+	})
+}
+
+// resolveMerge settles one w:cellMerge, dropping cell properties it
+// leaves empty.
+func (s *settler) resolveMerge(m *tree.Node) error {
+	tcpr := m.Parent()
+	state, other := model.AttrOr(m, "vMerge"), model.AttrOr(m, "vMergeOrig")
+	if !s.accept {
+		state, other = other, state
+	}
+	if err := s.remove(m); err != nil {
+		return err
+	}
+	if value, known := mergeStates[state]; known {
+		own, err := s.h.EnsureIn(tcpr, docxedit.W("vMerge"))
+		if err != nil {
+			return wrap(err)
+		}
+		return wrap(s.h.SetNodeAttr(own, wName(own, "val"), value))
+	}
+	if own := model.ChildW(tcpr, "vMerge"); own != nil && state == "" && other != "" {
+		if err := s.remove(own); err != nil {
+			return err
+		}
+	}
+	if len(tcpr.Elements()) == 0 && len(tcpr.Attrs()) == 0 {
+		return s.remove(tcpr)
+	}
+	return nil
 }
 
 // rowCells returns row's cells, through content controls, but not those

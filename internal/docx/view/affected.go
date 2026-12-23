@@ -12,8 +12,9 @@ import (
 // paragraph in a table cell, the smallest block of the cell holding it:
 // the paragraph, or its list; blockIndex): the
 // "affected" markup edit reports carry (docxdriver's commands/mod.rs
-// affected_markup). One render serves every address; an address no block
-// lists (a text box paragraph) is found by its rendered id attribute, and
+// affected_markup). One render serves every address; a text box's
+// paragraph has the markup of the smallest block of the box holding it,
+// an address no block lists is found by its rendered id attribute, and
 // an address not rendered at all is absent from the result. A paragraph
 // of a header or footer (StoryParagraphs) has the markup of the header or
 // footer it is in, one of a note the markup of the note's block holding
@@ -72,8 +73,12 @@ func AffectedMarkupFull(d *model.Document, paraIDs []string, opt Options) (map[s
 }
 
 // blockSpan is where a paragraph's markup is: body block i, or within
-// it, its inner block j (Block.Inner; -1 for the block itself).
+// it, its inner block j (Block.Inner; -1 for the block itself), or, with
+// j inBox, region i (a text box's block, RegionBox).
 type blockSpan struct{ i, j int }
+
+// inBox is the blockSpan.j of a text box's block.
+const inBox = -2
 
 // blockIndex maps each body paragraph address to the first body block
 // listing its paragraph and, for a table, to the smallest of the
@@ -99,6 +104,20 @@ func blockIndex(r *Rendered, ids map[*tree.Node]model.ParaID) map[string]blockSp
 				if at := blockOf[id.ID]; at.i == i && (at.j < 0 || n.End-n.Start < b.Inner[at.j].End-b.Inner[at.j].Start) {
 					blockOf[id.ID] = blockSpan{i, j}
 				}
+			}
+		}
+	}
+	for i, g := range r.Regions {
+		if g.Kind != RegionBox {
+			continue
+		}
+		for _, p := range g.Paragraphs {
+			id, ok := ids[p]
+			if !ok {
+				continue // another story's, found by its id attribute
+			}
+			if at, seen := blockOf[id.ID]; !seen || at.j == inBox && g.End-g.Start < r.Regions[at.i].End-r.Regions[at.i].Start {
+				blockOf[id.ID] = blockSpan{i, inBox}
 			}
 		}
 	}
@@ -185,13 +204,20 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form 
 		}
 		m, done := rendered[at]
 		if !done {
-			b := r.Blocks[at.i]
-			start, end := b.Start, b.End
-			if at.j >= 0 {
-				n := b.Inner[at.j]
-				start, end = b.Start+n.Start, b.Start+n.End
+			text := ""
+			if at.j == inBox {
+				g := r.Regions[at.i]
+				text = r.HTML[g.Start:g.End]
+			} else {
+				b := r.Blocks[at.i]
+				start, end := b.Start, b.End
+				if at.j >= 0 {
+					n := b.Inner[at.j]
+					start, end = b.Start+n.Start, b.Start+n.End
+				}
+				text = r.Body[start:end]
 			}
-			m = notes.withNotes(form(r.Body[start:end]))
+			m = notes.withNotes(form(text))
 			rendered[at] = m
 		}
 		found[id] = m

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"table:1 is a table read gives no address: it is inside a text box, or inside other content read leaves out; the table operations do not edit it"}]}

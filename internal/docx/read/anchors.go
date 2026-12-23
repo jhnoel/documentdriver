@@ -40,7 +40,19 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 	}
 	ranges, text := maxAnchorRanges, maxAnchorText // what may still be listed
 	full := false
-	paragraph := func(node *tree.Node) {
+	held := model.FindTextBoxes(body).ByHost()
+	var paragraph func(node *tree.Node)
+	var visit func(node *tree.Node)
+	visit = func(node *tree.Node) {
+		paragraph(node)
+		for _, box := range held[node] { // a story of its own
+			outside := active
+			active = nil
+			walkAnchors(box, false, nil, &active, nil, visit)
+			active = outside
+		}
+	}
+	paragraph = func(node *tree.Node) {
 		if full {
 			return
 		}
@@ -89,7 +101,7 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 			out[sp.id] = append(out[sp.id], r)
 		}
 	}
-	walkAnchors(body, false, nil, &active, nil, paragraph)
+	walkAnchors(body, false, nil, &active, nil, visit)
 	return out
 }
 

@@ -53,7 +53,7 @@ func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, *view.Rend
 		out.sums[id] = paragraphRead(shown, id, p)
 		out.order = append(out.order, id)
 	}
-	for _, p := range d.XML.AllParagraphs() {
+	for _, p := range d.XML.ShownParagraphs() {
 		if id, ok := ids[p]; ok {
 			add(id.ID, p)
 		}
@@ -68,8 +68,8 @@ func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, *view.Rend
 
 // paragraphRead is the hash of what read shows of the paragraph p with
 // address id (rulings R1, R3): for a paragraph the markup shows, its
-// hash in shown (shownElements); for one it does not (in a text box),
-// that of its bytes, since nothing else can tell a change of it. The two
+// hash in shown (shownElements); for one it does not (in a cell another
+// covers), that of its bytes, since nothing else can tell a change of it. The two
 // forms never hash alike.
 func paragraphRead(shown map[string][sha256.Size]byte, id string, p *tree.Node) [sha256.Size]byte {
 	if sum, ok := shown[id]; ok {
@@ -95,7 +95,8 @@ func paragraphRead(shown map[string][sha256.Size]byte, id string, p *tree.Node) 
 // change in content with no address of its own is listed under the
 // nearest address read shows it under (ruling B38), so a note paragraph
 // with no stored id is judged with the paragraph holding its reference,
-// and a header or footer paragraph with none with its section. The
+// and a header or footer paragraph with none with its section; the text
+// boxes that follow a note, header or footer count as part of it. The
 // markup is parsed once by the shared HTML front end (htmlx, Aside for
 // the notes), and each piece is the markup between a node's Start and
 // its End or Off. A repeated address keeps its first element (a header
@@ -134,6 +135,9 @@ func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.S
 			}
 			story[section] = append(story[section], unaddressedRead(html, f.n, notes)...)
 		}
+		if f.n.Tag == "aside" && f.parent != nil && f.parent.Tag == "section" { // a text box of the header or footer before it
+			story[section] = append(story[section], unaddressedRead(html, f.n, nil)...)
+		}
 		if isParagraphTag(f.n.Tag) {
 			if id, ok := f.n.Attr("id"); ok {
 				if _, seen := out[id]; !seen && f.n.Start >= 0 && f.n.End >= 0 {
@@ -163,11 +167,13 @@ func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.S
 
 // noteReads returns, by note (noteKey), what read shows of each note
 // body of the markup html (a div with data-note-body and data-note-id
-// in an aside) outside its addressed paragraphs (unaddressedRead,
-// without the notes' own references). A body no end tag of its own
+// in an aside) and of the text boxes after it (asides with data-box)
+// outside their addressed paragraphs (unaddressedRead, without the
+// notes' own references). A body no end tag of its own
 // closed is read as unknown, so any change of it is one.
 func noteReads(html string, root *htmlx.Node) map[string][]byte {
 	out := map[string][]byte{}
+	last := "" // the note whose text boxes may follow
 	stack := []*htmlx.Node{root}
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
@@ -180,8 +186,13 @@ func noteReads(html string, root *htmlx.Node) map[string][]byte {
 				if _, seen := out[key]; !seen {
 					out[key] = unaddressedRead(html, n, nil)
 				}
+				last = key
 				continue
 			}
+		}
+		if _, box := n.Attr("data-box"); box && n.Tag == "aside" && last != "" {
+			out[last] = append(out[last], unaddressedRead(html, n, nil)...)
+			continue
 		}
 		for i := len(n.Kids) - 1; i >= 0; i-- {
 			if n.Kids[i].Tag != "" {
@@ -364,7 +375,7 @@ func Compare(before, after *model.Document) (changed, deleted []string, err erro
 func ParagraphCount(d *model.Document) int {
 	ids := d.ParaIDs().IDs
 	seen := map[string]bool{}
-	for _, p := range d.XML.AllParagraphs() {
+	for _, p := range d.XML.ShownParagraphs() {
 		if id, ok := ids[p]; ok {
 			seen[id.ID] = true
 		}

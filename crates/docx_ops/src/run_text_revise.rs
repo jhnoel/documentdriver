@@ -104,7 +104,7 @@ pub(crate) fn char_matches(text: &[char], needle: &str) -> Vec<[i64; 2]> {
 impl ReviseText {
     /// candidates are the paragraphs the operation may edit: at's, or (all)
     /// every paragraph of the main document part with its address (typed.rs
-    /// addressable_paragraphs).
+    /// addressable_paragraphs), the stored copies of text boxes apart.
     pub(crate) fn candidates(
         &self,
         env: &Env,
@@ -123,7 +123,7 @@ impl ReviseText {
         }
         let (main, x) = env.main()?;
         let mut out = Vec::new();
-        for p in x.all_paragraphs() {
+        for p in x.shown_paragraphs() {
             if let Some(id) = env.work().para_id(p) {
                 out.push(region(main.clone(), p, id.id));
             } else if let Some(v) =

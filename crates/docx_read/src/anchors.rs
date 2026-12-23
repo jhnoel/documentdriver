@@ -101,7 +101,10 @@ pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<Str
         body,
         false,
         &mut active,
-        &mut AnchorWalk::Between(&mut paragraph),
+        &mut AnchorWalk::Between {
+            paragraph: &mut paragraph,
+            held: &docx_model::find_text_boxes(body).by_host(),
+        },
     );
     out
 }
@@ -124,11 +127,18 @@ pub(crate) fn occurrence_at(s: &str, sel: &str, start: i64) -> Option<i64> {
 }
 
 /// AnchorWalk is where walk_anchors is: between paragraphs, each whole one
-/// given to the function with the open ranges, or within one, with the
+/// given to the function with the open ranges, then the text boxes it
+/// holds (held) walked as stories of their own, or within one, with the
 /// all-view offset and the ranges that ended.
 pub(crate) enum AnchorWalk<'a> {
-    Between(&'a mut dyn FnMut(Node, &mut Vec<CommentSpan>)),
-    Within { off: i64, spans: Vec<CommentSpan> },
+    Between {
+        paragraph: &'a mut dyn FnMut(Node, &mut Vec<CommentSpan>),
+        held: &'a HashMap<Node, Vec<Node>>,
+    },
+    Within {
+        off: i64,
+        spans: Vec<CommentSpan>,
+    },
 }
 
 /// walkAnchors records comment ranges and counts all-view text offsets
@@ -145,14 +155,18 @@ pub(crate) fn walk_anchors(
 ) {
     for c in n.children_seq() {
         if docx_model::is_w(c, "p") {
-            if let AnchorWalk::Between(paragraph) = w {
+            if let AnchorWalk::Between { paragraph, held } = w {
                 paragraph(c, active);
+                let held = *held;
+                for &content in held.get(&c).into_iter().flatten() {
+                    walk_anchors(content, false, &mut Vec::new(), w);
+                }
             }
         } else if docx_model::is_w(c, "pPr") {
         } else if docx_model::is_w(c, "commentRangeStart") {
             let start = match w {
                 AnchorWalk::Within { off, .. } => *off,
-                AnchorWalk::Between(_) => 0,
+                AnchorWalk::Between { .. } => 0,
             };
             if let Some(id) = docx_model::attr(c, "id") {
                 let mut found = false;

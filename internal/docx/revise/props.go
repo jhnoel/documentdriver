@@ -28,7 +28,7 @@ func isRecord(n *tree.Node) bool {
 
 // settledSnapshot returns the snapshot property-change record n keeps ("" for
 // none) and whether n is a record Settle resolves: every isRecord, and a
-// w:tblPrExChange, which the revision listing and Convert leave out.
+// w:tblPrExChange, which the listing gives among the table changes (structureRevisions).
 func settledSnapshot(n *tree.Node) (string, bool) {
 	if model.IsW(n, "tblPrExChange") {
 		return "tblPrEx", true
@@ -138,7 +138,8 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 	// The mark's current revision, when this settle leaves it pending
 	// (another author's, under a narrowed selection), stays in place: it
 	// is CT_ParaRPr's first child, before the restored properties. A row's
-	// and a cell's marker this settle leaves pending stays the same way, after the restored properties.
+	// and a cell's marker this settle leaves pending stays the same way, after the restored properties,
+	// and so does a cell's w:cellMerge until merges settles it.
 	marker := func(c *tree.Node) bool {
 		return slices.ContainsFunc(markersOf[inner], func(l string) bool { return model.IsW(c, l) })
 	}
@@ -149,7 +150,7 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 	}
 	var retained []*tree.Node
 	for _, c := range current {
-		if marker(c) && !s.picked(c) || inner == "pPr" && (model.IsW(c, "rPr") || model.IsW(c, "sectPr")) ||
+		if marker(c) && (!s.picked(c) || model.IsW(c, "cellMerge")) || inner == "pPr" && (model.IsW(c, "rPr") || model.IsW(c, "sectPr")) ||
 			inner == "sectPr" && (model.IsW(c, "headerReference") || model.IsW(c, "footerReference")) {
 			retained = append(retained, c)
 		}

@@ -21,7 +21,8 @@ impl Renderer {
     /// upper case, "~n" for the n-th paragraph of those stories sharing it
     /// (counted across the parts in storyRels order, each in document order).
     /// A paragraph whose address a body paragraph holds has none here: the
-    /// body paragraph wins. A paragraph without a stored id has no address.
+    /// body paragraph wins. One in a stored copy of a text box
+    /// (docx_model::TextBoxes) is counted and has none. A paragraph without a stored id has no address.
     /// Ord is -1: the markup gives such a paragraph no data-ord.
     pub(crate) fn story_para_ids(
         &self,
@@ -77,7 +78,12 @@ fn list_story_paragraphs(
         let Some(root) = part(&name).and_then(|x| x.root()) else {
             continue;
         };
+        let boxes = docx_model::find_text_boxes(root);
+        let mut copied = HashSet::new(); // what the stored copies hold
         root.walk(&mut |n| {
+            if boxes.is_copy(n) || n.parent().is_some_and(|p| copied.contains(&p)) {
+                copied.insert(n);
+            }
             if !docx_model::is_w(n, "p") {
                 return true;
             }
@@ -90,7 +96,7 @@ fn list_story_paragraphs(
             if *k > 1 {
                 id += &format!("~{k}");
             }
-            if !taken.contains(id.as_str()) {
+            if !taken.contains(id.as_str()) && !copied.contains(&n) {
                 out.push(StoryParagraph {
                     node: n,
                     id,

@@ -124,10 +124,8 @@ func TestTableStructureRefusals(t *testing.T) {
 }
 
 // TestDeleteTableInTextBox: a table that is a text box's only block is
-// inside content read shows as a placeholder, so read does not show it
-// and table.delete refuses it by name in both modes, writing nothing
-// (hunt6 #3; it used to delete it, leaving the text box a closing
-// paragraph); and a table without rows is refused as unreadable in both
+// one the markup shows without an address, and table.delete refuses it by
+// name in both modes, writing nothing; and a table without rows is refused as unreadable in both
 // modes.
 func TestDeleteTableInTextBox(t *testing.T) {
 	box := `<w:p w14:paraId="0000000A"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
@@ -140,8 +138,8 @@ func TestDeleteTableInTextBox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "placeholder") {
-			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the placeholder", mode, r.Outcome, r.Diagnostic)
+		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "text box") {
+			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the text box", mode, r.Outcome, r.Diagnostic)
 		}
 	}
 	rowless := `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid></w:tbl><w:p w14:paraId="0000000A"/>`

@@ -2087,7 +2087,19 @@ from the same table.
   `revision:n` names the one revision with that id among those `read
   --kind revisions` lists: the body's, then the headers' and footers',
   then the footnotes' and endnotes' (each listed with its `part`), so
-  the `data-revision` a note's markup shows is its address too. The tool
+  the `data-revision` a note's markup shows is its address too. The list
+  holds every tracked change of text, paragraphs, rows, cells, tables and
+  sections, each with its `author` and its `kind`, the name of its
+  element (`ins`, `del`, `rPrChange`, `tblPrChange`, `tcPrChange`,
+  `cellIns`, `cellDel`, `cellMerge`, `sectPrChange`, …). A change of a
+  body table, row, cell or section has the address of what it changes in
+  `at` (`table:1/row:2/cell:1`, `section:final`). A row one author
+  inserted and another deleted is two revisions, each settled as its own
+  author's. A change of a table's grid (`tblGridChange`) stores no author
+  and shows `""`; an `author` selection takes it with that author's
+  changes in the table. A change inside a text box (§7) has the address
+  of its paragraph there in `paragraph`. Accepting a `cellMerge` gives the cell the merge
+  it records, rejecting it the one before. The tool
   writes revision ids unique across the package, as Word does; when an
   input gives one id to several revisions, `revision:n` names none of
   them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`
@@ -2277,8 +2289,10 @@ Hazard kinds:
   because its html does not pair with its paragraphs one by one (it has
   another number of them, say), and text direction `read` does not show
   (`w:bidi`, `w:rtl`, `w:bdo`, `w:dir`) is not in the new text; `id` is
-  the part, `detail` names the paragraphs, and `new` is true. More kinds
-  may be added later (§11).
+  the part, `detail` names the paragraphs, and `new` is true. Also
+  `text-box-copy` (§7): the plan changed a text box whose second copy
+  read differently before it; `id` is the paragraph holding the box.
+  More kinds may be added later (§11).
 - **xlsx**: `stale-values` (cached values may be out of date: the save
   asked Excel to recalculate, §9; `new` is true on the plan that first
   set the request), `ref-error` (a delete turned a reference into
@@ -2519,7 +2533,7 @@ An address is a string that names one thing in one document.
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
-| table, row, column, cell | `table:1`, `table:1/row:2`, `table:1/column:3`, `table:1/row:2/cell:1` (1-based). `cell:c` counts the row's cells (the `<td>` position `read` shows); `column:n` counts grid columns. Tables are counted in document order, nested ones and those `read` does not show included; a table the markup does not show (inside a text box, which `read` shows as a placeholder, or inside other content `read` leaves out, such as a run) is left out of `tables` with a note at its address, and the table operations refuse it with `operation_failed` | docx | positional |
+| table, row, column, cell | `table:1`, `table:1/row:2`, `table:1/column:3`, `table:1/row:2/cell:1` (1-based). `cell:c` counts the row's cells (the `<td>` position `read` shows); `column:n` counts grid columns. Tables are counted in document order, nested ones and those `read` does not show included; a table in a text box, which the markup shows without addresses, or inside content `read` leaves out, such as a run, is left out of `tables` with a note at its address, and the table operations refuse it with `operation_failed` | docx | positional |
 | section | `section:0A1B2C3D` (the id of the paragraph that ends it, as `read` shows it), `section:final` (the last section, which no paragraph ends); `section:2` (1-based) as a shorthand | docx | yes (`section:N` is positional) |
 | comment, revision | `comment:3`, `revision:7` (the file's id) | docx | yes |
 | bookmark | `bookmark:Name` | docx | yes |
@@ -2699,6 +2713,16 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   in `html` (`&shy;`) or in a text op's `with` is written as
   `w:softHyphen`, and U+2011 as `w:noBreakHyphen`, never as a character
   inside `w:t`.
+- **Text boxes** (docx). The placeholder of a drawing holding text boxes
+  is followed, after the section (a header's, footer's or note's after
+  that story), by one `<aside data-box="0A1B2C3D/opaque:2">` per box with
+  its paragraphs, each with its `id`: the text ops, `paragraph.replace`,
+  `comment.add` and the revision ops take them as in a table cell.
+  Word stores most boxes twice, the second copy for older programs.
+  `read` shows the first; an edit is written to both, and the second has
+  no address (`not_found`). When the two read differently, `read` notes it
+  and an edit changes only the one shown and gives the hazard
+  `text-box-copy`.
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or
@@ -2812,7 +2836,7 @@ operation take those their own rules allow (`create` refuses `<ins>`,
   `data-comment-end`; and those `read` writes to describe the document:
   `data-ref`, `data-ord`, `data-revision`, `data-author`, `data-number`,
   `data-marker`, `data-tab`, `data-loss`, `data-table`, `data-section`,
-  `data-paragraph`, `data-notes`, `data-note`, `data-note-id`,
+  `data-paragraph`, `data-box`, `data-notes`, `data-note`, `data-note-id`,
   `data-note-body`, `data-break-ins`, `data-break-del`, `data-href`,
   `data-image-part`, `data-image-rid`, `data-image-width`,
   `data-image-height`, `data-image-alt`, `data-image-unavailable`, and on
@@ -3140,12 +3164,13 @@ form in `read` output and in plans (`help values`).
   gives `{"base","matches":[…]}`. For each match use `selectable_text`
   when present and `text` otherwise (§6). find searches every paragraph
   read shows: the body's matches come first (each with its `index`),
-  then those of the headers and footers (the parts the sections name, in
+  then those of its text boxes, then those of the headers and footers (the parts the sections name, in
   section order, headers before footers, each part once), then those of
   the footnotes and then the endnotes whose references the view shows
-  (in the order first referenced; a note table's paragraphs included).
-  A match outside the body has `story` (`header`, `footer`, `footnote`
-  or `endnote`) and no `index`; its `id` is the address read shows and
+  (in the order first referenced; a note table's paragraphs included),
+  the text boxes of a header, footer or note after it.
+  A match outside the body has `story` (`header`, `footer`, `footnote`,
+  `endnote` or `text_box`) and no `index`; its `id` is the address read shows and
   the text operations take, absent when read shows the paragraph
   without one. Comments are not searched (`read --kind comments`).
   Document reads (projection version 6) keep section layout in `sections`.

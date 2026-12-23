@@ -144,6 +144,38 @@ mod tests {
         );
     }
 
+    // A row one author inserted and another deleted has two revisions, each
+    // settled as its own author's.
+    #[test]
+    fn a_row_with_two_authors() {
+        let body = r#"<w:tbl><w:tr><w:trPr><w:ins w:id="1" w:author="Ann"/><w:del w:id="2" w:author="Bob"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#;
+        for (accept, author, want, rows) in [
+            (true, "Ann", "2", 2),
+            (true, "Bob", "", 1),
+            (false, "Ann", "", 1),
+            (false, "Bob", "1", 2),
+        ] {
+            let x = parse(body);
+            let opt = Options {
+                accept,
+                select: selection(None, Some(author)),
+                ..Options::default()
+            };
+            settle(&private(&x), scope(&x), &opt).unwrap();
+            let left: Vec<String> = crate::revisions(scope(&x))
+                .iter()
+                .map(|&n| docx_model::attr_or(n, "id").to_string())
+                .collect();
+            let trs =
+                docx_model::descendants(x.root().unwrap(), &mut |n| docx_model::is_w(n, "tr"));
+            assert_eq!(
+                (left.join(","), trs.len()),
+                (want.into(), rows),
+                "{accept} {author}"
+            );
+        }
+    }
+
     // A w:tblGridChange has no author: it is settled with the author's cell
     // spans of its table, and not without them.
     #[test]

@@ -110,8 +110,8 @@ func partsOf(part func(string) (*model.XML, bool), names []string) []*model.XML 
 }
 
 // idsRepeat reports whether two revision-like elements of xs (an
-// insertion, deletion or move wrapper, or an element whose local name
-// ends in "Change") carry the same w:id: a cheap test, over a superset
+// insertion, deletion or move wrapper, a cell mark, or an element whose
+// local name ends in "Change") carry the same w:id: a cheap test, over a superset
 // of the listed revisions, that numbering can find no repeat when it is
 // false. One walk of each tree; no list of paragraphs is built.
 func idsRepeat(xs []*model.XML) bool {
@@ -122,7 +122,8 @@ func idsRepeat(xs []*model.XML) bool {
 			continue
 		}
 		x.Root().Walk(func(n *tree.Node) bool {
-			if !model.IsElement(n) || !(model.IsRevIns(n) || model.IsRevDel(n) || strings.HasSuffix(n.Local(), "Change")) {
+			if !model.IsElement(n) || !(model.IsRevIns(n) || model.IsRevDel(n) || strings.HasSuffix(n.Local(), "Change") ||
+				strings.HasPrefix(n.Local(), "cell")) {
 				return !repeat
 			}
 			id, ok := model.Attr(n, "id")

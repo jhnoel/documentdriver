@@ -17,6 +17,7 @@ godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 htmlx = { path = "../htmlx" }
 ids = { path = "../ids" }
+ooxml_edit = { path = "../ooxml_edit" }
 ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
@@ -26,7 +27,6 @@ plan = { path = "../plan" }
 docx_span = { path = "../docx_span" }
 laws = { path = "../laws" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
-ooxml_edit = { path = "../ooxml_edit" }
 
 [lints]
 workspace = true

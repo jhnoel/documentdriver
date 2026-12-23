@@ -46,13 +46,17 @@ func newNoteMark(inline bool) ([]ev, error) {
 
 // notes lowers read's <aside data-notes>: each of its <div
 // data-note-body data-note-id> children is a note event around the
-// note's blocks.
+// note's blocks. The <aside data-box> read writes after a note holding a
+// text box is passed over.
 func (l *lower) notes(n *htmlx.Node, inline bool) ([]ev, error) {
 	if inline {
 		return nil, errorf("<aside> is block content, not inline content")
 	}
 	if l.inNotes {
 		return nil, errorf("<aside data-notes> inside a note")
+	}
+	if hasAttr(n, "data-box") {
+		return nil, errorf("<aside data-box> shows the text of a text box, which html cannot write; edit an existing box's paragraphs by their ids")
 	}
 	kind, _ := n.Attr("data-notes") // checked below
 	if kind != "footnote" && kind != "endnote" {
@@ -67,6 +71,9 @@ func (l *lower) notes(n *htmlx.Node, inline bool) ([]ev, error) {
 				return nil, errorf("text directly inside <aside data-notes>; each note is a <div data-note-body>")
 			}
 			continue
+		}
+		if c.Tag == "aside" && hasAttr(c, "data-box") {
+			continue // a text box of the note, whose placeholder keeps it
 		}
 		body, _ := c.Attr("data-note-body") // checked below
 		id, hasID := c.Attr("data-note-id")

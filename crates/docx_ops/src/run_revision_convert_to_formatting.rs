@@ -75,8 +75,7 @@ impl ConvertRevisionsToFormatting {
         }
         let mut opt = docx_revise::ConvertOptions::default();
         if let Some(author) = &self.author {
-            let author = author.0.clone();
-            opt.select = Some(Rc::new(move |n| docx_model::attr_or(n, "author") == author));
+            opt.select = docx_revise::selection(None, Some(&author.0));
         }
         if let Some(at) = &self.at {
             let set = opt.paragraphs.insert(HashMap::new());

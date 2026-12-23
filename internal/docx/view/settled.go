@@ -61,7 +61,7 @@ func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendere
 		return mapped
 	}
 	for i := range out.Regions {
-		if out.Regions[i].Kind == RegionBody {
+		if g := out.Regions[i]; g.Kind == RegionBody || g.Kind == RegionBox && g.Part == d.Pkg.DocumentPartName() {
 			out.Regions[i].Paragraphs = remap(out.Regions[i].Paragraphs)
 		}
 	}

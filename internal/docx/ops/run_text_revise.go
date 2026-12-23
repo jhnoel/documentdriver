@@ -73,7 +73,7 @@ func charMatches(text []rune, needle string) [][2]int {
 
 // candidates are the paragraphs the operation may edit: at's, or (all)
 // every paragraph of the main document part with its address (typed.rs
-// addressable_paragraphs).
+// addressable_paragraphs), the stored copies of text boxes apart.
 func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 	if o.At != nil {
 		part, p, id, err := env.textParagraph(*o.At)
@@ -87,7 +87,7 @@ func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 		return nil, err
 	}
 	var out []reviseRegion
-	for _, p := range x.AllParagraphs() {
+	for _, p := range x.ShownParagraphs() {
 		if id, ok := env.WS.ParaID(p); ok {
 			out = append(out, reviseRegion{part: main, p: p, id: id.ID})
 		} else if v, ok := model.Attr(p, "paraId"); ok && model.IsStoredParaID(v) {
