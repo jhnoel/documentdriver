@@ -12,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/docs"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/math"
+	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 )
 
@@ -41,6 +42,7 @@ func App(version string) *cli.App {
 		},
 		Topics: map[string]func() string{"ops": opsHelp, "html": htmlHelp, "schema": schemaHelp},
 		Topic:  opHelp,
+		Ops:    ops.OpNames,
 	}
 }
 

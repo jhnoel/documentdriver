@@ -41,6 +41,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         handlers: handlers.into_iter().map(|(name, h)| (name.to_string(), h)).collect(),
         topics,
         topic: Some(Rc::new(op_help)),
+        ops: Some(docx_ops::op_names),
         ..Default::default()
     })
 }

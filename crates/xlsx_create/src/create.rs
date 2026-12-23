@@ -126,6 +126,21 @@ impl TempWorkbook {
         let f = TempWorkbook { path };
         file.write_all(data)
             .map_err(|err| failed("write", gostd::errors::path_error("write", &f.path, err)))?;
+        // The saves give the output its source's mode, as apply does, and
+        // 0600 is not the mode of a new workbook.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o644);
+            file.set_permissions(mode).map_err(|err| {
+                cli::err!(
+                    CODE_IO,
+                    "",
+                    "set temporary workbook mode: {}",
+                    gostd::errors::path_error("chmod", &f.path, err)
+                )
+            })?;
+        }
         Ok(f)
     }
 }
@@ -213,6 +228,12 @@ mod tests {
             assert!(got == template().unwrap());
             assert!(res.base.is_empty() && !res.dry_run);
             assert_eq!((res.new_base, &res.saved), (cli::hash(&got), &out));
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = std::fs::metadata(&out).unwrap().permissions().mode();
+                assert_eq!(mode & 0o777, 0o644, "not the temporary file's mode");
+            }
         }
     }
 

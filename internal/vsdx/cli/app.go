@@ -7,6 +7,7 @@ package vsdxcli
 
 import (
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 )
 
 // App returns the vsdx application, released as version.
@@ -18,6 +19,7 @@ func App(version string) *cli.App {
 		Commands: []*cli.Command{readCommand(), findCommand(), xmlCommand(), mediaCommand(), applyCommand(), createCommand(), renderCommand()},
 		Topics:   map[string]func() string{"ops": opsHelp, "html": htmlHelp, "fonts": fontsHelp},
 		Topic:    opHelp,
+		Ops:      ops.OpNames,
 		Handlers: map[string]cli.Handler{
 			"read": runRead, "find": runFind, "xml": runXML, "media": runMedia, "apply": runApply, "create": runCreate, "render": runRender,
 		},

@@ -95,6 +95,11 @@ pub fn lookup_op(name: &str) -> Option<&'static OpDef> {
     OPS.iter().find(|d| d.name == name)
 }
 
+/// The names of the operations, in the table's order.
+pub fn op_names() -> Vec<&'static str> {
+    OPS.iter().map(|d| d.name).collect()
+}
+
 /// DecodePlan reads a plan (ParsePlan).
 pub fn decode_plan(r: &mut dyn std::io::Read) -> Result<Plan> {
     let mut b = Vec::new();
@@ -140,7 +145,7 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
             continue;
         }
         let Some(def) = lookup_op(&env.names[i]) else {
-            d.unknown_op(i as i64, op, "pptx");
+            d.unknown_op(i as i64, op, "pptx", &op_names());
             continue;
         };
         let mut spec = (def.new)();

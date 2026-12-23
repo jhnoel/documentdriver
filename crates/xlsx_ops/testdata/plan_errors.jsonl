@@ -1,7 +1,7 @@
 {"ops":[]}
 {"format":"xlsx","errors":[{"code":"invalid_plan","path":"ops","message":"a plan needs at least one operation","span":{"line":1,"column":8,"end_line":1,"end_column":10}}]}
 {"ops":[{"op":"cell.nope"}]}
-{"format":"xlsx","errors":[{"code":"invalid_plan","path":"ops[0].op","message":"unknown operation \"cell.nope\"","hint":"run `xlsx help ops` for the list","span":{"line":1,"column":15,"end_line":1,"end_column":26}}]}
+{"format":"xlsx","errors":[{"code":"invalid_plan","path":"ops[0].op","message":"unknown operation \"cell.nope\"","hint":"did you mean cell.set, cell.merge or cell.split? run `documentdriver xlsx help ops` for the list","span":{"line":1,"column":15,"end_line":1,"end_column":26}}]}
 {"ops":[{"op":"sheet.add"}]}
 {"format":"xlsx","errors":[{"code":"invalid_plan","path":"ops[0].name","message":"missing field \"name\"","span":{"line":1,"column":9,"end_line":1,"end_column":27}}]}
 {"ops":[{"op":"sheet.add","name":"A","extra":1}]}

@@ -116,6 +116,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
             .map(|(name, t)| (name.to_string(), t))
             .collect(),
         topic: Some(Rc::new(op_help)),
+        ops: Some(xlsx_ops::op_names),
         debug: None,
     })
 }

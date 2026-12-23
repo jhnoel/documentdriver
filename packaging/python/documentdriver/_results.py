@@ -132,6 +132,11 @@ class Result(Mapping[str, Any]):
 class EditResult(Result):
     """The edit result of apply, create and their dry runs (contract, section 4)."""
 
+    def __init__(self, data: Dict[str, Any], written: bool = False) -> None:
+        """Hold the result, and whether the call made a document."""
+        super().__init__(data)
+        self._written = written
+
     @property
     def dry_run(self) -> bool:
         """True when the call was a dry run."""
@@ -139,8 +144,8 @@ class EditResult(Result):
 
     @property
     def written(self) -> bool:
-        """True when a file was written: the result has "saved". False on a dry run and for a no-op."""
-        return "saved" in self._data
+        """True when the call made a document. False on a dry run and for a no-op."""
+        return self._written
 
     @property
     def new_base(self) -> Optional[str]:
@@ -182,9 +187,9 @@ class Applied(EditResult, Generic[D]):
     is a Document of its own: closing one never closes the other.
     """
 
-    def __init__(self, data: Dict[str, Any], document: D) -> None:
+    def __init__(self, data: Dict[str, Any], document: D, written: bool = False) -> None:
         """Hold the result and the document it is about."""
-        super().__init__(data)
+        super().__init__(data, written)
         self._document = document
 
     @property
@@ -196,9 +201,9 @@ class Applied(EditResult, Generic[D]):
 class Created(EditResult, Generic[D]):
     """The result of create, with the new document."""
 
-    def __init__(self, data: Dict[str, Any], document: D) -> None:
+    def __init__(self, data: Dict[str, Any], document: D, written: bool = False) -> None:
         """Hold the result and the document it is about."""
-        super().__init__(data)
+        super().__init__(data, written)
         self._document = document
 
     @property

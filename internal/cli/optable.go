@@ -31,6 +31,15 @@ func NewOpIndex[D any](defs []D, name func(*D) string, spec func(*D) any) *OpInd
 	return x
 }
 
+// OpNames returns the names of the operations of a table, in its order.
+func OpNames[D any](defs []D, name func(*D) string) []string {
+	names := make([]string, len(defs))
+	for i := range defs {
+		names[i] = name(&defs[i])
+	}
+	return names
+}
+
 // Lookup returns the entry of the operation named name.
 func (x *OpIndex[D]) Lookup(name string) (*D, bool) {
 	i, ok := x.byName[name]

@@ -108,6 +108,9 @@ func LookupOp(name string) (*OpDef, bool) {
 	return nil, false
 }
 
+// OpNames returns the names of the operations, in the table's order.
+func OpNames() []string { return cli.OpNames(Ops, func(d *OpDef) string { return d.Name }) }
+
 // DecodePlan reads a plan (ParsePlan).
 func DecodePlan(r io.Reader) (*Plan, error) {
 	b, err := io.ReadAll(r)
@@ -139,7 +142,7 @@ func ParsePlan(text []byte) (*Plan, error) {
 		}
 		def, ok := LookupOp(env.Names[i])
 		if !ok {
-			d.UnknownOp(i, op, "pptx")
+			d.UnknownOp(i, op, "pptx", OpNames())
 			continue
 		}
 		spec := def.New()
