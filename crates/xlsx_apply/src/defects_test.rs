@@ -101,51 +101,66 @@ fn column_runs_unreadable() {
     }
 }
 
-/// An insert that would number a page break or a shared formula group past
-/// what the format holds is refused.
+/// An insert that would number a page break past what the format holds is
+/// refused; the part of a shared formula group that no index is left for is
+/// written as plain formulas.
 #[test]
 fn shifted_numbers_stay_in_range() {
     const LAST: i64 = i64::MAX;
-    let child =
-        |r: i64| format!(r#"<row r="{r}"><c r="A{r}"><f t="shared" si="{LAST}"/></c></row>"#);
-    for s in [
-        Sheet {
-            rows: ROW1.into(),
-            end: format!(
-                r#"<rowBreaks count="1" manualBreakCount="1"><brk id="{LAST}" man="1"/></rowBreaks>"#
-            ),
+    let insert = || {
+        Box::new(RowInsert {
+            at: at_rows("S!3:3"),
+            position: Position(BEFORE.into()),
             ..Default::default()
-        },
-        // A group the insert splits in two: its second part needs an index.
-        Sheet {
+        })
+    };
+    let b = one(Sheet {
+        rows: ROW1.into(),
+        end: format!(
+            r#"<rowBreaks count="1" manualBreakCount="1"><brk id="{LAST}" man="1"/></rowBreaks>"#
+        ),
+        ..Default::default()
+    });
+    let e = refused(&b, insert());
+    assert_eq!(
+        (e.code.as_str(), e.path.as_str()),
+        (cli::CODE_OPERATION_FAILED, "ops[0].at"),
+        "{}",
+        e.detail
+    );
+    for si in [i64::from(u32::MAX), LAST] {
+        let child =
+            |r: i64| format!(r#"<row r="{r}"><c r="A{r}"><f t="shared" si="{si}"/></c></row>"#);
+        let mut b = one(Sheet {
             rows: format!(
-                r#"<row r="1"><c r="A1"><f t="shared" ref="A1:A4" si="{LAST}">O!A1</f></c></row>{}{}{}"#,
+                r#"<row r="1"><c r="A1"><f t="shared" ref="A1:A4" si="{si}">O!A1</f></c></row>{}{}{}"#,
                 child(2),
                 child(3),
                 child(4)
             ),
             ..Default::default()
-        },
-    ] {
-        let mut b = one(s);
+        });
         b.sheets.push(Sheet {
             name: "O".into(),
             ..Default::default()
         });
-        let e = refused(
-            &b,
-            Box::new(RowInsert {
-                at: at_rows("S!3:3"),
-                position: Position(BEFORE.into()),
-                ..Default::default()
-            }),
-        );
-        assert_eq!(
-            (e.code.as_str(), e.path.as_str()),
-            (cli::CODE_OPERATION_FAILED, "ops[0].at"),
-            "{}",
-            e.detail
-        );
+        let dir = TempDir::new();
+        let (src, dst) = (dir.file("in.xlsx"), dir.file("out.xlsx"));
+        std::fs::write(&src, b.bytes().unwrap()).unwrap();
+        let options = Options {
+            out: dst.clone(),
+            ..Default::default()
+        };
+        run(&src, &mut new_plan(vec![insert()]), &options).unwrap();
+        let out = parts(&std::fs::read(&dst).unwrap()).unwrap();
+        let text = std::str::from_utf8(&out["xl/worksheets/sheet1.xml"]).unwrap();
+        for want in [
+            format!(r#"ref="A1:A2" si="{si}">O!A1</f>"#),
+            r#"<c r="A4"><f>O!A3</f>"#.into(),
+            r#"<c r="A5"><f>O!A4</f>"#.into(),
+        ] {
+            assert!(text.contains(&want), "si {si}: no {want} in {text}");
+        }
     }
 }
 
