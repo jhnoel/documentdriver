@@ -552,6 +552,14 @@ impl Package {
         self.member(name).is_some_and(|m| !m.deleted.get())
     }
 
+    /// named returns the name of the part a caller's argument spells, in any
+    /// case and with or without the leading slash, as the package holds it.
+    /// An argument without a slash or a dot is an address, never a part.
+    pub fn named(&self, arg: &str) -> Option<String> {
+        let part = self.part(arg).ok().filter(|_| arg.contains(['/', '.']))?;
+        Some(part.name())
+    }
+
     /// in_input reports whether the package had the part when it was opened,
     /// deleted since or not. A part added under such a name takes the place
     /// of the input's part.

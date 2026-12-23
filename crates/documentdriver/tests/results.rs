@@ -18,6 +18,12 @@ impl Dir {
     /// run is the program's JSON (its errors when it fails) for args; a
     /// leading { marks the text of a plan, written to a file.
     fn run(&self, args: &[&str]) -> Value {
+        let text = self.output(args);
+        json::parse(text.as_bytes()).unwrap_or_else(|e| panic!("{e}: {text}"))
+    }
+
+    /// output is what the program prints for args, as run takes them.
+    fn output(&self, args: &[&str]) -> String {
         let plan = self.0.join("plan.json");
         let args = args.iter().map(|a| {
             if a.starts_with('{') {
@@ -37,7 +43,7 @@ impl Dir {
         } else {
             out.stderr
         };
-        json::parse(&text).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&text)))
+        String::from_utf8(text).unwrap()
     }
 }
 
@@ -188,17 +194,19 @@ fn hazards_have_one_form() {
     assert!(connection.get("connector").is_none(), "{connection:?}");
 }
 
-/// A part is named with its leading slash, where it is shown and where it is
-/// given.
+/// A part is named with its leading slash where it is shown; an argument may
+/// leave it out, and may be in any case.
 #[test]
 fn part_names_have_their_slash() {
     let dir = Dir::new("parts");
     std::fs::write(dir.0.join("in.html"), "<p>One.</p>").unwrap();
     dir.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
-    let refused = dir.run(&["docx", "xml", "in.docx", "word/document.xml"]);
-    let error = &list(&refused, "errors")[0];
-    assert_eq!(text(error, "code"), "not_found", "{refused:?}");
-    assert_eq!(text(error, "hint"), "give /word/document.xml");
+    let xml = |part: &str| dir.output(&["docx", "xml", "in.docx", part]);
+    let document = xml("/word/document.xml");
+    assert!(document.starts_with("<?xml"), "{document}");
+    for spelling in ["word/document.xml", "/Word/Document.XML"] {
+        assert_eq!(xml(spelling), document);
+    }
 
     dir.run(&[
         "docx",
