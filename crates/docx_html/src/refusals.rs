@@ -53,8 +53,8 @@ fn table_attr_instead(tag: &str, attr: &str) -> &'static str {
     }
 }
 
-/// StyleRefusals are the refusals of every style property and table
-/// attribute of document HTML input, in document order, each kind of
+/// StyleRefusals are the refusals of every style property and attribute of
+/// document HTML input, in document order, each kind of
 /// fault once for an element; table gives those of the style of a table,
 /// row or cell element. Input that does not parse has none.
 pub fn style_refusals(input: &str, table: TableCheck<'_>) -> Vec<gostd::Error> {
@@ -100,6 +100,16 @@ impl Refusals<'_> {
                 if one_of(&a.name, TABLE_FORMATTING_ATTRS) && (a.name != "style" || !styled) {
                     self.add(tag, [table_attr_err(tag, &a.name)]);
                 }
+            }
+        }
+        if known_element(tag).is_some() {
+            let table = styled || one_of(tag, &["tbody", "thead", "tfoot"]);
+            for a in n.attrs.iter().filter(|a| {
+                !(table && one_of(&a.name, TABLE_FORMATTING_ATTRS))
+                    && !one_of(&a.name, &["style", INDENT_CHARS_ATTR])
+                    && !takes_attribute(tag, &a.name)
+            }) {
+                self.add(tag, [unknown_attribute(tag, &a.name)]);
             }
         }
         if let Some(css) = n.attr("style") {

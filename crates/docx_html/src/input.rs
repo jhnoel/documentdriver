@@ -149,12 +149,13 @@ gostd::sentinel! {
     pub(crate) fn err_math_ml = "MathML is not supported: write an equation as <equation display=\"inline\">LaTeX</equation> (or display=\"block\")"
 }
 
-/// htmlError prefixes tokenizer errors as docxdriver does; unsupported
+/// htmlError prefixes tokenizer errors and says where they are; unsupported
 /// constructs keep their own message, except <math>, which points at
 /// <equation>.
 pub(crate) fn html_error(prefix: &str, err: gostd::Error) -> gostd::Error {
-    if let Some(msg) = err.with_as(|syntax: &htmlx::SyntaxError| syntax.message()) {
-        return gostd::errorf!("{prefix}{msg}");
+    if let Some(at) = err.with_as(htmlx::SyntaxError::clone) {
+        let (code, line, column) = (at.code, at.line, at.column);
+        return gostd::errorf!("{prefix}{code} at line {line}, column {column}");
     }
     if err.with_as(|u: &htmlx::UnsupportedError| u.msg == "unsupported HTML element <math>")
         == Some(true)
@@ -176,6 +177,9 @@ pub(crate) fn lower_html(
     eq: LatexToOMML<'_>,
 ) -> gostd::Result<Vec<Ev>> {
     let root = parse_html(input, document)?;
+    if &*root.tag == "html" {
+        check_attrs(&root, document)?;
+    }
     Lower {
         document,
         eq,
@@ -317,7 +321,7 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
 
 /// unknown_attribute refuses attribute attr of element name, which the
 /// dialect does not have there.
-fn unknown_attribute(name: &str, attr: &str) -> gostd::Error {
+pub(crate) fn unknown_attribute(name: &str, attr: &str) -> gostd::Error {
     let what = format!("unknown HTML attribute {attr} on <{name}>");
     let instead = match attr {
         "latex" => "; an equation's LaTeX is its text".to_string(),

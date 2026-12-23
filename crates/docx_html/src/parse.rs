@@ -1096,7 +1096,7 @@ mod tests {
             ),
             (
                 "<p>&amp</p>",
-                r#"invalid HTML: ParseDiagnostic { severity: Error, message: "missing-semicolon-after-character-reference", location: SourceLocation { line: 1, column: 8, byte_offset: 7 } }"#,
+                "invalid HTML: missing-semicolon-after-character-reference at line 1, column 8",
             ),
             ("<script>x</script>", "unsupported HTML element <script>"),
             (

@@ -125,6 +125,7 @@ pub static ATTRIBUTES: &[Attribute] = &[
     attribute("width", &["img", "image"], "in CSS pixels; with one of width and height the other keeps the aspect"),
     attribute("height", &["img", "image"], "in CSS pixels"),
     attribute("alt", &["img", "image"], "the image's description"),
+    attribute("lang", &["html"], "read past: a new document has the default language"),
     attribute("first-page", &["section"], "the section's first page has a header and footer of its own"),
     attribute("data-first-page", &["section"], "true: read's form of first-page"),
     attribute("first", &["header", "footer"], "the first page's"),
