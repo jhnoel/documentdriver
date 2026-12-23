@@ -543,7 +543,10 @@ effect of its plan from the result alone:
 - A new slide, page or sheet is one entry; an object on it is an entry
   of its own when an operation of the plan made or changed that object,
   not when it only came with the slide, page or sheet.
-- `deleted` holds removals of things with an address, of any kind.
+- Both lists are in document order, a container before what it holds
+  (a slide, then its objects).
+- `deleted` holds removals of things with an address, of any kind. A
+  removed row or column stands for its cells.
   Something the plan made and removed again is in neither list.
 
 Before printing, the tool compares the output with the input and refuses
@@ -962,8 +965,6 @@ listing the sites it has. An object whose stored id is empty or holds
   fields follow 6.2. Writing a new equation or field is not supported.
 - A line feed in the text of `html` is white space; in `text.replace`'s
   `with` it is a line break.
-- `document.set_properties` and the slide operations report in `parts`
-  what they wrote; an edit of properties alone has `changed` empty.
 
 ### 9.6 Hazards
 
