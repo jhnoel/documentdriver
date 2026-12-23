@@ -1639,8 +1639,8 @@ had it. read lists those marked (read) too, without new.
   off_page         (read) an object lies outside its slide or page
                    outside       no part of it is on the slide or page
                    crosses_edge  part of it is; only where the plan changed
-                                 the object or the size of its page, so not in
-                                 read
+                                 the object or the size of its slide or page,
+                                 so not in read
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
                    box     inside its insets the box is lower than its
