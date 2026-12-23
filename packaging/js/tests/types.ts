@@ -75,8 +75,8 @@ export function nested(): void {
   const solid: DrawingOp = { op: "object.set", at: "page0/s1", fill: { hex: "#FF0000", bg: "none" } };
   // @ts-expect-error: line spacing needs its value
   const spacing: WordOp = { op: "paragraph.format", at: "0A1B2C3D", line_spacing: { mode: "exact" } };
-  // @ts-expect-error: a list of paragraphs
-  const gone: WordOp = { op: "paragraph.delete", at: "0A1B2C3D" };
+  // @ts-expect-error: a paragraph or a list of them
+  const gone: WordOp = { op: "paragraph.delete", at: 5 };
   void [text, key, mods, two, scheme, width, dash, head, kind, solid, spacing, gone];
 }
 
