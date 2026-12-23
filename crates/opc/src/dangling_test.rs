@@ -7,9 +7,7 @@ use std::rc::Rc;
 /// body.
 fn with_body(body: &str) -> Rc<Rels> {
     let p = graph(false);
-    p.part("/x/a.xml")
-        .unwrap()
-        .set_bytes(body.as_bytes().into());
+    p.part("/x/a.xml").unwrap().set_bytes(body.as_bytes());
     p.rels("/x/a.xml").unwrap()
 }
 

@@ -661,7 +661,7 @@ pub(crate) fn w_name(n: Node, local: &str) -> String {
     let prefix = [docx_model::NSW, docx_model::NS_STRICT_W]
         .into_iter()
         .find_map(|uri| n.lookup_namespace(uri).filter(|p| !p.is_empty()));
-    format!("{}:{local}", prefix.as_deref().unwrap_or("w"))
+    format!("{}:{local}", prefix.unwrap_or("w"))
 }
 
 /// wordNS binds the prefix w of a fragment to parse to the main namespace,
