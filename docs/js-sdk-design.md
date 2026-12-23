@@ -49,7 +49,7 @@ differs, and why.
    A document also prints as something that has `save()` and `toBytes()`:
    without the overview, agents listed its properties, did not find a way
    to save, and gave up.
-9. **Generated surface**: `tools/jssdkgen` writes `<format>.js`,
+9. **Generated surface**: `crates/sdkgen` writes `<format>.js`,
    `<format>.d.ts` and `lib/codes.d.ts` from the program's tables;
    `TestCommittedOutputs` fails on drift. Hand-written JavaScript names
    no command's options, operation or plan field.
@@ -115,10 +115,8 @@ As in the Python generator, each is closed: a fact outside it fails
 generation. Shapes: `apply` and `create` (with `applyDryRun`,
 `createDryRun`), `file` (a command with `-o`: `render`, `media`), `text`
 (with a `…Bytes` method) and `json` (with a method per other `--format`:
-`readSvg`). Arguments and flag values are in `tools/jssdkgen/methods.go`,
-the type words of plan fields in `tools/jssdkgen/types.go`. The Rust
-generator, `crates/sdkgen`, reads the words once for both SDKs
-(`words.rs`); the table is in `docs/python-sdk-design.md`, section 4. An
+`readSvg`). Arguments and flag values are in `crates/sdkgen/src/js.rs`,
+the type words of plan fields in `words.rs`, read once for both SDKs; the table is in `docs/python-sdk-design.md`, section 4. An
 object with several forms is a union in which the keys of the other forms
 are `never`, so `{ scheme, rgb }` is refused. A flag the command needs
 (`render`'s `slide`, `page`) is a key the options must have.
@@ -153,7 +151,7 @@ engine cannot run inside it: the host runs it.
 - **Optional host functions** are files (`readFile`, `writeFile`), which
   make paths work, and `sha256`: `base` is needed only when a document is
   opened, since a result carries the base of the document it made.
-- **One script.** `tools/jssdkgen` joins the modules and the tables
+- **One script.** `crates/sdkgen` joins the modules and the tables
   without comments; its value is a function, so it needs neither a module
   loader nor a global. It uses nothing outside ECMAScript
   except, for `xmlBytes` from a host that ignores `binary`, `TextEncoder`.

@@ -83,9 +83,7 @@ its mark.
 - The per-format modules of both SDKs are generated and never edited;
   hand-written SDK code names no operation or plan field **[review]**.
   When a command, flag, operation or plan field changes, run
-  `make pysdk-gen jssdk-gen` (Go) and `cargo run -p sdkgen` (Rust): both
-  must give the same files **[enforced: `TestCommittedOutputs`,
-  `rust-check.sh sdkgen`]**.
+  `cargo run -p sdkgen` **[enforced: `rust-check.sh sdkgen`]**.
 
 ## Dependencies and builds
 

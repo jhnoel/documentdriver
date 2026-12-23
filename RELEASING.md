@@ -30,7 +30,7 @@ library only, Python 3.8 and later) is a typed SDK over the program.
 operation) and, where the format has it, `create`; `documentdriver.errors`
 has one `EngineError` subclass per error code, and `py.typed` marks the
 package as typed. These modules are generated from the program's tables
-(`tools/pysdkgen`), so a wheel's SDK has exactly the commands and
+(`crates/sdkgen`), so a wheel's SDK has exactly the commands and
 operations of its program; `docs/python-sdk-design.md` describes it.
 Below it is the low-level API:
 

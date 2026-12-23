@@ -80,7 +80,7 @@ corpus:
 # go-tools checks the Go that a release runs, and the architecture rules.
 go-tools: norequire go-fmt
 	go vet ./tools/...
-	go test ./tools/release/... ./tools/pysdkgen/... ./tools/jssdkgen/... ./internal/archtest
+	go test ./tools/release/... ./tools/pysdkgen/... ./internal/archtest
 
 go-build:
 	go build -o $(BIN)/documentdriver-go ./cmd/documentdriver
@@ -308,9 +308,10 @@ go-repro:
 
 # pysdk-gen regenerates the per-format modules of the Python SDK
 # (packaging/python/documentdriver) from the command and operation tables
-# (tools/pysdkgen). make check fails while they are stale.
+# (crates/sdkgen, which writes both SDKs and the skills). make check fails
+# while they are stale.
 pysdk-gen:
-	go run ./tools/pysdkgen
+	cargo run --locked -p sdkgen
 
 # pysdk tests the Python SDK from the checkout against the program built
 # here: its unittest suite (packaging/python/tests) under Python 3.8, the
@@ -345,9 +346,8 @@ pysdk: build
 
 # jssdk-gen regenerates the per-format modules of the JavaScript SDK
 # (packaging/js/documentdriver) from the command and operation tables
-# (tools/jssdkgen). make check fails while they are stale.
-jssdk-gen:
-	go run ./tools/jssdkgen
+# (crates/sdkgen). make check fails while they are stale.
+jssdk-gen: pysdk-gen
 
 # jssdk tests the JavaScript SDK from the checkout: its tests
 # (packaging/js/tests), each on the native program and on the
