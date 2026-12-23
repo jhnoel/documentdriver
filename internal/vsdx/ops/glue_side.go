@@ -23,19 +23,23 @@ func glueBox(loc addLocated, height float64) (geom.Box, bool) {
 	return box, err == nil
 }
 
-// resolveSide sets the point of a glue that names a side ("s12:top") to
+// resolvePoint sets the point of a glue that names a side ("s12:top") to
 // the target's connection point nearest the middle of that side of its
-// box (place.Side), the lower number of two as near. It leaves any other
-// glue. A target without a point on the side is not_found at field, with
-// the points it has.
-func (g *addGlue) resolveSide(located map[string]addLocated, field string, height float64) error {
-	if g.side == "" {
+// box (place.Side), the lower number of two as near. It leaves a glue
+// that gives the number. A target without a point on the side is
+// not_found at field, and point 0 invalid_operation, with the points the
+// target has.
+func (g *addGlue) resolvePoint(located map[string]addLocated, field string, height float64) error {
+	if !g.hasPoint || g.point > 0 {
 		return nil
 	}
 	if err := validateGlueTarget(*g, located, field); err != nil {
 		return err
 	}
 	loc := located[g.target]
+	if g.side == "" {
+		return cli.Errorf(cli.CodeInvalidOperation, field, "%s has no connection point 0, they count from 1: %s", g.target, pointList(loc, height))
+	}
 	best := math.Inf(1)
 	if box, ok := glueBox(loc, height); ok {
 		for _, pt := range loc.pts {

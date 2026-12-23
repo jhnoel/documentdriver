@@ -61,10 +61,11 @@ pub(crate) fn id_ok(s: &str) -> bool {
     strconv::parse_uint(s, 10, 32).is_ok_and(|n| strconv::format_uint(n, 10) == s)
 }
 
-/// pointOK reports whether s is a canonical 1-based point number or a
-/// side.
+/// pointOK reports whether s is a canonical point number or a side. Point
+/// 0, which no shape has, is refused with the points the shape has
+/// (resolve_point).
 pub(crate) fn point_ok(s: &str) -> bool {
-    vsdx_place::is_side(s) || strconv::atoi(s).is_ok_and(|n| n > 0 && strconv::itoa(n) == s)
+    vsdx_place::is_side(s) || strconv::atoi(s).is_ok_and(|n| n >= 0 && strconv::itoa(n) == s)
 }
 
 /// boxRule is the rule a box breaks when it is not [x, y, width,

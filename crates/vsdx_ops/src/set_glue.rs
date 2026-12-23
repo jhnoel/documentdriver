@@ -143,8 +143,8 @@ pub(crate) fn set_ends(
     let end_at = (stored(CELL_END_X)?, stored(CELL_END_Y)?);
     begin_req
         .glue
-        .resolve_side(&located, "from_glue", pg.height)?;
-    end_req.glue.resolve_side(&located, "to_glue", pg.height)?;
+        .resolve_point(&located, "from_glue", pg.height)?;
+    end_req.glue.resolve_point(&located, "to_glue", pg.height)?;
     let scale = if units == "in" {
         vsdx_vsd::POINTS_PER_INCH as f64
     } else {
@@ -578,7 +578,7 @@ pub(crate) fn ends_check_field(begin_req: &EndRequest, end_req: &EndRequest) -> 
 
 /// glue_target returns the located target of g, or the refusal of a
 /// missing or unreadable one at field.
-fn glue_target<'a>(
+pub(crate) fn glue_target<'a>(
     g: &AddGlue,
     located: &'a BTreeMap<String, AddLocated>,
     field: &str,

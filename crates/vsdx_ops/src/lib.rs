@@ -84,6 +84,7 @@ pub(crate) use exact_decimal::*;
 pub(crate) use fill_cells::*;
 pub(crate) use formula_refusal::*;
 pub(crate) use glue_follow::*;
+pub(crate) use glue_side::*;
 pub(crate) use group_bound::*;
 pub use htmlcheck::*;
 pub use hyperlinks::*;

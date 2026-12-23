@@ -97,14 +97,15 @@ func idOK(s string) bool {
 	return strconv.FormatUint(n, 10) == s
 }
 
-// pointOK reports whether s is a canonical 1-based point number or a
-// side.
+// pointOK reports whether s is a canonical point number or a side. Point
+// 0, which no shape has, is refused with the points the shape has
+// (resolvePoint).
 func pointOK(s string) bool {
 	if place.IsSide(s) {
 		return true
 	}
 	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
+	if err != nil || n < 0 {
 		return false
 	}
 	return strconv.Itoa(n) == s

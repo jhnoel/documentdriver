@@ -47,6 +47,21 @@ const REFUSALS: &[[&str; 3]] = &[
     ],
     [
         "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:0"}"#,
+        "page0/s1 has no connection point 0, they count from 1: it has 1 right, 2 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:0","to":[300,300]}"#,
+        "has no connection point 0, they count from 1: it has 1 top, 2 right, 3 bottom, 4 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:5"}"#,
+        "connection point 5 of page0/s1 is not found: it has 1 right, 2 left",
+    ],
+    [
+        "v5-glue",
         r#"{"op":"object.set","at":"page0/s5","to_glue":"s99:top"}"#,
         "no shape page0/s99: not found",
     ],
@@ -54,6 +69,11 @@ const REFUSALS: &[[&str; 3]] = &[
         "v2-master",
         r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to":[300,300]}"#,
         "page0/s1 has no connection point on its right: it has 1",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:00"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
     ],
     [
         "v5-glue",

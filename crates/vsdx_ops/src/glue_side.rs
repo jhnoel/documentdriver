@@ -27,22 +27,33 @@ fn side_of(
 }
 
 impl AddGlue {
-    /// resolveSide sets the point of a glue that names a side ("s12:top")
+    /// resolvePoint sets the point of a glue that names a side ("s12:top")
     /// to the target's connection point nearest the middle of that side of
     /// its box (vsdx_place::side), the lower number of two as near. It
-    /// leaves any other glue. A target without a point on the side is
-    /// not_found at field, with the points it has.
-    pub(crate) fn resolve_side(
+    /// leaves a glue that gives the number. A target without a point on the
+    /// side is not_found at field, and point 0 invalid_operation, with the
+    /// points the target has.
+    pub(crate) fn resolve_point(
         &mut self,
         located: &Located,
         field: &str,
         height: f64,
     ) -> Result<()> {
-        if self.side.is_empty() {
+        if !self.has_point || self.point > 0 {
             return Ok(());
         }
         validate_glue_target(self, located, field)?;
         let loc = &located[&self.target];
+        if self.side.is_empty() {
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                field,
+                "{} has no connection point 0, they count from 1: {}",
+                self.target,
+                point_list(loc, height)
+            )
+            .into());
+        }
         let shown = glue_box(loc, height);
         let mut best = f64::INFINITY;
         for pt in &loc.pts {

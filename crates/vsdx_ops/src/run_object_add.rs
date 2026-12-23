@@ -35,7 +35,7 @@ pub(crate) struct AddLocated {
 
 /// addGlue is one parsed glue reference: the target shape's address,
 /// its stored ID, and the connection point (1-based) when hasPoint holds,
-/// 0 until resolve_side finds the point on side.
+/// 0 until resolve_point finds the point on side.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct AddGlue {
     pub(crate) target: String,
@@ -601,7 +601,7 @@ pub(crate) fn add_parse_glue(
     } else if has_point {
         point = strconv::atoi(point_text)
             .ok()
-            .filter(|n| *n > 0)
+            .filter(|n| *n >= 0)
             .ok_or_else(bad)?;
     }
     if head.starts_with('$') {
@@ -1462,8 +1462,8 @@ impl ObjectAddSpec {
         let mut to_glue = parse(&self.to_glue, "to_glue")?;
         let located = add_locate(ws, pg, page_addr, &wanted, r);
         let frame = add_parent_frame(parent, &located)?;
-        from_glue.resolve_side(&located, "from_glue", pg.height)?;
-        to_glue.resolve_side(&located, "to_glue", pg.height)?;
+        from_glue.resolve_point(&located, "from_glue", pg.height)?;
+        to_glue.resolve_point(&located, "to_glue", pg.height)?;
         let view_of = |point: Option<&[f64]>,
                        glued: bool,
                        g: &AddGlue,
@@ -1721,8 +1721,8 @@ impl ObjectAddSpec {
         let mut to_glue = parse(&self.to_glue, "to_glue")?;
         let located = add_locate(ws, pg, page_addr, &wanted, r);
         let frame = add_parent_frame(parent, &located)?;
-        from_glue.resolve_side(&located, "from_glue", pg.height)?;
-        to_glue.resolve_side(&located, "to_glue", pg.height)?;
+        from_glue.resolve_point(&located, "from_glue", pg.height)?;
+        to_glue.resolve_point(&located, "to_glue", pg.height)?;
         let begin_view = add_end_view(
             from,
             from_glued,
@@ -1830,23 +1830,19 @@ pub(crate) fn add_site_view(
     glue_field: &str,
     height: f64,
 ) -> Result<geom::Pt> {
-    validate_glue_target(g, located, glue_field)?;
-    located
-        .get(&g.target)
-        .and_then(|loc| {
-            let pt = loc.pts.iter().find(|pt| pt.ix.wrapping_add(1) == g.point)?;
-            Some(vsdx_place::site(loc.f, &loc.t, pt.x, pt.y, height))
-        })
-        .ok_or_else(|| {
-            cli::err!(
-                cli::CODE_NOT_FOUND,
-                glue_field,
-                "connection point {} of {} is not found",
-                g.point,
-                g.target
-            )
-            .into()
-        })
+    let loc = glue_target(g, located, glue_field)?;
+    match loc.pts.iter().find(|pt| pt.ix.wrapping_add(1) == g.point) {
+        Some(pt) => Ok(vsdx_place::site(loc.f, &loc.t, pt.x, pt.y, height)),
+        None => Err(cli::err!(
+            cli::CODE_NOT_FOUND,
+            glue_field,
+            "connection point {} of {} is not found: {}",
+            g.point,
+            g.target,
+            point_list(loc, height)
+        )
+        .into()),
+    }
 }
 
 /// addNamedConnector writes Name attributes into one connector fragment.
@@ -1981,7 +1977,7 @@ mod tests {
             }
         );
         for raw in [
-            "s12:0",
+            "s12:-1",
             "s12:",
             "s12:x",
             "12:1",

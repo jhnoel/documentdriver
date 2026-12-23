@@ -46,7 +46,7 @@ type addLocated struct {
 
 // addGlue is one parsed glue reference: the target shape's address,
 // its stored ID, and the connection point (1-based) when hasPoint holds,
-// 0 until resolveSide finds the point on side.
+// 0 until resolvePoint finds the point on side.
 type addGlue struct {
 	target   string
 	id       uint32
@@ -449,7 +449,7 @@ func addParseGlue(raw string, aliases map[string]string, pageAddr string, contai
 		side = pointText
 	} else if hasPoint {
 		n, err := strconv.Atoi(pointText)
-		if err != nil || n <= 0 {
+		if err != nil || n < 0 {
 			return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must be s12:3, s12:top, s12 or $name:3", raw)
 		}
 		point = n
@@ -972,10 +972,10 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	if err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := fromGlue.resolveSide(located, "from_glue", pg.height); err != nil {
+	if err := fromGlue.resolvePoint(located, "from_glue", pg.height); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := toGlue.resolveSide(located, "to_glue", pg.height); err != nil {
+	if err := toGlue.resolvePoint(located, "to_glue", pg.height); err != nil {
 		return "", nil, nil, "", err
 	}
 	viewOf := func(point []float64, glued bool, g addGlue, field, glueField string) (geom.Pt, error) {
@@ -1249,10 +1249,10 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 	if err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := fromGlue.resolveSide(located, "from_glue", pg.height); err != nil {
+	if err := fromGlue.resolvePoint(located, "from_glue", pg.height); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := toGlue.resolveSide(located, "to_glue", pg.height); err != nil {
+	if err := toGlue.resolvePoint(located, "to_glue", pg.height); err != nil {
 		return "", nil, nil, "", err
 	}
 	beginView, err := addEndView(s.From, s.FromGlue != "", fromGlue, located, "from", "from_glue", pg.height, scale)
@@ -1367,7 +1367,7 @@ func addSiteView(g addGlue, located map[string]addLocated, glueField string, hei
 			return place.Site(loc.f, loc.t, pt.x, pt.y, height), nil
 		}
 	}
-	return geom.Pt{}, cli.Errorf(cli.CodeNotFound, glueField, "connection point %d of %s is not found", g.point, g.target)
+	return geom.Pt{}, cli.Errorf(cli.CodeNotFound, glueField, "connection point %d of %s is not found: %s", g.point, g.target, pointList(loc, height))
 }
 
 // addNamedConnector writes Name attributes into one connector fragment.

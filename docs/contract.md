@@ -1181,8 +1181,10 @@ Layers.
   needs only the target's pin, so any shape can be glued to), an
   alias with or without a point or side (`"$box:2"`), or `"none"`. A
   point nearer the shape's centre than a side, or on a corner, is on no
-  side; a side no point is on is `not_found`, and the error lists the
-  points the shape has, each with its number and side. Point glue works
+  side; a side no point is on and a number the shape lacks are
+  `not_found`, and `:0` is `invalid_operation`; the error lists the
+  points the shape has, each with its number and side ("it has 1 top, 2
+  right"). Point glue works
   on every connector. Whole-shape glue works on a connector
   from a master that stores Visio's dynamic glue cells (Dynamic
   connector); on a master-less connector it is refused
