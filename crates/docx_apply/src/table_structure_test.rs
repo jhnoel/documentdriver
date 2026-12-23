@@ -262,3 +262,50 @@ fn insert_column_cells() {
         Err("operation_failed ops[0].cells".to_string())
     );
 }
+
+/// row.insert in a table with merged cells: a new row spans the columns the
+/// row at spans and is in no vertical merge. Only a place inside a vertical
+/// merge, or a row that leaves out cells, is refused.
+#[test]
+fn insert_row_among_merged_cells() {
+    let cell = |props: &str| {
+        format!("<w:tc><w:tcPr>{props}</w:tcPr><w:p><w:r><w:t>old</w:t></w:r></w:p></w:tc>")
+    };
+    let wide = cell(r#"<w:gridSpan w:val="2"/>"#);
+    let top = cell(r#"<w:vMerge w:val="restart"/>"#);
+    let (down, plain) = (cell("<w:vMerge/>"), cell(""));
+    let body = format!(
+        "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>\
+<w:tr>{wide}{plain}</w:tr><w:tr>{top}{plain}{plain}</w:tr><w:tr>{down}{plain}{plain}</w:tr>\
+<w:tr><w:trPr><w:gridBefore w:val=\"1\"/></w:trPr>{plain}{plain}</w:tr></w:tbl><w:p/>"
+    );
+    let failed = Err("operation_failed ops[0].at".to_string());
+    for mode in [DIRECT, TRACK] {
+        for (row, position, want) in [
+            (1, "before", Ok((0, 2))),
+            (1, "after", Ok((1, 2))),
+            (2, "before", Ok((1, 3))),
+            (2, "after", failed.clone()),
+            (3, "before", failed.clone()),
+            (3, "after", Ok((3, 3))),
+            (4, "before", failed.clone()),
+            (4, "after", failed.clone()),
+        ] {
+            let op = format!(
+                r#"{{"op":"row.insert","at":"table:1/row:{row}","position":"{position}","count":1}}"#
+            );
+            let got = after(&body, mode, &op).map(|xml| {
+                let rows: Vec<&str> = xml.split("<w:tr>").skip(1).collect();
+                assert_eq!(rows.len(), 5, "{mode} {op}");
+                let made = rows.iter().position(|r| !r.contains("old")).unwrap();
+                assert!(
+                    !rows[made].contains("vMerge"),
+                    "{mode} {op}: {}",
+                    rows[made]
+                );
+                (made, rows[made].matches("<w:tc>").count())
+            });
+            assert_eq!(got, want, "{mode} {op}");
+        }
+    }
+}

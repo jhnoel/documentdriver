@@ -50,9 +50,39 @@ pub(crate) fn op_row_insert() -> OpDef {
 }
 
 impl InsertRows {
-    /// Run inserts count rows before or after a row of a plain grid
-    /// (table_structure.rs edit, insert_rows): each new row has the row's
-    /// properties and an empty cell like each of its cells. Tracked, each is a
+    /// like is the number of cells of a row like row of g, refused where the
+    /// format has no such row at the place: row leaves out cells or is not as
+    /// wide as the grid, or cells merged down cross the place.
+    fn like(&self, g: &TableGrid, row: ooxml_tree::Node) -> gostd::Result<i64> {
+        let refuse = |why: String| Err(reject("operation_failed", "at", why));
+        let i = g.row_index(row) as usize;
+        let Some(like) = g.rows.get(i) else {
+            return refuse(format!("{} is no row of its table", self.at));
+        };
+        if like.cells.is_empty() || like.before != 0 || like.after != 0 {
+            return refuse(format!(
+                "{} leaves out cells at its start or end, so it is no pattern for a new row: name a row that has them all",
+                self.at
+            ));
+        }
+        let wide: i64 = like.cells.iter().map(|c| c.span).sum();
+        if !g.cols.is_empty() {
+            grid_fits(&self.at, g, wide)?;
+        }
+        let below = i + usize::from(self.position.0 == "after");
+        let crossing = |r: &GridRow| r.cells.iter().any(|c| c.merge == Vmerge::Continue);
+        if below > 0 && g.rows.get(below).is_some_and(crossing) {
+            return refuse(format!(
+                "cells merged down cross the place {} {}: insert above or below the merged rows, or split the merged cell first (cell.split)",
+                self.position.0, self.at
+            ));
+        }
+        Ok(like.cells.len() as i64)
+    }
+
+    /// Run inserts count rows before or after a row (table_structure.rs
+    /// edit, insert_rows): each new row has the row's properties and an
+    /// empty cell like each of its cells, as many columns wide. Tracked, each is a
     /// tracked row insertion (w:trPr/w:ins), and so is the content that cells
     /// gives the one new row. With `as`, "$as/row:N" and "$as/row:N/cell:M"
     /// name the new rows and cells.
@@ -70,11 +100,9 @@ impl InsertRows {
         };
         let table = t.table.expect("a resolved address names a table");
         env.guard_table(table, &self.at)?;
-        let (g, width) = regular_table(table, &self.at)?;
+        let g = read_grid(table);
+        let width = self.like(&g, row)?;
         let count = self.count.int();
-        if !g.cols.is_empty() {
-            grid_fits(&self.at, &g, width)?;
-        }
         if (g.rows.len() as i64).wrapping_add(count) > STRUCTURAL_LIMIT {
             return Err(reject(
                 "operation_failed",
@@ -89,7 +117,7 @@ impl InsertRows {
         let mut paras = Vec::new();
         let mut cursor = row;
         for i in 1..=count {
-            let (r, cells) = blank_row(env, row, width)?;
+            let (r, cells) = blank_row(env, row)?;
             let pos = if self.position.0 == "after" {
                 ooxml_edit::just_after(cursor)
             } else {
