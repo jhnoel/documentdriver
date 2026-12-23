@@ -29,14 +29,25 @@ pub struct Tabs {
 }
 
 impl Tabs {
+    /// cells reports whether the sheet at place i has cells.
+    fn cells(&self, i: usize) -> bool {
+        !self.no_cells.get(i).copied().unwrap_or_default()
+    }
+
+    /// left reports whether a sheet with cells is left at the places from lo
+    /// to hi without the one at gone; also when gone had none, so that the
+    /// span loses nothing.
+    fn left(&self, lo: usize, hi: usize, gone: usize) -> bool {
+        !self.cells(gone) || (lo..=hi).any(|i| i != gone && self.cells(i))
+    }
+
     /// inward returns the name of the first sheet with cells after from on
     /// the way to to, both ends of a 3-D span; None when none is left.
     fn inward(&self, from: usize, to: usize) -> Option<&str> {
-        let cells = |i: &usize| !self.no_cells.get(*i).copied().unwrap_or_default();
         let i = if from > to {
-            (to..from).rev().find(cells)
+            (to..from).rev().find(|&i| self.cells(i))
         } else {
-            (from + 1..=to).find(cells)
+            (from + 1..=to).find(|&i| self.cells(i))
         };
         Some(&self.order[i?])
     }
@@ -204,6 +215,9 @@ pub(crate) fn drop_token<'a>(
         if let (Some(lo), Some(hi), Some(at)) = (lo, hi, at)
             && (lo.min(hi)..=lo.max(hi)).contains(&at)
         {
+            if !tabs.left(lo.min(hi), lo.max(hi), at) {
+                return ref_error_for(t, name, d);
+            }
             d.depends = true;
         }
         return unchanged;
@@ -443,6 +457,9 @@ mod tests {
             ("SUM(Jan:Feb!A1)", "Feb", "SUM(Jan!A1)", false),
             ("SUM(Jan:Plot!A1)", "Jan", "SUM(#REF!)", true),
             ("SUM(Jan:Chart!A1)", "Jan", "SUM(Feb:Chart!A1)", false),
+            ("SUM(Plot:Chart!A1)", "Feb", "SUM(#REF!)", true),
+            ("SUM(Chart:Plot!A1)", "Feb", "SUM(#REF!)", true),
+            ("SUM(Jan:Chart!A1)", "Feb", "SUM(Jan:Chart!A1)", false),
             ("SUM(Jan:Chart!A1)", "Chart", "SUM(Jan:Feb!A1)", false),
         ] {
             let d = drop_sheet(src, &tabs, name, &[]).unwrap();
