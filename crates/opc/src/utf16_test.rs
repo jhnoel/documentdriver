@@ -154,3 +154,30 @@ fn limits() {
     let err = p.part("deep.xml").unwrap().tree().err().unwrap();
     assert!(err.to_string().contains("512"), "{err}");
 }
+
+/// A part read and forgotten in each turn (reset_reads) counts its stored
+/// bytes and its text once in each, however often the turn reads it before
+/// it forgets it; one that is kept counts neither again.
+#[test]
+fn turns() {
+    let long = in_utf16(&format!("<a>{}</a>", "€".repeat(100))); // 216 bytes, 307 as UTF-8
+    let path = temp_file("turns.pptx", &plain_zip(&[("long.xml", &long, DEFLATE)]));
+    let l = Limits {
+        max_total_size: 523,
+        ..Limits::default()
+    };
+    for (forget, later) in [(true, 523), (false, 0)] {
+        let p = open_limits(&path, l);
+        let pt = p.part("long.xml").unwrap();
+        let mark = p.mark_reads();
+        for turn in 0..3 {
+            for _ in 0..2 {
+                let text = pt.original_string().unwrap().unwrap();
+                assert_eq!(text.len(), 307, "turn {turn}");
+            }
+            assert!(!forget || pt.forget(), "turn {turn}");
+            let want = if turn == 0 { 523 } else { later };
+            assert_eq!(p.reset_reads(mark), want, "forget {forget}, turn {turn}");
+        }
+    }
+}

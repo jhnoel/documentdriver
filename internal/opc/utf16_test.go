@@ -213,3 +213,37 @@ func TestUTF16Limits(t *testing.T) {
 		t.Errorf("a tree deeper than the limit: %v", err)
 	}
 }
+
+// TestUTF16Turns checks that a part read and forgotten in each turn
+// (MarkReads) counts its stored bytes and its text once in each, however
+// often the turn reads it before it forgets it, and that one that is kept
+// counts neither again.
+func TestUTF16Turns(t *testing.T) {
+	long := inUTF16("<a>" + strings.Repeat("€", 100) + "</a>") // 216 bytes, 307 as UTF-8
+	path := buildZip(t, zipMember{"long.xml", long, zip.Deflate})
+	for _, tc := range []struct {
+		forget bool
+		later  int64
+	}{{true, 523}, {false, 0}} {
+		p := openLimits(t, path, Limits{MaxTotalSize: 523})
+		pt := mustPart(t, p, "long.xml")
+		reset := p.MarkReads()
+		for turn := range 3 {
+			for range 2 {
+				if s, ok, err := pt.OriginalString(); err != nil || !ok || len(s) != 307 {
+					t.Fatalf("turn %d: OriginalString = %d bytes, %v, %v", turn, len(s), ok, err)
+				}
+			}
+			if tc.forget && !pt.Forget() {
+				t.Fatalf("turn %d: the part is not forgotten", turn)
+			}
+			want := tc.later
+			if turn == 0 {
+				want = 523
+			}
+			if n := reset(); n != want {
+				t.Errorf("forget %v, turn %d: %d bytes counted, want %d", tc.forget, turn, n, want)
+			}
+		}
+	}
+}
