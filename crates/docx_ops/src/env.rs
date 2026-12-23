@@ -30,9 +30,21 @@ pub struct Env {
     /// operation deleted because its delete field listed them
     /// (docs/contract.md, section 7), for the result's deleted.
     pub deleted: RefCell<Vec<String>>,
+    /// Hazards are what the operation lost of the document that read does
+    /// not show and its plan did not ask for, for the edit result.
+    pub hazards: RefCell<Vec<Hazard>>,
     /// Created are the addresses of what the operation created, in order:
     /// the plan's `as` names them (one, or a group of several).
     pub created: RefCell<Vec<String>>,
+}
+
+/// Hazard is a loss an operation reports: its kind, the part it is in and
+/// what was lost.
+#[derive(Clone, Debug)]
+pub struct Hazard {
+    pub kind: String,
+    pub id: String,
+    pub detail: String,
 }
 
 /// Rejection is an operation refusing its input: a contract error code

@@ -42,7 +42,8 @@ func joinedRuns(content string) string {
 
 // TestDirectionIsKept: a run's w:rtl goes to the text that takes its
 // place, and text in w:bdo or w:dir is rewritten inside it, by
-// paragraph.replace and text.replace, directly and as a tracked change
+// paragraph.replace and text.replace, and so is text text.insert places
+// beside it, directly and as a tracked change
 // accepted; rejected, the paragraph is as it was. New text for text
 // inside and outside a wrapper in one piece is refused.
 func TestDirectionIsKept(t *testing.T) {
@@ -57,6 +58,13 @@ func TestDirectionIsKept(t *testing.T) {
 	text := func(sel, with string) string {
 		return `{"op":"text.replace","at":"0000000A","select":"` + sel + `","with":"` + with + `"}`
 	}
+	insert := func(position, sel, with string) string {
+		if sel != "" {
+			sel = `"select":"` + sel + `",`
+		}
+		return `{"op":"text.insert","at":"0000000A",` + sel + `"position":"` + position + `","with":"` + with + `"}`
+	}
+	linked := `<w:hyperlink w:anchor="x">` + bdo("one") + `</w:hyperlink>`
 	hebrew := run(rtl, "שלום עולם")
 	mixed := run("", "one ") + run(boldRTL, "שלום") + run("", " two")
 	paragraph := func(content string) string { return `<w:p w14:paraId="0000000A">` + content + `</w:p>` }
@@ -73,6 +81,12 @@ func TestDirectionIsKept(t *testing.T) {
 		{"bdo, a word in it", part("one two"), html("a one three z"), part("one three")},
 		{"bdo, all its text", part("one two"), text("one two", "new"), part("new")},
 		{"bdo, its text grown", part("one"), text("one", "one two"), part("one two")},
+		{"inserted after bdo's text", part("one"), insert("after", "one", " two"), part("one two")},
+		{"inserted before bdo's text", part("one"), insert("before", "one", "two "), part("two one")},
+		{"inserted after the text before bdo", part("one"), insert("after", "a ", "b "), run("", "a b ") + bdo("one") + run("", " z")},
+		{"inserted at the end, in dir", dir("one"), insert("after", "", " two"), dir("one two")},
+		{"inserted at the start, in bdo", bdo("one"), insert("before", "", "two "), bdo("two one")},
+		{"inserted beside bdo in a link", linked, insert("after", "one", " two"), linked + run("", " two")},
 		{"bdo and text around it", part("one"), html("new"), ""},
 		{"bdo and text before it", part("one"), text("a one", "new"), ""},
 	} {
@@ -102,6 +116,41 @@ func TestDirectionIsKept(t *testing.T) {
 			}
 			if got := joinedRuns(mainXML(t, out)); !strings.Contains(got, joinedRuns(paragraph(c.want))) {
 				t.Errorf("%s %s: %s", c.name, mode, got)
+			}
+		}
+	}
+}
+
+// TestHeaderReportsLostDirection: header.set with another number of
+// paragraphs than the header has writes it anew, and reports the text
+// direction the new text lacks as a new hazard, in both modes; a header
+// that pairs with the html keeps its direction, and one without any
+// reports nothing.
+func TestHeaderReportsLostDirection(t *testing.T) {
+	const bidi = `<w:p><w:pPr><w:bidi/></w:pPr>`
+	directed := bidi + directionRun("<w:rtl/>", "one") + `</w:p><w:p>` + directionRun("", "two") + `</w:p><w:p><w:bdo w:val="rtl">` + directionRun("", "three") + `</w:bdo></w:p>`
+	for _, c := range []struct{ name, header, html, want string }{
+		{"another number", directed, "<p>one</p><p>two</p>", "paragraph 1 (w:bidi, w:rtl), paragraph 3 (w:bdo)"},
+		{"the same number", directed, "<p>one</p><p>two</p><p>new</p>", ""},
+		{"no direction", `<w:p>` + directionRun("", "one") + `</w:p>`, "<p>one</p><p>two</p>", ""},
+		{"deleted text", `<w:p>` + directionRun("", "one") + `<w:del w:id="9" w:author="Z" w:date="2020-01-01T00:00:00Z"><w:r><w:rPr><w:rtl/></w:rPr><w:delText>x</w:delText></w:r></w:del></w:p>`, "<p>one</p><p>two</p>", ""},
+	} {
+		src := headerDoc(t, "default", c.header, "")
+		for _, mode := range []string{laws.Direct, laws.Track} {
+			r, err := runText(src, opsText(t, src, mode, `[{"op":"header.set","at":"section:1","html":"`+c.html+`"}]`), Options{View: viewOpt})
+			if err != nil || r.Outcome != Previewed {
+				t.Errorf("%s %s: %+v, %v", c.name, mode, r, err)
+				continue
+			}
+			var got []string
+			for _, h := range r.Hazards {
+				if h.Kind != "lost-direction" || !h.New || h.ID != "/word/header1.xml" {
+					t.Errorf("%s %s: hazard %+v", c.name, mode, h)
+				}
+				got = append(got, h.Detail)
+			}
+			if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || !strings.HasSuffix(got[0], ": "+c.want)) {
+				t.Errorf("%s %s: hazards %q, want %q", c.name, mode, got, c.want)
 			}
 		}
 	}

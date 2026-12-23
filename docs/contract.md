@@ -2139,7 +2139,7 @@ part name. An empty list means the output is complete.
 | `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them |
 | `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_speaker_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
 | `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name |
-| `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
+| `hazards` | places where the document now contradicts itself, or lost what `read` does not show (docx `lost-direction`); `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it |
 | `unchanged` | docx: what the plan left as it was, counted: `{"paragraphs", "tables", "sections", "comments", "parts"}`. A paragraph counts when its XML is the same apart from its address (`w14:paraId`, `w14:textId`), which the tool writes on every paragraph that has none the first time it saves a document, so a paragraph that only gained its address is not in `changed`; a table, section or comment thread counts when `read` shows it the same; a part when its bytes are the same. Every unit and part of the output that is not in `changed` or `parts` is counted here, on a dry run too: before printing, the tool compares every part of the output with the input and refuses with `internal` a plan whose output differs in a part `parts` does not list |
 
@@ -2265,12 +2265,17 @@ Hazard kinds:
   insets that fill the box are valid DrawingML, and the tool reports,
   it does not refuse.
 - **docx**: the findings of the integrity check, which is the same
-  check that guards a save (§10); there is no second detector. `kind` is
+  check that guards a save (§10). `kind` is
   the finding's class (`schema`, `xml`, `integrity` or `package`), `id` the part or the
   nearest address, `detail` the finding. Because a plan that would add a
   finding is refused (`invalid_output`), docx hazards are pre-existing
-  ones on the parts the plan touched, and `new` is false. More kinds may
-  be added later (§11).
+  ones on the parts the plan touched, and `new` is false. And
+  `lost-direction`: `header.set` or `footer.set` wrote the story anew,
+  because its html does not pair with its paragraphs one by one (it has
+  another number of them, say), and text direction `read` does not show
+  (`w:bidi`, `w:rtl`, `w:bdo`, `w:dir`) is not in the new text; `id` is
+  the part, `detail` names the paragraphs, and `new` is true. More kinds
+  may be added later (§11).
 - **xlsx**: `stale-values` (cached values may be out of date: the save
   asked Excel to recalculate, §9; `new` is true on the plan that first
   set the request), `ref-error` (a delete turned a reference into
@@ -2913,9 +2918,12 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
 - Text in a direction of its own (`w:bdo`, `w:dir`), which `read` does
   not show, keeps it when rewritten: the new text goes inside, and so
   does text `paragraph.replace` or `text.replace` adds right after it
-  (or right before it, at the start). New text that would replace text
+  (or right before it, at the start), and text `text.insert` places
+  beside it. New text that would replace text
   inside and outside one in a single piece is refused with
   `operation_failed` at `html` or `select`; change each side by itself.
+  A header or footer written anew reports direction it lost
+  (`lost-direction`, §4).
 - A line break rides in the run of the text before it; one that starts
   a run takes the formatting around it, so a paragraph that is one
   formatted break (read shows its formatting on the `<p>`) keeps it,

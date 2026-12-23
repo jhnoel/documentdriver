@@ -176,7 +176,8 @@ pub struct ApplyResult {
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
     /// Hazards are the integrity findings on the parts the plan changed:
-    /// pre-existing, since a plan that adds one is refused.
+    /// pre-existing, since a plan that adds one is refused. Then what its
+    /// operations lost there (ops.Env.Hazards), in operation order.
     pub hazards: Vec<Hazard>,
     /// Snapshot is the package as the plan leaves it (None when the plan
     /// changed nothing): what a commit writes.
@@ -204,15 +205,18 @@ pub struct ApplyResult {
     pub paragraphs: i64,
 }
 
-/// Hazard is an integrity finding on a part the plan changed.
+/// Hazard is an integrity finding on a part the plan changed, or a loss an
+/// operation reported.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Hazard {
     /// Kind is the finding's class ("schema", "integrity", "xml",
-    /// "package"), ID the part, Detail the finding without its kind.
+    /// "package") or the operation's kind, ID the part, Detail the finding
+    /// without its kind.
     pub kind: String,
     pub id: String,
     pub detail: String,
-    /// New is always false: a plan that adds a finding is refused.
+    /// New is false for a finding (a plan that adds one is refused), true
+    /// for a loss.
     pub new: bool,
 }
 
@@ -480,6 +484,8 @@ fn fold_operations(
     // boundaries they removed, in operation order; inputRemoved keeps
     // those deleted lists.
     let mut removed = Vec::new();
+    // lost are the losses the operations reported, in operation order.
+    let mut lost = Vec::new();
     let mut changed_by: BTreeMap<String, i64> = BTreeMap::new();
     let oplog = docx_integrity::new_op_log();
     for (i, op) in p.ops.iter_mut().enumerate() {
@@ -555,6 +561,7 @@ fn fold_operations(
         rep.ops.push(entry);
         rep.completed = i + 1;
         removed.append(&mut env.deleted.borrow_mut());
+        lost.append(&mut env.hazards.borrow_mut());
         // The first operation to change each part, to name the operation
         // that introduced a nonconformity in it. The parts an earlier
         // operation changed are not compared again.
@@ -623,6 +630,14 @@ fn fold_operations(
         }
         .inspect_err(|err| gate_err = Some(err.clone()))?;
         f.hazards = hazards_in(&found, &changed);
+        // A story a later operation deleted lost nothing.
+        let there = lost.drain(..).filter(|h| ws.package().has(&h.id));
+        f.hazards.extend(there.map(|h| Hazard {
+            kind: h.kind,
+            id: h.id,
+            detail: h.detail,
+            new: true,
+        }));
         f.snapshot = Some(Rc::new(out.to_vec()));
         Ok(plan::new_result())
     });

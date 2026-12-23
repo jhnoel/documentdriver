@@ -1,6 +1,14 @@
 //! A rewrite keeps the text direction read does not show.
-use crate::laws_test::{main_xml, refusal, run_plan, settle_file, write_docx};
+use crate::Options;
+use crate::laws_test::{main_xml, read_file, refusal, run_plan, run_text, settle_file, write_docx};
+use crate::section_header_test::header_doc;
 use laws::{DIRECT, TRACK};
+
+/// plan is a plan of ops on the document at src.
+fn plan(src: &str, mode: &str, ops: &str) -> String {
+    let base = docx_read::source_hash(&read_file(src));
+    format!(r#"{{"base":"{base}","author":"Ann","change_mode":"{mode}","ops":{ops}}}"#)
+}
 
 /// run is a run of text s with properties r_pr.
 fn run(r_pr: &str, s: &str) -> String {
@@ -37,7 +45,7 @@ fn joined(content: &str) -> String {
 
 /// Direction rows: a run's w:rtl goes to the text that takes its place,
 /// and text in w:bdo or w:dir is rewritten inside it, by paragraph.replace
-/// and text.replace, directly and as a tracked change accepted; rejected,
+/// and text.replace, and so is text text.insert places beside it, directly and as a tracked change accepted; rejected,
 /// the paragraph is as it was. New text for text inside and outside a
 /// wrapper in one piece is refused.
 #[test]
@@ -52,6 +60,20 @@ fn direction_is_kept() {
     let text = |select: &str, with: &str| {
         format!(r#"{{"op":"text.replace","at":"0000000A","select":"{select}","with":"{with}"}}"#)
     };
+    let insert = |position: &str, select: &str, with: &str| {
+        let select = if select.is_empty() {
+            String::new()
+        } else {
+            format!(r#""select":"{select}","#)
+        };
+        format!(
+            r#"{{"op":"text.insert","at":"0000000A",{select}"position":"{position}","with":"{with}"}}"#
+        )
+    };
+    let linked = format!(
+        r#"<w:hyperlink w:anchor="x">{}</w:hyperlink>"#,
+        bdo(&run("", "one"))
+    );
     let refused = String::new();
     for (name, content, op, want) in [
         ("rtl, new text", &hebrew, html("חדש"), run(RTL, "חדש")),
@@ -122,6 +144,42 @@ fn direction_is_kept() {
             part("one two"),
         ),
         (
+            "inserted after bdo's text",
+            &part("one"),
+            insert("after", "one", " two"),
+            part("one two"),
+        ),
+        (
+            "inserted before bdo's text",
+            &part("one"),
+            insert("before", "one", "two "),
+            part("two one"),
+        ),
+        (
+            "inserted after the text before bdo",
+            &part("one"),
+            insert("after", "a ", "b "),
+            run("", "a b ") + &bdo(&run("", "one")) + &run("", " z"),
+        ),
+        (
+            "inserted at the end, in dir",
+            &dir(&run("", "one")),
+            insert("after", "", " two"),
+            dir(&run("", "one two")),
+        ),
+        (
+            "inserted at the start, in bdo",
+            &bdo(&run("", "one")),
+            insert("before", "", "two "),
+            bdo(&run("", "two one")),
+        ),
+        (
+            "inserted beside bdo in a link",
+            &linked,
+            insert("after", "one", " two"),
+            linked.clone() + &run("", " two"),
+        ),
+        (
             "bdo and text around it",
             &part("one"),
             html("new"),
@@ -161,6 +219,56 @@ fn direction_is_kept() {
                 got.contains(&joined(&paragraph(&want))),
                 "{name} {mode}: {got}"
             );
+        }
+    }
+}
+
+/// header.set with another number of paragraphs than the header has
+/// writes it anew, and reports the text direction the new text lacks as a
+/// new hazard, in both modes; a header that pairs with the html keeps its
+/// direction, and one without any reports nothing.
+#[test]
+fn header_reports_lost_direction() {
+    let directed = format!(
+        r#"<w:p><w:pPr><w:bidi/></w:pPr>{}</w:p><w:p>{}</w:p><w:p><w:bdo w:val="rtl">{}</w:bdo></w:p>"#,
+        run("<w:rtl/>", "one"),
+        run("", "two"),
+        run("", "three")
+    );
+    let plain = format!("<w:p>{}</w:p>", run("", "one"));
+    let two = "<p>one</p><p>two</p>";
+    for (name, header, html, want) in [
+        (
+            "another number",
+            &directed,
+            two,
+            Some(": paragraph 1 (w:bidi, w:rtl), paragraph 3 (w:bdo)"),
+        ),
+        (
+            "the same number",
+            &directed,
+            "<p>one</p><p>two</p><p>new</p>",
+            None,
+        ),
+        ("no direction", &plain, two, None),
+    ] {
+        let (_files, src) = header_doc("default", header, "");
+        for mode in [DIRECT, TRACK] {
+            let ops = format!(r#"[{{"op":"header.set","at":"section:1","html":"{html}"}}]"#);
+            let r = run_text(&src, &plan(&src, mode, &ops), Options::default()).unwrap();
+            let got: Vec<_> = r
+                .hazards
+                .iter()
+                .map(|h| (h.kind.as_str(), h.id.as_str(), h.new))
+                .collect();
+            let hazard = ("lost-direction", "/word/header1.xml", true);
+            assert_eq!(got, vec![hazard; want.iter().len()], "{name} {mode}");
+            if let Some(want) = want {
+                assert!(
+                    r.hazards[0].detail.ends_with(want),
+                    "{name} {mode}: {got:?}"
+                );
+            }
         }
     }
 }

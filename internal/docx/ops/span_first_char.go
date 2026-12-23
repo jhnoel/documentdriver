@@ -79,14 +79,47 @@ func besideDirection(para *span.Para, a, s, e int) *tree.Node {
 	case a >= e:
 		return nil
 	}
+	return directionOf(leafAt(para, a))
+}
+
+// leafAt is the leaf of para that holds final-view character i, nil for
+// none.
+func leafAt(para *span.Para, i int) *tree.Node {
 	to := para.Offsets(model.Current)
-	if a >= len(to) {
+	if i < 0 || i >= len(to) {
 		return nil
 	}
 	for _, g := range para.Segs {
-		if g.Start <= to[a] && to[a] < g.End {
-			return directionOf(g.Leaf)
+		if g.Start <= to[i] && to[i] < g.End {
+			return g.Leaf
 		}
 	}
 	return nil
+}
+
+// anchorDirection is the direction wrapper that text.insert's text at
+// final-view character a of para, t's paragraph, goes into: the
+// innermost around the text it is placed beside (t.anchorAfter: the
+// character before a, else the one at a). A wrapper in a hyperlink, a
+// content control, another author's insertion or anything else the text
+// goes outside of at its edge does not count. Nil for none, or for a
+// target that is not text.insert's.
+func (env *Env) anchorDirection(t *textTarget, para *span.Para, a int) *tree.Node {
+	if !t.beside {
+		return nil
+	}
+	if t.anchorAfter {
+		a--
+	}
+	var c *tree.Node
+	for n := leafAt(para, a); n != nil && n != t.p; n = n.Parent() {
+		own := model.IsW(n, "ins") && model.AttrOr(n, "author") == env.Author
+		switch {
+		case c == nil && setsDirection(n):
+			c = n
+		case model.IsW(n, "hyperlink") || !own && !keepsIdentity(n):
+			c = nil
+		}
+	}
+	return c
 }

@@ -74,7 +74,44 @@ pub(crate) fn beside_direction(para: &docx_span::Para, a: i64, s: i64, e: i64) -
         _ if a >= e => return None,
         _ => a,
     };
-    let at = para.offset(docx_model::View::Current, a)?;
+    direction_of(leaf_at(para, a))
+}
+
+/// leafAt is the leaf of para that holds final-view character i, None for
+/// none.
+fn leaf_at(para: &docx_span::Para, i: i64) -> Option<Node> {
+    let at = para.offset(docx_model::View::Current, i)?;
     let seg = para.segs.iter().find(|g| g.start <= at && at < g.end)?;
-    direction_of(seg.leaf)
+    Some(seg.leaf)
+}
+
+impl Env {
+    /// anchorDirection is the direction wrapper that text.insert's text at
+    /// final-view character a of para, t's paragraph, goes into: the
+    /// innermost around the text it is placed beside (t.anchorAfter: the
+    /// character before a, else the one at a). A wrapper in a hyperlink, a
+    /// content control, another author's insertion or anything else the text
+    /// goes outside of at its edge does not count. None for none, or for a
+    /// target that is not text.insert's.
+    pub(crate) fn anchor_direction(
+        &self,
+        t: &TextTarget,
+        para: &docx_span::Para,
+        a: i64,
+    ) -> Option<Node> {
+        if !t.beside {
+            return None;
+        }
+        let mut c = None;
+        let leaf = leaf_at(para, a - i64::from(t.anchor_after));
+        for n in std::iter::successors(leaf, |n| n.parent()).take_while(|n| *n != t.p) {
+            let own = docx_model::is_w(n, "ins") && docx_model::attr_or(n, "author") == self.author;
+            if c.is_none() && sets_direction(n) {
+                c = Some(n);
+            } else if docx_model::is_w(n, "hyperlink") || !own && !keeps_identity(n) {
+                c = None;
+            }
+        }
+        c
+    }
 }
