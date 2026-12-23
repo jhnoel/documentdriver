@@ -1,5 +1,6 @@
 use docx_model::LeafKind;
 use ooxml_tree::Node;
+use std::collections::HashMap;
 
 // Complex fields: the runs from a begin w:fldChar over the instruction,
 // a separate w:fldChar and the result to an end w:fldChar. An update
@@ -66,50 +67,74 @@ fn shows_nothing(n: Node) -> bool {
 }
 
 /// fieldGap is what encloses a point between two elements of a paragraph:
-/// the begin marks of the fields open there, innermost last; how many
-/// fields begun in an earlier paragraph end after it; and whether it lies
-/// in the instruction of one of them.
-#[derive(Default)]
+/// the begin mark of the innermost field open there, which stands for the
+/// ones around it too; how many fields begun in an earlier paragraph end
+/// after it; and whether it lies in the instruction of one of them.
+#[derive(Clone, Copy, Default)]
 struct FieldGap {
-    open: Vec<Node>,
+    open: Option<Node>,
     late: i64,
     instruction: bool,
 }
 
 impl FieldGap {
-    /// equal reports whether self and b lie in the same fields.
-    fn equal(&self, b: &FieldGap) -> bool {
-        self.late == b.late && self.open == b.open
+    /// sameFields returns what two points in the same fields share.
+    fn same_fields(&self) -> (Option<Node>, i64) {
+        (self.open, self.late)
     }
 }
 
-/// gapBeside returns what encloses the point of paragraph p just after
-/// (after) or just before n.
-fn gap_beside(p: Node, n: Node, after: bool) -> FieldGap {
-    let mut gap = FieldGap::default();
+/// gapsBeside returns what encloses the points of paragraph p just after
+/// (after) or just before each of nodes, in one walk of p.
+fn gaps_beside(p: Node, nodes: &[Node], after: bool) -> HashMap<Node, FieldGap> {
+    let mut gaps: HashMap<Node, FieldGap> =
+        nodes.iter().map(|&n| (n, FieldGap::default())).collect();
+    // For each point passed, the marks before it of fields begun in an
+    // earlier paragraph: ends and separates.
+    let mut passed: HashMap<Node, (i64, i64)> = HashMap::new();
+    let (mut ends, mut separates) = (0, 0);
     // The open fields: the begin mark, and whether the result has begun.
     let mut stack: Vec<(Node, bool)> = Vec::new();
-    let mut passed = false;
+    let mut instructions = 0; // the open fields whose result has not begun
     field_walk(p, &mut |c, entering| {
-        if c == n && entering != after {
-            gap.open = stack.iter().map(|f| f.0).collect();
-            gap.instruction = stack.iter().any(|f| !f.1);
-            passed = true;
+        if entering != after
+            && let Some(gap) = gaps.get_mut(&c)
+        {
+            gap.open = stack.last().map(|f| f.0);
+            gap.instruction = instructions > 0;
+            passed.insert(c, (ends, separates));
         }
         if !entering || !docx_model::is_w(c, "fldChar") {
             return;
         }
         match &*docx_model::attr_or(c, "fldCharType") {
-            "begin" => stack.push((c, false)),
+            "begin" => {
+                stack.push((c, false));
+                instructions += 1;
+            }
             "separate" => match stack.last_mut() {
-                Some(f) => f.1 = true,
-                None => gap.instruction |= passed,
+                Some((_, result)) if !*result => {
+                    *result = true;
+                    instructions -= 1;
+                }
+                Some(_) => {}
+                None => separates += 1,
             },
-            "end" if stack.pop().is_none() && passed => gap.late += 1,
+            "end" => match stack.pop() {
+                Some((_, false)) => instructions -= 1,
+                Some(_) => {}
+                None => ends += 1,
+            },
             _ => {}
         }
     });
-    gap
+    for (n, (ends_before, separates_before)) in passed {
+        if let Some(gap) = gaps.get_mut(&n) {
+            gap.late = ends - ends_before;
+            gap.instruction |= separates > separates_before;
+        }
+    }
+    gaps
 }
 
 /// outOfFields returns the siblings of n in paragraph p that end (after) or
@@ -147,9 +172,13 @@ fn out_of_fields(p: Node, n: Node, after: bool) -> Vec<Node> {
         if stopped {
             break;
         }
-        if wanted && !gap_beside(p, s, after).instruction {
+        if wanted {
             out.push(s);
         }
+    }
+    if !out.is_empty() {
+        let gaps = gaps_beside(p, &out, after);
+        out.retain(|s| !gaps[s].instruction);
     }
     out
 }
@@ -172,12 +201,12 @@ pub(crate) fn range_edges(p: Node, first: Node, last: Node) -> (Node, Node) {
     if starts.len() + ends.len() == 2 {
         return (first, last);
     }
-    for &s in starts.iter().rev() {
-        let inside = gap_beside(p, s, false);
-        for &e in ends.iter().rev() {
-            if inside.equal(&gap_beside(p, e, true)) {
-                return (s, e);
-            }
+    let gaps = gaps_beside(p, &ends, true);
+    let outermost: HashMap<_, Node> = ends.iter().map(|e| (gaps[e].same_fields(), *e)).collect();
+    let gaps = gaps_beside(p, &starts, false);
+    for s in starts.iter().rev() {
+        if let Some(&e) = outermost.get(&gaps[s].same_fields()) {
+            return (*s, e);
         }
     }
     (first, last)

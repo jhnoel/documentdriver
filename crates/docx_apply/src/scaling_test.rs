@@ -659,3 +659,29 @@ fn link_targets() {
         |i| format!(r#"<a href="https://example.com/{i}">link</a>"#),
     );
 }
+
+/// The edges of n fields that end together are found in one walk of the
+/// paragraph, not one for each field or each pair of edges.
+#[test]
+fn nested_fields() {
+    let mark = |kind: &str| format!(r#"<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>"#);
+    for (name, op) in [
+        (
+            "docx apply text.insert after n nested fields",
+            r#"{"op":"text.insert","at":"00000001","select":"res","position":"after","with":"Z"}"#,
+        ),
+        (
+            "docx apply comment.add on n nested fields",
+            r#"{"op":"comment.add","at":"00000001","select":"res","text":"c"}"#,
+        ),
+    ] {
+        check("nested_fields", name, &|n| {
+            let body = format!(
+                r#"<w:p w14:paraId="00000001">{}<w:r><w:t>res</w:t></w:r>{}<w:r><w:t>tail</w:t></w:r></w:p>"#,
+                (mark("begin") + &mark("separate")).repeat(n),
+                mark("end").repeat(n)
+            );
+            applying(docx(&[W, W14, IGNORABLE].concat(), &body), TRACK, op, "")
+        });
+    }
+}
