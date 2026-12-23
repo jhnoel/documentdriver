@@ -115,8 +115,14 @@ fn field_plans() {
     .unwrap();
     assert_eq!(
         done.result.deleted,
-        ["slide1/s5/row:1", two, "slide1/s5/row:1/cell:2/field:1"]
+        [two, "slide1/s5/row:1", "slide1/s5/row:1/cell:2/field:1"]
     );
     let left = format!(r#"<p lang="en-US">Page {}</p>"#, placeholder(one, "1"));
     assert_eq!(html_of(&out, "slide1/s3"), left);
+    // A field removed from a copy the plan made was never the input's.
+    let copy = op("slide.duplicate", "slide1", &[("as", "c".into())]);
+    let on_copy = |s: &str| s.replace("slide1/s3", "$c/s3");
+    let cut = on_copy(&set(&number, &[one]));
+    let done = run_ops(&src, &out, &[copy, cut], &Options::default()).unwrap();
+    assert!(done.result.deleted.is_empty(), "{:?}", done.result.deleted);
 }

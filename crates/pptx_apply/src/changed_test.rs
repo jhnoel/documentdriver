@@ -57,7 +57,7 @@ fn objects_of_new_slides() {
     let title = r#"{"op":"text.set","at":"$c/s2","html":"New"}"#;
     let again = r#"{"op":"object.move","at":"$c/s2","dx":5,"dy":0}"#;
     let (changed, _) = ids(&[copy, title, again]);
-    assert_eq!(slide(&changed), ["slide5/s2", "slide5"]);
+    assert_eq!(slide(&changed), ["slide5", "slide5/s2"]);
     // An edit that changes nothing makes no entry.
     let still = r#"{"op":"object.move","at":"$c/s2","dx":0,"dy":0}"#;
     assert_eq!(slide(&ids(&[copy, still]).0), ["slide5"]);
@@ -79,6 +79,33 @@ fn objects_of_new_slides() {
     assert!(slide(&changed).is_empty() && deleted.is_empty());
 }
 
+/// Both lists are in document order, whatever order the plan works in: the
+/// deck, then each slide before its objects.
+#[test]
+fn document_order() {
+    let props = r#"{"op":"document.set_properties","title":"T"}"#;
+    let last = r#"{"op":"object.move","at":"slide3/s2","dx":5,"dy":0}"#;
+    let first = r#"{"op":"object.move","at":"slide1/s2","dx":5,"dy":0}"#;
+    let copy = r#"{"op":"slide.duplicate","at":"slide1","as":"c"}"#;
+    let title = r#"{"op":"text.set","at":"$c/s2","html":"New"}"#;
+    let changed = ids(&[last, copy, title, first, props]).0;
+    let place = |id: &str| changed.iter().position(|c| c == id).unwrap();
+    let order = [
+        "document",
+        "slide1/s2",
+        "slide5",
+        "slide5/s2",
+        "slide3",
+        "slide3/s2",
+    ];
+    assert!(order.map(place).is_sorted(), "{changed:?}");
+    let object = r#"{"op":"object.delete","at":"slide3/s2"}"#;
+    let slide = r#"{"op":"slide.delete","at":"slide2"}"#;
+    let other = r#"{"op":"object.delete","at":"slide1/s2"}"#;
+    let deleted = ids(&[object, slide, other]).1;
+    assert_eq!(deleted, ["slide1/s2", "slide2", "slide3/s2"]);
+}
+
 /// Deleted rows and columns are listed by their numbers in the input,
 /// however the plan moved them, and one the plan inserted is not.
 #[test]
@@ -98,7 +125,7 @@ fn deleted_table_lines() {
     let column = r#"{"op":"column.delete","at":"slide1/s3/column:2"}"#;
     assert_eq!(
         run(&[second, column]),
-        ["slide1/s3/row:2", "slide1/s3/column:2"]
+        ["slide1/s3/column:2", "slide1/s3/row:2"]
     );
     assert!(run(&[insert, first]).is_empty());
     assert_eq!(run(&[insert, second]), ["slide1/s3/row:1"]);

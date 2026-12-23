@@ -266,7 +266,7 @@ fn set_properties() {
     let changed: Vec<&str> = done.changed.iter().map(|c| c.as_str()).collect();
     assert_eq!(changed.len(), 2);
     assert_eq!(
-        changed[1],
+        changed[0],
         r#"{"id":"document","properties":{"title":"Second"}}"#
     );
 }

@@ -341,6 +341,12 @@ pub(crate) fn result(
     // cell_eqs are the equations of the table cells row and column
     // deletes removed.
     let mut cell_eqs = Vec::new();
+    let held = tx.deleted_held();
+    // objects are the changed entries of the objects of each slide.
+    let mut objects: BTreeMap<String, Vec<RawMessage>> = BTreeMap::new();
+    // places are the paint positions, by address, of the input's objects on
+    // the slides the plan deleted something of.
+    let mut places: BTreeMap<String, i64> = BTreeMap::new();
     // present holds the object ids of every slide read after the plan,
     // by slide: an alias to an object a later operation deleted leaves
     // aliases, as one on a deleted slide does.
@@ -375,7 +381,7 @@ pub(crate) fn result(
             &post,
             &p.units,
             opt,
-            &mut res.changed,
+            objects.entry(slide_key(slide)).or_default(),
         )?
         .1
         {
@@ -394,13 +400,20 @@ pub(crate) fn result(
         let post = out.read_slide(&slide)?;
         let pre_objects = get(&pre.objects);
         let after = object_ids(&post);
-        let (was, is) = changes(&pre, &post, &p.units, opt, &mut res.changed)?;
+        let (was, is) = changes(
+            &pre,
+            &post,
+            &p.units,
+            opt,
+            objects.entry(key.clone()).or_default(),
+        )?;
         for b in was {
             hz_pre.extend(inset_hazards(&pre.name, &b));
         }
         for o in is {
             hz_post.extend(inset_hazards(&post.name, &o));
         }
+        let had = res.deleted.len() + cell_eqs.len();
         for o in &pre_objects {
             if after.contains(&o.id) {
                 res.deleted.extend(deleted_table_lines(tx, &pre, o));
@@ -408,6 +421,10 @@ pub(crate) fn result(
             } else {
                 res.deleted.push(format!("{}/{}", pre.name, o.id));
             }
+        }
+        if !held.is_empty() || had < res.deleted.len() + cell_eqs.len() {
+            let address = |o: &Rc<Object>| lower(&format!("{}/{}", pre.name, o.id));
+            places.extend(pre_objects.iter().map(address).zip(0..));
         }
         present.insert(key, after);
         hz_pre.extend(hazards(&pre));
@@ -437,30 +454,79 @@ pub(crate) fn result(
             .filter(|s| !made.contains(&lower(s)))
             .cloned(),
     );
-    // Each equation address is listed once.
-    let mut listed = BTreeSet::new();
-    res.deleted.extend(
-        tx.deleted_held()
-            .into_iter()
-            .chain(cell_eqs)
-            .filter(|e| listed.insert(e.clone())),
-    );
+    // An equation or field of a slide that went is not listed: the slide is.
+    let slide_of = |at: &str| lower(at.split('/').next().unwrap_or_default());
+    res.deleted
+        .extend(held.into_iter().filter(|e| !gone.contains(&slide_of(e))));
+    res.deleted.extend(cell_eqs);
+    if !res.deleted.is_empty() {
+        res.deleted = deleted_in_order(&indexed(in_)?.2, &places, res.deleted);
+    }
     let restructured = !tx.moved_slides().is_empty() || !deleted_slides.is_empty() || created_any;
-    res.changed.extend(slide_changes(
-        in_,
-        out,
-        restructured,
-        &tx.noted_slides(),
-        &created,
-        opt,
-    )?);
+    let slides = slide_changes(in_, out, restructured, &tx.noted_slides(), &created, opt)?;
     if tx.set_properties() {
         res.changed.extend(document_change(in_, out, opt)?);
     }
+    objects.retain(|_, entries| !entries.is_empty());
+    res.changed.extend(changed_in_order(out, slides, objects)?);
     Ok(ApplyResult {
         units: p.units.clone(),
         result: res,
     })
+}
+
+/// changed_in_order returns the changed entries of slides and, by slide, of
+/// objects in document order: slide by slide as the deck out shows them,
+/// each slide before its objects.
+fn changed_in_order(
+    out: &DeckFile,
+    slides: Vec<(String, RawMessage)>,
+    mut objects: BTreeMap<String, Vec<RawMessage>>,
+) -> Result<Vec<RawMessage>> {
+    if slides.is_empty() && objects.len() < 2 {
+        return Ok(objects.into_values().flatten().collect());
+    }
+    let mut slides: BTreeMap<String, RawMessage> = slides.into_iter().collect();
+    let mut res = Vec::new();
+    for part in &indexed(out)?.1.slides {
+        let k = lower(&short_name(part));
+        res.extend(slides.remove(&k));
+        res.extend(objects.remove(&k).into_iter().flatten());
+    }
+    Ok(res)
+}
+
+/// deleted_in_order returns the deleted addresses in the input's document
+/// order, each once and a container before what it holds: slides gives the
+/// index of each slide, places the paint position of each object. An address
+/// the input lacks is left out: the plan made what it names.
+fn deleted_in_order(
+    slides: &BTreeMap<String, usize>,
+    places: &BTreeMap<String, i64>,
+    deleted: Vec<String>,
+) -> Vec<String> {
+    let place = |at: &str| -> Option<Vec<(u8, i64)>> {
+        let mut parts = at.split('/');
+        let slide = lower(parts.next()?);
+        let mut key = vec![(0, i64::try_from(*slides.get(&slide)?).ok()?)];
+        for part in parts {
+            key.push(match part.split_once(':') {
+                // An object, which no other object's address begins with.
+                None => (6, *places.get(&format!("{slide}/{}", lower(part)))?),
+                Some((kind, n)) => {
+                    let kinds = ["column", "equation", "field", "row", "cell"];
+                    let rank = (1..).zip(kinds).find(|(_, k)| *k == kind)?.0;
+                    (rank, n.parse().ok()?)
+                }
+            });
+        }
+        Some(key)
+    };
+    let placed: BTreeMap<Vec<(u8, i64)>, String> = deleted
+        .into_iter()
+        .filter_map(|at| Some((place(&at)?, at)))
+        .collect();
+    placed.into_values().collect()
 }
 
 /// changes adds to changed the entry of each object of post that is not in
@@ -553,7 +619,7 @@ fn indexed(src: &DeckFile) -> Result<Indexed> {
 /// wrote whose notes read differently, and of the slides slide.duplicate
 /// or slide.add created, in the output's order, each once: as `pptx read`
 /// lists it ({index, slide, part, title, objects, speaker_notes}), or its address
-/// with ChangedIDs.
+/// with ChangedIDs. Each comes with its address in lower case.
 pub(crate) fn slide_changes(
     in_: &DeckFile,
     out: &DeckFile,
@@ -561,7 +627,7 @@ pub(crate) fn slide_changes(
     noted: &[String],
     created: &[String],
     opt: &Options,
-) -> Result<Vec<RawMessage>> {
+) -> Result<Vec<(String, RawMessage)>> {
     let mut res = Vec::new();
     if !restructured && noted.is_empty() && created.is_empty() {
         return Ok(res);
@@ -580,7 +646,7 @@ pub(crate) fn slide_changes(
         if !changed {
             continue;
         }
-        res.push(RawMessage(if opt.changed_ids {
+        let entry = if opt.changed_ids {
             cli::marshal(&short_name(part))?
         } else {
             // A slide the reader cannot read moved: what can be
@@ -593,7 +659,8 @@ pub(crate) fn slide_changes(
                 ..Default::default()
             });
             pptx_view::slide_entry_json(i as i64 + 1, &info)?
-        }));
+        };
+        res.push((k, RawMessage(entry)));
     }
     Ok(res)
 }

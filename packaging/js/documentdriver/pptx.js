@@ -107,9 +107,10 @@ new_base is base.
 
 result: format, base, units, new_base (not on a dry run), dry_run, aliases (of
 what still exists), changed (each object the plan made or changed; each slide
-added, copied or moved, or whose notes changed; document, with the properties
-that changed), deleted (objects, rows and columns, slides, equations and
-fields), hazards, parts and unchanged (how many parts are as they were).
+added, copied or moved, or whose notes changed, before its objects; first
+document, with the properties that changed), deleted (slides, objects, rows,
+columns, equations, fields; both lists in document order), hazards, parts and
+unchanged (how many parts are as they were).
 
 A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
 causes and a "detail" to read, whose wording may change. at is an address, a

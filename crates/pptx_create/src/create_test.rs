@@ -33,10 +33,10 @@ fn a_plan_makes_exactly_its_slides() {
     assert_eq!(res.saved, opt.out);
     assert_eq!(res.new_base, pptx_apply::hash_file(&opt.out).unwrap());
     assert_eq!(res.aliases["b"], "slide2");
-    // The title the plan wrote, then each slide.
+    // Each slide, the first with the title the plan wrote.
     let ids = [
-        r#"{"id":"slide1/s2","#,
         r#"{"id":"slide1","#,
+        r#"{"id":"slide1/s2","#,
         r#"{"id":"slide2","#,
     ];
     assert_eq!(res.changed.len(), ids.len());

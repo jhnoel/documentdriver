@@ -19,6 +19,20 @@
   },
   "changed": [
     {
+      "id": "document",
+      "properties": {
+        "title": "All layouts"
+      }
+    },
+    {
+      "id": "slide1",
+      "index": 1,
+      "part": "/ppt/slides/slide1.xml",
+      "title": "Cover",
+      "objects": 2,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
       "id": "slide1/s2",
       "kind": "shape",
       "name": "Title 1",
@@ -50,6 +64,14 @@
       ],
       "html": "<p>Subtitle</p>",
       "text": "Subtitle"
+    },
+    {
+      "id": "slide2",
+      "index": 2,
+      "part": "/ppt/slides/slide2.xml",
+      "title": "Bullets",
+      "objects": 2,
+      "speaker_notes": "<p>Notes</p>"
     },
     {
       "id": "slide2/s2",
@@ -84,6 +106,14 @@
       "text": "One\nTwo\nThree\nFour\nFive"
     },
     {
+      "id": "slide3",
+      "index": 3,
+      "part": "/ppt/slides/slide3.xml",
+      "title": "Section",
+      "objects": 2,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
       "id": "slide3/s2",
       "kind": "shape",
       "name": "Title 1",
@@ -115,6 +145,14 @@
       ],
       "html": "<p>About it</p>",
       "text": "About it"
+    },
+    {
+      "id": "slide4",
+      "index": 4,
+      "part": "/ppt/slides/slide4.xml",
+      "title": "Two columns",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
     },
     {
       "id": "slide4/s2",
@@ -163,6 +201,14 @@
       ],
       "html": "<p>Right</p>",
       "text": "Right"
+    },
+    {
+      "id": "slide5",
+      "index": 5,
+      "part": "/ppt/slides/slide5.xml",
+      "title": "Comparison",
+      "objects": 5,
+      "speaker_notes": "<p>Notes</p>"
     },
     {
       "id": "slide5/s2",
@@ -247,6 +293,14 @@
       "text": "Fast"
     },
     {
+      "id": "slide6",
+      "index": 6,
+      "part": "/ppt/slides/slide6.xml",
+      "title": "Title only",
+      "objects": 1,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
       "id": "slide6/s2",
       "kind": "shape",
       "name": "Title 1",
@@ -261,6 +315,14 @@
       ],
       "html": "<p>Title only</p>",
       "text": "Title only"
+    },
+    {
+      "id": "slide7",
+      "index": 7,
+      "part": "/ppt/slides/slide7.xml",
+      "title": "",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
     },
     {
       "id": "slide7/s2",
@@ -334,6 +396,14 @@
       }
     },
     {
+      "id": "slide8",
+      "index": 8,
+      "part": "/ppt/slides/slide8.xml",
+      "title": "Content and caption",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
       "id": "slide8/s2",
       "kind": "shape",
       "name": "Title 1",
@@ -381,6 +451,14 @@
       ],
       "html": "<p>Caption</p>",
       "text": "Caption"
+    },
+    {
+      "id": "slide9",
+      "index": 9,
+      "part": "/ppt/slides/slide9.xml",
+      "title": "Picture",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
     },
     {
       "id": "slide9/s2",
@@ -434,84 +512,6 @@
           8,
           8
         ]
-      }
-    },
-    {
-      "id": "slide1",
-      "index": 1,
-      "part": "/ppt/slides/slide1.xml",
-      "title": "Cover",
-      "objects": 2,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide2",
-      "index": 2,
-      "part": "/ppt/slides/slide2.xml",
-      "title": "Bullets",
-      "objects": 2,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide3",
-      "index": 3,
-      "part": "/ppt/slides/slide3.xml",
-      "title": "Section",
-      "objects": 2,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide4",
-      "index": 4,
-      "part": "/ppt/slides/slide4.xml",
-      "title": "Two columns",
-      "objects": 3,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide5",
-      "index": 5,
-      "part": "/ppt/slides/slide5.xml",
-      "title": "Comparison",
-      "objects": 5,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide6",
-      "index": 6,
-      "part": "/ppt/slides/slide6.xml",
-      "title": "Title only",
-      "objects": 1,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide7",
-      "index": 7,
-      "part": "/ppt/slides/slide7.xml",
-      "title": "",
-      "objects": 3,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide8",
-      "index": 8,
-      "part": "/ppt/slides/slide8.xml",
-      "title": "Content and caption",
-      "objects": 3,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "slide9",
-      "index": 9,
-      "part": "/ppt/slides/slide9.xml",
-      "title": "Picture",
-      "objects": 3,
-      "speaker_notes": "<p>Notes</p>"
-    },
-    {
-      "id": "document",
-      "properties": {
-        "title": "All layouts"
       }
     }
   ],
