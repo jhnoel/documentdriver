@@ -98,3 +98,22 @@ func TestScalingPageRename(t *testing.T) {
 	laws.Scales(t, "vsdx page.rename", setup)
 	laws.TimeScales(t, "vsdx page.rename", setup)
 }
+
+// TestScalingManyPages checks that a plan that changes a shape on each of
+// many pages costs time and memory linear in the pages.
+func TestScalingManyPages(t *testing.T) {
+	setup := func(n int) (func() error, error) {
+		pages := n / 4
+		path := vsdxtest.GeneratedPages(t, pages, 4)
+		plan := &ops.Plan{}
+		for i := range pages {
+			plan.Ops = append(plan.Ops, &ops.TextSetSpec{At: vsd.ShapeID(vsd.PageID(uint32(i), 1), 1, 1), HTML: "new"})
+		}
+		return func() error {
+			_, err := Run(path, plan, Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+			return err
+		}, nil
+	}
+	laws.Scales(t, "vsdx many pages", setup)
+	laws.TimeScales(t, "vsdx many pages", setup)
+}

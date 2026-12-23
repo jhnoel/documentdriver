@@ -384,6 +384,38 @@ fn facts_and_digest_count_as_one_read() {
     want_limit(read_part(&q, "a.bin").map(drop), over);
 }
 
+/// reset_reads gives each unit the total limit of a package just opened:
+/// what was read before mark_reads still counts, and is still read, what was
+/// read since no longer does.
+#[test]
+fn reset_reads_counts_from_the_mark() {
+    let path = zip_file(&[
+        ("a.bin", &[b'a'; 60], DEFLATE),
+        ("b.bin", &[b'b'; 40], STORE),
+        ("c.bin", b"c", STORE),
+    ]);
+    let p = open_limits(
+        &path,
+        Limits {
+            max_total_size: 100,
+            ..Limits::default()
+        },
+    );
+    let sum = |name: &str| p.part(name).unwrap().digest().map(drop);
+    sum("c.bin").unwrap();
+    let mark = p.mark_reads();
+    for turn in 0..3 {
+        assert_eq!(p.reset_reads(mark) == 0, turn == 0, "turn {turn}");
+        sum("a.bin").unwrap();
+        sum("a.bin").unwrap();
+        sum("c.bin").unwrap();
+        want_limit(
+            sum("b.bin"),
+            "parts read decompress to more than 100 bytes in total",
+        );
+    }
+}
+
 /// A part that is damaged gives facts and digest the error reading it gives,
 /// and one that was edited its current bytes.
 #[test]

@@ -28,6 +28,7 @@ func inputDeleted(input []byte, base, units string, deleted []string) ([]string,
 	for _, e := range summary.Pages {
 		pages[e.ID] = true
 	}
+	var drawing *read.Pages
 	pageRead := map[string]*pageParts{}
 	listed := map[string]bool{}
 	for _, a := range deleted {
@@ -48,7 +49,13 @@ func inputDeleted(input []byte, base, units string, deleted []string) ([]string,
 		if addr.Kind != vsd.KindPage {
 			in, ok := pageRead[page]
 			if !ok {
-				in, err = readPageParts(input, base, page, units)
+				if drawing == nil {
+					if drawing, err = read.OpenPages(input); err != nil {
+						return nil, err
+					}
+					defer drawing.Close()
+				}
+				in, err = readPageParts(drawing, base, page, units)
 				if err != nil {
 					in = nil // unreadable: what was deleted from it is kept
 				}
@@ -88,9 +95,11 @@ func inputHas(in *pageParts, addr vsd.Address, a string) bool {
 // same name is not deleted (docs/contract.md §4: addresses that no
 // longer exist). Other addresses are kept as they are; an output page
 // that cannot be read keeps its layer addresses. Only the pages of
-// layer addresses are read, once each.
+// layer addresses are read, once each; a drawing that cannot be opened
+// keeps them all.
 func outputLacks(sealed []byte, base, units string, deleted []string) []string {
 	out := deleted[:0:0]
+	var drawing *read.Pages
 	pageRead := map[string]*pageParts{}
 	for _, a := range deleted {
 		addr, err := vsd.Parse(a)
@@ -101,7 +110,13 @@ func outputLacks(sealed []byte, base, units string, deleted []string) []string {
 		page := containerOf(addr)
 		in, ok := pageRead[page]
 		if !ok {
-			in, err = readPageParts(sealed, base, page, units)
+			if drawing == nil {
+				if drawing, err = read.OpenPages(sealed); err != nil {
+					return deleted
+				}
+				defer drawing.Close()
+			}
+			in, err = readPageParts(drawing, base, page, units)
 			if err != nil {
 				in = nil // unreadable: the deletion is kept
 			}

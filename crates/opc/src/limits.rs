@@ -229,6 +229,8 @@ impl Limits {
 pub(crate) struct Budget {
     pub(crate) limits: Limits,
     pub(crate) used: Cell<i64>,
+    /// turn counts the calls of Package::reset_reads.
+    pub(crate) turn: Cell<u64>,
     pub(crate) fr: RefCell<Option<Decoder>>,
 }
 

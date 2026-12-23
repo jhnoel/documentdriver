@@ -43,6 +43,8 @@ mod page_delete_add_test;
 #[cfg(test)]
 mod page_edit_delete_test;
 #[cfg(test)]
+mod pages_test;
+#[cfg(test)]
 mod refs_test;
 #[cfg(test)]
 mod repeated_ids_test;

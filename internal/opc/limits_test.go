@@ -232,3 +232,37 @@ func TestLimitLazyCopy(t *testing.T) {
 		t.Fatalf("copied member differs (%d bytes, %v)", len(got), err)
 	}
 }
+
+// TestMarkReads checks that the reset MarkReads returns gives each unit
+// the total limit of a package just opened: what was read before it still
+// counts, what was read since no longer does.
+func TestMarkReads(t *testing.T) {
+	p := openLimits(t, buildZip(t,
+		zipMember{"a.bin", bytes.Repeat([]byte("a"), 60), zip.Deflate},
+		zipMember{"b.bin", bytes.Repeat([]byte("b"), 40), zip.Store},
+		zipMember{"c.bin", []byte("c"), zip.Store},
+	), Limits{MaxTotalSize: 100})
+	read := func(name string) error {
+		pt, err := p.Part(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = pt.WriteTo(io.Discard)
+		return err
+	}
+	if err := read("c.bin"); err != nil {
+		t.Fatal(err)
+	}
+	reset := p.MarkReads()
+	for i := range 3 {
+		if n := reset(); (n == 0) != (i == 0) {
+			t.Errorf("turn %d: %d bytes counted since", i, n)
+		}
+		if err := read("a.bin"); err != nil {
+			t.Fatalf("turn %d: %v", i, err)
+		}
+		if err := read("b.bin"); !errors.Is(err, ErrLimit) {
+			t.Errorf("turn %d: past the limit: %v", i, err)
+		}
+	}
+}

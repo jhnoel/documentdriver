@@ -24,9 +24,9 @@ fn bytes(d: &Drawing) -> Vec<u8> {
 /// SHAPES_PER_PAGE is the shape count of each page of many_pages.
 const SHAPES_PER_PAGE: usize = 250;
 
-/// many_pages is a drawing of the generated page n times.
-fn many_pages(n: usize) -> Drawing {
-    let mut members = generated_members(SHAPES_PER_PAGE);
+/// many_pages is a drawing of the generated page of shapes shapes n times.
+fn many_pages(n: usize, shapes: usize) -> Drawing {
+    let mut members = generated_members(shapes);
     let page = members["visio/pages/page1.xml"].clone();
     let pages = std::str::from_utf8(&members["visio/pages/pages.xml"]).unwrap();
     let end = pages.find("</PageSheet>").expect("a page sheet") + "</PageSheet>".len();
@@ -85,7 +85,7 @@ fn read_a_page() {
 #[test]
 fn find_over_pages() {
     check("find_over_pages", "vsdx find", &|n| {
-        let data = bytes(&many_pages(n / SHAPES_PER_PAGE));
+        let data = bytes(&many_pages(n / SHAPES_PER_PAGE, SHAPES_PER_PAGE));
         Ok(Box::new(move || {
             let found = vsdx_read::find(
                 &data,
@@ -328,6 +328,27 @@ fn rename_a_page_many_times() {
                 Rc::new(PageRenameSpec {
                     at: "page1".into(),
                     name: format!("Name {i}"),
+                })
+            })
+            .collect();
+        Ok(Box::new(move || {
+            law_apply(&d.path, &d.dir.file("out.vsdx"), &ops)
+        }))
+    });
+}
+
+/// A plan that changes a shape on each of many pages costs memory and time
+/// linear in the pages.
+#[test]
+fn change_many_pages() {
+    check("change_many_pages", "vsdx many pages", &|n| {
+        let d = many_pages(n / 4, 4);
+        let ops: Vec<LawOp> = (0..n / 4)
+            .map(|i| -> LawOp {
+                Rc::new(TextSetSpec {
+                    at: format!("page{i}/s1"),
+                    html: "new".into(),
+                    ..Default::default()
                 })
             })
             .collect();

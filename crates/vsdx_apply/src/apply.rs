@@ -664,22 +664,22 @@ pub(crate) fn finish_units(
     let mut in_parts = BTreeMap::new();
     let mut unread_pages = BTreeSet::new();
     let (mut out_hazards, mut in_hazards) = (Vec::new(), Vec::new());
-    for page_addr in pages {
-        match read_page_parts(sealed, base, &page_addr, units) {
-            Ok(out) => {
-                out_hazards.extend_from_slice(&out.hazards);
-                out_parts.insert(page_addr.clone(), out);
-            }
-            Err(err) if !is_not_found(&err) => {
-                unread_pages.insert(page_addr.clone());
-            }
-            Err(_) => {}
+    each_page(sealed, base, units, &pages, |page_addr, out| match out {
+        Ok(out) => {
+            out_hazards.extend_from_slice(&out.hazards);
+            out_parts.insert(page_addr.clone(), out);
         }
-        if let Ok(in_) = read_page_parts(input, base, &page_addr, units) {
+        Err(err) if !is_not_found(&err) => {
+            unread_pages.insert(page_addr.clone());
+        }
+        Err(_) => {}
+    })?;
+    each_page(input, base, units, &pages, |page_addr, in_| {
+        if let Ok(in_) = in_ {
             in_hazards.extend_from_slice(&in_.hazards);
-            in_parts.insert(page_addr, in_);
+            in_parts.insert(page_addr.clone(), in_);
         }
-    }
+    })?;
     res.hazards = plan::mark_new(&in_hazards, &out_hazards, made);
     mark_copies(&mut res.hazards, &in_hazards, origins);
     for a in with_descendants(changed, &out_parts, &in_parts) {
@@ -781,16 +781,31 @@ pub(crate) struct PageParts {
     pub(crate) noted: BTreeSet<String>,
 }
 
-/// readPageParts reads one page of data and returns its objects, props
+/// eachPage calls visit with each page of addrs read from the drawing data
+/// (readPageParts), which it opens once.
+fn each_page(
+    data: Input,
+    base: &str,
+    units: &str,
+    addrs: &BTreeSet<String>,
+    mut visit: impl FnMut(&String, Result<PageParts>),
+) -> Result<()> {
+    let mut pages = vsdx_read::open_pages(data)?;
+    for address in addrs {
+        visit(address, read_page_parts(&mut pages, base, address, units));
+    }
+    Ok(())
+}
+
+/// readPageParts reads one page of a drawing and returns its objects, props
 /// and hazards, keeping each object's raw bytes.
 pub(crate) fn read_page_parts(
-    data: Input,
+    pages: &mut vsdx_read::Pages,
     base: &str,
     address: &str,
     units: &str,
 ) -> Result<PageParts> {
-    let b = vsdx_read::page(
-        data,
+    let b = pages.page(
         base,
         address,
         &vsdx_read::Options {
