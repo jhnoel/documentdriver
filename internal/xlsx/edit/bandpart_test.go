@@ -71,3 +71,25 @@ func TestEachBand(t *testing.T) {
 		t.Errorf("only %d bands were read alone", alone)
 	}
 }
+
+// TestEachBandAfterAnEmptySheetData: the rows of a sheet whose first
+// sheetData is empty are read from the second, whichever are asked for.
+func TestEachBandAfterAnEmptySheetData(t *testing.T) {
+	for _, first := range []string{"<sheetData/>", "<sheetData></sheetData>"} {
+		b := oneSheet(bandRows())
+		b.Sheets[0].Head = first
+		s, err := openBook(t, b).Sheet("S")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r := 1; r <= 60; r++ {
+			n := 0
+			if err := s.Each(r, 1, r, 20, func(c Cell) error { n++; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if want := 3; r != 40 && n != want {
+				t.Errorf("%s: row %d has %d cells, want %d", first, r, n, want)
+			}
+		}
+	}
+}
