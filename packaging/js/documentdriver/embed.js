@@ -590,7 +590,9 @@ plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
 change_mode is track (record revisions) or direct. author is required when the
 plan tracks changes or adds a comment. base is optional: the hash read shows;
-the plan is refused if the document has changed.
+the plan is refused if the document has changed. redline is how a tracked
+replacement is marked: auto (default) marks the words that differ, exact
+strikes the whole old text and inserts the whole new text.
 
 A direct plan can add persistent styles before its operations:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
