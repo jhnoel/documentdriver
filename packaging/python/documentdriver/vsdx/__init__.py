@@ -233,29 +233,45 @@ class Document(_Document):
         """
         return self._json("find", (("--ignore-case", ignore_case), ("--page", page), ("--limit", limit)), (query,))
 
-    def xml(self, address: str) -> str:
-        r"""Get the source XML of one shape.
+    def xml(self, page_or_master: Optional[str] = None, *, page: Optional[str] = None,
+            master: Optional[str] = None) -> str:
+        r"""Get the source XML of one shape, a page or a master.
 
         Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
         replaced. This document never changes. A refused call raises EngineError.
 
         Returns the exact source bytes of one shape, addressed as `read()` shows it
-        (page0/s17, master2/s5), its nested shapes included. The output is XML, not
-        JSON.
-        """
-        return self._text("xml", (), (address,))
+        (page0/s17, master2/s5), its nested shapes included, or of all that is on a
+        page or in a master (page0, master2; `page` and `master` name one too). The
+        output is XML, not JSON.
 
-    def xml_bytes(self, address: str) -> bytes:
+        Arguments:
+          page_or_master: str - short for page or master
+          page: str - print all of the page
+          master: str - print all of the master
+        """
+        return self._text("xml", (("--page", page), ("--master", master)),
+                          () if page_or_master is None else (page_or_master,))
+
+    def xml_bytes(self, page_or_master: Optional[str] = None, *, page: Optional[str] = None,
+                  master: Optional[str] = None) -> bytes:
         r"""The same as xml, as undecoded bytes.
 
         Returns the bytes as the program gives them, for text in another encoding than
         UTF-8. This document never changes. A refused call raises EngineError.
 
         Returns the exact source bytes of one shape, addressed as `read()` shows it
-        (page0/s17, master2/s5), its nested shapes included. The output is XML, not
-        JSON.
+        (page0/s17, master2/s5), its nested shapes included, or of all that is on a
+        page or in a master (page0, master2; `page` and `master` name one too). The
+        output is XML, not JSON.
+
+        Arguments:
+          page_or_master: str - short for page or master
+          page: str - print all of the page
+          master: str - print all of the master
         """
-        return self._bytes("xml", (), (address,))
+        return self._bytes("xml", (("--page", page), ("--master", master)),
+                           () if page_or_master is None else (page_or_master,))
 
     def media(self, address: str) -> Output:
         r"""Get the bytes of one image.

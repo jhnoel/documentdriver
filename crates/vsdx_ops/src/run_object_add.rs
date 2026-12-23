@@ -1875,6 +1875,7 @@ pub(crate) fn add_site_view(
             g.target,
             point_list(loc, height)
         )
+        .with_hint(no_points_hint(loc, &g.target, glue_field))
         .into()),
     }
 }

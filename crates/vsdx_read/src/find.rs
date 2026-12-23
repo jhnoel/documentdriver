@@ -92,33 +92,51 @@ pub fn find(input: &[u8], base: &str, req: &FindRequest) -> Result<FindResult> {
 }
 
 /// XML returns the exact source bytes of the addressed shape (page or
-/// master shape), its nested shapes included. Chunk R3.
+/// master shape), its nested shapes included, or of the contents of the
+/// addressed page or master.
 pub fn xml(input: &[u8], address: &str) -> Result<Vec<u8>> {
     let a = vsdx_vsd::parse(address)
         .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
-    if a.kind != vsdx_vsd::KIND_SHAPE {
+    let whole = a.kind == vsdx_vsd::KIND_PAGE || a.kind == vsdx_vsd::KIND_MASTER;
+    if a.kind != vsdx_vsd::KIND_SHAPE && !whole {
         return Err(no_object(address));
     }
+    let in_master = a.in_master || a.kind == vsdx_vsd::KIND_MASTER;
     let (_, d, r) = open_doc(input)?;
     let o = vsdx_model::Options::default();
-    let no_container = || match d.unlisted(a.in_master) {
+    let no_container = || match d.unlisted(in_master) {
         Some(_) => absent(
             &d,
-            if a.in_master {
+            if in_master {
                 vsdx_vsd::KIND_MASTER
             } else {
                 vsdx_vsd::KIND_PAGE
             },
             cli::Error::default(),
         ),
+        None if whole => {
+            let kind = if in_master { "master" } else { "page" };
+            cli::err!(cli::CODE_NOT_FOUND, "", "no {kind} {address}: not found").into()
+        }
         None => no_object(address),
     };
-    let page = if a.in_master {
+    let bytes = |contents: Result<ooxml_tree::Document>, what: &str| {
+        let contents = contents.map_err(|err| unreadable("", what, &err))?;
+        let root = contents.root().ok_or_else(|| no_object(address))?;
+        Ok(root.bytes())
+    };
+    let page = if in_master {
         let m = d.master(a.container).ok_or_else(no_container)?;
+        if whole {
+            return bytes(d.master_contents(a.container), "the master cannot be read");
+        }
         vsdx_model::build_master(Some(&d), &r, Some(&m), &o)
             .map_err(|err| unreadable("", "the master cannot be read", &err))?
     } else {
         let e = page_entry(&d, a.container, a.page_dup).ok_or_else(no_container)?;
+        if whole {
+            return bytes(d.page_contents(Some(&e)), "the page cannot be read");
+        }
         vsdx_model::build_page(Some(&d), &r, Some(&e), &o)
             .map_err(|err| unreadable("", "the page cannot be read", &err))?
     };

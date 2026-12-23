@@ -103,16 +103,17 @@ export class Document extends Base {
   find(query: string, options?: FindOptions): Promise<Result>;
 
   /**
-   * Get the source XML of one shape.
+   * Get the source XML of one shape, a page or a master.
    *
    * Returns the exact source bytes of one shape, addressed as `read()` shows it
-   * (page0/s17, master2/s5), its nested shapes included. The output is XML, not
-   * JSON.
+   * (page0/s17, master2/s5), its nested shapes included, or of all that is on a
+   * page or in a master (page0, master2; `page` and `master` name one too). The
+   * output is XML, not JSON.
    */
-  xml(address: string, options?: CallOptions): Promise<string>;
+  xml(...given: [options?: XmlOptions] | [pageOrMaster: string, options?: XmlOptions]): Promise<string>;
 
   /** The same as xml, as undecoded bytes. See {@link xml}. */
-  xmlBytes(address: string, options?: CallOptions): Promise<Uint8Array>;
+  xmlBytes(...given: [options?: XmlOptions] | [pageOrMaster: string, options?: XmlOptions]): Promise<Uint8Array>;
 
   /**
    * Get the bytes of one image.
@@ -300,6 +301,13 @@ export interface FindOptions extends CallOptions {
   page?: string;
   /** at most n matches (default 10000; 0 is no limit) */
   limit?: number;
+}
+
+export interface XmlOptions extends CallOptions {
+  /** print all of the page */
+  page?: string;
+  /** print all of the master */
+  master?: string;
 }
 
 export interface ApplyOptions extends CallOptions {

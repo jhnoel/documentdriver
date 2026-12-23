@@ -115,17 +115,22 @@ options:
   page: string - search one page (default every page, in stored order)
   limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
-  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [],
-    help: `doc.xml(address)
+  { name: "xml", command: "xml", shape: "text", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"]],
+    help: `doc.xml(pageOrMaster?, { page?, master? })
 
-Get the source XML of one shape.
+Get the source XML of one shape, a page or a master.
 
 Returns the exact source bytes of one shape, addressed as \`read()\` shows it
-(page0/s17, master2/s5), its nested shapes included. The output is XML, not
-JSON.
+(page0/s17, master2/s5), its nested shapes included, or of all that is on a
+page or in a master (page0, master2; \`page\` and \`master\` name one too). The
+output is XML, not JSON.
+
+options:
+  page: string - print all of the page
+  master: string - print all of the master
 ` },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [],
-    help: `doc.xmlBytes(address)
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"]],
+    help: `doc.xmlBytes(pageOrMaster?, { page?, master? })
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
@@ -328,7 +333,7 @@ Methods, each giving a promise:
   doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
   doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
-  doc.xml(address) - Get the source XML of one shape
+  doc.xml(pageOrMaster?, { page?, master? }) - Get the source XML of one shape, a page or a master
   doc.media(address) - Get the bytes of one image
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document

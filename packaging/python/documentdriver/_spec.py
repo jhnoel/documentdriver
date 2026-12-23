@@ -212,11 +212,14 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             },
         },
         "xml": {
-            "args": ("drawing.vsdx", "address"),
+            "args": ("drawing.vsdx",),
             "optional": (),
             "json": False,
             "no_document": False,
-            "flags": {},
+            "flags": {
+                "page": {"value": "pageN", "enum": (), "hidden": False, "required": False},
+                "master": {"value": "masterN", "enum": (), "hidden": False, "required": False},
+            },
         },
         "media": {
             "args": ("drawing.vsdx", "address"),

@@ -10,7 +10,7 @@ usage: documentdriver vsdx <command> [arguments]
 commands:
   read     list the pages and masters, or show one page's objects
   find     list the shapes and shape data whose text contains the query
-  xml      print the source XML of one shape
+  xml      print the source XML of one shape, a page or a master
   media    write the bytes of one image to a file
   apply    apply a plan of operations, all or nothing
   create   write a new drawing, optionally with a plan applied

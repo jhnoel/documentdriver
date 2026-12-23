@@ -7,6 +7,10 @@ use crate::*;
 /// that give it in the standard form.
 const FORMS: &[[&str; 2]] = &[
     [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-weight:bold;font-style:italic'>a</span><span style='text-decoration:underline line-through'>b</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><b><i>a</i></b><u><s>b</s></u></p>"}"#,
+    ],
+    [
         r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:left","to_glue":"s2:right"}"#,
         r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}"#,
     ],
@@ -873,4 +877,25 @@ fn text_that_cannot_fit() {
     assert_eq!(found(&shape(80.0, 40.0, insets)), hazard("insets"));
     let wire = r#"{"op":"object.add","at":"page0","kind":"connector","from":[80,80],"to":[90,80]},{"op":"text.set","at":"page0/s10","html":"<p>Wide</p>"}"#;
     assert_eq!(found(wire), []);
+}
+
+/// A shape without connection points says how a connector can end at it; one
+/// that has points lists them.
+#[test]
+fn glue_where_there_is_no_point() {
+    for (glue, want) in [
+        ("s6:1", r#""page0/s6" glues to the whole shape"#),
+        ("s6:left", r#"given in "to""#),
+        ("s2:9", ""),
+    ] {
+        let op = format!(r#"{{"op":"object.set","at":"page0/s5","to_glue":"{glue}"}}"#);
+        let err = crate::refs_test::run_on(fixture("v5-glue"), &op)
+            .err()
+            .unwrap();
+        let (code, hint) = err
+            .with_as(|e: &cli::Error| (e.code.to_string(), e.hint.clone()))
+            .unwrap();
+        assert_eq!((&*code, hint.is_empty()), ("not_found", want.is_empty()));
+        assert!(hint.contains(want), "{hint}");
+    }
 }
