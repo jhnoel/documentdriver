@@ -18,7 +18,7 @@ func TestFindPageUsage(t *testing.T) {
 		code, _, errs := runCLI(t, args...)
 		want := `vsdx find: "` + value + `" is not a page address`
 		if code != cli.ExitUsage || len(errs) != 1 || errs[0].Code != cli.CodeUsage || errs[0].Path != "--page" ||
-			errs[0].Message != want || errs[0].Hint != "want page<id>, as read lists them" {
+			errs[0].Message != want || errs[0].Hint != "pages of the file: page0" {
 			t.Errorf("vsdx %q: exit %d, errors %+v; want usage at --page %q", args, code, errs, want)
 		}
 		// read says the same, under its own name.

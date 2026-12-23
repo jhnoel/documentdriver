@@ -175,7 +175,7 @@ func findPage(d *doc.Document, page string) (*doc.PageEntry, error) {
 	}
 	e, ok := pageEntry(d, a.Container, a.PageDup)
 	if !ok {
-		return nil, cli.Errorf(cli.CodeNotFound, "--page", "no page %q in the drawing's page list", page)
+		return nil, cli.Errorf(cli.CodeNotFound, "--page", "no page %q in the drawing's page list", page).WithHint(exist(d, vsd.KindPage))
 	}
 	return e, nil
 }

@@ -12,6 +12,8 @@
 + get the source XML
 - or print the XML of
 + or get the XML of
+- ; --pretty sets each element that holds no text on a line of its own.
++ .
 - Applies a plan (a JSON file, or - for stdin)
 + Applies a plan
 - Without -o the document is replaced in place, atomically; --dry-run prints the result and writes nothing. A plan that fails changes no file.

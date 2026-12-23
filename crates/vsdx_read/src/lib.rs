@@ -3,6 +3,7 @@
 //! Results are structs marshalled by cli.Marshal; lists are never nil.
 #![forbid(unsafe_code)]
 
+mod exist;
 mod find;
 mod locate;
 mod media;
@@ -11,6 +12,7 @@ mod read;
 mod svg;
 mod write;
 
+pub use exist::*;
 pub use find::*;
 pub use locate::*;
 pub use media::*;

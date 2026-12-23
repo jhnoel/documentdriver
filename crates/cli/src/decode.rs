@@ -103,7 +103,8 @@ impl Decoder {
             }
             let at = join(path, &m.key);
             let Some(k) = fields.iter().position(|f| f.name == m.key) else {
-                self.unknown_field(m, &at, expected(&fields));
+                let hint = expected(self, &m.key, &fields);
+                self.unknown_field(m, &at, hint);
                 continue;
             };
             seen[k] = true;
@@ -198,10 +199,10 @@ pub fn index(path: &str, i: i64) -> String {
 }
 
 /// The field names valid in an object, or that it takes none.
-fn expected(fields: &[Field]) -> String {
+fn expected(d: &Decoder, name: &str, fields: &[Field]) -> String {
     if fields.is_empty() {
         return "this object takes no fields".to_string();
     }
     let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
-    format!("fields: {}", names.join(", "))
+    d.fields_hint(name, &names)
 }

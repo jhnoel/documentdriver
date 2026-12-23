@@ -13,6 +13,7 @@ import (
 func xmlCommand() *cli.Command {
 	return &cli.Command{
 		Name:     "xml",
+		XML:      true,
 		Args:     []string{"file.docx"},
 		Optional: []string{"part|address"},
 		Summary:  "list the parts, or print the XML of a part or a paragraph",
@@ -26,7 +27,8 @@ yet prints without w14:paraId; the tool writes it on the first save.
 
 ` + cli.Spell("docx", "read") + ` is a projection of this XML: each id in its markup is a
 paragraph here, so a fact read leaves out can be looked up in the XML
-without unzipping the file. The output is the XML itself, not JSON.`,
+without unzipping the file. The output is the XML itself, not JSON;
+--pretty sets each element that holds no text on a line of its own.`,
 	}
 }
 
@@ -59,7 +61,7 @@ func runXML(p *cli.Parsed, stdout io.Writer) error {
 		if err != nil {
 			return &cli.Error{Code: cli.CodeInvalidDocument, Message: cli.Explain(err), Cause: err}
 		}
-		_, err = stdout.Write(b)
+		_, err = stdout.Write(p.XML(b))
 		return err
 	}
 	d, err := model.OpenDocument(input)
@@ -69,13 +71,13 @@ func runXML(p *cli.Parsed, stdout io.Writer) error {
 	ids := d.ParaIDs().IDs
 	for _, para := range d.XML.AllParagraphs() {
 		if id, ok := ids[para]; ok && id.ID == target {
-			_, err := stdout.Write(para.Bytes())
+			_, err := stdout.Write(p.XML(para.Bytes()))
 			return err
 		}
 	}
 	for _, sp := range view.StoryParagraphs(d) {
 		if sp.ID == target {
-			_, err := stdout.Write(sp.Node.Bytes())
+			_, err := stdout.Write(p.XML(sp.Node.Bytes()))
 			return err
 		}
 	}

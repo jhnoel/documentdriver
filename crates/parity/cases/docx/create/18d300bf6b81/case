@@ -1,0 +1,9 @@
+arg docx
+arg create
+arg chart.html
+arg -
+arg -o
+arg out.docx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f657493af03a55c9414a49113e74f3f1c6450f8f98cc17069adce8c2d93d46c7

@@ -61,6 +61,7 @@ name = "documentdriver"
 version = "0.0.0"
 dependencies = [
  "cli",
+ "docs",
  "docx_cli",
  "godrive",
  "gostd",
@@ -516,6 +517,7 @@ version = "0.0.0"
 dependencies = [
  "ascii",
  "cli",
+ "docs",
  "geom",
  "godrive",
  "gostd",
@@ -777,6 +779,7 @@ version = "0.0.0"
 dependencies = [
  "ascii",
  "cli",
+ "docs",
  "geom",
  "godrive",
  "gostd",
@@ -1097,6 +1100,7 @@ name = "xlsx_cli"
 version = "0.0.0"
 dependencies = [
  "cli",
+ "docs",
  "godrive",
  "gostd",
  "plan",

@@ -1,0 +1,13 @@
+arg xlsx
+arg help
+arg cell.format
+arg format.set
+arg validation
+arg conditionalformatting
+arg insertRows
+arg cf.add
+arg value
+arg freeze
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 7294e16486a04ec0689b679480c04ca04f761fbd569ebee26887fcb7f33a3d39

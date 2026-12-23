@@ -71,7 +71,7 @@ func runRender(p *cli.Parsed, stdout io.Writer) error {
 	if page == "" {
 		return cli.Errorf(cli.CodeUsage, "--page", "render needs --page")
 	}
-	if err := checkPageValue(page, "--page", vsd.KindPage); err != nil {
+	if err := checkPageValue(p.Args[0], page, "--page", vsd.KindPage); err != nil {
 		return err
 	}
 	if out == "" {

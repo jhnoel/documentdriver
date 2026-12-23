@@ -3,8 +3,8 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help, create, createDryRun } = /** @type {any} */ (defineFormat("pptx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
-    help: `doc.read({ slide?, detail?, ids?, region?, units? })
+  { name: "read", command: "read", shape: "json", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read(slide?, { detail?, ids?, region?, units? })
 
 List the slides, or show one slide's objects.
 
@@ -27,8 +27,8 @@ options:
       objects whose box intersects this one
   units: "pt" | "emu" - units of lengths (default pt)
 ` },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
-    help: `doc.readSvg({ slide?, detail?, ids?, region?, units? })
+  { name: "readSvg", command: "read", shape: "text", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg(slide?, { detail?, ids?, region?, units? })
 
 The same as read, as SVG text. See help("read").
 ` },
@@ -193,8 +193,8 @@ output is XML, not JSON.
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
-    help: `doc.render({ slide?, overlay?, ids?, scale? })
+  { name: "render", command: "render", shape: "file", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
+    help: `doc.render(slide?, { overlay?, ids?, scale? })
 
 Rasterise a slide to a PNG, with optional overlays.
 
@@ -221,7 +221,7 @@ look at hazards, save.
 
 const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
 const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
-const { objects } = await doc.read({ slide: slides[0].slide });
+const { objects } = await doc.read(slides[0].slide);
 const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
 const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
 await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong
@@ -232,15 +232,15 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ slide?, detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
-  doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.read(slide?, { detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
+  doc.readSvg(slide?, { detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, slide?, limit? }) - List the shapes, table cells and speaker notes whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   pptx.create(plan?, { size?, accents?, fonts? }) - Make a new deck, optionally with a plan applied
   pptx.createDryRun(plan?, { size?, accents?, fonts? }) - Checks what create would do and makes no document
   doc.xml(address) - Get the source XML of one object
-  doc.render({ slide?, overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
+  doc.render(slide?, { overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
 
 Common operations:
   change text: text.replace, text.set (html)
@@ -262,4 +262,8 @@ method and its options.
   ["documentdriver pptx read", "`read()`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  media: "a .pptx file is a zip: its images are under ppt/media",
+  validate: "the notes of `read()` say what of the file cannot be read",
+}));

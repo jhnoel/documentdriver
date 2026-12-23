@@ -17,6 +17,8 @@ pub fn app(version: &str) -> Rc<cli::App> {
     };
     Rc::new(cli::App {
         tool: "pptx".into(),
+        alias: "powerpoint",
+        instead: crate::instead::instead(),
         version: version.into(),
         summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text, and creates new decks. It leaves everything it\ndid not target untouched.".into(),
         guide: crate::guide::GUIDE,

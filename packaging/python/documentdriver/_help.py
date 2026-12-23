@@ -5,7 +5,7 @@ command lines and flags in the program's help on a topic or an operation.
 
 from typing import Dict, Tuple
 
-__all__ = ["OVERVIEWS", "WORDS"]
+__all__ = ["INSTEAD", "OVERVIEWS", "WORDS"]
 
 OVERVIEWS: Dict[str, str] = {
     "docx": (
@@ -60,7 +60,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "doc = pptx.open(\"deck.pptx\")                          # or pptx.create(plan).document\n"
         "slides = doc.read()[\"slides\"]                         # [{\"slide\": \"slide1\", \"title\": \"...\"}]\n"
-        "objects = doc.read(slide=slides[0][\"slide\"])[\"objects\"]\n"
+        "objects = doc.read(slides[0][\"slide\"])[\"objects\"]\n"
         "box = next(o for o in objects if o.get(\"name\") == \"API\")  # {\"id\": \"slide1/s10\", \"box\": [x, y, w, h], \"html\", \"fill\"}\n"
         "r = doc.apply({\"ops\": [{\"op\": \"object.set\", \"at\": box[\"id\"], \"fill\": {\"hex\": \"#FFC000\"}, \"html\": \"<p>API v2</p>\"}]})\n"
         "r.document.save(\"out.pptx\")                           # r[\"hazards\"] lists what the edit left wrong\n"
@@ -71,15 +71,15 @@ OVERVIEWS: Dict[str, str] = {
         "raises an EngineError with code, path and message.\n"
         "\n"
         "Methods:\n"
-        "  doc.read(*, slide, detail, ids, region, units) - List the slides, or show one slide's objects\n"
-        "  doc.read_svg(*, slide, detail, ids, region, units) - The same as read, as SVG text\n"
+        "  doc.read(slide=None, *, detail, ids, region, units) - List the slides, or show one slide's objects\n"
+        "  doc.read_svg(slide=None, *, detail, ids, region, units) - The same as read, as SVG text\n"
         "  doc.find(query, *, ignore_case, slide, limit) - List the shapes, table cells and speaker notes whose text contains the query\n"
         "  doc.apply(plan, *, changed, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  pptx.create(plan=None, *, size, accents, fonts, files, engine) - Make a new deck, optionally with a plan applied\n"
         "  pptx.create_dry_run(plan=None, *, size, accents, fonts, files, engine) - Check what create would do, without making a document\n"
         "  doc.xml(address) - Get the source XML of one object\n"
-        "  doc.render(*, slide, overlay, ids, scale) - Rasterise a slide to a PNG, with optional overlays\n"
+        "  doc.render(slide, *, overlay, ids, scale) - Rasterise a slide to a PNG, with optional overlays\n"
         "\n"
         "Common operations:\n"
         "  change text: text.replace, text.set (html)\n"
@@ -103,7 +103,7 @@ OVERVIEWS: Dict[str, str] = {
         "edit, look at hazards, save.\n"
         "\n"
         "doc = vsdx.open(\"drawing.vsdx\")                       # or vsdx.create(plan).document\n"
-        "objects = doc.read(page=\"page0\")[\"objects\"]\n"
+        "objects = doc.read(\"page0\")[\"objects\"]\n"
         "box = next(o for o in objects if o.get(\"name\") == \"Web\")  # {\"id\": \"page0/s1\", \"box\": [x, y, w, h], \"html\", \"props\"}\n"
         "r = doc.apply({\"ops\": [{\"op\": \"text.set\", \"at\": box[\"id\"], \"html\": \"<p>Web server</p>\"}]})\n"
         "r.document.save(\"out.vsdx\")                           # r[\"hazards\"] lists what the edit left wrong\n"
@@ -114,8 +114,8 @@ OVERVIEWS: Dict[str, str] = {
         "raises an EngineError with code, path and message.\n"
         "\n"
         "Methods:\n"
-        "  doc.read(*, page, master, detail, ids, region, units) - List the pages and masters, or show one page's objects\n"
-        "  doc.read_svg(*, page, master, detail, ids, region, units) - The same as read, as SVG text\n"
+        "  doc.read(page_or_master=None, *, page, master, detail, ids, region, units) - List the pages and masters, or show one page's objects\n"
+        "  doc.read_svg(page_or_master=None, *, page, master, detail, ids, region, units) - The same as read, as SVG text\n"
         "  doc.find(query, *, ignore_case, page, limit) - List the shapes and shape data whose text contains the query\n"
         "  doc.xml(address) - Get the source XML of one shape\n"
         "  doc.media(address) - Get the bytes of one image\n"
@@ -123,7 +123,7 @@ OVERVIEWS: Dict[str, str] = {
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  vsdx.create(plan=None, *, files, engine) - Make a new drawing, optionally with a plan applied\n"
         "  vsdx.create_dry_run(plan=None, *, files, engine) - Check what create would do, without making a document\n"
-        "  doc.render(*, page, overlay, ids, scale, renderer) - Rasterise a page to a PNG, with optional overlays\n"
+        "  doc.render(page, *, overlay, ids, scale, renderer) - Rasterise a page to a PNG, with optional overlays\n"
         "\n"
         "Common operations:\n"
         "  change text: text.set (html), text.replace\n"
@@ -147,7 +147,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "doc = xlsx.open(\"book.xlsx\")                          # or xlsx.create(plan).document\n"
         "sheets = doc.read()[\"sheets\"]                         # [{\"id\": \"sheet:Budget\", \"name\": \"Budget\", ...}]\n"
-        "cells = doc.read(sheet=\"sheet:Budget\")[\"cells\"]       # {\"A1\": \"Item\", \"B2\": 1200, \"C2\": {\"f\": \"=B2*2\", \"v\": 2400}}\n"
+        "cells = doc.read(\"Budget\")[\"cells\"]       # {\"A1\": \"Item\", \"B2\": 1200, \"C2\": {\"f\": \"=B2*2\", \"v\": 2400}}\n"
         "r = doc.apply({\"ops\": [{\"op\": \"cell.set\", \"at\": \"Budget!B3\", \"value\": \"=SUM(B1:B2)\"}]})\n"
         "r.document.save(\"out.xlsx\")                           # r[\"hazards\"] lists what the edit left wrong\n"
         "\n"
@@ -157,7 +157,7 @@ OVERVIEWS: Dict[str, str] = {
         "raises an EngineError with code, path and message.\n"
         "\n"
         "Methods:\n"
-        "  doc.read(*, sheet, range, view, group, limit, kind, detail) - Show the workbook, or the cells of a sheet or range\n"
+        "  doc.read(sheet_or_range=None, *, sheet, range, view, group, limit, kind, detail) - Show the workbook, or the cells of a sheet or range\n"
         "  doc.find(query, *, ignore_case, sheet, view, limit) - List the cells whose value or formula contains the query\n"
         "  doc.apply(plan, *, changed, recalc, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, recalc, files) - Check what apply would do, without making a document\n"
@@ -204,4 +204,28 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("`documentdriver xlsx help <op>`", "`xlsx.help(op)`"),
         ("read --kind comments", "`read(kind=\"comments\")`"),
     ),
+}
+
+# What to use for the methods that other formats have and this one has not.
+INSTEAD: Dict[str, Dict[str, str]] = {
+    "docx": {
+        "media": "`read(kind=\"assets\")` lists the images and their parts in the file, which is a zip",
+        "render": "LibreOffice can convert the file to PDF, which shows it drawn",
+    },
+    "pptx": {
+        "diff": "compare what `read()` shows of each document",
+        "media": "a .pptx file is a zip: its images are under ppt/media",
+        "validate": "the notes of `read()` say what of the file cannot be read",
+    },
+    "vsdx": {
+        "diff": "compare what `read()` shows of each document",
+        "validate": "the notes of `read()` say what of the file cannot be read",
+    },
+    "xlsx": {
+        "diff": "compare what `read()` shows of each document",
+        "media": "an .xlsx file is a zip: its images are under xl/media",
+        "render": "LibreOffice can convert the file to PDF, which shows it drawn",
+        "validate": "the notes of `read()` say what of the file cannot be read",
+        "xml": "`read(sheet, detail=\"styles\")` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
+    },
 }

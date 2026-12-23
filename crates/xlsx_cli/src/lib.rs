@@ -13,6 +13,7 @@ mod flags;
 mod guide;
 mod hazards;
 mod help;
+mod instead;
 mod read;
 mod values;
 

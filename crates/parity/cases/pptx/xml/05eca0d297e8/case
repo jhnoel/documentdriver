@@ -1,0 +1,9 @@
+arg pptx
+arg xml
+arg in.pptx
+arg slide1/s4
+arg --pretty
+in dee20974753c5e7e3bd739a80904ca9ef868761ce5f6853c6d7935de2ff00ac1 in.pptx
+exit 0
+stdout 47193351b5955fd1cd7f08f5ffde2503e063eb621b40a5dae9690fe326d2dd46
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

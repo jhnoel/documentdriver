@@ -11,6 +11,7 @@ mod create;
 mod debug;
 mod find;
 mod guide;
+mod instead;
 mod marks;
 mod read;
 mod render_;

@@ -169,7 +169,9 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
             "not yet supported: --kind {} (workbook and comments are)",
             p.get("kind")
         );
-        return Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--kind", msg).into());
+        return Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--kind", msg)
+            .with_hint("without --kind, read lists the workbook's sheets, names and tables")
+            .into());
     }
     let cells = p.has("sheet") || p.has("range");
     if p.has("kind") && cells {

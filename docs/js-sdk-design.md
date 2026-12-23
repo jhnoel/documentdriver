@@ -129,7 +129,9 @@ generation. Shapes: `apply` and `create` (with `applyDryRun`,
 the type words of plan fields in `words.rs`, read once for both SDKs; the table is in `docs/python-sdk-design.md`, section 4. An
 object with several forms is a union in which the keys of the other forms
 are `never`, so `{ scheme, rgb }` is refused. A flag the command needs
-(`render`'s `slide`, `page`) is a key the options must have.
+(`render`'s `slide`, `page`) is a key the options must have. The argument
+  after the file of `read` and `render` may stand before the options, or in
+  their stead: `doc.read("page0", { units: "in" })`.
 
 ## 5. Tests and release
 

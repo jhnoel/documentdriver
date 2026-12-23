@@ -23,7 +23,9 @@ part it cannot identify is `invalid_document`, and one whose main content
 type it does not know is a `usage` error that says to name the format. A
 named format is never overridden: `documentdriver docx read book.xlsx` is
 `invalid_document`. `create` has no input document and always names the
-format. Apart from errors found before a format is established (§2), both
+format. As a format's name, on a command line and in the SDKs, `word`,
+`excel`, `powerpoint` and `visio` are taken for `docx`, `xlsx`, `pptx` and
+`vsdx`; results and help show the standard names only. Apart from errors found before a format is established (§2), both
 forms print the same result.
 
 ```
@@ -36,8 +38,8 @@ documentdriver <format> create <doc.html|-> [--dry-run] -o <out>     docx: a new
 documentdriver <format> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
 documentdriver [<format>] xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
 documentdriver [<format>] render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
-documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]   same text as --help
-documentdriver help [<format> [<topic>]]   the formats and their commands; the same text as `<format> help`
+documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]...   same text as --help
+documentdriver help [<format> [<topic>...]]   the formats and their commands; the same text as `<format> help`
 documentdriver --version
 ```
 
@@ -53,6 +55,11 @@ Every further document a command takes (`diff`'s second file,
 `validate --against`) is opened as the first one's format. Help and
 hints always show the form that names the format. `help <topic>` without
 a format is `usage`, naming the formats that have the topic.
+`help` takes several topics and prints them in order, each as it is
+alone, with an empty line between two. A topic there is none of does not
+keep the others from being printed: stdout has the pages found, stderr
+one errors object with a `usage` error for each topic that was not, and
+the exit code is 2.
 
 **xlsx** has `read`, `find`, `apply`, `create`, `help` and `--version`;
 there is no `xml` or `render`. Its help topics are `ops`, `<op>` and
@@ -139,7 +146,9 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   written, as xlsx `--recalc` is at `--recalc`.
 - `--page` and `--master` take an address as `read` lists it; any
   other value is `usage` at the flag, exit 2; a page address the
-  drawing lacks is `not_found` at the flag.
+  drawing lacks is `not_found` at the flag. A number is never taken for
+  a place in the list, here or in pptx `--slide`: the `hint` lists the
+  pages, masters or slides the file has, the first 20 and how many.
 - `media` writes the bytes of one image to the file named by `-o`
   (required) and prints `{"base","saved","image","type","bytes","sha256","px"}`.
   `<address>` is a picture (`page0/s5`) or a media part as `read`
@@ -150,10 +159,12 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 - Flags are `--name value` or `--name=value`, anywhere after the command;
   `--` ends flags. Boolean flags take no value. There are no short flags
   except `-o` (`--out`) and `-h` (`--help`).
-- Shared flags: `--pretty` (indent JSON), `--help`.
+- Shared flags: `--pretty` (indent JSON, and the XML that `xml` prints:
+  each element that holds no text on a line of its own), `--help`.
 - A flag or command the tool does not know is a `usage` error; nothing is
-  guessed. No command, an unknown command, a command the format does not
-  have, `create` without a format, a flag where the document must be, or
+  guessed. A `-` after a command's file is one too, which says that the file
+  is the input already. No command, an unknown command, a command the format does not
+  have (the `hint` says what to use instead of one that other formats have), `create` without a format, a flag where the document must be, or
   a format that cannot be recognised: exit 2, code `usage`.
 
 ## 2. Output and exit codes
@@ -162,7 +173,7 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 | --- | --- | --- | --- |
 | 0 | done | the result | empty |
 | 1 | refused or failed; nothing was written | empty | one errors object |
-| 2 | the command line is wrong | empty | one errors object, code `usage` |
+| 2 | the command line is wrong | empty, but for `help` with several topics (§1) | one errors object, code `usage` |
 
 - stdout holds exactly one JSON document, UTF-8, ending in a newline.
   Default layout is compact; `--pretty` indents. Whitespace is not part
@@ -192,7 +203,7 @@ failure: `{"format":"docx","errors":[…]}`.
 | `code` | one of the codes below; stable; switch on this |
 | `path` | what is wrong: a plan path (`ops[2].at`, `author`), or a flag (`--view`). Omitted when nothing narrower than the whole input applies |
 | `message` | one sentence for a reader; wording may change |
-| `hint` | optional: the next step that usually fixes it; for a name that is no operation (in a plan or after `help`), up to six near ones |
+| `hint` | optional: the next step that usually fixes it; for a name that is no operation, field of a plan or topic of `help`, up to six near ones, and of those equally near all |
 | `span` | optional, plan text errors: `{"line","column","end_line","end_column"}`, 1-based, columns in characters |
 | `matches` | `ambiguous` only: how many matches there were |
 | `detail` | where the code says so: what would be introduced (`invalid_output`), what is wrong with the target (`unreadable_target`), what was left out (`operation_failed` for omitted content) |
@@ -2036,10 +2047,12 @@ a Word check before it ships. Its text is `with` (plain) or `html` (text,
 `<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two.
 
 `documentdriver <format> help ops` lists every op with its fields; `documentdriver <format> help <op>`
-gives one op's fields, types, defaults and rules. A field that holds an
+gives an example of the op as a plan holds it, then its fields, types, defaults and rules. A field that holds an
 object, or a list of objects, is followed by that object's fields, named
 by their path in the plan (`edits[].select`, `format.borders.top.style`);
-a field whose value has its own form (an address, points) is not. Both are generated from
+a field whose value has its own form (an address, points) is not. An object
+with the fields of one before it on the page names that one instead (`Its
+fields are those of format.borders.top.`). Both are generated from
 the op table the tool decodes and validates with, so they cannot drift.
 **docx** `help schema` prints the plan JSON Schema (draft-07), generated
 from the same table.

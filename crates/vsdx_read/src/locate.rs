@@ -43,7 +43,8 @@ pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
     }
     let (_, d, r) = open_doc(input)?;
     let pages = d.pages.borrow();
-    let index = page_index(&pages, a.container, a.page_dup).ok_or_else(not_found)?;
+    let index = page_index(&pages, a.container, a.page_dup)
+        .ok_or_else(|| not_found().with_hint(exist_in(&d, a.kind)))?;
     let e = Some(&pages[index]);
     let p = vsdx_model::page_sheet(Some(&d), &r, e);
     if !p.has_size.get() {
@@ -111,11 +112,13 @@ pub(crate) fn build_container(
                 "--master",
                 "no master {address}: not found"
             )
+            .with_hint(exist_in(d, a.kind))
         })?;
         return vsdx_model::build_master(Some(d), r, Some(&m), mo)
             .map_err(|err| unreadable("--master", "the master cannot be read", &err));
     }
-    let e = page_entry(d, a.container, a.page_dup).ok_or_else(no_page)?;
+    let e = page_entry(d, a.container, a.page_dup)
+        .ok_or_else(|| no_page().with_hint(exist_in(d, a.kind)))?;
     vsdx_model::build_page(Some(d), r, Some(&e), mo)
         .map_err(|err| unreadable("--page", "the page cannot be read", &err))
 }

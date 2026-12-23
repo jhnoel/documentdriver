@@ -1,5 +1,5 @@
 //! The generated JavaScript files, and each format's table of methods.
-use crate::py_methods::{has_flag, operands, views};
+use crate::py_methods::{has_flag, operands, place_words, views};
 use crate::pytext::title;
 use crate::speech::Lang;
 use crate::tables::Format;
@@ -65,7 +65,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
     for (f, program) in own.iter().zip(formats) {
         let named = |e| format!("{}: {e}", f.name);
         let ms = methods(f).map_err(named)?;
-        let made = definition(f.name, &ms, &speech::pairs(Lang::Js, program)?).map_err(named)?;
+        let made = definition(f, &ms, &speech::pairs(Lang::Js, program)?).map_err(named)?;
         files.push((
             format!("{DIR}{}.js", f.name),
             MARKER.to_string() + &module(&ms, &made),
@@ -145,6 +145,18 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         flags,
         ..Default::default()
     };
+    if let Some(place) = &c.place {
+        if !m.args.is_empty() {
+            return Err("a place after other arguments has no shape".into());
+        }
+        m.args.push(Param {
+            name: camel(&place_words(place).replace(' ', "-"))?,
+            kind: "place",
+            typ: "string".into(),
+            optional: true,
+            ..Default::default()
+        });
+    }
     if c.no_document || has_flag(c, "dry-run") {
         let dry_shape;
         (m.shape, dry_shape, m.result) = if c.no_document {
@@ -314,8 +326,10 @@ fn module(ms: &[Method], definition: &str) -> String {
 }
 
 /// Returns the call of lib/core.js that makes a format from its table, its
-/// overview and the words for what the program's help says.
-fn definition(format: &str, ms: &[Method], pairs: &[(String, String)]) -> Result<String> {
+/// overview, the words for what the program's help says, and what to use for
+/// the methods that other formats have.
+fn definition(f: &Format, ms: &[Method], pairs: &[(String, String)]) -> Result<String> {
+    let format = f.name;
     let mut b = format!("defineFormat({}, [\n", q(format));
     for m in ms {
         let args: Vec<String> = m
@@ -355,5 +369,8 @@ fn definition(format: &str, ms: &[Method], pairs: &[(String, String)]) -> Result
         .iter()
         .map(|(from, to)| format!("  [{}, {}],\n", q(from), q(to)))
         .collect();
-    Ok(b + "], " + &js_overview::template(&text) + ", [\n" + &pairs + "])")
+    let instead: String = (f.app.instead.iter())
+        .map(|(name, text)| format!("  {name}: {},\n", q(text)))
+        .collect();
+    Ok(b + "], " + &js_overview::template(&text) + ", [\n" + &pairs + "], {\n" + &instead + "})")
 }

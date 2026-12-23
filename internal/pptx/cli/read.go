@@ -61,7 +61,11 @@ func slidePlace() *cli.Place {
 func readSlide(d *model.Deck, slide, flag string) (*model.Slide, error) {
 	part, err := d.ResolveSlide(slide)
 	if err != nil {
-		return nil, cli.Wrap(cli.CodeNotFound, flag, err)
+		names := make([]string, len(d.Slides))
+		for i, s := range d.Slides {
+			names[i] = model.ShortName(s)
+		}
+		return nil, cli.Errorf(cli.CodeNotFound, flag, "%v", err).WithHint(cli.Exist("slides", names))
 	}
 	s, err := d.ReadSlide(part)
 	if err != nil {
@@ -129,12 +133,14 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 func xmlCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "xml",
+		XML:     true,
 		Args:    []string{"deck.pptx", "address"},
 		Summary: "print the source XML of one object",
 		Help: `Prints the exact source bytes of one object, addressed as ` + cli.Spell("pptx", "read") + ` shows
 it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
 object inside mc:AlternateContent prints the whole AlternateContent
-element. The output is XML, not JSON.`,
+element. The output is XML, not JSON; --pretty sets each element that
+holds no text on a line of its own.`,
 	}
 }
 
@@ -155,7 +161,7 @@ func runXML(p *cli.Parsed, stdout io.Writer) error {
 	}
 	for _, o := range s.Objects {
 		if o.ID == id {
-			if _, err := stdout.Write(append(o.XML(), '\n')); err != nil {
+			if _, err := stdout.Write(append(p.XML(o.XML()), '\n')); err != nil {
 				return err
 			}
 			return nil

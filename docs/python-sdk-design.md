@@ -184,7 +184,7 @@ class Engine:                      # immutable settings
                  scratch=None, binary=None)
     def replace(self, **changes) -> Engine
     def version(self) -> Dict[str, Any]
-    def help(self, format=None, topic=None) -> str
+    def help(self, format=None, topic=None, *more) -> str
     def recognise(self, source: Source) -> str
 
 # _results.py                      # properties return the key's value, or None when the key is absent
@@ -210,7 +210,7 @@ class Document:                    # generated subclasses add one method per com
     format: ClassVar[str]
     open(source, *, engine=None) -> Self            # classmethod
     base, engine; with_engine(engine) -> Self; to_bytes(); save(path); close(); with-statement
-    help(topic=None, *, engine=None) -> str         # classmethod
+    help(topic=None, *more, engine=None) -> str     # classmethod
     _json, _text, _bytes, _file, _apply, _dry_run, _create, _create_dry_run   # what generated code calls
 class Other                        # marks a second document among flags or arguments
 Flag, Arg
@@ -247,7 +247,7 @@ from . import errors
 def open(source: Source, *, engine: Optional[Engine] = None) -> Document   # the recognised format's class
 def recognise(source: Source, *, engine: Optional[Engine] = None) -> str
 def version(*, engine: Optional[Engine] = None) -> Dict[str, Any]
-def help(format: Optional[str] = None, topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str
+def help(format: Optional[str] = None, topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str
 ```
 
 `open` and `help` are not in `__all__` (they would shadow builtins under
@@ -262,7 +262,7 @@ class Document(_Document): ...      # one method per command
 def open(source, *, engine=None) -> Document
 def create(...) -> Created[Document]        # formats with create
 def create_dry_run(...) -> EditResult
-def help(topic=None, *, engine=None) -> str
+def help(topic=None, *more, engine=None) -> str
 from .plan import Plan as Plan
 
 # documentdriver/docx/plan.py
@@ -431,6 +431,7 @@ itself). The names are a closed table; another name fails generation:
 | `plan.json\|-` | `plan: PlanInput`; when optional (pptx, xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
 | `doc.html\|-` | `html: Text`, passed as `text_bytes(html)` |
 | `other.<format>` | `other: Union[Document, Source]`, passed as `Other(other)` |
+| the `place` of a command (`read`, `render`: the argument after the file) | short for one flag: that flag's parameter, positional too (`slide`, `page`); for several: one of its own, `page_or_master`, `sheet_or_range`, passed on as the argument |
 
 Flags become keyword-only parameters named `Ident(flag name)`, in table
 order, by this closed table:
@@ -607,20 +608,20 @@ format's `Document`.
 | docx | `xml [<part\|address>]` | `D.xml(part_or_address=None)`, `D.xml_bytes(...)` |
 | docx | `create <doc.html\|-> [-o] [--dry-run]` | `docx.create(html, files=, engine=)`, `docx.create_dry_run(...)` |
 | docx | topics `html`, `ops`, `schema`, `<op>` | `docx.help("schema")` |
-| pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=, detail=, ids=, region=, units=)` |
-| pptx | `read --format svg` | `D.read_svg(slide=, detail=, ids=, region=, units=)` |
+| pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=None, *, detail=, ids=, region=, units=)` |
+| pptx | `read --format svg` | `D.read_svg(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `find <query> [--ignore-case] [--slide] [--limit]` | `D.find(query, ignore_case=, slide=, limit=)` |
 | pptx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)` |
 | pptx | `create [<plan>] [--dry-run] [--size] [--accents] [--fonts] -o` | `pptx.create(plan=None, size=, accents=, fonts=, files=, engine=)`, `pptx.create_dry_run(...)` |
 | pptx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |
-| pptx | `render --slide -o [--overlay] [--ids] [--scale]` | `D.render(slide=, overlay=, ids=, scale=)` |
+| pptx | `render --slide -o [--overlay] [--ids] [--scale]` | `D.render(slide, *, overlay=, ids=, scale=)` |
 | pptx | topics `html`, `ops`, `<op>` | `pptx.help(topic)` |
-| xlsx | `read [--sheet] [--range] [--view] [--group] [--limit] [--kind] [--detail]` | `D.read(sheet=, range=, view=, group=, limit=, kind=, detail=)` |
+| xlsx | `read [--sheet] [--range] [--view] [--group] [--limit] [--kind] [--detail]` | `D.read(sheet_or_range=None, *, sheet=, range=, view=, group=, limit=, kind=, detail=)` |
 | xlsx | `find <query> [--ignore-case] [--sheet] [--view] [--limit]` | `D.find(query, ignore_case=, sheet=, view=, limit=)` |
 | xlsx | `apply <plan> [--dry-run] [-o] [--changed] [--recalc]` | `D.apply(plan, changed=, recalc=, files=)`, `D.apply_dry_run(...)` |
 | xlsx | `create [<plan>] [--dry-run] [--recalc] -o` | `xlsx.create(plan=None, recalc=, files=, engine=)`, `xlsx.create_dry_run(...)` |
 | xlsx | topics `hazards`, `ops`, `values`, `<op>` | `xlsx.help(topic)` |
-| vsdx | `read [--page] [--master] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(page=, master=, detail=, ids=, region=, units=)` |
+| vsdx | `read [--page] [--master] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(page_or_master=None, *, page=, master=, detail=, ids=, region=, units=)` |
 | vsdx | `read --format svg` | `D.read_svg(...)` |
 | vsdx | `find <query> [--ignore-case] [--page] [--limit]` | `D.find(query, ignore_case=, page=, limit=)` |
 | vsdx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |

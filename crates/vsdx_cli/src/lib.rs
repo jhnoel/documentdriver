@@ -13,6 +13,7 @@ mod find;
 mod fonts;
 mod guide;
 mod help;
+mod instead;
 mod media;
 mod read;
 mod render_;

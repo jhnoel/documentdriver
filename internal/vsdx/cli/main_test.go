@@ -124,8 +124,9 @@ func TestReadPageUsage(t *testing.T) {
 		args []string
 		hint string
 	}{
-		{[]string{"read", file, "--page", "slide1"}, "want page<id>, as read lists them"},
-		{[]string{"read", file, "--master", "slide1"}, "want master<id>, as read lists them"},
+		{[]string{"read", "none.vsdx", "--page", "slide1"}, "want page<id>, as read lists them"},
+		{[]string{"read", "none.vsdx", "--master", "slide1"}, "want master<id>, as read lists them"},
+		{[]string{"read", file, "--page", "0"}, "pages of the file: page0"},
 	} {
 		code, _, errs := runCLI(t, c.args...)
 		if code != cli.ExitUsage || len(errs) != 1 || errs[0].Code != cli.CodeUsage || errs[0].Hint != c.hint {

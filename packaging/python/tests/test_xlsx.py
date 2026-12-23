@@ -46,6 +46,8 @@ class XlsxTest(unittest.TestCase):
         with made.document as book:
             self.assertEqual(book.base, made.new_base)
             self.assertEqual(book.read(range="Sheet1!A1:C2")["cells"]["C1"], {"f": "=A1+B1"})
+            self.assertEqual(book.read("Sheet1!A1:C2"), book.read(range="Sheet1!A1:C2"))
+            self.assertEqual(book.read("Sheet1"), book.read(sheet="Sheet1"))
             self.assertEqual(book.find("SUM", view="formulas")["matches"],
                              [{"cell": "Data!A1", "value": "=SUM(Sheet1!A1:B1)"}])
 

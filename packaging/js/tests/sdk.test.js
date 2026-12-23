@@ -28,6 +28,14 @@ for (const [name, engine] of Object.entries(engines)) {
   describe(name, { concurrency: 2 }, () => {
     const report = async () => (await docx.create("<h1>Report</h1><p>A draft of a draft.</p><p>-draft end</p>", { engine })).document;
 
+    it("says what to use for a method that only other formats have", async () => {
+      const doc = /** @type {any} */ (await report());
+      await assert.rejects(doc.render("page0"), { name: "TypeError", message: /^a docx document has no render\(\): .*PDF/ });
+      const deck = /** @type {any} */ (await pptx.open(deckPath, { engine }));
+      await assert.rejects(deck.diff(deck), { name: "TypeError", message: /no diff\(\): compare what `read\(\)` shows/ });
+      assert.equal(deck.nothing, undefined);
+    });
+
     it("edits a Word document and leaves the original as it was", async () => {
       const doc = await report();
       const { matches } = await doc.find("draft");
@@ -87,6 +95,7 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await edited.xml(at), /^<p:sp>/);
       assert.deepEqual(await edited.xmlBytes(at), new TextEncoder().encode(await edited.xml(at)));
       assert.match(await edited.readSvg({ slide: "slide1" }), /^<svg /);
+      assert.deepEqual(await edited.read("slide1"), await edited.read({ slide: "slide1" }));
       const near = await edited.read({ slide: "slide1", region: [0, 0, 120, 70], units: "pt" });
       assert(near.objects.length < (await edited.read({ slide: "slide1" })).objects.length);
       await assert.rejects(deck.apply(plan), EngineError); // no logo.png this time
@@ -100,6 +109,7 @@ for (const [name, engine] of Object.entries(engines)) {
       ] }, { engine });
       assert.deepEqual(made.aliases, { d: "sheet:Data" });
       const { cells } = await made.document.read({ range: "Sheet1!A1:C2" });
+      assert.deepEqual((await made.document.read("Sheet1!A1:C2")).cells, cells);
       assert.equal(typeof cells, "object");
       assert.deepEqual((await made.document.find("SUM", { view: "formulas", limit: 5 })).matches, [{ cell: "Data!A1", value: "=SUM(Sheet1!A1:B1)" }]);
       assert((await xlsx.create(undefined, { engine })).document instanceof xlsx.Document);
@@ -121,6 +131,11 @@ for (const [name, engine] of Object.entries(engines)) {
         { op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>", as: "a" },
         { op: "prop.add", at: "$a", name: "Cost", type: "number", value: 12.5 },
       ] }, { engine });
+      assert.deepEqual(await drawing.read("page0", { units: "in" }), await drawing.read({ page: "page0", units: "in" }));
+      assert.deepEqual(await drawing.read(undefined), await drawing.read());
+      assert.equal(await drawing.readSvg("page0"), await drawing.readSvg({ page: "page0" }));
+      await assert.rejects(drawing.read("page0", { page: "page0" }), /given twice/);
+      await assert.rejects(drawing.read(/** @type {any} */ (0)), TypeError);
       const picture = await drawing.render({ page: "page0", renderer: "svg", overlay: ["ids"] });
       assert.deepEqual(picture.px, [918, 1188]);
       assert.equal(String.fromCharCode(...picture.content.subarray(1, 4)), "PNG");
@@ -193,9 +208,18 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
       assert.match(await help({ engine }), /usage: documentdriver/);
       assert.equal(await help("docx", { engine }), await docx.help());
+      for (const [name, format] of /** @type {const} */ ([["word", docx], ["excel", xlsx], ["powerpoint", pptx], ["visio", vsdx]])) {
+        assert.equal(await help(name, "read", { engine }), await format.help("read", { engine }));
+        assert.equal(await engine.help(name), await engine.help(format.Document.format));
+      }
       assert.equal(await help("docx", "find", { engine }), await docx.help("find", { engine }));
       await assert.rejects(help("odt", { engine }), refusal("usage"));
       await assert.rejects(docx.help("nope", { engine }), refusal("usage"));
+      const both = `${await docx.help("find", { engine })}\n${await docx.help("row.insert", { engine })}`;
+      assert.equal(await docx.help("find", "row.insert", { engine }), both);
+      assert.equal(await help("docx", "find", "row.insert", { engine }), both);
+      assert.match(await docx.help("rows.insert", "row.delete", { engine }), /^no help for "rows\.insert": did you mean row\.insert[^]*\n\nrow\.delete\n/);
+      await assert.rejects(docx.help("nope", "neither", { engine }), (/** @type {any} */ e) => e.errors.length === 2);
     });
 
     it("says nothing in help() that only a command line takes", async () => {

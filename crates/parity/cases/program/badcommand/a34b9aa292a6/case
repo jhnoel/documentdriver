@@ -1,0 +1,7 @@
+arg excel
+arg read
+arg x.xlsx
+arg --nope
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 91f9f7095e81738a4ee185bce808edf0474d8d20b48e7b64459f8d5289f5f357

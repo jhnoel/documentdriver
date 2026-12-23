@@ -156,7 +156,7 @@ members:
 		}
 		if k < 0 {
 			e := Errorf(CodeInvalidPlan, Join(path, m.Key), "unknown field %q", m.Key)
-			e.Hint = expected(fields)
+			e.Hint = d.expected(m.Key, fields)
 			e.Span = d.places.span(d.text, m.KeyOff, m.KeyOff+len(m.Key)+2)
 			d.errs = append(d.errs, e)
 			continue
@@ -175,7 +175,7 @@ members:
 }
 
 // expected lists the field names valid in an object, or says it takes none.
-func expected(fields []Field) string {
+func (d *Decoder) expected(name string, fields []Field) string {
 	if len(fields) == 0 {
 		return "this object takes no fields"
 	}
@@ -183,7 +183,7 @@ func expected(fields []Field) string {
 	for i, f := range fields {
 		names[i] = f.Name
 	}
-	return "fields: " + strings.Join(names, ", ")
+	return d.FieldsHint(name, names...)
 }
 
 // Value decodes v into the value dst points to.

@@ -16,7 +16,7 @@ commands:
   create   write a new deck, optionally with a plan applied
   xml      print the source XML of one object
   render   rasterise a slide to a PNG, with optional overlays
-  help     help [<command>|html|ops|<op>]
+  help     help [<command>|html|ops|<op>]...
 
 How to work:
   1. documentdriver pptx read in.pptx
