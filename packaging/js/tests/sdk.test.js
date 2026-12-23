@@ -202,6 +202,14 @@ for (const [name, engine] of Object.entries(engines)) {
       await assert.rejects(doc.apply("{"), refusal("invalid_json"));
     });
 
+    it("names the call to make in a hint", async () => {
+      const doc = await report();
+      const hint = (/** @type {string} */ text) => (/** @type {any} */ e) => e.hint.includes(text) && e.message.includes(text);
+      await assert.rejects(docx.help("text.set", { engine }), hint('run `docx.help("ops")` for the list'));
+      await assert.rejects(doc.xml("nope"), hint("run `doc.xml()` for the parts; `doc.read()` gives"));
+      await assert.rejects(xlsx.help("freeze", { engine }), hint("run `xlsx.help(operation)`"));
+    });
+
     it("answers help and version", async () => {
       assert.deepEqual((await version({ engine })).formats, ["docx", "pptx", "vsdx", "xlsx"]);
       assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);

@@ -27,6 +27,7 @@ from documentdriver import Engine, EngineError, EngineFailure, EngineTimeout, do
 from documentdriver import _build, _document, _engine, _plan, _results, _run, _transport, _types
 from documentdriver._document import Document, Other, text_bytes
 from documentdriver._plan import Plan, plan_bytes
+from documentdriver._speech import spoken
 from documentdriver._transport import InputFile, Request, Response
 
 from .helpers import DECK, REPORT, ROOT, Doc, FakeTransport, ScratchTest, errors_script, png, replace_op, words
@@ -444,6 +445,32 @@ class CommandTest(ScratchTest):
         e = self.refused(lambda: doc._json("find", (("--no-such", True),), ("x",)), errors.UsageError, "usage")
         self.assertEqual(e.exit_code, 2)
         self.assertEqual(len(os.listdir(self.scratch)), 1)
+
+    def test_hints_name_calls(self) -> None:
+        """A hint says the call to make; run(), which takes command lines, gives the program's own."""
+        doc = self.report()
+        for call, hint in ((lambda: docx.help("text.set", engine=self.engine), 'run `docx.help("ops")` for the list'),
+                           (lambda: doc._text("xml", (), ("nope",)), "run `doc.xml()` for the parts; `doc.read()` gives"),
+                           (lambda: xlsx.help("freeze", engine=self.engine), "run `xlsx.help(operation)`")):
+            with self.assertRaises(EngineError) as caught:
+                call()
+            self.assertIn(hint, caught.exception.hint or "")
+            self.assertIn(hint, str(caught.exception))
+        with self.assertRaises(EngineError) as caught:
+            documentdriver.run("docx", ["help", "text.set"])
+        self.assertIn("`documentdriver docx help ops`", caught.exception.hint or "")
+
+    def test_spoken_lines(self) -> None:
+        """What stands for each form of a command line."""
+        for said, call in (
+                ("`documentdriver pptx read <file> <slideN>`", "`doc.read(slideN)`"),
+                ("`documentdriver xlsx read <file> <sheet> --detail styles`", '`doc.read(sheet, detail="styles")`'),
+                ("`documentdriver docx find <file> <text> --ignore-case`", "`doc.find(text, ignore_case=True)`"),
+                ("`documentdriver docx help text.replace cell.merge`", '`docx.help("text.replace", "cell.merge")`'),
+                ("`documentdriver help`", "`documentdriver.help()`"),
+                ("leave --ignore-case out -- or not", "leave ignore_case out -- or not")):
+            self.assertEqual(spoken([{"code": "usage", "hint": said}, {"code": "x"}]),
+                             [{"code": "usage", "hint": call}, {"code": "x"}])
 
     def test_every_fault_together(self) -> None:
         """A plan's faults come in one exception."""

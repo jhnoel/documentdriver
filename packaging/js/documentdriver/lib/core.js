@@ -89,7 +89,7 @@ export class Engine {
       refusal = JSON.parse(text(stderr));
     } catch { /* said below */ }
     if (!refusal?.errors?.length) throw new EngineFailure(`the program broke (exit code ${code}): ${text(stderr).slice(0, 4096)}`);
-    throw new EngineError(refusal.format, refusal.errors);
+    throw new EngineError(refusal.format, refusal.errors.map(spoken));
   }
 
   /**
@@ -392,6 +392,35 @@ async function call(Document, spec, doc, given, { read, keep }) {
 function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
+}
+
+/**
+ * An error of the program with its hint in the SDK's words: a call for a
+ * command line, an option for a flag.
+ * @param {Record<string, any>} error @returns {Record<string, any>}
+ */
+function spoken(error) {
+  if (typeof error.hint !== "string") return error;
+  const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
+  const hint = error.hint.replace(line, (/** @type {string[]} */ ...[, format, command, rest, topics]) => {
+    const words = rest.split(" ").slice(1);
+    // The document is what the method is called on.
+    const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
+    const options = words.flatMap((w, i) => {
+      if (!w.startsWith("--")) return [];
+      const value = words[i + 1];
+      return `${optionName(w)}: ${value && !/^[<-]/.test(value) ? `"${value}"` : "true"}`;
+    });
+    if (options.length) args.push(`{ ${options.join(", ")} }`);
+    const on = command === "help" || command === "create" ? format : "doc";
+    return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
+  });
+  return { ...error, hint: hint.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName) };
+}
+
+/** The option of a flag: --ignore-case is ignoreCase. @param {string} flag */
+function optionName(flag) {
+  return flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 }
 
 /** The JSON object of a result. @param {string | Uint8Array} bytes @returns {Record<string, any>} */
