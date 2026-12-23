@@ -14,6 +14,11 @@ const LATE: &str = r#"<w:ins w:id="40" w:author="Bea" w:date="2020-01-01T00:00:0
 /// shared_footer_doc writes a document of two sections that both name
 /// word/footer1.xml, its content foot, and returns its path.
 fn shared_footer_doc(foot: &str) -> (TempDir, String) {
+    sections_doc(2, foot)
+}
+
+/// sections_doc is shared_footer_doc with n sections.
+fn sections_doc(n: usize, foot: &str) -> (TempDir, String) {
     let sect = r#"<w:sectPr><w:footerReference w:type="default" r:id="rId1"/></w:sectPr>"#;
     let ns = format!(
         r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="{RELS}" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14""#
@@ -23,12 +28,15 @@ fn shared_footer_doc(foot: &str) -> (TempDir, String) {
             r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{inner}</Relationships>"#
         )
     };
+    let ends: String = (1..n)
+        .map(|i| format!(r#"<w:p w14:paraId="0A00000{i}"><w:pPr>{sect}</w:pPr><w:r><w:t>One</w:t></w:r></w:p>"#))
+        .collect();
     let members = [
         ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#.to_string()),
         ("_rels/.rels", rels(format!(r#"<Relationship Id="rId1" Type="{RELS}/officeDocument" Target="word/document.xml"/>"#))),
         ("word/_rels/document.xml.rels", rels(format!(r#"<Relationship Id="rId1" Type="{RELS}/footer" Target="footer1.xml"/>"#))),
         ("word/_rels/footer1.xml.rels", rels(format!(r#"<Relationship Id="rId1" Type="{RELS}/hyperlink" Target="https://example.com/" TargetMode="External"/>"#))),
-        ("word/document.xml", format!(r#"<w:document {ns}><w:body><w:p w14:paraId="0A000001"><w:pPr>{sect}</w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:p w14:paraId="0A000002"><w:r><w:t>Two</w:t></w:r></w:p>{sect}</w:body></w:document>"#)),
+        ("word/document.xml", format!(r#"<w:document {ns}><w:body>{ends}<w:p w14:paraId="0A00000{n}"><w:r><w:t>Two</w:t></w:r></w:p>{sect}</w:body></w:document>"#)),
         ("word/footer1.xml", format!("<w:ftr {ns}>{foot}</w:ftr>")),
     ]
     .map(|(name, body)| opc::ZipMember { name: name.into(), body });
@@ -186,4 +194,28 @@ fn a_copy_made_and_dropped_in_one_plan() {
     let undo = r#"{"op":"section.set_boundary","at":"0A000002","remove":true}"#;
     run_plan(&input, &out, laws::DIRECT, &format!("[{split},{undo}]")).unwrap();
     laws::same_parts(&input, &out, "/word/document.xml").unwrap();
+}
+
+/// One plan copies shared parts up to STORY_COPY_LIMIT: the
+/// operation that would pass it is refused, the two copies before it are
+/// not, and nothing is written.
+#[test]
+fn copies_are_bounded() {
+    let filler: String = (0..docx_edit::STORY_COPY_LIMIT * 2 / 5 / 8)
+        .map(|i| format!("{i:08x}"))
+        .collect();
+    let (dir, input) = sections_doc(4, &format!("<w:p/><!--{filler}-->"));
+    let out = dir.file("out.docx");
+    let set = |n: usize| format!(r#"{{"op":"footer.set","at":"section:{n}","html":"<p>Own</p>"}}"#);
+    for mode in [laws::DIRECT, laws::TRACK] {
+        let _ = std::fs::remove_file(&out);
+        let ops = format!("[{},{},{}]", set(1), set(2), set(3));
+        let refused = run_plan(&input, &out, mode, &ops).unwrap_err();
+        let d = refusal(&refused).unwrap();
+        assert_eq!(
+            (&*d.code, d.message.contains("more than 64 MB")),
+            ("operation_failed", true)
+        );
+        laws::same_parts(&input, &out, "").unwrap();
+    }
 }
