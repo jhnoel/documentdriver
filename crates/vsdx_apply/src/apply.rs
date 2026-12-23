@@ -55,7 +55,7 @@ pub fn run(path: &str, p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<Plan
         &input_findings,
     );
     tx.rollback();
-    res
+    res.map_err(contract_error)
 }
 
 /// The rest of run, inside the transaction, which run rolls back after it.
@@ -358,6 +358,20 @@ pub(crate) fn open_refusal(err: Error) -> Error {
     cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err)
 }
 
+/// contract_error gives an error no operation reports its contract code: a
+/// part of the input that cannot be read is invalid_document. One that has
+/// a code keeps it.
+fn contract_error(err: Error) -> Error {
+    if err.find::<cli::Error>().is_none()
+        && (err.find::<opc::PartError>().is_some()
+            || err.find::<opc::ContentTypesError>().is_some()
+            || err.is(&opc::err_limit()))
+    {
+        return cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err);
+    }
+    err
+}
+
 /// unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.
 pub(crate) fn unwrap_run(err: Error) -> Error {
     err
@@ -366,7 +380,8 @@ pub(crate) fn unwrap_run(err: Error) -> Error {
 /// opRefusal maps op i's error: a *cli.Error is the contract error at
 /// ops[i] or ops[i].<field>; an edit not-found or unreadable error is
 /// not_found or unreadable_target at ops[i], as is a content types
-/// stream an op must register a part in and cannot; a page with no free
+/// stream an op must register a part in and cannot, and any other part it
+/// must change that is damaged; a page with no free
 /// shape ID is operation_failed at ops[i]; anything else is internal.
 pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
     let path = cli::index("ops", i);
@@ -417,6 +432,15 @@ pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
             "the package's content types cannot be edited safely"
         );
         return e.with_detail(ct.detail()).into();
+    }
+    if let Some(part) = err.with_as(|e: &opc::PartError| e.name.clone()) {
+        return cli::err!(
+            cli::CODE_UNREADABLE_TARGET,
+            path,
+            "{part} cannot be edited safely"
+        )
+        .with_detail(cli::explain(err))
+        .into();
     }
     if let Some(x) = err.with_as(vsdx_edit::ShapeIDsExhausted::clone) {
         return cli::err!(cli::CODE_OPERATION_FAILED, path, "{}", x.reason()).into();
