@@ -377,15 +377,14 @@ start 1; in a level text, % and one digit n stands for level n's number, so
 and ignored), sections (<section/>, <section first-page/>) with their headers
 and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
-read writes on a table, row or cell: width, table-layout, margin-left/right as
-alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding, border), and images (<img
-src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
-with neither size the image's own, with one its aspect), and footnotes and
-endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
-content, inline content without an image, is the note's text: a reference
-where it stands and a note in the "footnote text" or "endnote text" style). A
-top-level <equation display="block"> is a paragraph of its own.
+of a table, row or cell: \`docx.help("html")\` lists its properties and which
+element takes each), and images (<img src="data:image/png|jpeg|gif;base64,..."
+width height alt>, in CSS pixels; with neither size the image's own, with one
+its aspect), and footnotes and endnotes (<footnote>, <endnote>, inline in a
+body paragraph or table cell; its content, inline content without an image, is
+the note's text: a reference where it stands and a note in the "footnote text"
+or "endnote text" style). A top-level <equation display="block"> is a
+paragraph of its own.
 
 read's markup of a whole document is accepted unchanged: its <section>
 wrappers and derived attributes (ids, data-section, the page attributes,
@@ -401,7 +400,7 @@ refused):
   html<footnote>           a footnote in a header or footer, or inside
                            a footnote's or an endnote's content
   html<endnote>            likewise an endnote
-  html<comment-start>      comment markers
+  html@data-comment-start  a comment's marker (likewise data-comment-end)
   html@data-style          a span's data-style that names no character
                            style of the new document
   html@class               a class that names no style of the new document
@@ -428,7 +427,8 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del, <format pending>),
+                           data-break-ins, data-break-del,
+                           data-format-change),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field

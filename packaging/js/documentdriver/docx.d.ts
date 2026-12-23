@@ -362,15 +362,14 @@ export * as docx from "./docx.js";
  * and ignored), sections (<section/>, <section first-page/>) with their headers
  * and footers (<header>, <header first>, <header even>, likewise <footer>), and
  * tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
- * read writes on a table, row or cell: width, table-layout, margin-left/right as
- * alignment, background-color, vertical-align, height, break-inside,
- * border-spacing, padding, border), and images (<img
- * src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
- * with neither size the image's own, with one its aspect), and footnotes and
- * endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
- * content, inline content without an image, is the note's text: a reference
- * where it stands and a note in the "footnote text" or "endnote text" style). A
- * top-level <equation display="block"> is a paragraph of its own.
+ * of a table, row or cell: `docx.help("html")` lists its properties and which
+ * element takes each), and images (<img src="data:image/png|jpeg|gif;base64,..."
+ * width height alt>, in CSS pixels; with neither size the image's own, with one
+ * its aspect), and footnotes and endnotes (<footnote>, <endnote>, inline in a
+ * body paragraph or table cell; its content, inline content without an image, is
+ * the note's text: a reference where it stands and a note in the "footnote text"
+ * or "endnote text" style). A top-level <equation display="block"> is a
+ * paragraph of its own.
  *
  * read's markup of a whole document is accepted unchanged: its <section>
  * wrappers and derived attributes (ids, data-section, the page attributes,
@@ -386,7 +385,7 @@ export * as docx from "./docx.js";
  *   html<footnote>           a footnote in a header or footer, or inside
  *                            a footnote's or an endnote's content
  *   html<endnote>            likewise an endnote
- *   html<comment-start>      comment markers
+ *   html@data-comment-start  a comment's marker (likewise data-comment-end)
  *   html@data-style          a span's data-style that names no character
  *                            style of the new document
  *   html@class               a class that names no style of the new document
@@ -413,7 +412,8 @@ export * as docx from "./docx.js";
  *   html                     a placeholder read wrote (data-ref) for
  *                            content HTML cannot express; and the rest:
  *                            revision markup (<ins>, <del>,
- *                            data-break-ins, data-break-del, <format pending>),
+ *                            data-break-ins, data-break-del,
+ *                            data-format-change),
  *                            list markers (data-num), a class on <h1>..<h6>,
  *                            a list item of several paragraphs, text or an
  *                            inline equation outside a paragraph, a field
@@ -554,7 +554,7 @@ export interface PlanStyles {
 /**
  * text.replace
  *
- * Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
+ * Replace the selected text with `with`. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
  *
  * example:
  *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
@@ -597,7 +597,7 @@ export interface TextReplace {
 /**
  * text.revise
  *
- * Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
+ * Make several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
  *
  * example:
  *   {"op": "text.revise", "at": "0A1B2C3D", "edits": [{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}]}
@@ -775,7 +775,7 @@ export interface TextFormat {
 /**
  * paragraph.insert
  *
- * One paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
+ * Insert one paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
@@ -813,7 +813,7 @@ export interface ParagraphInsert {
 /**
  * paragraph.replace
  *
- * Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
+ * Replace the content of the paragraph `at` with `html`. Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
  *
  * example:
  *   {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
@@ -854,7 +854,7 @@ export interface ParagraphReplace {
 /**
  * paragraph.delete
  *
- * Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
+ * Delete the paragraphs `at`. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
  *
  * example:
  *   {"op": "paragraph.delete", "at": ["0A1B2C3D"]}
@@ -1082,7 +1082,7 @@ export interface EquationDelete {
 /**
  * table.insert
  *
- * A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
+ * Insert a table: a `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
@@ -1914,7 +1914,7 @@ export interface DocumentSetProperties {
 /**
  * header.set
  *
- * Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
+ * Set the content of a section's header of one kind, making the header if the section has none of its own. Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
  *
  * example:
  *   {"op": "header.set", "at": "section:1", "html": "<p>Confidential</p>"}
@@ -1954,7 +1954,7 @@ export interface HeaderSet {
 /**
  * header.delete
  *
- * Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
+ * Delete a section's own header of one kind; the section then shows the header of the section before it, if any. Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
  *
  * example:
  *   {"op": "header.delete", "at": "section:1", "kind": "first"}
@@ -1979,7 +1979,7 @@ export interface HeaderDelete {
 /**
  * footer.set
  *
- * Tracked and direct as `header.set`.
+ * Set the content of a section's footer of one kind, making the footer if the section has none of its own. Tracked and direct as `header.set`.
  *
  * example:
  *   {"op": "footer.set", "at": "section:1", "html": "<p>Page <page-number/> of <page-count/></p>"}
@@ -2019,7 +2019,7 @@ export interface FooterSet {
 /**
  * footer.delete
  *
- * Tracked and direct as `header.delete`.
+ * Delete a section's own footer of one kind. Tracked and direct as `header.delete`.
  *
  * example:
  *   {"op": "footer.delete", "at": "section:1", "kind": "first"}

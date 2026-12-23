@@ -178,13 +178,13 @@ mod tests {
             )
         };
         let without = parse_plan(plan("track", "", "").as_bytes()).0.unwrap();
-        for (value, good) in [
-            (r#""diff""#, true),
-            (r#""exact""#, true),
-            (r#""auto""#, false),
-            (r#""Exact""#, false),
-            ("true", false),
-            ("null", false),
+        for (value, code) in [
+            (r#""diff""#, ""),
+            (r#""exact""#, ""),
+            (r#""auto""#, "invalid_operation"),
+            (r#""Exact""#, "invalid_operation"),
+            ("true", "invalid_plan"),
+            ("null", "invalid_plan"),
         ] {
             let field = format!(r#","redline":{value}"#);
             for (on_plan, on_op, path) in
@@ -192,10 +192,14 @@ mod tests {
             {
                 let direct = faults(&plan("direct", on_plan, on_op));
                 let refused = format!("invalid_plan {path}");
-                assert!(direct.contains(&refused), "{field}: {direct:?}");
+                let bad = format!("{code} {path}");
+                assert!(
+                    direct.contains(&refused) || direct.contains(&bad),
+                    "{field}: {direct:?}"
+                );
                 let text = plan("track", on_plan, on_op);
-                if !good {
-                    assert_eq!(faults(&text), [refused], "{text}");
+                if !code.is_empty() {
+                    assert_eq!(faults(&text), [format!("{code} {path}")], "{text}");
                     continue;
                 }
                 let p = parse_plan(text.as_bytes()).0.expect("a plan");

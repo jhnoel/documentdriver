@@ -202,6 +202,17 @@ fn attributes_of_the_page() {
     }
 }
 
+/// A comment's marker is refused by the attribute that is one.
+#[test]
+fn comment_markers_are_refused() {
+    for mark in ["data-comment-start", "data-comment-end"] {
+        let page = format!(r#"<p>a<span {mark}="1"></span>b</p>"#);
+        let err = crate::build(&page).unwrap_err();
+        let path = err.with_as(|e: &crate::Error| e.path.clone());
+        assert_eq!(path, Some(format!("html@{mark}")), "{page}: {err}");
+    }
+}
+
 #[test]
 fn lists() {
     let html = concat!(
