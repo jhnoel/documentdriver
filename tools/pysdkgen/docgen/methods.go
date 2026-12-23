@@ -49,7 +49,7 @@ func methods(format string, c *cli.Command) ([]method, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := method{name: name, args: args, keywords: flags, summary: sentence(c.Summary), help: c.HelpText(format)}
+	base := method{name: name, args: args, keywords: flags, summary: sentence(c.Summary), help: c.WithoutPlace().HelpText(format)}
 	if base.summary == "" {
 		return nil, errors.New("the command has no summary")
 	}

@@ -27,15 +27,41 @@ pub(crate) fn address_flag(
 }
 
 /// sheetFlag checks --sheet for read, find and read --kind comments: the
-/// sheet name of a sheet:Name address, or "" when --sheet is absent. Any
-/// other value (a bare name, an empty value, a name, table or cell
-/// address) is usage at --sheet (addressFlag).
+/// sheet name of a sheet:Name address or of the bare name, or "" when
+/// --sheet is absent. A value with ":" or "!" that is no sheet address (a
+/// name, table or cell address), and an empty one, are usage at --sheet
+/// (addressFlag).
 pub(crate) fn sheet_flag(p: &cli::Parsed) -> Result<String> {
     if !p.has("sheet") {
         return Ok(String::new());
     }
+    let v = p.get("sheet");
+    if !v.is_empty()
+        && !v.contains([':', '!'])
+        && let Ok(r) = xlsx_model::parse_ref(&xlsx_model::sheet_id(v))
+    {
+        return Ok(r.sheet);
+    }
     let msg = "--sheet takes a sheet address: sheet:Budget";
     address_flag(p, "sheet", msg, |r| r.kind == xlsx_model::REF_SHEET).map(|r| r.sheet)
+}
+
+/// The address of the sheet sheet_flag returned, "" for none.
+pub(crate) fn sheet_address(name: &str) -> String {
+    if name.is_empty() {
+        return String::new();
+    }
+    xlsx_model::sheet_id(name)
+}
+
+/// The flag read's argument after the file stands for: --sheet for a
+/// sheet's name or address, --range for any other address.
+pub(crate) fn place_flag(arg: &str) -> &'static str {
+    if arg.contains([':', '!']) && !arg.starts_with("sheet:") {
+        "range"
+    } else {
+        "sheet"
+    }
 }
 
 /// rangeFlag checks read's --range: any address of read --range's grammar

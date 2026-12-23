@@ -133,7 +133,7 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         name: name.clone(),
         command: c.name.clone(),
         summary: title(&c.summary.split_whitespace().collect::<Vec<_>>().join(" ")),
-        help: c.help_text(format),
+        help: c.without_place().help_text(format),
         args: operands(format, c)?
             .into_iter()
             .map(|(a, o)| argument(format, a, o))

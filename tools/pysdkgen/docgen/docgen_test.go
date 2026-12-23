@@ -314,7 +314,7 @@ func TestDocstrings(t *testing.T) {
 			if first, _, _ := strings.Cut(own, "\n"); !strings.EqualFold(first, c.Summary+".") {
 				t.Errorf("%s %s starts with %q, not its summary %q", f.Name, c.Name, first, c.Summary)
 			}
-			if !strings.HasSuffix(own, "\n\n"+c.HelpText(f.Name)) {
+			if !strings.HasSuffix(own, "\n\n"+c.WithoutPlace().HelpText(f.Name)) {
 				t.Errorf("%s %s does not end in the program's help", f.Name, c.Name)
 			}
 		}

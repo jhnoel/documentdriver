@@ -17,6 +17,7 @@ func readCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "read",
 		Args:    []string{"deck.pptx"},
+		Place:   slidePlace(),
 		JSON:    true,
 		Summary: "list the slides, or show one slide's objects",
 		Flags: []cli.Flag{
@@ -49,6 +50,11 @@ func openDeck(path string) (p *opc.Package, d *model.Deck, base string, err erro
 		return nil, nil, "", cli.Wrap(cli.CodeInvalidDocument, "", err)
 	}
 	return p, d, cli.Hash(data), nil
+}
+
+// slidePlace is the argument that is short for --slide.
+func slidePlace() *cli.Place {
+	return &cli.Place{Name: "slideN", Flags: []string{"slide"}, Flag: func(string) string { return "slide" }}
 }
 
 // readSlide resolves and reads one slide of an open deck.

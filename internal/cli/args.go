@@ -31,6 +31,9 @@ type Command struct {
 	// Optional names positional arguments after Args that may be left
 	// out (xlsx create's plan).
 	Optional []string
+	// Place is the argument after those that says which part of the
+	// document is meant, nil for a command without one.
+	Place *Place
 	// Flags are the command's own flags. Every command also takes
 	// --help; commands that print JSON take --pretty (JSON).
 	Flags []Flag
@@ -44,6 +47,17 @@ type Command struct {
 	// NoDocument marks a command whose first argument is not a document
 	// of the format (create's plan or HTML), so its format must be named.
 	NoDocument bool
+}
+
+// Place is an argument that is short for a flag: xlsx read's Budget for
+// --sheet Budget.
+type Place struct {
+	// Name names the argument in help ("sheet|range").
+	Name string
+	// Flags are the flags it can stand for.
+	Flags []string
+	// Flag returns the one of Flags that arg stands for.
+	Flag func(arg string) string
 }
 
 // Parsed is what a command line held.
@@ -152,6 +166,14 @@ func (c *Command) Parse(tool string, args []string) (*Parsed, *Error) {
 		}
 		p.values[f.Name] = val
 	}
+	if n := len(c.Args) + len(c.Optional); c.Place != nil && len(p.Args) > n {
+		name := c.Place.Flag(p.Args[n])
+		if p.Has(name) {
+			return nil, c.usageErr(tool, "--"+name, "--%s is given twice: the argument %q is short for it", name, p.Args[n])
+		}
+		p.values[name] = p.Args[n]
+		p.Args = slices.Delete(p.Args, n, n+1)
+	}
 	switch {
 	case len(p.Args) < len(c.Args):
 		return nil, c.usageErr(tool, "", "missing argument <%s>", c.Args[len(p.Args)])
@@ -171,12 +193,22 @@ func (c *Command) Usage(tool string) string {
 	for _, a := range c.Optional {
 		b.WriteString(" [<" + a + ">]")
 	}
+	// needed reports a required flag the place stands for: the usage
+	// line shows the two as alternatives.
+	needed := func(f Flag) bool { return f.Required && c.Place != nil && slices.Contains(c.Place.Flags, f.Name) }
+	if c.Place != nil && !slices.ContainsFunc(c.Flags, needed) {
+		b.WriteString(" [<" + c.Place.Name + ">]")
+	}
 	flags := slices.Clone(c.Flags)
 	if c.JSON {
 		flags = append(flags, prettyFlag)
 	}
 	for _, f := range flags {
 		if f.Hidden {
+			continue
+		}
+		if needed(f) {
+			b.WriteString(" (<" + c.Place.Name + "> | " + flagSpec(f) + ")")
 			continue
 		}
 		if f.Required {
@@ -203,6 +235,14 @@ func flagSpec(f Flag) string {
 	return name + " <" + f.Value + ">"
 }
 
+// WithoutPlace is the command without its Place, as the SDKs describe it:
+// a method has the flags' options only.
+func (c *Command) WithoutPlace() *Command {
+	d := *c
+	d.Place = nil
+	return &d
+}
+
 // HelpText is the command's help: usage, the help body and the flags.
 func (c *Command) HelpText(tool string) string {
 	var b strings.Builder
@@ -215,6 +255,9 @@ func (c *Command) HelpText(tool string) string {
 		flags = append(flags, prettyFlag)
 	}
 	var lines []string
+	if c.Place != nil {
+		lines = append(lines, fmt.Sprintf("  %-28s after the file: short for --%s", "<"+c.Place.Name+">", strings.Join(c.Place.Flags, " or --")))
+	}
 	for _, f := range flags {
 		if !f.Hidden && f.Help != "" {
 			lines = append(lines, fmt.Sprintf("  %-28s %s", flagSpec(f), f.Help))

@@ -21,7 +21,7 @@ pub(crate) fn find_command() -> cli::Command {
                 "sheet",
                 "sheet:Name",
                 &[],
-                "search one sheet (default every worksheet, in tab order)",
+                "search one sheet, Budget or sheet:Budget (default every worksheet, in tab order)",
             ),
             flag(
                 "view",
@@ -51,17 +51,17 @@ truncated.after, the last cell matched."##
 }
 
 /// runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage
-/// unless sheet:Name); the input read once; --limit as
+/// unless sheet:Name or Name); the input read once; --limit as
 /// parseLimit; read.Find with --view values (default) or formulas; the
 /// result printed as runRead prints.
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let limit = parse_limit(p)?;
-    sheet_flag(p)?;
+    let sheet = sheet_flag(p)?;
     let input = Rc::new(read_input(p)?);
     let req = xlsx_read::FindRequest {
         query: p.args[1].clone(),
         ignore_case: p.has("ignore-case"),
-        sheet: p.get("sheet").to_string(),
+        sheet: sheet_address(&sheet),
         view: view_flag(p, xlsx_model::VIEW_VALUES),
         limit,
     };

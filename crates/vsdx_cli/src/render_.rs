@@ -42,6 +42,11 @@ Overlays come from the read model, in the page's coordinates.",
     cli::Command {
         name: "render".into(),
         args: vec!["drawing.vsdx".into()],
+        place: Some(cli::Place {
+            name: "pageN",
+            flags: &["page"],
+            flag: |_| "page",
+        }),
         flags: vec![
             cli::Flag { name: "page".into(), value: "pageN".into(), help: "the page (required)".into(), required: true, ..Default::default() },
             cli::required_out_flag(),

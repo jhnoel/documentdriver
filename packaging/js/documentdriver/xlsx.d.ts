@@ -18,7 +18,7 @@ export class Document extends Base {
    *
    * Prints JSON. With neither --sheet nor --range: the workbook summary,
    * sheets (id, name, state, stored dimension, tables), defined names, tables
-   * and notes. With --sheet sheet:Budget (its used range) or --range: the
+   * and notes. With --sheet Budget (its used range) or --range: the
    * cells, keyed by address ("B2": 1200), with the range read, the sheet's
    * used range, merges, and hidden rows and columns ("Budget!5:7",
    * "Budget!C:C"). A row of height zero is not hidden; only rows and columns
@@ -53,7 +53,7 @@ export class Document extends Base {
    * notes: what could not be read or shown. Read never writes.
    *
    * flags:
-   *   --sheet <sheet:Name>         read a sheet's used range
+   *   --sheet <sheet:Name>         read a sheet's used range (Budget or sheet:Budget)
    *   --range <address>            read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C
    *   --view cells|values|formulas cells (default): values and formulas; values: stored values only; formulas: formulas only
    *   --group                      with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)
@@ -83,7 +83,7 @@ export class Document extends Base {
    *
    * flags:
    *   --ignore-case                match letters of either case (simple Unicode case folding)
-   *   --sheet <sheet:Name>         search one sheet (default every worksheet, in tab order)
+   *   --sheet <sheet:Name>         search one sheet, Budget or sheet:Budget (default every worksheet, in tab order)
    *   --view values|formulas       search the values (default) or the formulas
    *   --limit <n>                  at most n matches (default 10000; 0 is no limit)
    *   --pretty                     indent the JSON
@@ -148,7 +148,7 @@ export function create(plan?: Plan | string | Uint8Array, options?: CreateOption
 export function createDryRun(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
-  /** read a sheet's used range */
+  /** read a sheet's used range (Budget or sheet:Budget) */
   sheet?: string;
   /** read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C */
   range?: string;
@@ -167,7 +167,7 @@ export interface ReadOptions extends CallOptions {
 export interface FindOptions extends CallOptions {
   /** match letters of either case (simple Unicode case folding) */
   ignoreCase?: boolean;
-  /** search one sheet (default every worksheet, in tab order) */
+  /** search one sheet, Budget or sheet:Budget (default every worksheet, in tab order) */
   sheet?: string;
   /** search the values (default) or the formulas */
   view?: "values" | "formulas";

@@ -5,11 +5,19 @@ use pptx_model::{Deck, Slide};
 use std::io::{Read, Write};
 use std::rc::Rc;
 
+/// The argument that is short for --slide.
+pub(crate) const SLIDE_PLACE: cli::Place = cli::Place {
+    name: "slideN",
+    flags: &["slide"],
+    flag: |_| "slide",
+};
+
 /// readCommand is the grammar and help of pptx read.
 pub(crate) fn read_command() -> cli::Command {
     cli::Command {
         name: "read".into(),
         args: vec!["deck.pptx".into()],
+        place: Some(SLIDE_PLACE),
         json: true,
         summary: "list the slides, or show one slide's objects".into(),
         flags: vec![
