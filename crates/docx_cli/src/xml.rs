@@ -53,6 +53,19 @@ struct Parts {
     parts: Vec<PartEntry>,
 }
 
+/// Prints the XML of the part name, which pkg has.
+fn write_part(
+    p: &cli::Parsed,
+    pkg: &Rc<opc::Package>,
+    name: &str,
+    stdout: &mut dyn Write,
+) -> gostd::Result<()> {
+    if !pkg.is_xml(name) {
+        return Err(cli::err!(cli::CODE_USAGE, "", "{name} is not an XML part").into());
+    }
+    Ok(stdout.write_all(&p.xml(part_bytes(pkg, name).map_err(invalid_document)?))?)
+}
+
 /// runXML lists the parts, or prints a part's or a paragraph's source XML.
 pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let input = Rc::new(read_file(&p.args[0])?);
@@ -61,10 +74,7 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
         return list_parts(p, &pkg, &input, stdout);
     };
     if target.starts_with('/') && pkg.has(target) {
-        if !pkg.is_xml(target) {
-            return Err(cli::err!(cli::CODE_USAGE, "", "{target} is not an XML part").into());
-        }
-        return Ok(stdout.write_all(&p.xml(part_bytes(&pkg, target).map_err(invalid_document)?))?);
+        return write_part(p, &pkg, target, stdout);
     }
     let d = docx_model::open_document(&input).map_err(invalid_document)?;
     let index = d.para_ids();
@@ -80,13 +90,8 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
         return Ok(stdout.write_all(&p.xml(para.bytes()))?);
     }
     if pkg.has(target) {
-        return Err(cli::err!(
-            cli::CODE_NOT_FOUND,
-            "",
-            "{target} is not a part name: a part name starts with a slash"
-        )
-        .with_hint(format!("give /{target}"))
-        .into());
+        // A part's name without its slash is a spelling of it.
+        return write_part(p, &pkg, &format!("/{target}"), stdout);
     }
     let hint = format!(
         "run {} for the parts; {} gives each paragraph's address as its id",

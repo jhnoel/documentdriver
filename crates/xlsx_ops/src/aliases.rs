@@ -11,6 +11,9 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::op_alias("rows.delete", "row.delete", "trials"),
     cli::op_alias("rows.insert", "row.insert", "trials"),
     cli::op_alias("set_validation", "range.set_validation", "trials"),
+    cli::address_alias("a sheet", "Budget", "sheet:Budget", "trials"),
+    cli::address_alias("a row", "Budget!5", "Budget!5:5", "trials"),
+    cli::address_alias("a column", "Budget!C", "Budget!C:C", "trials"),
 ];
 
 /// The operations that people look for and xlsx does not have.

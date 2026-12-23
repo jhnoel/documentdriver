@@ -755,3 +755,22 @@ fn shared_pages() {
         }
     }
 }
+
+/// xml takes a part's name in any case and without its slash.
+#[test]
+fn part_names() {
+    let files = Files::new("parts");
+    let standard = files.run("docx xml in.docx /word/document.xml");
+    assert_eq!(standard.0, 0);
+    for name in [
+        "word/document.xml",
+        "Word/Document.XML",
+        "/WORD/document.xml",
+    ] {
+        assert_eq!(
+            files.run(&format!("docx xml in.docx {name}")),
+            standard,
+            "{name}"
+        );
+    }
+}

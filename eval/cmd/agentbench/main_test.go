@@ -25,7 +25,7 @@ func testBench(t *testing.T) *bench {
 	if out, err := c.CombinedOutput(); err != nil {
 		t.Fatalf("build the program: %v\n%s", err, out)
 	}
-	b, err := newBench(program, dir)
+	b, err := newBench(program, "office", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func testBench(t *testing.T) *bench {
 // TestPrompts checks that a prompt speaks as an office worker would: it
 // names no operation, and each task is there once.
 func TestPrompts(t *testing.T) {
-	tasks, err := loadTasks()
+	tasks, err := loadTasks("office")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPrompts(t *testing.T) {
 // does not do what the prompt asks.
 func TestDropdownRefuses(t *testing.T) {
 	b := testBench(t)
-	tasks, err := loadTasks()
+	tasks, err := loadTasks("office")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestDropdownRefuses(t *testing.T) {
 // the same result.
 func TestChecks(t *testing.T) {
 	b := testBench(t)
-	tasks, err := loadTasks()
+	tasks, err := loadTasks("office")
 	if err != nil {
 		t.Fatal(err)
 	}

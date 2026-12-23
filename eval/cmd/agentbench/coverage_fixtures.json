@@ -1,0 +1,505 @@
+{
+ "report.docx": {
+  "html": "<h1>Annual report</h1><p>Prepared by the finance team of Northwind Ltd.</p><h2>Results</h2><p>Sales rose by 12 percent. The margin rose by 3 percent.</p><p>The margin is <equation display=\"inline\">\\frac{p}{s}</equation> in every table.</p><p>The team thanks all colleagues.</p><h2>Regions</h2><table><tr><td><b>Region</b></td><td><b>2025</b></td><td><b>2026</b></td></tr><tr><td>North</td><td>120</td><td>140</td></tr><tr><td>South</td><td>90</td><td>95</td></tr><tr><td>West</td><td>60</td><td>58</td></tr></table><p>Figures are in thousand euros.</p><h2>Outlook</h2><p>We expect steady growth.</p><p>Draft note: check the figures.</p><table><tr><td>Open point</td><td>Owner</td></tr><tr><td>Audit date</td><td>Ada</td></tr></table><p>End of the report.</p>"
+ },
+ "marked.docx": {
+  "from": "report.docx",
+  "plan": {
+   "change_mode": "direct",
+   "author": "Ben",
+   "ops": [
+    {
+     "op": "footer.set",
+     "at": "section:1",
+     "html": "<p>Northwind Ltd, internal</p>"
+    },
+    {
+     "op": "header.set",
+     "at": "section:1",
+     "html": "<p>Draft</p>"
+    },
+    {
+     "op": "bookmark.add",
+     "at": "@Figures are in",
+     "name": "Units"
+    },
+    {
+     "op": "bookmark.add",
+     "at": "@We expect",
+     "name": "Outlook"
+    },
+    {
+     "op": "comment.add",
+     "at": "@Sales rose by",
+     "text": "Which year?"
+    },
+    {
+     "op": "comment.add",
+     "at": "@We expect",
+     "text": "Too vague."
+    }
+   ]
+  }
+ },
+ "changes.docx": {
+  "from": "report.docx",
+  "plan": {
+   "author": "Ben",
+   "change_mode": "track",
+   "ops": [
+    {
+     "op": "text.replace",
+     "at": "@We expect",
+     "select": "steady",
+     "with": "strong"
+    },
+    {
+     "op": "text.replace",
+     "at": "@Figures are in",
+     "select": "thousand",
+     "with": "million"
+    }
+   ]
+  }
+ },
+ "merged.docx": {
+  "from": "report.docx",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "cell.merge",
+     "at": "table:1/row:1/cell:1",
+     "row_span": 1,
+     "column_span": 3
+    }
+   ]
+  }
+ },
+ "pages.vsdx": {
+  "plan": {
+   "ops": [
+    {
+     "op": "object.add",
+     "at": "page0",
+     "as": "a",
+     "geom": "rect",
+     "box": [
+      72,
+      100,
+      120,
+      48
+     ],
+     "html": "<p>In</p>"
+    },
+    {
+     "op": "object.add",
+     "at": "page0",
+     "as": "b",
+     "geom": "rect",
+     "box": [
+      260,
+      100,
+      120,
+      48
+     ],
+     "html": "<p>Out</p>"
+    },
+    {
+     "op": "object.group",
+     "at": [
+      "$a",
+      "$b"
+     ]
+    },
+    {
+     "op": "page.add",
+     "name": "Notes"
+    },
+    {
+     "op": "page.add",
+     "name": "Old"
+    }
+   ]
+  }
+ },
+ "stock.xlsx": {
+  "plan": {
+   "ops": [
+    {
+     "op": "sheet.rename",
+     "at": "sheet:Sheet1",
+     "name": "Orders"
+    },
+    {
+     "op": "range.set",
+     "at": "Orders!A1:F7",
+     "values": [
+      [
+       "Item",
+       "Region",
+       "Price",
+       "Quantity",
+       "Old code",
+       "Total"
+      ],
+      [
+       "Paper",
+       "North",
+       12,
+       3,
+       "P-1",
+       "=C2*D2"
+      ],
+      [
+       "Ink",
+       "South",
+       30,
+       2,
+       "I-1",
+       "=C3*D3"
+      ],
+      [
+       "Toner",
+       "North",
+       80,
+       1,
+       "T-1",
+       "=C4*D4"
+      ],
+      [
+       "Pens",
+       "West",
+       4,
+       20,
+       "P-2",
+       "=C5*D5"
+      ],
+      [
+       "Glue",
+       "East",
+       5,
+       6,
+       "G-1",
+       "=C6*D6"
+      ],
+      [
+       "Sum",
+       null,
+       null,
+       null,
+       null,
+       "=SUM(F2:F6)"
+      ]
+     ]
+    },
+    {
+     "op": "range.format",
+     "at": "Orders!A1:F1",
+     "bold": true
+    },
+    {
+     "op": "range.set_validation",
+     "at": "Orders!B2:B6",
+     "type": "list",
+     "items": [
+      "North",
+      "South",
+      "East",
+      "West"
+     ]
+    },
+    {
+     "op": "range.set_conditional_format",
+     "at": "Orders!C2:C6",
+     "rules": [
+      {
+       "type": "cell_is",
+       "operator": "greater_than",
+       "formulas": [
+        "=50"
+       ],
+       "priority": 1,
+       "dxf": {
+        "fill": "FFC7CE"
+       }
+      }
+     ]
+    },
+    {
+     "op": "range.set_hyperlink",
+     "at": "Orders!A2",
+     "url": "https://example.com/paper"
+    },
+    {
+     "op": "sheet.add",
+     "name": "Contacts"
+    },
+    {
+     "op": "range.set",
+     "at": "Contacts!A1:C4",
+     "values": [
+      [
+       "Name",
+       "City",
+       "Phone"
+      ],
+      [
+       "Ada",
+       "Berlin",
+       "12"
+      ],
+      [
+       "Ben",
+       "Paris",
+       "34"
+      ],
+      [
+       "Cleo",
+       "Rome",
+       "56"
+      ]
+     ]
+    },
+    {
+     "op": "table.add",
+     "at": "Contacts!A1:C4",
+     "name": "People"
+    },
+    {
+     "op": "comment.add",
+     "at": "Contacts!B2",
+     "text": "Moving soon",
+     "author": "Ben"
+    },
+    {
+     "op": "comment.add",
+     "at": "Contacts!C3",
+     "text": "Old number",
+     "author": "Ben"
+    },
+    {
+     "op": "sheet.add",
+     "name": "Old"
+    },
+    {
+     "op": "cell.set",
+     "at": "Old!A1",
+     "value": "Not used"
+    },
+    {
+     "op": "name.add",
+     "name": "TaxRate",
+     "refers_to": "=0.2"
+    },
+    {
+     "op": "name.add",
+     "name": "Unused",
+     "refers_to": "=1"
+    }
+   ]
+  }
+ },
+ "flat.xlsx": {
+  "plan": {
+   "ops": [
+    {
+     "op": "sheet.rename",
+     "at": "sheet:Sheet1",
+     "name": "Plan"
+    },
+    {
+     "op": "range.set",
+     "at": "Plan!A1:C5",
+     "values": [
+      [
+       "Plan for 2027",
+       null,
+       null
+      ],
+      [
+       "Task",
+       "Owner",
+       "Days"
+      ],
+      [
+       "Audit",
+       "Ada",
+       3
+      ],
+      [
+       "Budget",
+       "Ben",
+       5
+      ],
+      [
+       "Report",
+       "Cleo",
+       2
+      ]
+     ]
+    },
+    {
+     "op": "cell.merge",
+     "at": "Plan!A1:C1"
+    },
+    {
+     "op": "range.set_auto_filter",
+     "at": "Plan!A2:C5"
+    }
+   ]
+  }
+ },
+ "talk.pptx": {
+  "plan": {
+   "ops": [
+    {
+     "op": "slide.add",
+     "layout": "slideLayout1",
+     "as": "a"
+    },
+    {
+     "op": "text.set",
+     "at": "$a/s2",
+     "html": "<p>Quarterly report</p>"
+    },
+    {
+     "op": "text.set",
+     "at": "$a/s3",
+     "html": "<p>Finance</p>"
+    },
+    {
+     "op": "slide.add",
+     "layout": "slideLayout2",
+     "as": "b"
+    },
+    {
+     "op": "text.set",
+     "at": "$b/s2",
+     "html": "<p>Results</p>"
+    },
+    {
+     "op": "text.set",
+     "at": "$b/s3",
+     "html": "<p>Sales rose</p><p>Costs fell</p>"
+    },
+    {
+     "op": "slide.add",
+     "layout": "slideLayout2",
+     "as": "c"
+    },
+    {
+     "op": "text.set",
+     "at": "$c/s2",
+     "html": "<p>Backup figures</p>"
+    },
+    {
+     "op": "text.set",
+     "at": "$c/s3",
+     "html": "<p>Old numbers</p>"
+    }
+   ]
+  }
+ },
+ "deck.pptx": {
+  "copy": "testdata/soffice/diagram.pptx"
+ },
+ "flow.vsdx": {
+  "plan": {
+   "ops": [
+    {
+     "op": "object.add",
+     "at": "page0",
+     "as": "a",
+     "geom": "rect",
+     "box": [
+      72,
+      100,
+      120,
+      48
+     ],
+     "html": "<p>Order</p>",
+     "fill": {
+      "hex": "#DDEBF7"
+     }
+    },
+    {
+     "op": "object.add",
+     "at": "page0",
+     "as": "b",
+     "geom": "rect",
+     "box": [
+      260,
+      100,
+      120,
+      48
+     ],
+     "html": "<p>Check stock</p>",
+     "fill": {
+      "hex": "#DDEBF7"
+     }
+    },
+    {
+     "op": "object.add",
+     "at": "page0",
+     "as": "c",
+     "geom": "ellipse",
+     "box": [
+      448,
+      100,
+      120,
+      48
+     ],
+     "html": "<p>Ship</p>",
+     "fill": {
+      "hex": "#DDEBF7"
+     }
+    },
+    {
+     "op": "object.add",
+     "at": "page0",
+     "kind": "connector",
+     "from": [
+      192,
+      124
+     ],
+     "to": [
+      260,
+      124
+     ],
+     "from_glue": "$a:2",
+     "to_glue": "$b:4",
+     "line": {
+      "end": "triangle"
+     }
+    },
+    {
+     "op": "object.add",
+     "at": "page0",
+     "kind": "connector",
+     "from": [
+      380,
+      124
+     ],
+     "to": [
+      448,
+      124
+     ],
+     "from_glue": "$b:2",
+     "to_glue": "$c:4",
+     "line": {
+      "end": "triangle"
+     }
+    },
+    {
+     "op": "prop.add",
+     "at": "$b",
+     "name": "Owner",
+     "label": "Owner",
+     "type": "string",
+     "value": "Ada"
+    }
+   ]
+  }
+ }
+}

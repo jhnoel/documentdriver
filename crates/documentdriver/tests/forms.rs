@@ -111,6 +111,30 @@ fn other_forms() {
             r##"slide1/s4:2"##,
             r##"s4:2"##,
         ),
+        (
+            "xlsx",
+            r##""op":"row.insert","at":"VALUE","position":"before""##,
+            r##"Sheet1!2"##,
+            r##"Sheet1!2:2"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"row.delete","at":"VALUE""##,
+            r##"'Sheet1'!2"##,
+            r##"'Sheet1'!2:2"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"column.format","at":"VALUE","width":20"##,
+            r##"Sheet1!B"##,
+            r##"Sheet1!B:B"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"sheet.rename","at":"VALUE","name":"Data""##,
+            r##"Sheet1"##,
+            r##"sheet:Sheet1"##,
+        ),
     ] {
         let [a, b] = [other, standard].map(|v| write(format, &op.replace("VALUE", v)));
         assert!(!a.is_empty() && a == b, "{op}: {other} and {standard}");
@@ -122,26 +146,6 @@ fn other_forms() {
 fn refused_forms() {
     let files = Files::new("two");
     for (format, op, hint) in [
-        (
-            "xlsx",
-            r##""op":"row.insert","at":"Sheet1!2","position":"before""##,
-            r##"write Sheet1!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"row.delete","at":"'Q1 A'!2""##,
-            r##"write 'Q1 A'!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"column.format","at":"Sheet1!B","width":20"##,
-            r##"write Sheet1!B:B"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"sheet.rename","at":"Sheet1","name":"Data""##,
-            r##"write sheet:Sheet1"##,
-        ),
         (
             "xlsx",
             r##""op":"range.set_validation","at":"Sheet1!A1:A2","type":"none","show_input_message":true,"prompt":"Pick one""##,

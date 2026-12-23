@@ -188,18 +188,12 @@ fn hazards_have_one_form() {
     assert!(connection.get("connector").is_none(), "{connection:?}");
 }
 
-/// A part is named with its leading slash, where it is shown and where it is
-/// given.
+/// A part is shown with its leading slash.
 #[test]
 fn part_names_have_their_slash() {
     let dir = Dir::new("parts");
     std::fs::write(dir.0.join("in.html"), "<p>One.</p>").unwrap();
     dir.run(&["docx", "create", "in.html", "-o", "in.docx"]);
-    let refused = dir.run(&["docx", "xml", "in.docx", "word/document.xml"]);
-    let error = &list(&refused, "errors")[0];
-    assert_eq!(text(error, "code"), "not_found", "{refused:?}");
-    assert_eq!(text(error, "hint"), "give /word/document.xml");
-
     dir.run(&[
         "docx",
         "apply",

@@ -19,6 +19,9 @@ pub enum Of {
     /// (`format=text`): the alias is then a flag without one.
     Flag,
     Command,
+    /// A form of an address. The code that reads the address takes it: the
+    /// row lists it, with an example of each form.
+    Address,
 }
 
 /// One row of a format's table of aliases: another name, in the place where
@@ -79,6 +82,17 @@ pub const fn command_alias(
     from: &'static str,
 ) -> Alias {
     row(Of::Command, "", name, standard, from)
+}
+
+/// A row for a form of the address of what within is: an example of it, and
+/// the same address in the standard form.
+pub const fn address_alias(
+    within: &'static str,
+    name: &'static str,
+    standard: &'static str,
+    from: &'static str,
+) -> Alias {
+    row(Of::Address, within, name, standard, from)
 }
 
 /// A row of any kind.
@@ -324,6 +338,7 @@ flag with _ for -. Results show the standard names only.\n"
         (Of::Operation, "operations"),
         (Of::Field, "fields"),
         (Of::Value, "values"),
+        (Of::Address, "addresses"),
     ] {
         let rows: Vec<&Alias> = table.iter().filter(|a| a.of == of).collect();
         if rows.is_empty() {
@@ -334,7 +349,7 @@ flag with _ for -. Results show the standard names only.\n"
             let dashes = if of == Of::Flag { "--" } else { "" };
             let place = match (of, a.within) {
                 (_, "") => String::new(),
-                (Of::Value, field) => format!(" ({field})"),
+                (Of::Value | Of::Address, field) => format!(" ({field})"),
                 (Of::Flag, command) => format!(" (of {command})"),
                 (_, holder) => format!(" (in {holder})"),
             };

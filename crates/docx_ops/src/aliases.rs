@@ -16,6 +16,12 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::op_alias("table.row.insert", "row.insert", "trials"),
     cli::flag_alias("find", "plain", "format=text", "0.4.1"),
     cli::flag_alias("read", "plain", "format=text", "0.4.1"),
+    cli::address_alias(
+        "a part, in xml",
+        "word/document.xml",
+        "/word/document.xml",
+        "trials",
+    ),
 ];
 
 /// The operations that people look for and docx does not have.
