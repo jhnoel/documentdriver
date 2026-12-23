@@ -27,7 +27,7 @@ class Document(_Document):
 
     def read(self, *,
              kind: Optional[Literal["document", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
-             view: Optional[Literal["markup", "final", "original"]] = None) -> Result:
+             view: Optional[Literal["markup", "final", "original"]] = None, limit: Optional[int] = None) -> Result:
         r"""Show the document, or one kind of thing in it.
 
         Returns a Result, a read-only mapping of the program's JSON object. This
@@ -46,6 +46,11 @@ class Document(_Document):
         with data-style. A header, footer or note paragraph whose id the file does not
         store has none. A text box Word stores in two forms is shown once; a note says
         where the two read differently.
+
+        `limit` n keeps the first n paragraphs of the markup, headers and table cells
+        counted, and the tables, equations, selections, images and comments that
+        belong to them; sections and styles are the whole document's. With another
+        `kind` it keeps the first n entries.
 
         read is a projection of the package's XML. Each paragraph's id is its address
         in the XML: `xml(id)` returns that <w:p> as the file holds it, and `xml()`
@@ -105,6 +110,9 @@ class Document(_Document):
                                     unicode_scalar
           id_repairs_needed         how many paragraphs have an id the file does not
                                     store yet; the first apply stores them
+          truncated.after           the last paragraph with an address, or the last
+                                    entry of another `kind`, when `limit` cut the
+                                    result
           notes[]                   at, reason: each thing left out or not read
 
         result with another `kind` (and base, kind, notes):
@@ -142,8 +150,10 @@ class Document(_Document):
               "assets" - what to list (default document)
           view: "markup" | "final" | "original" - the text with tracked changes
               shown (markup, the default), accepted (final) or rejected (original)
+          limit: int - at most n paragraphs of the document, or entries of another
+              `kind` (default 0, no limit)
         """
-        return self._json("read", (("--kind", kind), ("--view", view)))
+        return self._json("read", (("--kind", kind), ("--view", view), ("--limit", limit)))
 
     def find(self, query: str, *, ignore_case: bool = False, limit: Optional[int] = None) -> Result:
         r"""List the paragraphs whose text contains the query.

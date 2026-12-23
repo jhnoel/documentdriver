@@ -30,6 +30,7 @@ pub(crate) const READ: Keys = &[
     ("selections.paragraphs[]", "[at, text]: the paragraphs whose text may read differently in the markup (tracked changes, placeholders, notes), with the text select matches"),
     ("selection_space", "view, final: selections and anchors count the text with tracked changes accepted; offset_unit, unicode_scalar"),
     ("id_repairs_needed", "how many paragraphs have an id the file does not store yet; the first apply stores them"),
+    ("truncated.after", "the last paragraph with an address, or the last entry of another --kind, when --limit cut the result"),
     ("notes[]", "at, reason: each thing left out or not read"),
 ];
 

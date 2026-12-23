@@ -17,6 +17,16 @@ fn view_flag(help: &str) -> cli::Flag {
     }
 }
 
+/// limit_flag is --limit, with its help.
+fn limit_flag(help: &str) -> cli::Flag {
+    cli::Flag {
+        name: "limit".into(),
+        value: "n".into(),
+        help: help.into(),
+        ..Default::default()
+    }
+}
+
 /// plain_flag is --plain, with its help.
 fn plain_flag(help: &str) -> cli::Flag {
     cli::Flag {
@@ -44,6 +54,9 @@ pub(crate) fn read_command() -> cli::Command {
             view_flag(
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
+            limit_flag(
+                "at most n paragraphs of the document, or entries of another --kind (default 0, no limit)",
+            ),
             plain_flag("print the markup alone, not JSON"),
         ],
         help: [
@@ -60,6 +73,11 @@ The markup shows direct formatting, and names paragraph and character
 styles with data-style. A header, footer or note paragraph whose id the
 file does not store has none. A text box Word stores in two forms is
 shown once; a note says where the two read differently.
+
+--limit n keeps the first n paragraphs of the markup, headers and table
+cells counted, and the tables, equations, selections, images and comments
+that belong to them; sections and styles are the whole document's. With
+another --kind it keeps the first n entries.
 
 read is a projection of the package's XML. Each paragraph's id is its
 address in the XML: ",
@@ -92,12 +110,7 @@ pub(crate) fn find_command() -> cli::Command {
                 help: "match letters of either case (simple Unicode case folding)".into(),
                 ..Default::default()
             },
-            cli::Flag {
-                name: "limit".into(),
-                value: "n".into(),
-                help: "at most n matches (default 10000; 0 is no limit)".into(),
-                ..Default::default()
-            },
+            limit_flag("at most n matches (default 10000; 0 is no limit)"),
             plain_flag(
                 r"print a line per match instead of JSON: at, tab, text (\\, \t, \n and \r escaped)",
             ),
@@ -126,12 +139,12 @@ searched. The empty query matches every paragraph with text."#,
     }
 }
 
-/// find_limit reads --limit: docx_read::DEFAULT_LIMIT when absent, 0 for
+/// limit reads --limit: default when absent, 0 for
 /// none; a usage error unless it is a decimal integer from 0 to 1<<31-1
 /// without sign or spaces, as in the other formats.
-fn find_limit(p: &cli::Parsed) -> gostd::Result<i64> {
+fn limit(p: &cli::Parsed, default: i64) -> gostd::Result<i64> {
     if !p.has("limit") {
-        return Ok(docx_read::DEFAULT_LIMIT);
+        return Ok(default);
     }
     const MOST: i64 = (1 << 31) - 1;
     let s = p.get("limit");
@@ -193,6 +206,7 @@ pub(crate) fn run_read(
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
     check_plain(p)?;
+    let limit = limit(p, 0)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
@@ -215,7 +229,8 @@ pub(crate) fn run_read(
         )
         .into());
     }
-    let res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    let mut res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    docx_read::limit(&mut res, kind, limit);
     if p.has("plain")
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
@@ -262,7 +277,7 @@ pub(crate) fn run_find(
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
     check_plain(p)?;
-    let limit = find_limit(p)?;
+    let limit = limit(p, docx_read::DEFAULT_LIMIT)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let req = docx_read::FindRequest {
         query: p.args[1].clone(),
