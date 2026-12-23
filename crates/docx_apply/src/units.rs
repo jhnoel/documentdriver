@@ -230,34 +230,23 @@ fn table_number(id: &str) -> Option<usize> {
     n.checked_sub(1)
 }
 
-/// document_changes is the entry of the document itself: its properties that
-/// changed, null for one that is gone, and whether even pages have headers
-/// of their own, when that changed.
+/// document_changes is the entry of the document itself when a setting of
+/// its own changed: the keys that changed, each as read shows it after the
+/// plan. A property that was cleared is not among the properties.
 fn document_changes(was: &Object, now: &Object) -> Option<Object> {
     let mut out = Object::new();
-    let none = Object::new();
-    let of = |o: &Object| o.get("properties").and_then(object).cloned();
-    let (old, new) = (of(was).unwrap_or_default(), of(now).unwrap_or(none));
-    let mut properties = Object::new();
-    for name in old.keys().chain(new.keys()) {
-        let value = new.get(name).cloned().unwrap_or(Value::Null);
-        if old.get(name) != new.get(name) {
-            properties.insert(name.clone(), value);
+    let mut changed = false;
+    for key in ["properties", "even_and_odd"] {
+        if was.get(key) == now.get(key) {
+            continue;
+        }
+        changed = true;
+        if let Some(value) = now.get(key) {
+            out.insert(key.into(), value.clone());
         }
     }
-    if !properties.is_empty() {
-        out.insert("properties".into(), properties.into());
-    }
-    if was.get("even_and_odd") != now.get("even_and_odd")
-        && let Some(on) = now.get("even_and_odd")
-    {
-        out.insert("even_and_odd".into(), on.clone());
-    }
-    if out.is_empty() {
-        return None;
-    }
     out.insert("id".into(), DOCUMENT.into());
-    Some(out)
+    changed.then_some(out)
 }
 
 /// renamed_in are the new names, each with the old one, of the bookmarks of
@@ -483,5 +472,41 @@ mod tests {
         res.stories_after.clear();
         assert!(!res.same_section(&unit("s", 1), &unit("s", 1)));
         assert!(res.same_section(&unit("s", 3), &unit("s", 3)));
+    }
+
+    /// The document's entry has the keys that changed as they are after the
+    /// plan; what was cleared is absent, never null.
+    #[test]
+    fn document_entry() {
+        let read = |title: &str, on: Option<bool>| {
+            let mut properties = Object::new();
+            properties.insert("creator".into(), "C".into());
+            if !title.is_empty() {
+                properties.insert("title".into(), title.into());
+            }
+            let mut o = Object::new();
+            o.insert("properties".into(), properties.into());
+            if let Some(on) = on {
+                o.insert("even_and_odd".into(), on.into());
+            }
+            o
+        };
+        let shown = |was: &Object, now: &Object| {
+            document_changes(was, now).map(|o| docx_read::encode(&o.into(), false).unwrap())
+        };
+        let full = read("T", Some(true));
+        assert_eq!(shown(&full, &full), None);
+        assert_eq!(
+            shown(&full, &read("", Some(true))).unwrap().trim(),
+            r#"{"id":"document","properties":{"creator":"C"}}"#
+        );
+        assert_eq!(
+            shown(&read("", None), &full).unwrap().trim(),
+            r#"{"even_and_odd":true,"id":"document","properties":{"creator":"C","title":"T"}}"#
+        );
+        assert_eq!(
+            shown(&full, &read("T", None)).unwrap().trim(),
+            r#"{"id":"document"}"#
+        );
     }
 }
