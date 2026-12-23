@@ -75,6 +75,22 @@ pub fn find(
     Ok(res)
 }
 
+/// searched are the paragraphs find looks in, in its order, each with the
+/// name of its part, those without an address of their own included.
+pub fn searched(st: &docx_model::Document) -> Vec<(Rc<str>, Node)> {
+    let shown = docx_view::new_visibility(docx_view::View::Markup);
+    let main: Rc<str> = st.pkg.document_part_name().into();
+    let body = st.xml.paragraphs().into_iter();
+    body.map(|p| (main.clone(), p.node))
+        .chain(
+            shown_story_paragraphs(st, &st.xml, View::All)
+                .into_iter()
+                .map(|p| (p.part, p.node)),
+        )
+        .filter(|(_, p)| shown.shown(*p))
+        .collect()
+}
+
 /// fold is the form of s the search compares.
 fn fold(s: &str, ignore_case: bool) -> Cow<'_, str> {
     if ignore_case {

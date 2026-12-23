@@ -1,31 +1,16 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::rc::Rc;
 
 impl Env {
-    /// document_paragraphs are the paragraphs read shows of the document's
-    /// body, headers, footers and notes, those in tables and text boxes
-    /// included, each with its part: the body's first. A part that cannot be
-    /// read is left out, as read leaves it out.
+    /// document_paragraphs are the paragraphs find looks in, in its order,
+    /// each with its part.
     pub(crate) fn document_paragraphs(
         &self,
-    ) -> std::result::Result<Vec<(String, Node)>, gostd::Error> {
-        let ws = self.work();
-        let shown = docx_view::new_visibility(docx_view::View::Markup);
-        let mut out = Vec::new();
-        for part in ws.story_parts()? {
-            let Ok(doc) = ws.tree(&part) else {
-                continue;
-            };
-            let in_comment = |p| matches!(story_of(p), Some((STORY_COMMENT, _)));
-            out.extend(
-                (docx_model::XML { doc })
-                    .shown_paragraphs()
-                    .into_iter()
-                    .filter(|&p| !in_comment(p) && shown.shown(p))
-                    .map(|p| (part.clone(), p)),
-            );
-        }
-        Ok(out)
+    ) -> std::result::Result<Vec<(Rc<str>, Node)>, gostd::Error> {
+        // Its hash is of no input: nothing here shows it.
+        let doc = docx_model::new_document(&self.read_model(), [0; 32])?;
+        Ok(docx_read::searched(&doc))
     }
 
     /// paragraph_label is the address of paragraph p of part, or what else

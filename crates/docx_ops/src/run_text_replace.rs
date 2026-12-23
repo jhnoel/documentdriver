@@ -6,7 +6,7 @@ use std::rc::Rc;
 pub struct ReplaceText {
     #[tag(
         json = "at",
-        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. \"document\" is every paragraph of the document: its body, tables, text boxes, headers, footers and notes, not its comments."
+        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. \"document\" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments."
     )]
     pub at: TextPlace,
     #[tag(json = "select", doc = "The exact text, as read shows it.")]
@@ -113,7 +113,7 @@ impl ReplaceText {
         }
         for same in found.chunk_by(|a, b| a.1 == b.1) {
             let (part, p, _) = &same[0];
-            let t = env.text_target(part.clone(), *p, env.paragraph_label(part, *p)?)?;
+            let t = env.text_target(part.to_string(), *p, env.paragraph_label(part, *p)?)?;
             let edits: Vec<_> = same
                 .iter()
                 .map(|(_, _, m)| self.edit(m.start, m.end))

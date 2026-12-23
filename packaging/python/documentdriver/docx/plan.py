@@ -445,7 +445,7 @@ class Plan(_Plan):
           plan.text_replace(at="0A1B2C3D", select="30 days", with_="45 days")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is every paragraph of the document: its body, tables, text boxes, headers, footers and notes, not its comments.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
           select             string, required. The exact text, as read shows it.
           with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
           occurrence         integer, optional. Which match of select in at, counting from 1; needed when select is there more than once.

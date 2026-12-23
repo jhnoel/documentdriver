@@ -110,3 +110,62 @@ fn both_copies_of_a_text_box() {
         "{xml}"
     );
 }
+
+/// The occurrences are counted in the order find searches: the body, its
+/// text boxes, the header and footer of each section, then the notes by
+/// their first reference, whatever the order of the parts in the package.
+#[test]
+fn occurrences_are_finds_matches() {
+    let boxed = r#"<w:p w14:paraId="0000001A"><w:r><w:t>old box</w:t></w:r></w:p>"#;
+    let body = format!(
+        r#"<w:p w14:paraId="0000000A">{}<w:r><w:t>old a</w:t></w:r></w:p>{BODY_REST}"#,
+        two_copies(1, boxed, boxed)
+    );
+    let (_dir, src) = write_docx(&body);
+    let setup = r#"[
+      {"op":"footer.set","at":"section:1","html":"<p>old foot</p>"},
+      {"op":"text.insert","at":"0000000C","position":"after","html":"<endnote>old end</endnote>"},
+      {"op":"text.insert","at":"0000000C","position":"after","html":"<footnote>old second</footnote>"},
+      {"op":"text.insert","at":"0000000B","position":"after","html":"<footnote>old first</footnote>"},
+      {"op":"header.set","at":"section:1","html":"<p>old head</p>"}]"#;
+    run_plan(&src, &src, DIRECT, setup).unwrap();
+    // A new header's paragraphs have no id, so find searches them and lists
+    // no match there: the list compared is of all it searches.
+    let found = |path: &str| -> Vec<String> {
+        let doc = docx_model::open_document(&read_file(path)).unwrap();
+        let texts = docx_read::searched(&doc).into_iter();
+        let texts = texts.map(|(_, p)| docx_span::read(p).text(docx_model::View::Current));
+        texts.filter(|t| t.contains("old")).collect()
+    };
+    let all = found(&src);
+    let order = [
+        "old a",
+        "old b",
+        "old box",
+        "old head",
+        "old foot",
+        "old first",
+        "old second",
+        "old end",
+    ];
+    let words = |t: &String| t.trim_matches([' ', '\u{FFFC}']).to_string();
+    assert_eq!(all.iter().map(words).collect::<Vec<_>>(), order);
+    for (i, text) in all.iter().enumerate() {
+        let dir = laws::TempDir::new();
+        let out = dir.file("out.docx");
+        let op = format!(
+            r#"[{{"op":"text.replace","at":"document","select":"old","with":"new","occurrence":{}}}]"#,
+            i + 1
+        );
+        run_plan(&src, &out, DIRECT, &op).unwrap();
+        let mut left = all.clone();
+        left.remove(i);
+        assert_eq!(found(&out), left, "{text}");
+    }
+}
+
+/// BODY_REST is two paragraphs with the word.
+const BODY_REST: &str = concat!(
+    r#"<w:p w14:paraId="0000000B"><w:r><w:t>old b</w:t></w:r></w:p>"#,
+    r#"<w:p w14:paraId="0000000C"><w:r><w:t>last</w:t></w:r></w:p>"#,
+);

@@ -238,6 +238,7 @@ dependencies = [
  "docx_html",
  "docx_math",
  "docx_model",
+ "docx_read",
  "docx_revise",
  "docx_span",
  "docx_view",

@@ -33,6 +33,25 @@ fn has_table(s: &str) -> bool {
     s.to_ascii_lowercase().contains("<table")
 }
 
+/// page_element is the refusal of html s that has a header, a footer or a
+/// section, which are no part of a paragraph.
+fn page_element(s: &str) -> Option<gostd::Error> {
+    let s = s.to_ascii_lowercase();
+    let (name, op) = [
+        ("header", "header.set writes a section's header"),
+        ("footer", "footer.set writes a section's footer"),
+        ("section", "section.set_boundary starts a section"),
+    ]
+    .into_iter()
+    .find(|(name, _)| {
+        let after = s.split_once(&format!("<{name}")).map(|(_, after)| after);
+        after.is_some_and(|a| a.starts_with(|c: char| c.is_ascii_whitespace() || "/>".contains(c)))
+    })?;
+    Some(gostd::errors::new(format!(
+        "html is one paragraph and holds no <{name}>: {op}"
+    )))
+}
+
 /// blockStart reports whether s opens with a paragraph element: Go's
 /// `(?i)^\s*<(p|h[1-6])[\s/>]`.
 pub(crate) fn block_start(s: &str) -> bool {
@@ -100,6 +119,8 @@ pub(crate) fn parse_paragraph(
         fragment(s, Some(&docx_math::la_te_x_to_omml)).map_err(|err| {
             if has_table(s) {
                 gostd::errors::new(ERR_TABLE_IN_PARAGRAPH)
+            } else if let Some(refusal) = page_element(s) {
+                refusal
             } else if is_stray_paragraph_end(&err) {
                 gostd::errors::new(ERR_MIXED_PARAGRAPH)
             } else {

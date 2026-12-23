@@ -138,13 +138,14 @@ fn read_html(name: &str) -> gostd::Result<Vec<u8>> {
 fn build(html: &[u8]) -> gostd::Result<(Vec<u8>, docx_create::Written)> {
     docx_create::build_counted(html_text(html)?).map_err(|err| {
         if let Some(several) = err.with_as(docx_create::Errors::clone) {
-            let entry = |e: docx_create::Error| cli::Error::new(&e.code, &e.path, e.msg);
+            let entry =
+                |e: docx_create::Error| cli::Error::new(&e.code, &e.path, e.msg).with_hint(e.hint);
             return cli::Errors(several.0.into_iter().map(entry).collect()).into();
         }
         match err.with_as(docx_create::Error::clone) {
             Some(refused) => cli::Error {
                 cause: Some(err),
-                ..cli::Error::new(&refused.code, &refused.path, refused.msg)
+                ..cli::Error::new(&refused.code, &refused.path, refused.msg).with_hint(refused.hint)
             }
             .into(),
             None if err.is(&opc::err_limit()) => cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err),
