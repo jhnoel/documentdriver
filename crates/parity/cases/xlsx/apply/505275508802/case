@@ -1,0 +1,12 @@
+arg xlsx
+arg apply
+arg badsheetrels.xlsx
+arg v.json
+arg -o
+arg out.xlsx
+in cb1fae919cd8c14aaf2ac89d4d6c3607eeeea9b7753ab31da2e3b90cdcd0b241 badsheetrels.xlsx
+in aa5b9f42ed4bac411236a0f609f1a87a367476990a49b0ec623adb51eca1e2ff v.json
+ops cell.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr e90d60f87900e4256d77c653946dda829e1f8c7de70d825200a2377bf28ed078

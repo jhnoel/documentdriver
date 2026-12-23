@@ -22,7 +22,8 @@ use xlsx_integrity::{GateFailure, Scope};
 ///     computed value can land on a sheet no op touched, a formula that
 ///     reads a changed cell) (a finding the input lacks is
 ///     invalid_output, path ops, as the first gate);
-///  4. unless opt.DryRun, checks that the file at path still holds
+///  4. gives the second output to report, which completes the result from it;
+///  5. unless opt.DryRun, checks that the file at path still holds
 ///     input when target is path (in place: otherwise io,
 ///     "the workbook changed on disk while the plan ran"), and writes the
 ///     second output to target atomically (CommitSealed to target).
@@ -41,6 +42,7 @@ pub(crate) fn recalc_commit(
     target: &str,
     mut scope: Scope,
     opt: &Options,
+    report: &mut dyn FnMut(&Rc<Vec<u8>>) -> Result<()>,
 ) -> Result<(Rc<Vec<u8>>, Vec<String>, plan::Unchanged)> {
     let asked = opt.recalc.as_deref().cloned().unwrap_or_default();
     let ropts = xlsx_recalc::Options {
@@ -98,6 +100,8 @@ pub(crate) fn recalc_commit(
         ..Default::default()
     };
     let finished = tx.0.finish_sealed(&popts, &mut |out| {
+        // An open sheet and its workspace hold each other: release both.
+        xlsx_edit::Workspace::drop(&ws);
         if let Err(err) = xlsx_integrity::gate_scoped(input, out, &scope) {
             return Err(err
                 .with_as(|g: &GateFailure| invalid_output(g, &BTreeMap::new()).into())
@@ -115,6 +119,7 @@ pub(crate) fn recalc_commit(
                 .into());
             }
         }
+        report(out)?;
         second = out.clone();
         Ok(plan::new_result())
     });

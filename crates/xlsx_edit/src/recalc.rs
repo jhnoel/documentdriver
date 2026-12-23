@@ -40,27 +40,54 @@ impl Workspace {
             return Ok(());
         }
         let rels = self.pkg.rels(&self.wb)?;
-        // ctypes::is: Strict files use the purl.oclc.org type.
-        let mut chains = rels.all();
-        chains.retain(|r| ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_CALC_CHAIN));
-        for r in &chains {
-            let target = if r.external() {
-                String::new()
-            } else {
-                rels.target_part(r).unwrap_or_default()
-            };
+        for (r, target) in &chains(&rels) {
             self.core.declare_part(&rels.name());
             rels.remove(&r.id);
-            if target.is_empty() || !self.pkg.has(&target) {
+            if target.is_empty() || !self.pkg.has(target) {
                 continue;
             }
-            self.delete_part(&target)?;
+            self.delete_part(target)?;
             let ct = self.pkg.content_types()?;
             self.core.declare_part(opc::CONTENT_TYPES_NAME);
-            ct.remove_override(&target);
+            ct.remove_override(target);
         }
         Ok(())
     }
+
+    /// chain_removable fails when Finish has to remove the calculation chain
+    /// part (as the plan stands) and the content types, which name the part,
+    /// cannot be read: opc's error of them.
+    pub fn chain_removable(&self) -> gostd::Result<()> {
+        if !self.formulas.get() {
+            return Ok(());
+        }
+        let Err(err) = self.pkg.registers_types() else {
+            return Ok(());
+        };
+        let rels = self.pkg.rels(&self.wb)?;
+        let held = |target: &str| !target.is_empty() && self.pkg.has(target);
+        match chains(&rels).iter().any(|(_, target)| held(target)) {
+            true => Err(err),
+            false => Ok(()),
+        }
+    }
+}
+
+/// chains are the relationships of rels to a calculation chain, each with the
+/// part it names, "" for one outside the package.
+fn chains(rels: &opc::Rels) -> Vec<(opc::Relationship, String)> {
+    // ctypes::is: Strict files use the purl.oclc.org type.
+    let mut chains = rels.all();
+    chains.retain(|r| ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_CALC_CHAIN));
+    let target = |r: &opc::Relationship| match r.external() {
+        true => String::new(),
+        false => rels.target_part(r).unwrap_or_default(),
+    };
+    let with_target = |r: opc::Relationship| {
+        let target = target(&r);
+        (r, target)
+    };
+    chains.into_iter().map(with_target).collect()
 }
 
 #[cfg(test)]

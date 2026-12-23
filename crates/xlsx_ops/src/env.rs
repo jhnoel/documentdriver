@@ -264,7 +264,23 @@ pub fn from_edit(err: gostd::Error, field: &str) -> gostd::Error {
     }) {
         return r.into();
     }
+    // A part of the workbook the op had to read: its zip member is damaged
+    // or its XML is not well formed.
+    if unreadable_part(&err) {
+        return unreadable(
+            "a part of the workbook cannot be read".into(),
+            cli::explain(&err),
+        )
+        .into();
+    }
     err
+}
+
+/// unreadable_part reports whether err comes from a part that cannot be read:
+/// opc's error of the part, or the parser's of its text.
+pub fn unreadable_part(err: &gostd::Error) -> bool {
+    err.with_as(|_: &opc::PartError| ()).is_some()
+        || err.with_as(|_: &ooxml_tree::SyntaxError| ()).is_some()
 }
 
 /// AgentText is an edit-layer message as an agent sees it: without the
