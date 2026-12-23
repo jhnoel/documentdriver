@@ -60,7 +60,7 @@ impl App {
     /// Returns the named command, or None when the app has none.
     pub(crate) fn command(&self, name: &str) -> Option<&Command> {
         let names = self.commands.iter().map(|c| c.name.as_str());
-        let name = standard(self.aliases, Of::Command, "", name, names)?;
+        let name = standard(self.aliases, Of::Command, ("", ""), name, names)?;
         self.commands.iter().find(|c| c.name == name)
     }
 
