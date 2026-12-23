@@ -37,17 +37,20 @@ fn apply_help() -> String {
 edit result: base and new_base (the deck's hash before and after), the
 addresses given to aliases, every changed object as {} shows it,
 deleted addresses, the hazards on the slides after the plan (new marks
-those the plan introduced) and the parts touched. Without -o the deck is
-replaced in place, atomically; --dry-run prints the result and writes
-nothing. A plan that fails changes no file.
+those the plan introduced), the parts touched and unchanged ({{"parts": n}},
+the parts that are as they were). Without -o the deck is replaced in place,
+atomically; --dry-run prints the result and writes nothing. A plan that
+fails changes no file.
 
 plan: {{"ops": [{{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}}]}}
 optional plan fields: base (the hash {} shows: the plan is refused
 if the deck has changed), units (pt, the default, or emu).
 
+{}
 `{}` lists the operations; `{}` gives one."#,
         cli::spell("pptx", "read"),
         cli::spell("pptx", "read"),
+        pptx_apply::hazards_help("pptx"),
         cli::spell("pptx", "help ops"),
         cli::spell("pptx", "help <op>")
     )
@@ -93,7 +96,7 @@ Fields of object.add and object.set, as {} shows them:
   bottom] -- not CSS order -- or {{"left","top","right","bottom"}} with
   any subset (the rest keep their shown values). Insets that leave no
   room for text (left+right >= width or top+bottom >= height) apply
-  but report the inset-overflow hazard.
+  but report the inset_overflow hazard.
 html is the text body in the HTML {} shows (<p>, <ul> with
 <li data-char="•">, <ol> with <li data-type="arabicPeriod">, <b>, <i>,
 <u>, <s>, <a href>, <br>, <span style>, lang and data-* attributes).

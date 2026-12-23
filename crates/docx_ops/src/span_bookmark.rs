@@ -165,8 +165,8 @@ pub(crate) fn unused_name(
         if strings::to_lower(&k.name) != lower || except.contains(&k.start) {
             continue;
         }
-        let part = k.part.strip_prefix('/').unwrap_or(&k.part);
-        let in_part = if part != "word/document.xml" {
+        let part = docx_model::rooted(&k.part);
+        let in_part = if part != "/word/document.xml" {
             format!(" in {part}")
         } else {
             String::new()

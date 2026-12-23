@@ -83,15 +83,17 @@ pub struct ApplyResult {
     /// Deleted are the addresses the input had that no longer exist, as
     /// the input addressed them (origins), in op order.
     pub deleted: Vec<String>,
-    /// Hazards: stale-values (the save asks Excel to recalculate; new
+    /// Hazards: stale_values (the save asks Excel to recalculate; new
     /// when the input did not already ask), the gate's findings on the
-    /// changed parts (pre-existing, new false), ref-error (new: a delete
+    /// changed parts (pre-existing, new false), ref_error (new: a delete
     /// made a #REF!; its id an address in the output, ruling C12) and
-    /// dangling-link (new: a reference left naming a sheet the plan
+    /// dangling_link (new: a reference left naming a sheet the plan
     /// deleted, ruling C10).
     pub hazards: Vec<plan::Hazard>,
     /// Parts are the changed parts, sorted.
     pub parts: Vec<String>,
+    /// Unchanged counts the parts whose bytes are the input's.
+    pub unchanged: plan::Unchanged,
     /// Output is the sealed package as written (nil for a no-op).
     pub output: Rc<Vec<u8>>,
 }
@@ -138,7 +140,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     // first_op names, by part key, the op that first changed the part, for
     // invalid_output's path.
     let mut first_op = BTreeMap::new();
-    // ref_errs are the ref-error ids so far, each an address after the
+    // ref_errs are the ref_error ids so far, each an address after the
     // latest op (followIDs); gone the input sheets deleted so far, by
     // the name each had when deleted (dangling links, danglingHazards).
     let mut ref_errs = RefErrors::default();
@@ -237,7 +239,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     drop(units);
     res.deleted.append(&mut org.edge_cut(&ws, &edges));
     drop(edges); // they hold their sheets
-    // A ref-error is reported only where the output still holds the
+    // A ref_error is reported only where the output still holds the
     // #REF! (ruling C15).
     let ref_errs = keep_held(&ws, ref_errs.into_ids());
     let (deleted, mut remade) = output_lacks(&ws, std::mem::take(&mut res.deleted))?;
@@ -247,6 +249,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     ws.finish()
         .map_err(|err| finish_refusal(err, ws.at_fault()))?;
     let mut changed = ws.package().changed_parts()?;
+    res.unchanged = plan::Unchanged::of(&ws.package(), &changed);
     if changed.is_empty() {
         // A plan that changes nothing writes nothing.
         if !opt.dry_run {
@@ -293,7 +296,8 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     if opt.recalc.is_some() {
         let target = if opt.out.is_empty() { path } else { &opt.out };
         let sealed = std::mem::take(&mut res.output);
-        (res.output, res.parts) = recalc_commit(&input, &sealed, path, target, scope, opt)?;
+        (res.output, res.parts, res.unchanged) =
+            recalc_commit(&input, &sealed, path, target, scope, opt)?;
     } else {
         res.parts = scope.parts;
     }
@@ -310,10 +314,11 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.hazards.insert(
             0,
             plan::Hazard {
-                kind: "stale-values".into(),
-                id: "workbook".into(),
-                detail: detail.into(),
+                kind: "stale_values".into(),
+                at: plan::DOCUMENT.into(),
                 new: !input_stale,
+                detail: detail.into(),
+                ..Default::default()
             },
         );
     }
@@ -324,10 +329,11 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     for id in ref_errs {
         if reported.insert(id.clone()) {
             res.hazards.push(plan::Hazard {
-                kind: "ref-error".into(),
-                id,
-                detail: "a delete turned a reference into #REF!".into(),
+                kind: "ref_error".into(),
+                at: id,
                 new: true,
+                detail: "a delete turned a reference into #REF!".into(),
+                ..Default::default()
             });
         }
     }
@@ -528,7 +534,7 @@ pub(crate) fn invalid_output(g: &GateFailure, first_op: &BTreeMap<String, i64>) 
 }
 
 /// findingHazards are the gate's findings of the output on the changed
-/// parts. Each is at an address of the output (ruling C12): a finding
+/// parts, as defects. Each is at an address of the output (ruling C12): a finding
 /// in a worksheet at its sheet's address as read shows it
 /// (sheet:Budget), any other at its part name. A finding in a copy the
 /// plan made (Finding.From set) is new: the output holds one more
@@ -541,15 +547,16 @@ pub(crate) fn finding_hazards(found: &Findings, changed: &[String]) -> Vec<plan:
         if k.part.is_empty() || !changed.contains(&plan::part_key(&k.part)) {
             continue;
         }
-        let id = match found.sheet_name(&k.part) {
+        let at = match found.sheet_name(&k.part) {
             Some(name) => xlsx_model::sheet_id(&name),
-            None => k.part.strip_prefix('/').unwrap_or(&k.part).into(),
+            None => k.part.clone(),
         };
         out.push(plan::Hazard {
-            id,
-            detail: k.string(),
+            kind: plan::DEFECT.into(),
+            at,
             new: !k.from.is_empty(),
-            kind: k.kind,
+            reason: xlsx_integrity::reason(&k.kind).into(),
+            detail: k.string(),
         });
     }
     out

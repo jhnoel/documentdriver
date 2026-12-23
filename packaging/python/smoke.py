@@ -137,7 +137,7 @@ def check_run(release):
     with zipfile.ZipFile(buf, "w") as z:
         for part, data in stored.items():
             z.writestr(part, data)
-    raw, _ = run("docx", ["xml", "in.docx", "word/document.xml"], {"in.docx": buf.getvalue()}, raw=True)
+    raw, _ = run("docx", ["xml", "in.docx", "/word/document.xml"], {"in.docx": buf.getvalue()}, raw=True)
     assert raw == utf16, raw[:80]
 
     res, xlsx = run("xlsx", ["create", "-o", "new.xlsx"], output="new.xlsx")

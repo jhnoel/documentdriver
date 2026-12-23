@@ -71,7 +71,7 @@ pub(crate) struct Frame {
 /// dataValidation) needs to rewrite its formulas: the distance from its
 /// top-left cell before the edit to the cell that is its top-left after
 /// it, where that cell was before the edit (reanchor), and its first area
-/// after the edit, which names it in a ref-error hazard.
+/// after the edit, which names it in a ref_error hazard.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Anchor {
     pub(crate) from: xlsx_formula::FormulaCell,

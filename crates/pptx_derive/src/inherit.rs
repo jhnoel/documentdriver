@@ -203,7 +203,7 @@ pub fn stale_glue(end: geom::Pt, site: geom::Pt) -> Option<f64> {
 }
 
 /// GroupFrameTolerance is the distance, in EMU, by which a child may stick
-/// out of its group's frame before a group-frame hazard is reported.
+/// out of its group's frame before a group_frame hazard is reported.
 pub const GROUP_FRAME_TOLERANCE: f64 = 6350.0;
 
 /// Corners returns the four corners of a placed box in slide space.

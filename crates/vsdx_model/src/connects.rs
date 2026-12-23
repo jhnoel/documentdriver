@@ -103,7 +103,7 @@ impl Linker<'_> {
 /// linkConnects reads the page's Connects element (nil when none) into
 /// p.Connections, each connector's FromGlue and ToGlue, and each other
 /// shape's Glued (non-end FromCells), and adds the hazards:
-/// dangling-glue for a Connect naming a missing shape, stale-connector
+/// dangling_glue for a Connect naming a missing shape, stale_connector
 /// for a glued end farther than place.GlueTolerance (math.Hypot in view
 /// points) from its site (point glue) or outside its target's box
 /// (whole-shape glue). A Connect naming no FromSheet is a note. Chunk MF2.
@@ -170,19 +170,21 @@ pub(crate) fn link_connects(
         }
         let Some(to) = to else {
             p.hazards.borrow_mut().push(Hazard {
-                kind: "dangling-glue".into(),
-                id: from.obj.id.clone(),
+                kind: "dangling_glue".into(),
+                at: from.obj.id.clone(),
                 detail: format!(
                     "{glue_name} names shape {}, which is not on the page",
                     cr.to_id
                 ),
+                ..Hazard::default()
             });
             continue;
         };
-        if let Some(detail) = l.stale(&cr, from, begin, to) {
+        if let Some((reason, detail)) = l.stale(&cr, from, begin, to) {
             p.hazards.borrow_mut().push(Hazard {
-                kind: "stale-connector".into(),
-                id: from.obj.id.clone(),
+                kind: "stale_connector".into(),
+                at: from.obj.id.clone(),
+                reason: reason.into(),
                 detail: format!("{which} end is {detail} {glue}"),
             });
         }
@@ -217,8 +219,8 @@ impl Linker<'_> {
             .map_or("", |site| side_of(&to.obj, site))
     }
 
-    /// stale returns the detail of a stale-connector hazard ("3 pt from
-    /// site", "3 pt outside shape") on the connector from of row cr
+    /// stale returns the reason and the detail of a stale_connector hazard
+    /// (off_site, "3 pt from site"; whole_shape_glue, "3 pt outside shape") on the connector from of row cr
     /// when its begin (begin true, which "from") or end (which "to") is
     /// farther than place.GlueTolerance from its point-glue site or outside
     /// its whole-shape target's box. An end or site that cannot be derived
@@ -235,7 +237,7 @@ impl Linker<'_> {
         from: &Placed,
         begin: bool,
         to: &Placed,
-    ) -> Option<String> {
+    ) -> Option<(&'static str, String)> {
         let end = self.end_of(cr.from_id, from, begin)?;
         if cr.to_cell == vsdx_vsd::TO_CELL_PIN {
             let b = self.box_of(cr.to_id, to)?;
@@ -250,12 +252,17 @@ impl Linker<'_> {
                 }
             };
             let d = hypot(outside(local.x, b.w), outside(local.y, b.h));
-            return (d > vsdx_place::GLUE_TOLERANCE)
-                .then(|| format!("{} pt outside shape", geom::format_num(d)));
+            return (d > vsdx_place::GLUE_TOLERANCE).then(|| {
+                (
+                    "whole_shape_glue",
+                    format!("{} pt outside shape", geom::format_num(d)),
+                )
+            });
         }
         let site = self.site_point(cr.to_id, to, site_number(&cr.to_cell)?)?;
         let d = hypot(end.x - site.x, end.y - site.y);
-        (d > vsdx_place::GLUE_TOLERANCE).then(|| format!("{} pt from site", geom::format_num(d)))
+        (d > vsdx_place::GLUE_TOLERANCE)
+            .then(|| ("off_site", format!("{} pt from site", geom::format_num(d))))
     }
 
     /// endOf returns the connector's begin (begin true) or end view point:

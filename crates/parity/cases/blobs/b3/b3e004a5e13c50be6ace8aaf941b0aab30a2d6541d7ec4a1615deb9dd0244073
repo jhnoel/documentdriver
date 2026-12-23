@@ -1,0 +1,19 @@
+{
+  "format": "vsdx",
+  "base": "sha256:9d996a2e710315ee725112d0ee7318ad0a467a36e1d7c7aea1fce8e2e694f293",
+  "new_base": "sha256:26e789e22d16fae82d0fe72bb6ca584fabc8f6fbcb89d81c778732872a8dc379",
+  "dry_run": false,
+  "saved": "in.vsdx",
+  "aliases": {},
+  "changed": [],
+  "deleted": [
+    "page0/s1"
+  ],
+  "hazards": [],
+  "parts": [
+    "/visio/pages/page1.xml"
+  ],
+  "unchanged": {
+    "parts": 9
+  }
+}

@@ -81,7 +81,7 @@ pub fn relate(
 ) -> Result<()> {
     let rels = pkg.rels("/")?;
     w.declare_part(&rels.name());
-    rels.add(rel_type, trim_slash(name), false)?;
+    rels.add(rel_type, name.trim_start_matches('/'), false)?;
     Ok(())
 }
 
@@ -213,7 +213,7 @@ pub(crate) fn create(pkg: &Rc<opc::Package>, add_part: &mut AddPart<'_>) -> Resu
     if pkg.has(PART_NAME) {
         let msg = format!(
             "a core properties part must be added, but {} exists and the package does not relate it as its core properties",
-            trim_slash(PART_NAME)
+            PART_NAME
         );
         return Err(cli::Error::new(cli::CODE_OPERATION_FAILED, "", msg).into());
     }

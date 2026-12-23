@@ -43,7 +43,7 @@ pub struct Env {
 #[derive(Clone, Debug)]
 pub struct Hazard {
     pub kind: String,
-    pub id: String,
+    pub at: String,
     pub detail: String,
 }
 

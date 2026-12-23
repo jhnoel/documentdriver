@@ -8,17 +8,16 @@ use std::rc::Rc;
 /// envelope, an example, --dry-run, -o, --changed, --recalc, hazards).
 pub(crate) fn apply_help() -> String {
     format!(
-        "{}`{}` lists the operations; `{}` lists the cell value forms.",
-        r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards and parts.
+        "{}{}\n`{}` lists the operations; `{}` lists the cell value forms.",
+        r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
 The plan envelope has ops, and optionally base (the hash read shows) and contract. A plan that fails changes no file.
 
-Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale-values hazard still apply.
-
-Hazards are stale-values (the save asks Excel to recalculate), ref-error (a delete turned a reference into #REF!), and the findings of the integrity check on the parts the plan touched. Parts are package part names, as docx and pptx list them (/xl/worksheets/sheet1.xml).
+Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale_values hazard still apply.
 
 "##,
+        plan::hazards_help("xlsx"),
         cli::spell("xlsx", "help ops"),
         cli::spell("xlsx", "help values"),
     )
@@ -47,6 +46,8 @@ pub(crate) struct EditResult<'a> {
     pub hazards: &'a [plan::Hazard],
     #[tag(json = "parts")]
     pub parts: &'a [String],
+    #[tag(json = "unchanged")]
+    pub unchanged: plan::Unchanged,
 }
 
 /// print writes v as p's result.
@@ -123,6 +124,7 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         deleted: &res.deleted,
         hazards: &res.hazards,
         parts: &res.parts,
+        unchanged: res.unchanged,
     };
     print(p, stdout, &out)
 }

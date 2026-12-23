@@ -523,7 +523,7 @@ fn scaling_changed_links() {
 fn scaling_writes_among_ref_errors() {
     let (test, name) = (
         "scaling_test::scaling_writes_among_ref_errors",
-        "cell.set, many ref-errors",
+        "cell.set, many ref_errors",
     );
     let setup: Setup = &|n| {
         let rows = (1..=n)

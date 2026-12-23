@@ -29,10 +29,7 @@ pub(crate) fn root_fault(part: &str, err: Option<&gostd::Error>, root: &str) -> 
     if let Some(err) = err {
         return fault_text(err);
     }
-    format!(
-        "{} has no {root} root",
-        part.strip_prefix('/').unwrap_or(part)
-    )
+    format!("{} has no {root} root", docx_model::rooted(part))
 }
 
 /// anchorField is the field a refusal about where a selection or

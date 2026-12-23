@@ -744,7 +744,7 @@ class Plan(_Plan):
     def sheet_delete(self, *, at: str) -> "Plan":
         r"""sheet.delete
 
-        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.
+        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
 
         example:
           plan.sheet_delete(at="sheet:Notes")
@@ -891,13 +891,13 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+        Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
 
         example:
           plan.document_set_properties(title="Budget 2025", creator="Finance")
 
         fields:
-          title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+          title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
           subject            string, optional. The subject (dc:subject).
           creator            string, optional. The author (dc:creator).
           keywords           string, optional. The keywords (cp:keywords), one string as read shows it.

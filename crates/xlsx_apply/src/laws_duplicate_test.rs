@@ -330,7 +330,7 @@ fn sheet_duplicate_recalc() {
             ops,
         )
         .unwrap();
-        let stale = r.hazards.iter().any(|h| h.kind == "stale-values");
+        let stale = r.hazards.iter().any(|h| h.kind == "stale_values");
         (r.parts.iter().any(|p| p == "/xl/calcChain.xml"), stale)
     };
     let copy = |at: &str| law_op(duplicate(at, "Copy", ""));

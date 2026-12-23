@@ -61,7 +61,7 @@
 {"op":"object.add","kind":"other","status":"non-goal","note":"adding charts, SmartArt or OLE objects is a non-goal"},
 {"op":"object.add","field":"path","kind":"shape","status":"implemented","note":"a freeform: box plus path; open paths with fill none and arrows on the line"},
 {"op":"object.add","field":"path","kind":"connector","status":"refused-by-design","note":"a connector is drawn by its preset"},
-{"op":"object.add","field":"at (a group)","kind":"shape","status":"implemented","note":"into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)"},
+{"op":"object.add","field":"at (a group)","kind":"shape","status":"implemented","note":"into a group (its front); the box is in slide space; the frame is not refitted (group_frame hazard)"},
 {"op":"object.add","field":"at (a group)","kind":"connector","status":"implemented"},
 {"op":"object.add","field":"at (a group)","kind":"picture","status":"implemented"},
 {"op":"object.set","field":"name","kind":"shape","status":"implemented"},
@@ -205,7 +205,7 @@
 {"op":"slide.reorder","kind":"slide","status":"implemented","note":"run on the four-slide fixture: the slide list, and the target's section"},
 {"op":"slide.duplicate","kind":"slide","status":"implemented","note":"run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments"},
 {"op":"slide.set_speaker_notes","kind":"slide","status":"implemented","note":"run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder"},
-{"op":"document.set_properties","kind":"document","status":"implemented","note":"run on the probe deck, which has no core properties: docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change"}
+{"op":"document.set_properties","kind":"document","status":"implemented","note":"run on the probe deck, which has no core properties: /docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change"}
 ],
 "claims":[
 {"by":"model.object (cNvPr, derive.ReadPh)","dim":"read","status":"read-modelled","items":57},

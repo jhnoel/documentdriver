@@ -133,15 +133,16 @@ pub(crate) fn same_hazards(r: &ApplyResult) -> Result<()> {
             .any(|p| plan::part_key(p) == plan::part_key(part))
     };
     let hazard = |k: docx_integrity::Finding| {
-        let (kind, detail) = k
+        let (reason, detail) = k
             .message
             .split_once(": ")
             .unwrap_or((&k.message, &k.message));
         Hazard {
-            kind: kind.into(),
-            id: k.part.clone(),
-            detail: detail.into(),
+            kind: "defect".into(),
+            at: docx_model::rooted(&k.part),
             new: false,
+            reason: reason.into(),
+            detail: detail.into(),
         }
     };
     let want: Vec<Hazard> = docx_integrity::check(snapshot)

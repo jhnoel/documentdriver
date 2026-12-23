@@ -18,7 +18,7 @@ pub struct Env {
     /// Changed are the result's changed units, in the order reported;
     /// Deleted the addresses that no longer exist (rows "Budget!5:7",
     /// columns "Budget!C:E", names "name:Tax"); RefErrors the cells or
-    /// names a delete turned into #REF! (the ref-error hazard).
+    /// names a delete turned into #REF! (the ref_error hazard).
     pub changed: RefCell<Vec<Unit>>,
     pub deleted: RefCell<Vec<String>>,
     pub ref_errors: RefCell<Vec<String>>,

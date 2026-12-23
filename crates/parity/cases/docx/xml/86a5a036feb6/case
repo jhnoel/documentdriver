@@ -1,7 +1,7 @@
 arg docx
 arg xml
 arg in.docx
-arg word/document.xml
+arg /word/document.xml
 arg --pretty
 in 6dac5b95b1a1977b858fe3a6f5eb621a1bad38f9291112eaa7a9ae881b3851dd in.docx
 exit 0
