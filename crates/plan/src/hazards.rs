@@ -55,13 +55,6 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         reasons: &[],
     },
     HazardKind {
-        kind: "stale_values",
-        formats: &["vsdx"],
-        on_read: true,
-        doc: "at \"document\": stored results of formulas and connector routes may be out of date until Visio opens the file and recalculates",
-        reasons: &[],
-    },
-    HazardKind {
         kind: "stale_connector",
         formats: &["pptx"],
         on_read: true,
