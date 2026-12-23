@@ -2814,8 +2814,9 @@ supported.
 **Visio unconfirmed, VE7**); `<span style>` with `font-weight`, `font-style`,
 `text-decoration` (with the `normal` and `none` forms), `font-size`
 (at least 1pt, Visio's minimum; less is refused),
-`color`, `font-family`, and `data-color` beside `color` in pptx's
-canonical form (always `#RRGGBB`: Visio text has no theme colour
+`color`, `font-family` (one name; a plain one, `Calibri`, is taken
+without its quotes, a list is refused), and `data-color` beside `color`
+in pptx's canonical form (always `#RRGGBB`: Visio text has no theme colour
 references; on input `data-color` must agree with `color`);
 paragraph `style` with `text-align`, `margin-left`, `margin-right`,
 `text-indent`, `margin-top`, `margin-bottom`, `line-height`. Fields

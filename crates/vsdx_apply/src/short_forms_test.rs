@@ -46,6 +46,14 @@ const FORMS: &[[&str; 2]] = &[
         r##"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":"#FFFFFF"}"##,
         r##"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":{"hex":"#FFFFFF"}}"##,
     ],
+    [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Calibri'>x</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Calibri'\">x</span></p>"}"#,
+    ],
+    [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family: Segoe UI 2'>x</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Segoe UI 2'\">x</span></p>"}"#,
+    ],
 ];
 
 /// Operations on a fixture that give a value in a form that is not taken,
@@ -130,6 +138,21 @@ const REFUSALS: &[[&str; 3]] = &[
         "v5-glue",
         r#"{"op":"object.set","at":"page0/s1","fill":3}"#,
         "expected \"none\", a colour as \"#RRGGBB\" or an object, found a number",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Calibri, Arial'>x</span></p>"}"#,
+        "font-family:Calibri, Arial: want the name of one font, such as 'Calibri'",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Serif'>x</span></p>"}"#,
+        "font-family:Serif: want the name of one font, such as 'Calibri'",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"text.set","at":"page0/s1","html":"<p style='font-family:Calibri'>x</p>"}"#,
+        "paragraph style property font-family is not in the text grammar: put it on a <span> in the paragraph",
     ],
 ];
 

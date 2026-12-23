@@ -975,7 +975,7 @@ fn parse_html_rows() {
 fn parse_html_refusals() {
     let rows = [
         (
-            r##"<p><span style="font-family:Arial">x</span></p>"##,
+            r##"<p><span style="font-family:Arial,Calibri">x</span></p>"##,
             "font-family",
         ),
         (

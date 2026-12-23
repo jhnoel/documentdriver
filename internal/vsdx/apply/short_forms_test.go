@@ -39,6 +39,11 @@ var shortForms = [][2]string{
 		`{"op":"object.set","at":"page0/s1","fill":{"hex":"#FFCC00"}}`},
 	{`{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":"#FFFFFF"}`,
 		`{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":{"hex":"#FFFFFF"}}`},
+	// A plain font name needs no quotes.
+	{`{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Calibri'>x</span></p>"}`,
+		`{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Calibri'\">x</span></p>"}`},
+	{`{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family: Segoe UI 2'>x</span></p>"}`,
+		`{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Segoe UI 2'\">x</span></p>"}`},
 }
 
 // formRun applies the operations plan to a fixture and returns the
@@ -98,6 +103,10 @@ var formRefusals = [][3]string{
 	{"v5-glue", `{"op":"object.set","at":"page0/s5","to_glue":"s1:middle"}`, "must be s12:3, s12:top, s12, $name:3 or none"},
 	{"v5-glue", `{"op":"object.set","at":"page0/s1","fill":"FFCC00"}`, `fill "FFCC00": want "none", a colour as "#RRGGBB" or an object`},
 	{"v5-glue", `{"op":"object.set","at":"page0/s1","fill":3}`, `expected "none", a colour as "#RRGGBB" or an object, found a number`},
+	{"v5-glue", `{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Calibri, Arial'>x</span></p>"}`, "font-family:Calibri, Arial: want the name of one font, such as 'Calibri'"},
+	{"v5-glue", `{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Serif'>x</span></p>"}`, "font-family:Serif: want the name of one font, such as 'Calibri'"},
+	{"v5-glue", `{"op":"text.set","at":"page0/s1","html":"<p style='font-family:Calibri'>x</p>"}`,
+		"paragraph style property font-family is not in the text grammar: put it on a <span> in the paragraph"},
 }
 
 // TestFormRefusals checks what the refusals of a form say.
