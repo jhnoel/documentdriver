@@ -91,9 +91,10 @@ export class Document extends Base {
    * new_base is base.
    *
    * result: format, base, units, new_base (not on a dry run), dry_run, aliases (of
-   * what still exists), changed (objects; slides added, copied or moved, or whose
-   * notes or tables changed), deleted (objects, then slides), hazards, parts and
-   * unchanged (how many parts are as they were).
+   * what still exists), changed (each object the plan made or changed; each slide
+   * added, copied or moved, or whose notes changed; document, with the properties
+   * that changed), deleted (objects, rows and columns, slides, equations and
+   * fields), hazards, parts and unchanged (how many parts are as they were).
    *
    * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
    * causes and a "detail" to read, whose wording may change. at is an address, a
@@ -1388,7 +1389,7 @@ export interface SlideSetSpeakerNotes {
 /**
  * document.set_properties
  *
- * Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed is empty; parts lists what was written. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
+ * Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed has the entry {"id": "document"} with the properties that changed. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"}

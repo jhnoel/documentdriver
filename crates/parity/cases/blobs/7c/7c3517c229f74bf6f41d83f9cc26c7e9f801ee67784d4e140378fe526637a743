@@ -3,6 +3,7 @@
  "dry_run": true,
  "aliases": {"a":"slide1"},
  "changed": [
+  {"id":"slide1/s3","kind":"shape","name":"Content Placeholder 2","ph":{"idx":"1"},"box":[609600,1447800,5283200,4673600],"html":"<p>One</p><p data-level=\"5\">Five</p>","text":"One\nFive"},
   {"id":"slide1","index":1,"part":"/ppt/slides/slide1.xml","title":"","objects":3,"speaker_notes":"<p>Note</p>"}
  ],
  "deleted": [],

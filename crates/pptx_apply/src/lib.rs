@@ -20,6 +20,8 @@ pub use plan::{hazards_help, not_replaceable_help};
 pub(crate) use table_equations::*;
 
 #[cfg(test)]
+mod changed_test;
+#[cfg(test)]
 mod corpus_test;
 #[cfg(test)]
 mod deck_test;

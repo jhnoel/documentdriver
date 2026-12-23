@@ -6,7 +6,7 @@
  "changed": [
   {"id":"slide1/s3","kind":"other","type":"table","name":"Table 3","box":[72,108,480,29.2],"cols":[160,160,160],"rows":[29.2],"cells":[[{"html":"<p lang=\"en-US\">Block</p>","column_span":2},{"merged":true},{"html":"<p lang=\"en-US\">r1c3</p>"}]]}
  ],
- "deleted": [],
+ "deleted": ["slide1/s3/row:2","slide1/s3/row:3"],
  "hazards": [],
  "parts": ["/ppt/slides/slide1.xml"],
  "unchanged": {"parts":11}

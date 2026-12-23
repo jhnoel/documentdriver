@@ -4,7 +4,9 @@
  "dry_run": false,
  "saved": "out.pptx",
  "aliases": {},
- "changed": [],
+ "changed": [
+  {"id":"document","properties":{"title":"No slides"}}
+ ],
  "deleted": [],
  "hazards": [],
  "parts": ["/docProps/core.xml"]

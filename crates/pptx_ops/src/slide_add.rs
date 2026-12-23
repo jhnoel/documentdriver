@@ -223,7 +223,7 @@ impl Op for SlideAdd {
         } else {
             t.ws.slides_changed();
         }
-        t.created_slides.borrow_mut().push(slide_name(&name));
+        t.slide_made(&name)?;
         t.bind_slide(&self.alias, &name);
         Ok(())
     }

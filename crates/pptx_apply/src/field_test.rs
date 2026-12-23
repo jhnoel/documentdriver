@@ -113,7 +113,10 @@ fn field_plans() {
         &Options::default(),
     )
     .unwrap();
-    assert_eq!(done.result.deleted, [two, "slide1/s5/row:1/cell:2/field:1"]);
+    assert_eq!(
+        done.result.deleted,
+        ["slide1/s5/row:1", two, "slide1/s5/row:1/cell:2/field:1"]
+    );
     let left = format!(r#"<p lang="en-US">Page {}</p>"#, placeholder(one, "1"));
     assert_eq!(html_of(&out, "slide1/s3"), left);
 }

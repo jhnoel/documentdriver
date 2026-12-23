@@ -218,9 +218,19 @@ fn set_properties() {
         .result;
     assert_eq!(done.parts, ["/[Content_Types].xml", "/_rels/.rels", CORE]);
     assert!(
-        done.changed.is_empty() && done.deleted.is_empty() && done.hazards.is_empty(),
+        done.deleted.is_empty() && done.hazards.is_empty(),
         "{done:?}"
     );
+    let [document] = &done.changed[..] else {
+        panic!("{done:?}")
+    };
+    let document = gostd::json::raw_object(document.as_str().as_bytes()).unwrap();
+    assert_eq!(document["id"].as_str(), r#""document""#);
+    let changed = gostd::json::parse(document["properties"].as_str().as_bytes()).unwrap();
+    for (key, value) in props(&ALL) {
+        let got = changed.get(&key).and_then(Value::as_str);
+        assert_eq!(got, Some(&*value), "{key}");
+    }
     let all = shown(&out).unwrap();
     assert_eq!(
         (all.props, all.notes, all.part.unwrap()),
@@ -253,7 +263,12 @@ fn set_properties() {
     .unwrap()
     .result;
     assert_eq!(done.parts, [CORE, "/ppt/slides/slide1.xml"]);
-    assert_eq!(done.changed.len(), 1);
+    let changed: Vec<&str> = done.changed.iter().map(|c| c.as_str()).collect();
+    assert_eq!(changed.len(), 2);
+    assert_eq!(
+        changed[1],
+        r#"{"id":"document","properties":{"title":"Second"}}"#
+    );
 }
 
 /// The summary shows the properties between layouts and notes, keys sorted,

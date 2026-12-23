@@ -3,7 +3,9 @@
  "units": "pt",
  "dry_run": true,
  "aliases": {},
- "changed": [],
+ "changed": [
+  {"id":"document","properties":{"title":"T"}}
+ ],
  "deleted": [],
  "hazards": [],
  "parts": ["/[Content_Types].xml","/_rels/.rels","/docProps/core.xml"],

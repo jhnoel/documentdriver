@@ -33,7 +33,16 @@ fn a_plan_makes_exactly_its_slides() {
     assert_eq!(res.saved, opt.out);
     assert_eq!(res.new_base, pptx_apply::hash_file(&opt.out).unwrap());
     assert_eq!(res.aliases["b"], "slide2");
-    assert_eq!(res.changed.len(), 2);
+    // The title the plan wrote, then each slide.
+    let ids = [
+        r#"{"id":"slide1/s2","#,
+        r#"{"id":"slide1","#,
+        r#"{"id":"slide2","#,
+    ];
+    assert_eq!(res.changed.len(), ids.len());
+    for (entry, id) in res.changed.iter().zip(ids) {
+        assert!(entry.as_str().starts_with(id), "{}", entry.as_str());
+    }
     assert!(res.deleted.is_empty() && res.hazards.is_empty());
     assert_eq!(slides(&opt.out), 2);
 }

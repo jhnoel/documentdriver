@@ -99,6 +99,18 @@ impl DeckFile<'_> {
         let read = |d: &Deck| d.read_slide(&d.resolve_slide(slide)?);
         read(shared).or_else(|_| read(&self.open_read()?.1))
     }
+
+    /// with_parts is the deck with the parts named as the bytes given: a
+    /// private copy, never saved, whose trees are its own.
+    fn with_parts(&self, parts: &BTreeMap<String, Vec<u8>>) -> Result<(Opened, Rc<Deck>)> {
+        let (first, _) = self.open_read()?;
+        let p = Opened(first.0.open_again());
+        for (name, bytes) in parts {
+            p.0.part(name)?.set_bytes(bytes);
+        }
+        let d = pptx_model::open_deck(&p.0)?;
+        Ok((p, d))
+    }
 }
 
 /// get returns a copy of a cell's value, so that no borrow is held.
@@ -311,8 +323,7 @@ pub(crate) fn result(
     let deleted_slides = tx.deleted_slides();
     let gone: BTreeSet<String> = deleted_slides.iter().map(|s| lower(s)).collect();
     // Slides slide.duplicate made are new: the input has no objects of
-    // theirs to compare, so changed lists each as a slide (below), and
-    // their hazards are the output's. One a later operation deleted
+    // theirs to compare, and their hazards are the output's. One a later operation deleted
     // leaves the result altogether.
     let mut created = tx.created_slides();
     let made: BTreeSet<String> = created.iter().map(|s| lower(s)).collect();
@@ -334,14 +345,46 @@ pub(crate) fn result(
     // by slide: an alias to an object a later operation deleted leaves
     // aliases, as one on a deleted slide does.
     let mut present: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // A new slide is an entry of its own, below, and so is an object on it
+    // the plan made or changed after the slide: one that reads otherwise
+    // than when the slide was made.
+    let mut made_as = tx.created_bytes();
+    made_as.retain(|part, _| !gone.contains(&lower(&short_name(part))));
+    let mut as_made = None;
+    let now = match created[..] {
+        [] => None,
+        _ => Some(out.open_read()?),
+    };
     for slide in &created {
         let post = out.read_slide(slide)?;
         present.insert(slide_key(slide), object_ids(&post));
         hz_post.extend(hazards(&post));
+        let part = &post.part;
+        let (Some((p_now, _)), Some(b)) = (&now, made_as.get(part)) else {
+            continue;
+        };
+        if *b == p_now.0.part(part)?.bytes()? {
+            continue;
+        }
+        if as_made.is_none() {
+            as_made = Some(out.with_parts(&made_as)?);
+        }
+        let Some((_, d)) = &as_made else { continue };
+        for o in changes(
+            &*d.read_slide(part)?,
+            &post,
+            &p.units,
+            opt,
+            &mut res.changed,
+        )?
+        .1
+        {
+            hz_post.extend(inset_hazards(&post.name, &o));
+        }
     }
     for slide in p.slides() {
         let key = slide_key(&slide);
-        // A new slide is listed whole, its hazards above. Changes an
+        // New slides are above. Changes an
         // earlier operation made on a slide a later one deleted leave
         // changed, deleted and hazards: the slide's address is in deleted.
         if made.contains(&key) || gone.contains(&key) {
@@ -350,30 +393,17 @@ pub(crate) fn result(
         let pre = in_.read_slide(&slide)?;
         let post = out.read_slide(&slide)?;
         let pre_objects = get(&pre.objects);
-        let before: BTreeMap<&str, &Rc<Object>> = pre_objects.iter().map(|o| (&*o.id, o)).collect();
         let after = object_ids(&post);
-        let moved = reordered(&pre, &post);
-        let vo = pptx_view::Options {
-            units: p.units.clone(),
-            slide: post.name.clone(),
-            ..Default::default()
-        };
-        for o in get(&post.objects) {
-            if let Some(b) = before.get(&*o.id) {
-                if !moved.contains(&o.id) && reads_same(b, &o, &post.name)? {
-                    continue;
-                }
-                hz_pre.extend(inset_hazards(&pre.name, b));
-            }
+        let (was, is) = changes(&pre, &post, &p.units, opt, &mut res.changed)?;
+        for b in was {
+            hz_pre.extend(inset_hazards(&pre.name, &b));
+        }
+        for o in is {
             hz_post.extend(inset_hazards(&post.name, &o));
-            res.changed.push(RawMessage(if opt.changed_ids {
-                gostd::json::marshal(&format!("{}/{}", post.name, o.id))?
-            } else {
-                pptx_view::object_json(&o, &vo)?
-            }));
         }
         for o in &pre_objects {
             if after.contains(&o.id) {
+                res.deleted.extend(deleted_table_lines(tx, &pre, o));
                 cell_eqs.extend(deleted_cell_equations(tx, &pre, o)?);
             } else {
                 res.deleted.push(format!("{}/{}", pre.name, o.id));
@@ -424,10 +454,69 @@ pub(crate) fn result(
         &created,
         opt,
     )?);
+    if tx.set_properties() {
+        res.changed.extend(document_change(in_, out, opt)?);
+    }
     Ok(ApplyResult {
         units: p.units.clone(),
         result: res,
     })
+}
+
+/// changes adds to changed the entry of each object of post that is not in
+/// pre or reads otherwise there, and returns those objects as they were and
+/// as they are.
+#[allow(clippy::type_complexity)]
+fn changes(
+    pre: &Slide,
+    post: &Slide,
+    units: &str,
+    opt: &Options,
+    changed: &mut Vec<RawMessage>,
+) -> Result<(Vec<Rc<Object>>, Vec<Rc<Object>>)> {
+    let pre_objects = get(&pre.objects);
+    let before: BTreeMap<&str, &Rc<Object>> = pre_objects.iter().map(|o| (&*o.id, o)).collect();
+    let moved = reordered(pre, post);
+    let vo = pptx_view::Options {
+        units: units.into(),
+        slide: post.name.clone(),
+        ..Default::default()
+    };
+    let (mut was, mut is) = (Vec::new(), Vec::new());
+    for o in get(&post.objects) {
+        if let Some(b) = before.get(&*o.id) {
+            if !moved.contains(&o.id) && reads_same(b, &o, &post.name)? {
+                continue;
+            }
+            was.push(Rc::clone(b));
+        }
+        changed.push(RawMessage(if opt.changed_ids {
+            gostd::json::marshal(&format!("{}/{}", post.name, o.id))?
+        } else {
+            pptx_view::object_json(&o, &vo)?
+        }));
+        is.push(o);
+    }
+    Ok((was, is))
+}
+
+/// document_change is the changed entry of the deck itself: its address,
+/// document, and the core properties that read otherwise after the plan.
+/// None when none does.
+fn document_change(in_: &DeckFile, out: &DeckFile, opt: &Options) -> Result<Option<RawMessage>> {
+    let (_in, before) = in_.open_read()?;
+    let (_out, after) = out.open_read()?;
+    let before = before.properties().0;
+    let mut now = after.properties().0;
+    now.retain(|k, v| before.get(k) != Some(v));
+    if now.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(RawMessage(if opt.changed_ids {
+        cli::marshal("document")?
+    } else {
+        pptx_view::document_entry_json(&now)?
+    })))
 }
 
 /// objectIDs returns the ids of every object of slide s.

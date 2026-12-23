@@ -914,6 +914,20 @@ pub fn slide_entry_json(index: i64, s: &pptx_model::SlideInfo) -> gostd::Result<
     marshal(&slide_entry(index, s).into())
 }
 
+/// document_entry_json renders the deck's own entry in an edit result's
+/// changed: the core properties the plan changed, as the summary shows them.
+pub fn document_entry_json(
+    props: &std::collections::BTreeMap<String, String>,
+) -> gostd::Result<Vec<u8>> {
+    let mut changed = Obj::default();
+    for (k, v) in props {
+        changed.set(k, v.as_str());
+    }
+    let mut e = Obj::default().with("id", "document");
+    e.set("properties", changed);
+    marshal(&e.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

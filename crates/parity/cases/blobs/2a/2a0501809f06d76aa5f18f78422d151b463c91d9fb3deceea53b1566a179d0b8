@@ -1,11 +1,13 @@
 {"format":"pptx",
  "base": "sha256:9d75731d64a656025c5ae9c1bfee6c70455bb65c4856b6a81ad441a7bfaac0e4",
  "units": "pt",
- "new_base": "sha256:13dc7e4442803d805be439c66541409a73cd426ed2e99a3c4ca3aeaab7e5039a",
+ "new_base": "sha256:f44142a5b6a63b70109dc538f3016866cf5351f24fb4989d288f3a989eed52d8",
  "dry_run": false,
  "saved": "out.pptx",
  "aliases": {},
- "changed": [],
+ "changed": [
+  {"id":"document","properties":{"creator":"C\tlaw & <5756>"}}
+ ],
  "deleted": [],
  "hazards": [],
  "parts": ["/docProps/core.xml"],

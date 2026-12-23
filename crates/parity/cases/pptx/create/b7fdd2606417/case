@@ -7,7 +7,7 @@ arg -o
 arg out.pptx
 in d71b0b4b4d3c49e4e4a921525ce072b0fd33079574764994e3594f32b18630c8 plan.json
 exit 0
-stdout 4ead80ac5f49f36ae0f399b3c46dd10350b6981bcac0896ed2f4a9def1401024
+stdout d3c987c2a711f73bffebcb6ab2310ff7e568fec78ed873d7b100d23c0ff38af9
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 out e6df5dbc49d7e951eddb1f1eadde65668d4664a69c1a1a657ab0cf5229883139 out.pptx
 ops document.set_properties object.add slide.add slide.set_speaker_notes text.set
