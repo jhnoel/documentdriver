@@ -22,9 +22,14 @@ pub struct Known {
 impl Known {
     /// of hashes bytes.
     pub fn of(bytes: Vec<u8>) -> Known {
+        Known::shared(Rc::new(bytes))
+    }
+
+    /// shared is of for bytes the caller keeps.
+    pub fn shared(bytes: Rc<Vec<u8>>) -> Known {
         Known {
             sum: sha256(&bytes),
-            bytes: Rc::new(bytes),
+            bytes,
         }
     }
 
@@ -240,6 +245,27 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
         Some(known) => known.again(read),
         None => Known::of(read),
     };
+    run_on(Some(path), &input, p, opt)
+}
+
+/// run_new runs plan p against the package input, which has no file yet, and
+/// writes nothing: the result's snapshot is the package with the plan
+/// applied, none when the plan changes nothing.
+pub fn run_new(input: &Known, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
+    let opt = Options {
+        commit: false,
+        ..opt.clone()
+    };
+    run_on(None, input, p, &opt)
+}
+
+/// run_on is run on the package input, the file at path if it has one.
+fn run_on(
+    path: Option<&str>,
+    input: &Known,
+    p: docx_ops::Plan,
+    opt: &Options,
+) -> Result<ApplyResult> {
     let mut res = ApplyResult {
         source: input.hash(),
         ..Default::default()
@@ -259,7 +285,7 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
             return Ok(res);
         }
     };
-    let f = fold(path, &input, p, now, opt)?;
+    let f = fold(path, input, p, now, opt)?;
     res.report = Some(f.report);
     if f.diag.is_some() {
         (res.outcome, res.diagnostic) = (REJECTED, f.diag);
@@ -383,7 +409,7 @@ struct InputFacts<'a> {
 
 /// fold runs the plan's operations on a transaction over the package.
 pub(crate) fn fold(
-    path: &str,
+    path: Option<&str>,
     input: &Known,
     p: docx_ops::Plan,
     now: Time,
@@ -414,9 +440,8 @@ pub(crate) fn fold(
     // indexes made of the model on the way are in it, or were dropped.
     docx_model::recycle_document(in_doc);
     let mut opened = None;
-    let begun = plan::begin(
-        path,
-        &mut |pkg| match docx_edit::new(pkg, docx_edit::Options { source: input.sum }) {
+    let mut open = |pkg: &Rc<opc::Package>| -> Rc<dyn plan::Workspace> {
+        match docx_edit::new(pkg, docx_edit::Options { source: input.sum }) {
             Ok(ws) => {
                 opened = Some(Ok(ws.clone()));
                 ws
@@ -425,9 +450,13 @@ pub(crate) fn fold(
                 opened = Some(Err(err.clone()));
                 Rc::new(Failing { err })
             }
-        },
-        &[],
-    );
+        }
+    };
+    let begun = match path {
+        Some(path) => plan::begin(path, &mut open, &[]),
+        None => opc::open_shared(&input.bytes, opc::default_limits())
+            .map(|pkg| plan::begin_package(pkg, &mut open, &[])),
+    };
     let tx = match begun {
         Ok(tx) => tx,
         Err(err) => return Ok(Folded::refused(empty_report(), source_invalid(&err))),

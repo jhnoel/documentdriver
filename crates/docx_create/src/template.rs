@@ -122,14 +122,30 @@ pub(crate) const TEMPLATE_STYLES: &[&str] = &[
 /// bytes for the same HTML (1980-01-01, in seconds since the Unix epoch).
 pub(crate) const STAMP: i64 = 315_532_800;
 
-/// template returns the blank package's bytes.
-pub(crate) fn template() -> std::result::Result<Vec<u8>, gostd::Error> {
+/// BLANK_PARAGRAPH is the id of the one paragraph of a blank document.
+pub const BLANK_PARAGRAPH: &str = "00000001";
+
+/// blank returns the bytes of a new document without content: one empty
+/// paragraph, BLANK_PARAGRAPH.
+pub fn blank() -> gostd::Result<Vec<u8>> {
+    let paragraph = format!(r#"<w:body><w:p w14:paraId="{BLANK_PARAGRAPH}"/>"#);
+    package(&DOCUMENT_XML.replacen("<w:body>", &paragraph, 1))
+}
+
+/// template returns the bytes of the package a body is built in, which has
+/// none.
+pub(crate) fn template() -> gostd::Result<Vec<u8>> {
+    package(DOCUMENT_XML)
+}
+
+/// package returns the bytes of a new package whose main part is document.
+fn package(document: &str) -> gostd::Result<Vec<u8>> {
     let mut zw = zip::Writer::new(Vec::new());
     for (name, body) in [
         ("[Content_Types].xml", &content_types_xml()[..]),
         ("_rels/.rels", &package_rels()),
         ("word/_rels/document.xml.rels", &document_rels()),
-        ("word/document.xml", DOCUMENT_XML),
+        ("word/document.xml", document),
         ("word/styles.xml", &styles_xml()),
         ("word/settings.xml", SETTINGS_XML),
     ] {

@@ -88,10 +88,19 @@ pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
 pub struct Written {
     pub paragraphs: i64,
     pub tables: i64,
-    pub figures: i64,
+    pub pictures: i64,
 }
 
 impl Written {
+    /// of counts what the body of d holds.
+    pub fn of(d: &docx_model::Document) -> Written {
+        let mut w = Written::default();
+        if let Some(body) = d.xml.body() {
+            w.count(body);
+        }
+        w
+    }
+
     /// count counts what body holds.
     fn count(&mut self, body: Node) {
         body.walk(&mut |n| {
@@ -100,7 +109,7 @@ impl Written {
             } else if is_w(n, "tbl") {
                 self.tables += 1;
             } else if is_w(n, "drawing") {
-                self.figures += 1;
+                self.pictures += 1;
                 return false;
             }
             true

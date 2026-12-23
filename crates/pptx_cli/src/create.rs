@@ -71,9 +71,9 @@ fn create_help() -> String {
     format!(
         r#"Writes a new deck and applies the plan to it when one is given. The deck
 starts with no slides: each slide.add of the plan makes one, in order.
-Without a plan it has one empty title slide. Prints new_base, dry_run and
-saved, and with a plan its units, aliases, changed, deleted, hazards and
-parts. The plan must not have base.
+Without a plan it has one empty title slide. Prints the edit result without
+base: new_base, dry_run, saved, units, aliases, changed, deleted, hazards
+and parts. The plan must not have base.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
 {layouts}
@@ -111,17 +111,6 @@ A complete plan, which `{create}` takes as it is:
     )
 }
 
-/// The result of a create without a plan.
-#[derive(cli::ToJson)]
-struct Created {
-    #[tag(json = "new_base,omitempty")]
-    new_base: String,
-    #[tag(json = "dry_run")]
-    dry_run: bool,
-    #[tag(json = "saved,omitempty")]
-    saved: String,
-}
-
 /// run_create reads the look and the plan, creates the deck and writes the
 /// result.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
@@ -151,15 +140,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
         look,
     };
     let res = pptx_create::run(plan.as_deref(), &opt)?;
-    if plan.is_some() {
-        return p.write_result(stdout, &res.json()?);
-    }
-    let b = cli::marshal(&Created {
-        new_base: res.result.new_base,
-        dry_run: res.result.dry_run,
-        saved: res.result.saved,
-    })?;
-    p.write_result(stdout, &b)
+    p.write_result(stdout, &res.json()?)
 }
 
 #[cfg(test)]

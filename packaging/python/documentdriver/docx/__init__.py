@@ -7,7 +7,7 @@ from typing import Literal, Optional, Union
 
 from .._document import Document as _Document, Other, text_bytes
 from .._engine import Engine
-from .._plan import PlanInput
+from .._plan import PlanInput, plan_bytes
 from .._results import Applied, Created, EditResult, Result
 from .._types import Files, Source, Text
 from .plan import Plan as Plan
@@ -233,9 +233,9 @@ class Document(_Document):
         return self._bytes("xml", (), () if part_or_address is None else (part_or_address,))
 
     @classmethod
-    def create(cls, html: Text, *, files: Optional[Files] = None,
+    def create(cls, plan: Optional[PlanInput] = None, *, html: Optional[Text] = None, files: Optional[Files] = None,
                engine: Optional[Engine] = None) -> "Created[Document]":
-        r"""Make a new document from HTML.
+        r"""Make a new document, optionally with a plan applied.
 
         Returns a Created: the result, whose document is the new document, held as a
         snapshot; its save() writes it to a path. Refused input raises EngineError and
@@ -243,10 +243,26 @@ class Document(_Document):
         each its bytes, or a path object to copy it from. engine is the settings to
         run with, which a document made keeps; None is Engine().
 
-        Makes a new Word document whose body is the HTML. The HTML is the dialect
-        `read()` shows (`docx.help("html")`). The result holds the document and its
-        hash, new_base, the base of a plan on the new document, and counts its body:
-        {"contents": {"paragraphs", "tables", "figures"}}, tables by address.
+        Makes a new document and applies the plan to it when one is given. The
+        document has one empty paragraph, 00000001, on Letter paper with margins of 72
+        points, or with `html` the body the HTML gives. The plan must not have base,
+        and may leave change_mode out: it is then direct.
+
+        Returns the edit result without base (author, change_mode, new_base, dry_run,
+        aliases, changed, deleted, hazards, parts) and contents, which counts what the
+        body holds: {"paragraphs", "tables", "pictures"}. changed is what the plan
+        changed, not what the HTML gave.
+
+        A plan for a new document:
+        {"ops": [
+          {"op": "paragraph.replace", "at": "00000001", "html": "<h1>Report</h1>"},
+          {"op": "paragraph.insert", "at": "00000001", "position": "after",
+           "html": ["First.", "Second."], "as": "text"},
+          {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
+           "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+        ]}
+
+        `html` takes the dialect `read()` shows (`docx.help("html")`).
 
         Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
         document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -325,12 +341,16 @@ class Document(_Document):
                                    wider than 63 grid columns, HTML that does not
                                    parse (strict HTML5: `docx.help("html")`), and no
                                    paragraph at all.
+
+        Keyword arguments:
+          html: Text - the body of the new document
         """
-        return cls._create(text_bytes(html), (), files=files, engine=engine)
+        return cls._create(None if plan is None else plan_bytes(plan, "docx"),
+                           (("--html", None if html is None else Other(text_bytes(html))),), files=files, engine=engine)
 
     @classmethod
-    def create_dry_run(cls, html: Text, *, files: Optional[Files] = None,
-                       engine: Optional[Engine] = None) -> EditResult:
+    def create_dry_run(cls, plan: Optional[PlanInput] = None, *, html: Optional[Text] = None,
+                       files: Optional[Files] = None, engine: Optional[Engine] = None) -> EditResult:
         r"""Check what create would do, without making a document.
 
         Returns an EditResult whose dry_run is True and which has no document. Refused
@@ -340,7 +360,9 @@ class Document(_Document):
 
         See create.
         """
-        return cls._create_dry_run(text_bytes(html), (), files=files, engine=engine)
+        return cls._create_dry_run(None if plan is None else plan_bytes(plan, "docx"),
+                                   (("--html", None if html is None else Other(text_bytes(html))),), files=files,
+                                   engine=engine)
 
 
 def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
@@ -351,8 +373,9 @@ def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
     return Document.open(source, engine=engine)
 
 
-def create(html: Text, *, files: Optional[Files] = None, engine: Optional[Engine] = None) -> Created[Document]:
-    r"""Make a new document from HTML.
+def create(plan: Optional[PlanInput] = None, *, html: Optional[Text] = None, files: Optional[Files] = None,
+           engine: Optional[Engine] = None) -> Created[Document]:
+    r"""Make a new document, optionally with a plan applied.
 
     Returns a Created: the result, whose document is the new document, held as a
     snapshot; its save() writes it to a path. Refused input raises EngineError and
@@ -362,10 +385,11 @@ def create(html: Text, *, files: Optional[Files] = None, engine: Optional[Engine
 
     See Document.create.
     """
-    return Document.create(html, files=files, engine=engine)
+    return Document.create(plan, html=html, files=files, engine=engine)
 
 
-def create_dry_run(html: Text, *, files: Optional[Files] = None, engine: Optional[Engine] = None) -> EditResult:
+def create_dry_run(plan: Optional[PlanInput] = None, *, html: Optional[Text] = None, files: Optional[Files] = None,
+                   engine: Optional[Engine] = None) -> EditResult:
     r"""Check what create would do, without making a document.
 
     Returns an EditResult whose dry_run is True and which has no document. Refused
@@ -375,7 +399,7 @@ def create_dry_run(html: Text, *, files: Optional[Files] = None, engine: Optiona
 
     See Document.create.
     """
-    return Document.create_dry_run(html, files=files, engine=engine)
+    return Document.create_dry_run(plan, html=html, files=files, engine=engine)
 
 
 def help(topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:

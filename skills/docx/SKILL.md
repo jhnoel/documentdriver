@@ -15,7 +15,7 @@ commands:
   diff     show what turns one document into the other
   validate list every fault in the document
   xml      list the parts, or print the XML of a part or a paragraph
-  create   make a new document from HTML
+  create   write a new document, optionally with a plan applied
   help     help [<command>|html|ops|schema|<op>]...
 
 How to work:

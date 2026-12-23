@@ -107,9 +107,9 @@ export function help(...topics: string[]): Promise<string>;
  *
  * Makes a new deck and applies the plan to it when one is given. The deck starts
  * with no slides: each slide.add of the plan makes one, in order. Without a plan
- * it has one empty title slide. Returns new_base and dry_run, and with a plan
- * its units, aliases, changed, deleted, hazards and parts. The plan must not
- * have base.
+ * it has one empty title slide. Returns the edit result without base: new_base,
+ * dry_run, units, aliases, changed, deleted, hazards and parts. The plan must
+ * not have base.
  *
  * Layouts, as slide.add takes them, with the placeholders of the new slide:
  *   slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -177,10 +177,10 @@ export function help(...topics: string[]): Promise<string>;
  * {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
  * ]}
  */
-export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
+export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 
 /** Checks what create would do and makes no document. See {@link create}. */
-export function createDryRun(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
+export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
   /** show this slide's objects (a part name such as slide3) */

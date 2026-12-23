@@ -6,22 +6,11 @@ use std::io::Write;
 use std::rc::Rc;
 
 /// createHelp is `xlsx help create`'s body (chunk G19b).
-pub(crate) const CREATE_HELP: &str = "Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.";
+pub(crate) const CREATE_HELP: &str = "Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given. Prints the edit result without base: dry_run, saved, new_base, aliases, changed, deleted, hazards and parts. The plan must not have base.";
 
-/// Created is create's result without a plan.
+/// Created is create's result: the edit result without base.
 #[derive(godrive::ToJson)]
 struct Created<'a> {
-    #[tag(json = "dry_run")]
-    dry_run: bool,
-    #[tag(json = "saved,omitempty")]
-    saved: &'a str,
-    #[tag(json = "new_base,omitempty")]
-    new_base: &'a str,
-}
-
-/// CreatedWithPlan is create's result with a plan.
-#[derive(godrive::ToJson)]
-struct CreatedWithPlan<'a> {
     #[tag(json = "dry_run")]
     dry_run: bool,
     #[tag(json = "saved,omitempty")]
@@ -36,13 +25,14 @@ struct CreatedWithPlan<'a> {
     deleted: &'a [String],
     #[tag(json = "hazards")]
     hazards: &'a [plan::Hazard],
+    #[tag(json = "parts")]
+    parts: &'a [String],
 }
 
 /// runCreate is the create handler (chunk G19b): -o is required (usage,
 /// path -o, without it); the optional plan through ops.ParsePlan; a plan
-/// with base is invalid_plan (path base); create.Run; the result
-/// {"dry_run","saved","new_base"} plus the plan's aliases, changed,
-/// deleted and hazards when there is a plan.
+/// with base is invalid_plan (path base); create.Run; the edit result
+/// without base, with a plan or without.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let out = p.get("out");
     if out.is_empty() {
@@ -66,18 +56,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         recalc,
     };
     let res = xlsx_create::run(plan.as_mut(), &opt)?;
-    if plan.is_none() {
-        return print(
-            p,
-            stdout,
-            &Created {
-                dry_run: res.dry_run,
-                saved: &res.saved,
-                new_base: &res.new_base,
-            },
-        );
-    }
-    let out = CreatedWithPlan {
+    let out = Created {
         dry_run: res.dry_run,
         saved: &res.saved,
         new_base: &res.new_base,
@@ -85,6 +64,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         changed: &res.changed,
         deleted: &res.deleted,
         hazards: &res.hazards,
+        parts: &res.parts,
     };
     print(p, stdout, &out)
 }

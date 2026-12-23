@@ -1,0 +1,5 @@
+{"ops": [
+  {"op": "paragraph.replace", "at": "00000001", "html": "<h1>Report</h1>"},
+  {"op": "paragraph.insert", "at": "00000001", "position": "after", "html": ["First.", "Second."], "as": "text"},
+  {"op": "table.insert", "at": "$text/paragraph:2", "position": "after", "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+]}

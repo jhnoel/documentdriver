@@ -140,8 +140,8 @@ Make a new drawing, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
-masters, and applies the plan to it when one is given. Returns dry_run and
-new_base, and with a plan its aliases, changed, deleted, hazards and parts,
+masters, and applies the plan to it when one is given. Returns the edit result
+without base: dry_run, new_base, aliases, changed, deleted, hazards and parts,
 and units when the plan sets it. The plan must not have base.
 
 options:

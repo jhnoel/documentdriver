@@ -17,6 +17,18 @@ use gostd::strconv::quote;
 /// A plan without a base has an empty Base: the caller fills in the
 /// document's hash, which is what "the file as it is" means.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
+    parse(text, false)
+}
+
+/// parse_create_plan is parse_plan for the plan of a new document: one
+/// without change_mode is direct, since there is nothing to track against,
+/// and one with a base is refused, since the document has none.
+pub fn parse_create_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
+    parse(text, true)
+}
+
+/// parse is parse_plan, or with create parse_create_plan.
+fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     let (env, mut d) = cli::parse_plan(text, &["author", "change_mode", "redline", "styles"]);
     let Some(env) = env else {
         return (None, d.errs().clone());
@@ -25,7 +37,12 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         base: SourceHash(env.base.clone()),
         ..Default::default()
     };
+    if create && !env.base.is_empty() {
+        let msg = "a new document has no base: leave base out";
+        d.fail(cli::CODE_INVALID_PLAN, "base", &*env.root, msg);
+    }
     match env.settings.get("change_mode") {
+        None if create => p.change_mode = ChangeMode(MODE_DIRECT.into()),
         None => d.fail(
             cli::CODE_INVALID_PLAN,
             "change_mode",

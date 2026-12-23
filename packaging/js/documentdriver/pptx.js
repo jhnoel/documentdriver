@@ -93,9 +93,9 @@ The result's document is the new one.
 
 Makes a new deck and applies the plan to it when one is given. The deck starts
 with no slides: each slide.add of the plan makes one, in order. Without a plan
-it has one empty title slide. Returns new_base and dry_run, and with a plan
-its units, aliases, changed, deleted, hazards and parts. The plan must not
-have base.
+it has one empty title slide. Returns the edit result without base: new_base,
+dry_run, units, aliases, changed, deleted, hazards and parts. The plan must
+not have base.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
   slideLayout1  Title Slide           s2 title, s3 subtitle

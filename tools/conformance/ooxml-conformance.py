@@ -437,7 +437,7 @@ class Docx:
         return None
 
     def create(self, html, out):
-        result = subprocess.run([self.binary, 'docx', 'create', str(html), '-o', str(out)], capture_output=True, text=True)
+        result = subprocess.run([self.binary, 'docx', 'create', '--html', str(html), '-o', str(out)], capture_output=True, text=True)
         if result.returncode != 0 or not Path(out).exists():
             return (result.stderr or result.stdout).strip()[:300] or 'failed'
         return None

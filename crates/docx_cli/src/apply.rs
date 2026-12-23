@@ -289,6 +289,52 @@ pub(crate) struct Hazard {
     pub new: bool,
 }
 
+/// Changes are the lists of the edit result.
+pub(crate) struct Changes {
+    pub changed: Vec<gostd::json::Value>,
+    pub deleted: Vec<String>,
+    pub hazards: Vec<Hazard>,
+    /// kept counts the units the plan left as they were.
+    pub kept: docx_apply::Kept,
+}
+
+impl Changes {
+    /// of is what the run res did to a document whose units were before, with
+    /// what changed by address alone when ids_only.
+    pub fn of(
+        res: &docx_apply::ApplyResult,
+        before: &docx_read::Object,
+        ids_only: bool,
+    ) -> Changes {
+        let after = res.output.as_ref().map(|d| docx_read::units(d));
+        let mut kept = docx_apply::Kept::default();
+        let same_section =
+            |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
+        let (changed, deleted) = docx_apply::unit_changes(
+            before,
+            after.as_ref(),
+            &res.changed,
+            &res.deleted,
+            &res.markup,
+            ids_only,
+            Some(&same_section),
+            &mut kept,
+        );
+        let hazard = |h: &docx_apply::Hazard| Hazard {
+            kind: h.kind.clone(),
+            id: h.id.strip_prefix('/').unwrap_or(&h.id).into(),
+            detail: h.detail.clone(),
+            new: h.new,
+        };
+        Changes {
+            changed,
+            deleted,
+            hazards: res.hazards.iter().map(hazard).collect(),
+            kept,
+        }
+    }
+}
+
 /// contract_code maps the pipeline's own diagnostic codes onto the
 /// contract's; a code that is already the contract's passes through, and
 /// any other is operation_failed.
@@ -421,33 +467,9 @@ pub(crate) fn run_apply(
     // The paragraphs apply compared (of the output, or of the input when
     // nothing changed), counted there once.
     out.unchanged.paragraphs = res.paragraphs - res.changed.len() as i64;
-    let units_before = units_before.take();
-    let units_after = res.output.as_ref().map(|d| docx_read::units(d));
-    let mut kept = docx_apply::Kept::default();
-    let same_section =
-        |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
-    let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(
-        &units_before,
-        units_after.as_ref(),
-        &res.changed,
-        &res.deleted,
-        &res.markup,
-        ids_only,
-        Some(&same_section),
-        &mut kept,
-    );
-    out.unchanged.keep(kept);
-    out.hazards = res
-        .hazards
-        .iter()
-        .map(|h| Hazard {
-            kind: h.kind.clone(),
-            id: h.id.strip_prefix('/').unwrap_or(&h.id).into(),
-            detail: h.detail.clone(),
-            new: h.new,
-        })
-        .collect();
+    let changes = Changes::of(&res, &units_before.take(), p.get("changed") == "ids");
+    out.unchanged.keep(changes.kept);
+    (out.changed, out.deleted, out.hazards) = (changes.changed, changes.deleted, changes.hazards);
     (out.aliases, out.parts) = (res.aliases, res.parts);
     p.write_result(stdout, &cli::marshal(&out)?)
 }

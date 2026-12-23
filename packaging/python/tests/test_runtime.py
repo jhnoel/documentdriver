@@ -186,7 +186,7 @@ class SnapshotTest(ScratchTest):
         code = (
             "import os, sys\n"
             "from documentdriver import docx, Engine\n"
-            "doc = docx.create('<p>draft</p>', engine=Engine(scratch=sys.argv[1])).document\n"
+            "doc = docx.create(html='<p>draft</p>', engine=Engine(scratch=sys.argv[1])).document\n"
             "other = doc.with_engine(doc.engine)\n"
             "pid = os.fork()\n"
             "if pid == 0:\n"
@@ -202,7 +202,7 @@ class SnapshotTest(ScratchTest):
     def test_interpreter_exit(self) -> None:
         """Documents still open at exit are removed."""
         done = self.python("import sys\nfrom documentdriver import docx, Engine\n"
-                           "doc = docx.create('<p>x</p>', engine=Engine(scratch=sys.argv[1])).document\n", self.scratch)
+                           "doc = docx.create(html='<p>x</p>', engine=Engine(scratch=sys.argv[1])).document\n", self.scratch)
         self.assertEqual((done.returncode, done.stderr), (0, b""))
         self.assertEqual(os.listdir(self.scratch), [])
 
@@ -337,7 +337,7 @@ class CommandTest(ScratchTest):
     def test_unicode_whatever_the_locale(self) -> None:
         """A query reaches the program as UTF-8 under a locale that has no such letter."""
         code = ("import sys\nfrom documentdriver import docx, Engine\n"
-                "doc = docx.create('<p>caf\\u00e9 \\u4e2d</p>', engine=Engine(scratch=sys.argv[1])).document\n"
+                "doc = docx.create(html='<p>caf\\u00e9 \\u4e2d</p>', engine=Engine(scratch=sys.argv[1])).document\n"
                 "assert len(doc.find('caf\\u00e9 \\u4e2d')['matches']) == 1\n")
         with mock.patch.dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0"):
             done = self.python(code, self.scratch)
@@ -415,7 +415,7 @@ class CommandTest(ScratchTest):
     def test_create_dry_run(self) -> None:
         """create's dry run works for every format that has it and leaves nothing."""
         here = sorted(os.listdir("."))
-        for res in (docx.create_dry_run("<p>x</p>", engine=self.engine), xlsx.create_dry_run(engine=self.engine),
+        for res in (docx.create_dry_run(html="<p>x</p>", engine=self.engine), xlsx.create_dry_run(engine=self.engine),
                     vsdx.create_dry_run(engine=self.engine)):
             self.assertTrue(res.dry_run)
             self.assertFalse(res.written)

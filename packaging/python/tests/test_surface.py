@@ -133,7 +133,7 @@ class SurfaceTest(unittest.TestCase):
         api = dict(shape_of, box=[90, 120, 120, 48], html="<p>API</p>")
         plans = {"pptx": {"ops": [slide, api]}, "vsdx": {"ops": [box]}, "xlsx": {"ops": [rename]}}
         inputs = {
-            "docx": documentdriver.docx.create("<p>Mend teh roof.</p>"),
+            "docx": documentdriver.docx.create(html="<p>Mend teh roof.</p>"),
             "pptx": deck.apply({"ops": [{"op": "object.set", "at": shape, "name": "API"}]}),
             "vsdx": documentdriver.vsdx.create(plans["vsdx"]),
             "xlsx": documentdriver.xlsx.create(plans["xlsx"]),

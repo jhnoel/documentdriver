@@ -154,14 +154,30 @@ export function help(...topics: [...string[], CallOptions & { engine?: Engine }]
 export function help(...topics: string[]): Promise<string>;
 
 /**
- * Make a new document from HTML.
+ * Make a new document, optionally with a plan applied.
  *
  * The result's document is the new one.
  *
- * Makes a new Word document whose body is the HTML. The HTML is the dialect
- * `read()` shows (`docx.help("html")`). The result holds the document and its
- * hash, new_base, the base of a plan on the new document, and counts its body:
- * {"contents": {"paragraphs", "tables", "figures"}}, tables by address.
+ * Makes a new document and applies the plan to it when one is given. The
+ * document has one empty paragraph, 00000001, on Letter paper with margins of 72
+ * points, or with `html` the body the HTML gives. The plan must not have base,
+ * and may leave change_mode out: it is then direct.
+ *
+ * Returns the edit result without base (author, change_mode, new_base, dry_run,
+ * aliases, changed, deleted, hazards, parts) and contents, which counts what the
+ * body holds: {"paragraphs", "tables", "pictures"}. changed is what the plan
+ * changed, not what the HTML gave.
+ *
+ * A plan for a new document:
+ * {"ops": [
+ *   {"op": "paragraph.replace", "at": "00000001", "html": "<h1>Report</h1>"},
+ *   {"op": "paragraph.insert", "at": "00000001", "position": "after",
+ *    "html": ["First.", "Second."], "as": "text"},
+ *   {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
+ *    "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+ * ]}
+ *
+ * `html` takes the dialect `read()` shows (`docx.help("html")`).
  *
  * Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
  * document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -241,10 +257,10 @@ export function help(...topics: string[]): Promise<string>;
  *                            parse (strict HTML5: `docx.help("html")`), and no
  *                            paragraph at all.
  */
-export function create(html: string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
+export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 
 /** Checks what create would do and makes no document. See {@link create}. */
-export function createDryRun(html: string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
+export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
   /** what to list (default document) */
@@ -278,6 +294,8 @@ export interface ValidateOptions extends CallOptions {
 }
 
 export interface CreateOptions extends CallOptions {
+  /** the body of the new document */
+  html?: string | Uint8Array;
   /** The files the input names, by plain file name. */
   files?: Files;
   /** The settings to run with, which the document made keeps. */

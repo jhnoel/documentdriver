@@ -337,7 +337,8 @@ async function baseOf(bytes) {
 async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
   const last = spec.args.length - 1;
-  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
+  const [, stead, may] = spec.args[last] ?? [];
+  if ((stead === "place" || (stead === "plan" && may && !Object.hasOwn(given[last] ?? {}, "ops"))) && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
@@ -350,11 +351,13 @@ async function call(Document, spec, doc, given, { read, keep }) {
   };
   const args = [format, spec.command, ...(spec.fixed ?? [])];
   const operands = doc ? [keep(BaseDocument._bytes(doc))] : [];
-  let stdin = "";
+  let stdin;
+  const texts = [];
   for (const [name, flag, kind] of spec.flags) {
     const value = options[name];
     if (value === undefined || value === null || value === false) continue;
     if (kind === "document") args.push(`--${flag}`, await other(value));
+    else if (kind === "text") texts.push([flag, textOrBytes(name, value)]);
     else args.push(kind === "boolean" ? bare(name, flag, value) : `--${flag}=${flagText(name, kind, value)}`);
   }
   for (const [i, [name, kind, optional]] of spec.args.entries()) {
@@ -367,6 +370,12 @@ async function call(Document, spec, doc, given, { read, keep }) {
       operands.push("-");
     }
   }
+  for (const [flag, value] of texts) {
+    if (stdin === undefined) {
+      stdin = value;
+      args.push(`--${flag}=-`);
+    } else args.push(`--${flag}`, typeof value === "string" ? utf8(value) : value);
+  }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await read(source, options.signal);
     checkFileName(name);
@@ -374,7 +383,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
   }));
   const writes = ["file", "apply", "create"].includes(spec.shape);
   const names = writes || spec.shape === "createDryRun";
-  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin, files, out: names, binary: spec.shape === "bytes", signal: options.signal });
+  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin: stdin ?? "", files, out: names, binary: spec.shape === "bytes", signal: options.signal });
   if (spec.shape === "bytes") return typeof stdout === "string" ? new TextEncoder().encode(stdout) : ownBytes(stdout);
   if (spec.shape === "text") return text(stdout);
   const { saved, ...result } = parse(stdout);
@@ -388,6 +397,10 @@ async function call(Document, spec, doc, given, { read, keep }) {
   if (written ? !out : !doc) throw new EngineFailure("the program made no document");
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes((doc)), doc?.base);
   return { document: next, ...result, written };
+}
+function utf8(text) {
+  const escaped = encodeURIComponent(text.replace(/[\ud800-\udfff]/gu, "\ufffd"));
+  return Uint8Array.from(escaped.replace(/%(..)/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), (c) => c.charCodeAt(0));
 }
 function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
@@ -714,17 +727,33 @@ the file. The output is the XML itself, not JSON.
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [],
-    help: `docx.create(html)
+  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["html", "html", "text"]],
+    help: `docx.create(plan?, { html? })
 
-Make a new document from HTML.
+Make a new document, optionally with a plan applied.
 
 The result's document is the new one.
 
-Makes a new Word document whose body is the HTML. The HTML is the dialect
-\`read()\` shows (\`docx.help("html")\`). The result holds the document and its
-hash, new_base, the base of a plan on the new document, and counts its body:
-{"contents": {"paragraphs", "tables", "figures"}}, tables by address.
+Makes a new document and applies the plan to it when one is given. The
+document has one empty paragraph, 00000001, on Letter paper with margins of 72
+points, or with \`html\` the body the HTML gives. The plan must not have base,
+and may leave change_mode out: it is then direct.
+
+Returns the edit result without base (author, change_mode, new_base, dry_run,
+aliases, changed, deleted, hazards, parts) and contents, which counts what the
+body holds: {"paragraphs", "tables", "pictures"}. changed is what the plan
+changed, not what the HTML gave.
+
+A plan for a new document:
+{"ops": [
+  {"op": "paragraph.replace", "at": "00000001", "html": "<h1>Report</h1>"},
+  {"op": "paragraph.insert", "at": "00000001", "position": "after",
+   "html": ["First.", "Second."], "as": "text"},
+  {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
+   "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+]}
+
+\`html\` takes the dialect \`read()\` shows (\`docx.help("html")\`).
 
 Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
 document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -805,11 +834,12 @@ refused):
                            paragraph at all.
 
 options:
+  html: string | Uint8Array - the body of the new document
   files: { [name]: source } - The files the input names, by plain file
       name.
 ` },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"],
-    help: `docx.createDryRun(html)
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["html", "html", "text"]], fixed: ["--dry-run"],
+    help: `docx.createDryRun(plan?, { html? })
 
 Checks what create would do and makes no document. See help("create").
 ` },
@@ -839,8 +869,8 @@ Methods, each giving a promise:
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
   doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
-  docx.create(html) - Make a new document from HTML
-  docx.createDryRun(html) - Checks what create would do and makes no document
+  docx.create(plan?, { html? }) - Make a new document, optionally with a plan applied
+  docx.createDryRun(plan?, { html? }) - Checks what create would do and makes no document
 
 Common operations:
   change words, keep formatting: text.replace, text.format
@@ -954,9 +984,9 @@ The result's document is the new one.
 
 Makes a new deck and applies the plan to it when one is given. The deck starts
 with no slides: each slide.add of the plan makes one, in order. Without a plan
-it has one empty title slide. Returns new_base and dry_run, and with a plan
-its units, aliases, changed, deleted, hazards and parts. The plan must not
-have base.
+it has one empty title slide. Returns the edit result without base: new_base,
+dry_run, units, aliases, changed, deleted, hazards and parts. The plan must
+not have base.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
   slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -1266,8 +1296,8 @@ Make a new drawing, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
-masters, and applies the plan to it when one is given. Returns dry_run and
-new_base, and with a plan its aliases, changed, deleted, hazards and parts,
+masters, and applies the plan to it when one is given. Returns the edit result
+without base: dry_run, new_base, aliases, changed, deleted, hazards and parts,
 and units when the plan sets it. The plan must not have base.
 
 options:
@@ -1502,7 +1532,8 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given.
+when one is given. Returns the edit result without base: dry_run, new_base,
+aliases, changed, deleted, hazards and parts. The plan must not have base.
 
 options:
   recalc: boolean - compute formula values with LibreOffice, as

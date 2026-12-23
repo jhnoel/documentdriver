@@ -80,7 +80,6 @@ fn positional(format: &str, arg: &str, omittable: bool) -> Result<Param> {
             "PlanInput",
             format!("plan_bytes(plan, {})", quote(format)),
         ),
-        "doc.html|-" => of("html", "Text", "text_bytes(html)".into()),
         _ if arg == format!("other.{format}") => of(
             "other",
             r#"Union["Document", Source]"#,
@@ -141,6 +140,13 @@ fn flag_param(format: &str, f: &cli::Flag) -> Result<Param> {
         return Ok(Param {
             value: format!("None if {name} is None else Other({name})"),
             ..p
+        });
+    }
+    if f.value == "doc.html|-" {
+        // The program reads it from a file the call holds.
+        return Ok(Param {
+            value: format!("None if {name} is None else Other(text_bytes({name}))"),
+            ..Param::optional(name, "Text", flag)
         });
     }
     let typ = match (f.value.as_str(), f.name.as_str()) {

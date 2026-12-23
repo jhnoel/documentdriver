@@ -26,7 +26,7 @@ const refusal = (code, path) => (/** @type {any} */ e) => {
 
 for (const [name, engine] of Object.entries(engines)) {
   describe(name, { concurrency: 2 }, () => {
-    const report = async () => (await docx.create("<h1>Report</h1><p>A draft of a draft.</p><p>-draft end</p>", { engine })).document;
+    const report = async () => (await docx.create({ html: "<h1>Report</h1><p>A draft of a draft.</p><p>-draft end</p>", engine })).document;
 
     it("says what to use for a method that only other formats have", async () => {
       const doc = /** @type {any} */ (await report());
@@ -34,6 +34,20 @@ for (const [name, engine] of Object.entries(engines)) {
       const deck = /** @type {any} */ (await pptx.open(deckPath, { engine }));
       await assert.rejects(deck.diff(deck), { name: "TypeError", message: /no diff\(\): compare what `read\(\)` shows/ });
       assert.equal(deck.nothing, undefined);
+    });
+
+    it("creates a Word document from HTML, a plan, both or neither", async () => {
+      const plan = (/** @type {string} */ at) => /** @type {any} */ ({ ops: [{ op: "paragraph.replace", at, html: "<p>café 報</p>" }] });
+      const html = "<p>Ünïcode</p><table><tr><td>b</td></tr></table>";
+      const both = await docx.create(plan("table:1/row:1/cell:1"), { html, engine });
+      assert.equal(both.change_mode, "direct");
+      assert.equal((await both.document.find("Ünïcode")).matches.length, 1);
+      assert.equal((await both.document.find("café 報")).matches.length, 1);
+      const planned = await docx.create(plan("00000001"), { engine });
+      assert.equal((await planned.document.find("café 報")).matches.length, 1);
+      const { changed, contents } = await docx.create({ engine });
+      assert.deepEqual([changed, contents], [[], { paragraphs: 1, tables: 0, pictures: 0 }]);
+      await assert.rejects(docx.create(/** @type {any} */ ({ op: "x", engine })), { name: "TypeError" });
     });
 
     it("edits a Word document and leaves the original as it was", async () => {
@@ -249,7 +263,7 @@ for (const [name, engine] of Object.entries(engines)) {
       const deck = await pptx.open(deckPath, { engine }), { objects } = await deck.read({ slide: "slide1" });
       const shape = objects.find((/** @type {any} */ o) => o.kind === "shape" && o.html).id;
       const inputs = {
-        docx: (await docx.create("<p>Mend teh roof.</p>", { engine })).document,
+        docx: (await docx.create({ html: "<p>Mend teh roof.</p>", engine })).document,
         pptx: (await deck.apply({ ops: [{ op: "object.set", at: shape, name: "API" }] })).document,
         vsdx: (await vsdx.create({ ops: [box] }, { engine })).document,
         xlsx: (await xlsx.create({ ops: [rename] }, { engine })).document,
@@ -309,8 +323,8 @@ describe("both engines", () => {
   });
 
   it("take each other's documents", async () => {
-    const one = (await docx.create("<p>a</p>", { engine: engines.native })).document;
-    const two = (await docx.create("<p>b</p>", { engine: engines.wasm })).document;
+    const one = (await docx.create({ html: "<p>a</p>", engine: engines.native })).document;
+    const two = (await docx.create({ html: "<p>b</p>", engine: engines.wasm })).document;
     assert((await one.diff(two)).changed.length > 0);
     assert((await two.diff(one)).changed.length > 0);
   });
@@ -318,7 +332,7 @@ describe("both engines", () => {
 
 describe("a malformed call", () => {
   it("is a TypeError, before the program runs", async () => {
-    const doc = (await docx.create("<p>a</p>")).document;
+    const doc = (await docx.create({ html: "<p>a</p>" })).document;
     const deck = await pptx.open(deckPath);
     /** @type {Array<() => Promise<unknown>>} */
     const calls = [
@@ -349,7 +363,7 @@ describe("a malformed call", () => {
 });
 
 it("a printed document names the methods that give its bytes", async () => {
-  const made = await docx.create("<p>a</p>");
+  const made = await docx.create({ html: "<p>a</p>" });
   assert.equal(Object.keys(made)[0], "document");
   assert.match(inspect(made), /docx document sha256:\w+, with the methods save\(\), toBytes\(\), read\(\)/);
   assert(Object.getOwnPropertyNames(Object.getPrototypeOf(made.document)).includes("save"));

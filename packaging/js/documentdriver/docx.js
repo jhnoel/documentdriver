@@ -166,17 +166,33 @@ the file. The output is the XML itself, not JSON.
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [],
-    help: `docx.create(html)
+  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["html", "html", "text"]],
+    help: `docx.create(plan?, { html? })
 
-Make a new document from HTML.
+Make a new document, optionally with a plan applied.
 
 The result's document is the new one.
 
-Makes a new Word document whose body is the HTML. The HTML is the dialect
-\`read()\` shows (\`docx.help("html")\`). The result holds the document and its
-hash, new_base, the base of a plan on the new document, and counts its body:
-{"contents": {"paragraphs", "tables", "figures"}}, tables by address.
+Makes a new document and applies the plan to it when one is given. The
+document has one empty paragraph, 00000001, on Letter paper with margins of 72
+points, or with \`html\` the body the HTML gives. The plan must not have base,
+and may leave change_mode out: it is then direct.
+
+Returns the edit result without base (author, change_mode, new_base, dry_run,
+aliases, changed, deleted, hazards, parts) and contents, which counts what the
+body holds: {"paragraphs", "tables", "pictures"}. changed is what the plan
+changed, not what the HTML gave.
+
+A plan for a new document:
+{"ops": [
+  {"op": "paragraph.replace", "at": "00000001", "html": "<h1>Report</h1>"},
+  {"op": "paragraph.insert", "at": "00000001", "position": "after",
+   "html": ["First.", "Second."], "as": "text"},
+  {"op": "table.insert", "at": "$text/paragraph:2", "position": "after",
+   "rows": 1, "columns": 2, "cells": [["Rent", "1200"]]}
+]}
+
+\`html\` takes the dialect \`read()\` shows (\`docx.help("html")\`).
 
 Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
 document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -257,11 +273,12 @@ refused):
                            paragraph at all.
 
 options:
+  html: string | Uint8Array - the body of the new document
   files: { [name]: source } - The files the input names, by plain file
       name.
 ` },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"],
-    help: `docx.createDryRun(html)
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["html", "html", "text"]], fixed: ["--dry-run"],
+    help: `docx.createDryRun(plan?, { html? })
 
 Checks what create would do and makes no document. See help("create").
 ` },
@@ -291,8 +308,8 @@ Methods, each giving a promise:
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
   doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
-  docx.create(html) - Make a new document from HTML
-  docx.createDryRun(html) - Checks what create would do and makes no document
+  docx.create(plan?, { html? }) - Make a new document, optionally with a plan applied
+  docx.createDryRun(plan?, { html? }) - Checks what create would do and makes no document
 
 Common operations:
   change words, keep formatting: text.replace, text.format

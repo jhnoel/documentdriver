@@ -27,7 +27,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         ("diff", with_options(run_diff)),
         ("validate", Rc::new(run_validate)),
         ("xml", Rc::new(run_xml)),
-        ("create", Rc::new(run_create)),
+        ("create", with_options(run_create)),
     ];
     let mut topics = std::collections::BTreeMap::<String, Rc<dyn Fn() -> String>>::new();
     topics.insert("ops".into(), Rc::new(ops_help));

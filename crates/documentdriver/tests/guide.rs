@@ -44,7 +44,7 @@ fn input(format: &str, dir: &Path, first: &str) {
         "docx" => {
             let html = "<p>Payment is due within 30 days.</p>";
             std::fs::write(dir.join("in.html"), html).unwrap();
-            let (code, out) = run(dir, &["docx", "create", "in.html", "-o", "in.docx"]);
+            let (code, out) = run(dir, &["docx", "create", "--html", "in.html", "-o", "in.docx"]);
             assert_eq!(code, 0, "{out}");
         }
         "pptx" => {
