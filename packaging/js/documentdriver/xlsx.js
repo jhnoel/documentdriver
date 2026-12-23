@@ -90,7 +90,8 @@ The result's document is a new one; this one never changes.
 
 Applies a plan to the workbook and returns the edit result: base and new_base
 (the file's hash before and after), dry_run, aliases, changed, deleted,
-hazards and parts.
+hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
+parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
 The plan envelope has ops, and optionally base (the hash read shows) and
@@ -101,12 +102,27 @@ still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
 default) returns each unit as read shows it. \`recalc\` computes formula values
 with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
 a call with \`recalc\` is refused (operation_failed), and fullCalcOnLoad and the
-stale-values hazard still apply.
+stale_values hazard still apply.
 
-Hazards are stale-values (the save asks Excel to recalculate), ref-error (a
-delete turned a reference into #REF!), and the findings of the integrity check
-on the parts the plan touched. Parts are package part names, as docx and pptx
-list them (/xl/worksheets/sheet1.xml).
+A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+causes and a "detail" to read, whose wording may change. at is an address, a
+part name or "document"; new is true when the plan made the hazard, false when
+the input had it.
+  stale_values   at "document": stored results of formulas may be out of date
+                 until Office opens the file and recalculates
+  ref_error      at the cell or name: a delete turned a reference in its
+                 formula into #REF!
+  dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
+                 control: its link still names a sheet the plan deleted
+  defect         a fault the input already had in a part the plan touched; a
+                 plan that would add one is refused (invalid_output)
+                 schema     an element or value the format's schema does not
+                            allow there
+                 xml        a part that is not well-formed XML
+                 integrity  an id, name, count or reference that does not
+                            agree with the rest
+                 package    a part, content type or relationship that is
+                            missing or wrong
 
 \`xlsx.help("ops")\` lists the operations; \`xlsx.help("values")\` lists the cell
 value forms.

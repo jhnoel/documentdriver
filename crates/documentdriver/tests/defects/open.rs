@@ -73,7 +73,7 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
         case(
             "relationships not well formed",
             with(RELS, "<Relationships"),
-            "_rels/.rels is not well-formed XML (line ",
+            "/_rels/.rels is not well-formed XML (line ",
         ),
         case(
             "two main relationships",
@@ -84,18 +84,18 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
             "main part missing",
             changed(&src, &[(part, None)]),
             format!(
-                "the package has no {kind} part: its relationship names {part}, which is not in the package"
+                "the package has no {kind} part: its relationship names /{part}, which is not in the package"
             ),
         ),
         case(
             "main part not well formed",
             with(part, "<a"),
-            format!("{part} is not well-formed XML (line 1: "),
+            format!("/{part} is not well-formed XML (line 1: "),
         ),
         case(
             "main part under another root",
             with(part, "<x/>"),
-            format!("{part} has no {root} root"),
+            format!("/{part} has no {root} root"),
         ),
     ]
 }
@@ -191,7 +191,7 @@ fn open_failures_of_decks() {
         case(
             "presentation too deep",
             with("ppt/presentation.xml", &deep),
-            "ppt/presentation.xml is not well-formed XML (line 1: ",
+            "/ppt/presentation.xml is not well-formed XML (line 1: ",
         ),
     ];
     let (plan, png) = (f.plan(&(f.edit)("")), format!("{}/x.png", temp_dir()));
@@ -269,7 +269,7 @@ fn content_types_defects() {
             assert!(
                 notes(&read)
                     .iter()
-                    .any(|(at, reason)| at == TYPES && !reason.is_empty()),
+                    .any(|(at, reason)| at.trim_start_matches('/') == TYPES && !reason.is_empty()),
                 "{what}: no note: {read}"
             );
             let out = f.out();

@@ -130,16 +130,16 @@ fn refusals() {
         ),
         (
             file("in.docx", &[("_rels/.rels", &rels), (main, "<a/>")]),
-            "the package has no content types stream [Content_Types].xml; name the format".into(),
+            "the package has no content types stream /[Content_Types].xml; name the format".into(),
         ),
-        (with_types("<Types"), "the content types stream [Content_Types].xml is not well-formed XML (line 1: ".into()),
+        (with_types("<Types"), "the content types stream /[Content_Types].xml is not well-formed XML (line 1: ".into()),
         (
             with_types(r#"<x xmlns="y"/>"#),
-            "the content types stream [Content_Types].xml has the root <x>, not Types; name the format".into(),
+            "the content types stream /[Content_Types].xml has the root <x>, not Types; name the format".into(),
         ),
         (
             pkg_file("in.docx", &office, ""),
-            "the content types stream [Content_Types].xml gives the main part main/part.xml no type; name the format".into(),
+            "the content types stream /[Content_Types].xml gives the main part /main/part.xml no type; name the format".into(),
         ),
     ];
     for (path, want) in unrecognised {
@@ -181,7 +181,7 @@ fn refusals() {
                 &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/gone.xml", ""),
                 &typed,
             ),
-            "the package has no main document part: its relationship names main/gone.xml, which is not in the package",
+            "the package has no main document part: its relationship names /main/gone.xml, which is not in the package",
         ),
         (
             temp_file("text.docx", b"not a package, just text\n"),

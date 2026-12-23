@@ -1336,13 +1336,13 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the document's core properties (docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
 
         example:
           plan.document_set_properties(title="Supply agreement", creator="Legal")
 
         fields:
-          title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+          title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
           subject            string, optional. The subject (dc:subject).
           creator            string, optional. The author (dc:creator).
           keywords           string, optional. The keywords (cp:keywords), one string as read shows it.

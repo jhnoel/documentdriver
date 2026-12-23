@@ -17,7 +17,7 @@ pub struct OpDef {
 /// Runner is what an implemented op's spec does: run against the edit
 /// workspace, given the plan's aliases so far, its units and the id
 /// source, and report the address it created (for as), the changed and
-/// deleted addresses, and a stale-values detail ("" when it left no value
+/// deleted addresses, and a stale_values detail ("" when it left no value
 /// stale). apply calls it inside the transaction.
 pub trait Runner: cli::PlanStruct {
     fn run(

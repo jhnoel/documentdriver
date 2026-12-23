@@ -798,7 +798,7 @@ class Plan(_Plan):
           plan.document_set_properties(title="Order process", creator="Operations")
 
         fields:
-          title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+          title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
           subject            string, optional. The subject (dc:subject).
           creator            string, optional. The author (dc:creator).
           keywords           string, optional. The keywords (cp:keywords), one string as read shows it.

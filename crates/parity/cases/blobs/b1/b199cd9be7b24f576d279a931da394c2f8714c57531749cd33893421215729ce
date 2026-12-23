@@ -1,1 +1,0 @@
-{"format":"xlsx","base":"sha256:c54c76bc7114a055a463d71e502b2fb33f89d15e140b680cf2b72e5978d1f941","new_base":"sha256:1ac5e47f4b7fb9215170348ccd07bb64b518d75d9add011ea8b1a3cd01ce3bc7","dry_run":false,"saved":"out.xlsx","aliases":{},"changed":[{"id":"Shared!D20","cells":{}}],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"]}

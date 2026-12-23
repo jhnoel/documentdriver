@@ -44,7 +44,8 @@ fn gate_copies() {
             PART,
             &copies,
             vec![],
-            vec!["page0/s1"],
+            // The input's own finding has no source.
+            vec!["", "page0/s1"],
         ),
         (
             vec![line.clone(), fill.clone()],

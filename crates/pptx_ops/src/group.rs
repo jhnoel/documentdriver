@@ -27,7 +27,7 @@ pub fn err_inexpressible() -> gostd::Error {
 /// GroupCreate is group.create: the named objects, all in one container
 /// (the slide or one group), become the children of a new group, placed
 /// where the frontmost of them was. The group's frame encloses the
-/// children's boxes (derive.BoundsBox, the group-frame hazard's rule) with
+/// children's boxes (derive.BoundsBox, the group_frame hazard's rule) with
 /// chOff and chExt equal to off and ext, so every child keeps its stored
 /// transform and its slide-space box exactly; children keep their ids, so
 /// glue to them is unchanged.

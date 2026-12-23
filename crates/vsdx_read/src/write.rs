@@ -168,7 +168,7 @@ impl Pages<'_> {
         let mut tail = PageTailJSON::default();
         for c in p.connections.take() {
             tail.connections.push(ConnectionJSON {
-                connector: c.connector,
+                id: c.connector,
                 from: c.from,
                 to: c.to,
                 from_glue: c.from_glue,
@@ -178,7 +178,8 @@ impl Pages<'_> {
         for h in p.hazards.take() {
             tail.hazards.push(HazardJSON {
                 kind: h.kind,
-                id: h.id,
+                at: h.at,
+                reason: h.reason,
                 detail: h.detail,
             });
         }

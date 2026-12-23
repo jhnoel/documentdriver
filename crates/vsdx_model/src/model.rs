@@ -272,11 +272,14 @@ pub struct Connection {
 }
 
 /// Hazard is a place where the page contradicts itself (contract
-/// section 4): stale-connector, dangling-glue.
+/// section 4): stale_connector, dangling_glue,
+/// off_page. Reason is the cause of a stale_connector: off_site or
+/// whole_shape_glue.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Hazard {
     pub kind: String,
-    pub id: String,
+    pub at: String,
+    pub reason: String,
     pub detail: String,
 }
 

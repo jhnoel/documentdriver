@@ -1,0 +1,15 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "emu",
+ "new_base": "sha256:b204c1eebd6d15980355665b351afd960fdda3983757af0f78465ad1cfaa57bd",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s4","kind":"shape","geom":"custom","path":"M 0 0 L 10 10 Q 20 0 30 10 Z","box":[0,0,914400,914400]}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}

@@ -4,28 +4,31 @@ use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 /// Hazard is a place where the document, after a plan, contradicts
-/// itself, as the format's read model reports it. Kinds are the format's
-/// (pptx: stale-connector, dangling-glue, group-frame, inset-overflow,
-/// stale-picture). New is set when
-/// the output has an occurrence of the fault that the input did not have
-/// (MarkNew).
+/// itself: {"kind", "at", "new"}, with a reason where the kind has several
+/// causes and a detail for a reader, whose wording may change. Kinds are
+/// the format's (pptx: stale_connector, dangling_glue, group_frame,
+/// inset_overflow, stale_picture) but for DEFECT. At is an address, a part
+/// name with its leading slash, or DOCUMENT. New is set when the output
+/// has an occurrence of the fault that the input did not have (mark_new).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Hazard {
     #[tag(json = "kind")]
     pub kind: String,
-    #[tag(json = "id")]
-    pub id: String,
-    #[tag(json = "detail")]
-    pub detail: String,
+    #[tag(json = "at")]
+    pub at: String,
     #[tag(json = "new")]
     pub new: bool,
+    #[tag(json = "reason,omitempty")]
+    pub reason: String,
+    #[tag(json = "detail,omitempty")]
+    pub detail: String,
 }
 
 /// MarkNew returns after with New set on each hazard the input did not
 /// have (ruling C21): one on a unit the plan created (its output address
 /// is in created: made fresh or as a copy), whatever the input held at
 /// that address, since a created unit can take the address of one the
-/// plan deleted; otherwise one whose kind and id are not in before. It
+/// plan deleted; otherwise one whose kind and at are not in before. It
 /// never fixes a hazard; it only says which ones the plan introduced.
 pub fn mark_new(
     before: &[Hazard],
@@ -34,13 +37,13 @@ pub fn mark_new(
 ) -> Vec<Hazard> {
     let had: HashSet<(&str, &str)> = before
         .iter()
-        .map(|h| (h.kind.as_str(), h.id.as_str()))
+        .map(|h| (h.kind.as_str(), h.at.as_str()))
         .collect();
     after
         .iter()
         .map(|h| {
-            let new = created.get(&h.id).copied().unwrap_or(false)
-                || !had.contains(&(h.kind.as_str(), h.id.as_str()));
+            let new = created.get(&h.at).copied().unwrap_or(false)
+                || !had.contains(&(h.kind.as_str(), h.at.as_str()));
             Hazard { new, ..h.clone() }
         })
         .collect()
@@ -70,6 +73,29 @@ pub struct PlanResult {
     pub hazards: Vec<Hazard>,
     /// Parts lists the package parts the plan changed.
     pub parts: Vec<String>,
+    /// Unchanged counts what the plan left as it was; None (no key) for a
+    /// new document, which has no input to compare with.
+    pub unchanged: Option<Unchanged>,
+}
+
+/// Unchanged counts what a plan left as it was.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+pub struct Unchanged {
+    /// The parts of the output whose bytes are the input's.
+    #[tag(json = "parts")]
+    pub parts: i64,
+}
+
+impl Unchanged {
+    /// of counts the parts of pkg, a working copy after its plan, that are
+    /// not in changed, the parts whose bytes the plan changed.
+    pub fn of(pkg: &opc::Package, changed: &[String]) -> Unchanged {
+        let changed: HashSet<String> = changed.iter().map(|p| opc::part_key(p)).collect();
+        let kept = |name: &String| !changed.contains(&opc::part_key(name));
+        Unchanged {
+            parts: pkg.names().iter().filter(|name| kept(name)).count() as i64,
+        }
+    }
 }
 
 /// NewResult returns an empty result: every list empty, not nil, so that
@@ -156,6 +182,10 @@ impl PlanResult {
         list(&mut b, hazards);
         b.extend_from_slice(b",\n \"parts\": ");
         enc(&mut b, &self.parts)?;
+        if let Some(unchanged) = &self.unchanged {
+            b.extend_from_slice(b",\n \"unchanged\": ");
+            enc(&mut b, unchanged)?;
+        }
         b.extend_from_slice(b"\n}\n");
         Ok(b)
     }

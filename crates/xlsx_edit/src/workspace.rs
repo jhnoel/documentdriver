@@ -278,7 +278,7 @@ impl Workspace {
 
     /// InputFullCalc reports whether the input already asked for
     /// recalculation on open (calcPr@fullCalcOnLoad), so that the
-    /// stale-values hazard is new only when this plan set it.
+    /// stale_values hazard is new only when this plan set it.
     pub fn input_full_calc(&self) -> bool {
         self.full_calc.get()
     }
@@ -433,7 +433,7 @@ impl Workspace {
     }
 
     /// RecalcRequested reports whether the save asks for recalculation (the
-    /// stale-values hazard): before Finish, whether an op marked a value,
+    /// stale_values hazard): before Finish, whether an op marked a value,
     /// formula or structure change; after it, what Finish decided from the
     /// parts the plan leaves (a marked change that left every value as it
     /// was asks for none).

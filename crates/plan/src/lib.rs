@@ -8,16 +8,19 @@
 //! build the edit result from it and commits unless it is a dry run; and
 //! the engine side of the edit result (Result, Hazard).
 //!
-//! Formats keep their own operations, plan schema, units and hazard kinds
-//! on top. This package imports nothing format-specific.
+//! Formats keep their own operations, plan schema and units on top, and
+//! derive the hazards that HAZARD_KINDS lists for them. This package imports
+//! nothing format-specific.
 #![forbid(unsafe_code)]
 
+mod hazards;
 mod result;
 mod tx;
 mod verify;
 mod verify_attrs;
 mod writeset;
 
+pub use hazards::*;
 pub use result::*;
 pub use tx::*;
 pub use verify::*;

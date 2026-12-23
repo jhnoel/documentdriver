@@ -37,7 +37,7 @@ use vsdx_vsd as vsd;
 /// names dependents RecomputeShape left stale (a scaled child whose
 /// dependents cannot be recomputed refuses the op instead) and
 /// the connector ends followGlue left where they were, for apply's
-/// stale-values report. A component (x, y, width, height, rot, a
+/// stale_values report. A component (x, y, width, height, rot, a
 /// flip) equal to the one read shows, compared in read's form, is
 /// unchanged: the box the shape's stored cells give keeps its value,
 /// a cell the changed components do not move is not written whatever

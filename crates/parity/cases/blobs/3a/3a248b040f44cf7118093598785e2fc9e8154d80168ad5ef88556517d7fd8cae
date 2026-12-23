@@ -1,0 +1,19 @@
+{"format":"pptx",
+ "base": "sha256:bc04b16b0986eab9c64d34cb5552da3e45346211cc36fc9728bb5b85f9c33723",
+ "units": "pt",
+ "new_base": "sha256:f73939cf04ed5fec03da55631d3d1e9e3f80b24fd160623096ca958e45505ad8",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {"g":"slide1/s6"},
+ "changed": [
+  "slide1/s6",
+  "slide1/s2",
+  "slide1/s3"
+ ],
+ "deleted": [],
+ "hazards": [
+  {"kind":"stale_connector","at":"slide1/s4","new":false,"reason":"off_site","detail":"end is 100.62 pt from s3:1"}
+ ],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}
