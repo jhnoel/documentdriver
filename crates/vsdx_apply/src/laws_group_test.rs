@@ -1,20 +1,20 @@
-//! The box laws on groups made by group.create and on their members, whose
+//! The box laws on groups made by object.group and on their members, whose
 //! cells are bound to the group's size.
 use crate::laws_object_test::*;
 use crate::laws_test::*;
 use crate::testdrawing::{Drawing, blank, generated_members, write};
 use std::collections::HashSet;
 use std::rc::Rc;
-use vsdx_ops::{GroupCreateSpec, ObjectMoveSpec};
+use vsdx_ops::{ObjectGroupSpec, ObjectMoveSpec};
 
 /// strings is list as owned strings.
 fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-/// group is a group.create of members, as name.
+/// group is a object.group of members, as name.
 pub(crate) fn group(name: &str, members: &[&str]) -> LawOp {
-    Rc::new(GroupCreateSpec {
+    Rc::new(ObjectGroupSpec {
         at: strings(members),
         as_: name.into(),
         ..Default::default()

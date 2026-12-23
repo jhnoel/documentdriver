@@ -951,7 +951,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 			return "", nil, nil, "", err
 		}
 		if !fromGlue.hasPoint && !hasDynamicMaster(r, masterH) {
-			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "from_glue", s.FromGlue)
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "from_glue", s.FromGlue, fromGlue, addLocate(pg.root, pageAddr, map[string]bool{fromGlue.target: true}, r), pg.height)
 		}
 		wanted[fromGlue.target] = true
 	}
@@ -961,7 +961,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 			return "", nil, nil, "", err
 		}
 		if !toGlue.hasPoint && !hasDynamicMaster(r, masterH) {
-			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "to_glue", s.ToGlue)
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "to_glue", s.ToGlue, toGlue, addLocate(pg.root, pageAddr, map[string]bool{toGlue.target: true}, r), pg.height)
 		}
 		wanted[toGlue.target] = true
 	}
@@ -1228,7 +1228,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 			return "", nil, nil, "", err
 		}
 		if !fromGlue.hasPoint {
-			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "from_glue", s.FromGlue)
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "from_glue", s.FromGlue, fromGlue, addLocate(pg.root, pageAddr, map[string]bool{fromGlue.target: true}, r), pg.height)
 		}
 		wanted[fromGlue.target] = true
 	}
@@ -1238,7 +1238,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 			return "", nil, nil, "", err
 		}
 		if !toGlue.hasPoint {
-			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "to_glue", s.ToGlue)
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "to_glue", s.ToGlue, toGlue, addLocate(pg.root, pageAddr, map[string]bool{toGlue.target: true}, r), pg.height)
 		}
 		wanted[toGlue.target] = true
 	}

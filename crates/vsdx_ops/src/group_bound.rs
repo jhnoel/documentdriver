@@ -13,7 +13,7 @@ pub(crate) fn is_shape(n: Node) -> bool {
 /// shape node is stored on the shape itself with Visio's group-size
 /// formula naming the shape's own parent group,
 /// Sheet.<group>!Width*k or Sheet.<group>!Height*k (groupScaleFormula:
-/// what Visio's Group command and group.create write on a member's
+/// what Visio's Group command and object.group write on a member's
 /// PinX, PinY, Width, Height and a 1-D member's ends). vsdx evaluates
 /// that form (a group resize scales the member through it), so a write
 /// that places the member may replace it: the cell gets its new value

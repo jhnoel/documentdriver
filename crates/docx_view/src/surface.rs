@@ -245,22 +245,7 @@ impl PartCtx {
             );
             let at = html.len() as i64;
             html.push_str(&b.html);
-            let mut region = |at: i64, blk: &Block| {
-                out.regions.push(Region {
-                    kind: RegionKind::RegionNote,
-                    start: at + blk.start,
-                    end: at + blk.end,
-                    part: part.to_string(),
-                    section: 0,
-                    paragraphs: blk.paragraphs.clone(),
-                });
-            };
-            for blk in &b.blocks {
-                region(at, blk);
-                for n in &blk.inner {
-                    region(at + blk.start, n);
-                }
-            }
+            out.add_block_regions(&b.blocks, at, RegionKind::RegionNote, part, 0);
             html.push_str("</div>");
             out.notes.push(NoteSpan {
                 kind: kind.into(),
@@ -340,10 +325,14 @@ impl Renderer {
             ("footer", RegionKind::RegionFooter)
         };
         let first = self.stories.borrow().get(&slot.part).copied();
-        let (inner, paragraphs, blank, ctx) = match first {
+        let (inner, story, blank, ctx) = match first {
             Some(first) => (String::new(), Vec::new(), first.blank, None),
             None => self.render_chrome_inner(&slot.part),
         };
+        let paragraphs: Vec<Node> = story
+            .iter()
+            .flat_map(|b| b.paragraphs.iter().copied())
+            .collect();
         let mut boxes = BoxAsides::default();
         if let Some(ctx) = ctx.filter(|_| !blank) {
             boxes = ctx.box_asides(&paragraphs);
@@ -377,6 +366,7 @@ impl Renderer {
             );
         }
         html.push('>');
+        let inside = html.len() as i64 + 1; // where inner starts
         if !blank && first.is_none() {
             put(html, &["\n", &inner, "\n"]);
         }
@@ -389,18 +379,22 @@ impl Renderer {
             section: n,
             paragraphs,
         });
+        if !blank {
+            out.add_block_regions(&story, inside, RegionKind::RegionStory, &slot.part, n);
+        }
         let at = html.len() as i64;
         out.regions
             .extend(box_regions(&boxes.blocks, at, &slot.part, n));
         html.push_str(&boxes.html);
     }
 
-    /// renderChromeInner renders a header or footer part, reporting whether
-    /// it is blank and the context it rendered in.
+    /// renderChromeInner renders a header or footer part to its markup and
+    /// the blocks of it, reporting whether it is blank and the context it
+    /// rendered in.
     pub(crate) fn render_chrome_inner(
         self: &Rc<Self>,
         part: &str,
-    ) -> (String, Vec<Node>, bool, Option<PartCtx>) {
+    ) -> (String, Vec<Block>, bool, Option<PartCtx>) {
         let x = self.part(part);
         let Some((x, root)) = x.as_ref().and_then(|x| Some((x, x.root()?))) else {
             return (String::new(), Vec::new(), true, None);
@@ -408,17 +402,43 @@ impl Renderer {
         let mut ctx = self.new_part_ctx(x, part);
         ctx.para_ids = self.story.borrow().clone().unwrap_or_default();
         let rendered = ctx.render_blocks(root);
-        let paras = rendered
-            .blocks
-            .iter()
-            .flat_map(|b| b.paragraphs.iter().copied())
-            .collect();
         // Agent markup that left something out is not the full markup's
         // blank part, whatever it reads.
         let blank =
             matches!(rust_trim(&rendered.html), "" | "<p></p>" | "<p/>") && !ctx.sink.omitted.get();
         let html = if blank { String::new() } else { rendered.html };
-        (html, paras, blank, Some(ctx))
+        (html, rendered.blocks, blank, Some(ctx))
+    }
+}
+
+impl Rendered {
+    /// addBlockRegions adds a region of kind, part and section for each of
+    /// blocks, whose markup starts at in the document's, and for their inner
+    /// blocks.
+    fn add_block_regions(
+        &mut self,
+        blocks: &[Block],
+        at: i64,
+        kind: RegionKind,
+        part: &str,
+        section: i64,
+    ) {
+        let mut add = |at: i64, b: &Block| {
+            self.regions.push(Region {
+                kind,
+                start: at + b.start,
+                end: at + b.end,
+                part: part.to_string(),
+                section,
+                paragraphs: b.paragraphs.clone(),
+            });
+        };
+        for b in blocks {
+            add(at, b);
+            for n in &b.inner {
+                add(at + b.start, n);
+            }
+        }
     }
 }
 

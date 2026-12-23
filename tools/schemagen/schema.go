@@ -242,6 +242,8 @@ func defaultValue(text string) any {
 		return false
 	case "0":
 		return 0
+	case "1":
+		return 1
 	case `""`:
 		return ""
 	}

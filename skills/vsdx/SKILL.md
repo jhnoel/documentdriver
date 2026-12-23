@@ -45,7 +45,7 @@ What was asked, and what does it:
   copy, remove                       object.duplicate, object.delete
   shape data                         prop.add, prop.set, prop.delete
   bring to front, send to back       object.reorder
-  group, ungroup                     group.create, group.ungroup
+  group, ungroup                     object.group, object.ungroup
   add, rename, remove a page         page.add, page.rename, page.delete
   page size, landscape, layers       page.set
   look at the page                   render

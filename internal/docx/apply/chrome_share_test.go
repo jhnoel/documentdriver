@@ -2,6 +2,7 @@ package apply
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -253,5 +254,29 @@ func TestSharedStoryReport(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: sections %v changed, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestStoryParagraphMarkup changes three paragraphs of a header two
+// sections show: each is listed once, with the smallest block of the header
+// that holds it.
+func TestStoryParagraphMarkup(t *testing.T) {
+	in := sharedFooterDoc(t, `<w:p w14:paraId="1B000001"><w:r><w:t>old one</w:t></w:r></w:p>`+
+		`<w:p w14:paraId="1B000002"><w:r><w:t>kept</w:t></w:r></w:p>`+
+		`<w:p w14:paraId="1B000003"><w:r><w:t>old three</w:t></w:r></w:p>`+
+		`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="900"/></w:tblGrid><w:tr><w:tc><w:tcPr/>`+
+		`<w:p w14:paraId="1B000004"><w:r><w:t>old four</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p w14:paraId="1B000005"/>`)
+	var plan []ops.Spec
+	for _, id := range []ops.ParagraphAddress{"1B000001", "1B000003", "1B000004"} {
+		plan = append(plan, &ops.ReviseText{At: &id, Edits: []ops.TextEdit{{Select: "old", With: "new"}}})
+	}
+	r := applyResult(t, in, filepath.Join(t.TempDir(), "out.docx"), laws.Direct, plan...)
+	want := map[string]string{
+		"1B000001": `<p id="1B000001">new one</p>`,
+		"1B000003": `<p id="1B000003">new three</p>`,
+		"1B000004": `<p id="1B000004">new four</p>`,
+	}
+	if !slices.Equal(r.Changed, slices.Sorted(maps.Keys(want))) || !maps.Equal(r.Markup, want) {
+		t.Errorf("changed %v, markup %q, want %q", r.Changed, r.Markup, want)
 	}
 }
