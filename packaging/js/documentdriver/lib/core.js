@@ -181,7 +181,14 @@ export class BaseDocument {
     await host.writeFile(path, this.#bytes);
   }
 
-  toJSON() { return { format: this.format, base: this.base }; }
+  // What a document prints as says that it holds the bytes and how to get
+  // them: agents print a result and take what they see for all there is.
+  toJSON() { return { format: this.format, base: this.base, methods: "await document.save(path), document.toBytes()" }; }
+
+  [Symbol.for("nodejs.util.inspect.custom")]() {
+    const methods = Object.getOwnPropertyNames(this.constructor.prototype).filter((name) => name !== "constructor");
+    return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
+  }
 }
 
 /**
@@ -193,6 +200,11 @@ export class BaseDocument {
 export function defineFormat(format, methods, overview) {
   class Document extends BaseDocument {
     static format = format;
+    // Here too, so that a listing of the prototype's names shows them.
+    /** @override @param {string | URL} path */
+    save(path) { return super.save(path); }
+    /** @override */
+    toBytes() { return super.toBytes(); }
   }
   /** @type {Record<string, Function>} */ const made = {};
   for (const spec of methods) {
@@ -318,7 +330,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
   if (written ? !out : !doc) throw new EngineFailure("the program made no document");
   // A plan that changes nothing makes no file: the result shows this document's bytes.
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes(/** @type {BaseDocument} */ (doc)), doc?.base);
-  return { ...result, written, document: next };
+  return { document: next, ...result, written };
 }
 
 /** Refuses a file name that is more than a name. @param {unknown} name */

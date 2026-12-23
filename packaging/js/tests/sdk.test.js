@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, it } from "node:test";
+import { inspect } from "node:util";
 import { Engine, EngineError, EngineFailure, docx, help, open, pptx, recognise, version, vsdx, xlsx } from "../documentdriver/index.js";
 
 const deckPath = new URL("../../../testdata/soffice/diagram.pptx", import.meta.url);
@@ -272,6 +273,13 @@ describe("a malformed call", () => {
     }
     assert.throws(() => new /** @type {any} */ (docx.Document)(), TypeError);
     // A mistake in a plan is the program's to report, not the SDK's.
-    assert.equal(JSON.stringify(doc), JSON.stringify({ format: "docx", base: doc.base }));
+    assert.equal(JSON.stringify(doc), JSON.stringify({ format: "docx", base: doc.base, methods: "await document.save(path), document.toBytes()" }));
   });
+});
+
+it("a printed document names the methods that give its bytes", async () => {
+  const made = await docx.create("<p>a</p>");
+  assert.equal(Object.keys(made)[0], "document");
+  assert.match(inspect(made), /docx document sha256:\w+, with the methods save\(\), toBytes\(\), read\(\)/);
+  assert(Object.getOwnPropertyNames(Object.getPrototypeOf(made.document)).includes("save"));
 });

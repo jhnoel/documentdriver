@@ -40,12 +40,15 @@ differs, and why.
    test runs, the methods (generated) and the common operations. Its text
    is in `packaging/js/overview`, and the generators put it into
    `<format>.js` and `embed.js`. With a topic it is the program's help,
-   unchanged. Agents were measured with both (12 tasks, two models, no
+   unchanged. Agents were measured with both (18 tasks, two models, no
    files or types at hand): with only the program's overview, which says
-   `-o` and not `document.save`, the smaller model solved 19 of 24 and
-   needed three times the calls; with this one it solved 24 of 24. The
+   `-o` and not `document.save`, the smaller model solved 34 of 42 and
+   needed about four times the calls; with this one it solved 42 of 42. The
    other topics in JavaScript words made no difference that could be
    measured, so they are not translated.
+   A document also prints as something that has `save()` and `toBytes()`:
+   without the overview, agents listed its properties, did not find a way
+   to save, and gave up.
 9. **Generated surface**: `tools/jssdkgen` writes `<format>.js`,
    `<format>.d.ts` and `lib/codes.d.ts` from the program's tables;
    `TestCommittedOutputs` fails on drift. Hand-written JavaScript names

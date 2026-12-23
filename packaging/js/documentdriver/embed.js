@@ -235,11 +235,17 @@ class BaseDocument {
   async save(path) {
     await host.writeFile(path, this.#bytes);
   }
-  toJSON() { return { format: this.format, base: this.base }; }
+  toJSON() { return { format: this.format, base: this.base, methods: "await document.save(path), document.toBytes()" }; }
+  [Symbol.for("nodejs.util.inspect.custom")]() {
+    const methods = Object.getOwnPropertyNames(this.constructor.prototype).filter((name) => name !== "constructor");
+    return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
+  }
 }
 function defineFormat(format, methods, overview) {
   class Document extends BaseDocument {
     static format = format;
+    save(path) { return super.save(path); }
+    toBytes() { return super.toBytes(); }
   }
   const made = {};
   for (const spec of methods) {
@@ -341,7 +347,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
   if (!writes) return { ...result, written };
   if (written ? !out : !doc) throw new EngineFailure("the program made no document");
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes((doc)), doc?.base);
-  return { ...result, written, document: next };
+  return { document: next, ...result, written };
 }
 function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
