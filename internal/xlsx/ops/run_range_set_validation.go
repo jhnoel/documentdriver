@@ -31,14 +31,14 @@ type RangeSetValidation struct {
 // ValidationInput is a data validation's input message.
 type ValidationInput struct {
 	Title *string `json:"title" doc:"The message's title."`
-	Text  *string `json:"text" doc:"The message."`
+	Text  *string `json:"text" short:"any" doc:"The message."`
 }
 
 // ValidationError is a data validation's error alert.
 type ValidationError struct {
 	Style *string `json:"style" doc:"stop (the default when left out), warning or information."`
 	Title *string `json:"title" doc:"The alert's title."`
-	Text  *string `json:"text" doc:"The alert's message."`
+	Text  *string `json:"text" short:"any" doc:"The alert's message."`
 }
 
 // opRangeSetValidation is range.set_validation's entry in the operation table.

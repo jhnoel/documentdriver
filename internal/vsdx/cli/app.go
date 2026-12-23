@@ -22,6 +22,7 @@ func App(version string) *cli.App {
 		Topics:   map[string]func() string{"ops": opsHelp, "html": htmlHelp, "fonts": fontsHelp},
 		Topic:    opHelp,
 		Ops:      ops.OpNames,
+		OpDocs:   opDocs,
 		Handlers: map[string]cli.Handler{
 			"read": runRead, "find": runFind, "xml": runXML, "media": runMedia, "apply": runApply, "create": runCreate, "render": runRender,
 		},

@@ -1,0 +1,9 @@
+arg pptx
+arg render
+arg in.pptx
+arg -o
+arg out.png
+in dee20974753c5e7e3bd739a80904ca9ef868761ce5f6853c6d7935de2ff00ac1 in.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr ec707e27dbf5c4e4151e4b1aea53439624edcabeaa73a4d8f9592c7716f30305

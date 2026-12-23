@@ -4,6 +4,7 @@
 import json
 from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence, Tuple, TypeVar, Union
 
+from ._names import check_methods
 from ._types import Json
 
 __all__ = ["Plan", "PlanInput", "plan_bytes"]
@@ -60,6 +61,11 @@ class Plan:
     """
 
     format: ClassVar[str] = ""
+
+    def __init_subclass__(cls) -> None:
+        """Have each method of a format's class say what to write for a keyword it has not."""
+        super().__init_subclass__()
+        check_methods(cls)
 
     def __init__(self, *, settings: Sequence[Field] = (), base: Optional[str] = None,
                  contract: Optional[int] = None) -> None:

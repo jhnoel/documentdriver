@@ -94,12 +94,18 @@ pub(crate) fn check_deck(path: &str) -> gostd::Result<()> {
         .map_err(|err| cli::err!(cli::CODE_IO, "", "close the deck: {err}"))?)
 }
 
+/// Lists the slides of the deck, for an error of a command that names none,
+/// or none there is.
+pub(crate) fn slides_hint(d: &Deck) -> String {
+    let names: Vec<String> = d.slides.iter().map(|s| pptx_model::short_name(s)).collect();
+    cli::exist("slides", &names)
+}
+
 /// readSlide resolves and reads one slide of an open deck.
 pub(crate) fn read_slide(d: &Deck, slide: &str, flag: &str) -> gostd::Result<Rc<Slide>> {
-    let part = d.resolve_slide(slide).map_err(|err| {
-        let names: Vec<String> = d.slides.iter().map(|s| pptx_model::short_name(s)).collect();
-        cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(cli::exist("slides", &names))
-    })?;
+    let part = d
+        .resolve_slide(slide)
+        .map_err(|err| cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(slides_hint(d)))?;
     d.read_slide(&part).map_err(|err| {
         cli::because(
             cli::CODE_UNREADABLE_TARGET,
@@ -141,6 +147,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
                     format!("--{f}"),
                     "--{f} goes with --slide"
                 )
+                .with_hint(slides_hint(&d))
                 .into());
             }
         }
@@ -165,6 +172,10 @@ pub(crate) fn xml_command() -> cli::Command {
         name: "xml".into(),
         xml: true,
         args: vec!["deck.pptx".into(), "address".into()],
+        arg_hint: format!(
+            "`{}` shows the address of each object of a slide",
+            cli::spell("pptx", "read <file> <slideN>")
+        ),
         summary: "print the source XML of one object".into(),
         help: format!(
             r#"Prints the exact source bytes of one object, addressed as {} shows

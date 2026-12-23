@@ -18,6 +18,10 @@ of its own.",
         name: "xml".into(),
         xml: true,
         args: vec!["drawing.vsdx".into(), "address".into()],
+        arg_hint: format!(
+            "`{}` shows the address of each object of a page",
+            cli::spell("vsdx", "read <file> <pageN>")
+        ),
         summary: "print the source XML of one shape".into(),
         help,
         ..Default::default()

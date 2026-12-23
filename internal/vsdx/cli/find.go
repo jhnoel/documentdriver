@@ -15,6 +15,7 @@ func findCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "find",
 		Args:    []string{"drawing.vsdx", "query"},
+		ArgHint: "the query is the text to look for: `" + cli.Spell("vsdx", "find <file> <text>") + "`",
 		JSON:    true,
 		Summary: "list the shapes and shape data whose text contains the query",
 		Flags: []cli.Flag{

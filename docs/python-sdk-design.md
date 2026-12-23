@@ -233,6 +233,13 @@ class EngineError(ValueError):           # unchanged, plus first-error propertie
     format   (= tool), message, hint, detail, matches, span
 ```
 
+A method takes its address as `at=` too, and its `TypeError` for any other
+keyword it has not says what to write or do (`_names.py`).
+
+The hint of an `EngineError` names the SDK's calls and keywords where the
+program's names a command line or a flag (`_speech.py`); one that `run()`
+raises keeps the program's.
+
 `run()` raises the same classes it did (`EngineFailure` is a
 `RuntimeError`), and an `EngineError` of the first error's generated
 subclass.
@@ -804,7 +811,7 @@ Owns `tools/pysdkgen/docgen/**` and the generated
     Optional[str] = None, range: Optional[str] = None, view:
     Optional[Literal["cells", "values", "formulas"]] = None, group: bool
     = False, limit: Optional[int] = None, kind: Optional[Literal[
-    "workbook", "names", "tables", "styles", "comments"]] = None, detail:
+    "workbook", "comments"]] = None, detail:
     Optional[Literal["styles"]] = None) -> Result`; xlsx `create(cls,
     plan: Optional[PlanInput] = None, *, recalc: bool = False, files=…,
     engine=…)`; vsdx `render(self, *, page=…, overlay=…, ids=…, scale=…,

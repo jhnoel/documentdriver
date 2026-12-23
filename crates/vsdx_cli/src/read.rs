@@ -132,6 +132,16 @@ pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+/// Gives err, the error of a command line that names no page, a hint that
+/// lists those of the file, when it can be read.
+pub(crate) fn pages_hint(file: &str, err: cli::Error) -> Error {
+    let input = read_input(file).ok();
+    match input.and_then(|input| vsdx_read::exist(&input, vsdx_vsd::KIND_PAGE)) {
+        Some(have) => err.with_hint(have).into(),
+        None => err.into(),
+    }
+}
+
 /// checkPageValue reports a usage error at flag when value is not
 /// an address of kind want, with the pages or masters of file as the hint,
 /// or the form read lists when file cannot be read. A well-formed address of that kind that the drawing lacks
@@ -196,19 +206,17 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     }
     if !paged {
         if svg {
-            return usage(
-                "--format",
-                "--format svg goes with --page or --master".to_string(),
-            );
+            let message = "--format svg goes with --page or --master";
+            let err = cli::Error::new(cli::CODE_USAGE, "--format", message);
+            return Err(pages_hint(&p.args[0], err));
         }
         if let Some(f) = ["detail", "ids", "region", "units"]
             .into_iter()
             .find(|f| p.has(f))
         {
-            return usage(
-                &format!("--{f}"),
-                format!("--{f} goes with --page or --master"),
-            );
+            let message = format!("--{f} goes with --page or --master");
+            let err = cli::Error::new(cli::CODE_USAGE, &format!("--{f}"), message);
+            return Err(pages_hint(&p.args[0], err));
         }
     }
     let mut region = None;

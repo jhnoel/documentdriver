@@ -81,7 +81,11 @@ impl Program {
         }
         let formats = self.having(|a| a.command(name).is_some());
         let Some(command) = self.apps.iter().rev().find_map(|a| a.command(name)) else {
-            return usage(help, format!("unknown command {}", q(name)));
+            let mut names: Vec<&str> = self.apps.iter().flat_map(|a| a.command_names()).collect();
+            names.sort_unstable();
+            names.dedup();
+            let hint = did_you_mean(name, &names) + &help;
+            return usage(hint, format!("unknown command {}", q(name)));
         };
         if command.no_document {
             return usage(

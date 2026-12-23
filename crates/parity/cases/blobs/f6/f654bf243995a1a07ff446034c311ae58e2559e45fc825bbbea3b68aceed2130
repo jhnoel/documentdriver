@@ -1,0 +1,1 @@
+{"ops": [{"op": "object.set", "at": "slide1/s4", "fill": "#FF0000"}, {"op": "object.set", "at": "slide1/s4", "line": "#FF0000"}, {"op": "object.add", "at": "slide1", "kind": "connector", "name": "c", "geom": "line", "from_glue": "s4:2"}]}

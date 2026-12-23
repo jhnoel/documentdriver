@@ -12,6 +12,7 @@ from typing import (
 
 from . import _help
 from ._engine import Engine, Snapshot
+from ._names import check_methods
 from ._plan import PlanInput, plan_bytes
 from ._results import Applied, Created, EditResult, Output, Result, write_atomically
 from ._run import EngineError, EngineFailure
@@ -141,6 +142,11 @@ class Document:
     """
 
     format: ClassVar[str] = ""
+
+    def __init_subclass__(cls) -> None:
+        """Have each method of a format's class say what to write for a keyword it has not."""
+        super().__init_subclass__()
+        check_methods(cls)
 
     def __init__(self) -> None:
         """Not a constructor for callers: use open() or the format's create()."""

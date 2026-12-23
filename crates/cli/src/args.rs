@@ -12,6 +12,9 @@ pub struct Flag {
     pub value: String,
     /// The allowed values, when they are enumerated (else empty).
     pub enum_: Vec<String>,
+    /// The hint for a value that is none of them; "" is where the command's
+    /// help is.
+    pub hint: String,
     /// One line for the help text.
     pub help: String,
     /// A hidden flag is not listed.
@@ -30,6 +33,9 @@ pub struct Command {
     /// Positional arguments after args that may be left out (xlsx create's
     /// plan).
     pub optional: Vec<String>,
+    /// The hint when an argument after the first is missing; "" is where
+    /// the command's help is.
+    pub arg_hint: String,
     /// The argument after those that says which part of the document is
     /// meant, None for a command without one.
     pub place: Option<Place>,
@@ -195,11 +201,13 @@ impl Command {
                 return bad(format!("--{name} needs a value ({})", f.value));
             };
             if !f.enum_.is_empty() && !f.enum_.contains(&val) {
-                return bad(format!(
-                    "--{name} is {}, not {}",
-                    f.enum_.join(" or "),
-                    q(&val)
-                ));
+                let known = f.enum_.join(" or ");
+                let message = format!("--{name} is {known}, not {}", q(&val));
+                let err = self.usage_err(tool, &format!("--{name}"), message);
+                return Err(match f.hint.as_str() {
+                    "" => err,
+                    hint => err.with_hint(hint),
+                });
             }
             p.values.insert(f.name, val);
         }
@@ -220,11 +228,12 @@ impl Command {
             p.values.insert(name.to_string(), arg);
         }
         if p.args.len() < self.args.len() {
-            return Err(self.usage_err(
-                tool,
-                "",
-                format!("missing argument <{}>", self.args[p.args.len()]),
-            ));
+            let message = format!("missing argument <{}>", self.args[p.args.len()]);
+            let mut err = self.usage_err(tool, "", message);
+            if !p.args.is_empty() && !self.arg_hint.is_empty() {
+                err = err.with_hint(self.arg_hint.clone());
+            }
+            return Err(err);
         }
         if let Some(extra) = p.args.get(n) {
             if extra == "-" && n > 0 {
