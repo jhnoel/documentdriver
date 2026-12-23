@@ -75,9 +75,10 @@ pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
     formats.iter().map(one).collect()
 }
 
-/// Reports whether a flag is one a method supplies or that is a method.
+/// Reports whether a flag is one a method supplies, that is a method, or
+/// that no method takes (--plain: a method returns the result itself).
 fn supplied(flag: &str) -> bool {
-    matches!(flag, "out" | "dry-run" | "format")
+    matches!(flag, "out" | "dry-run" | "format" | "plain")
 }
 
 /// Returns the command lines and flags in the format's help topics and in

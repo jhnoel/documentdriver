@@ -82,13 +82,6 @@ pub(crate) fn address_rule_as<T: 'static>(
 pub(crate) const DIMENSION_MSG: &str =
     "table, row and cell lengths must be between 0 and 1584 points";
 
-/// tableColor is the table validators' color check.
-pub(crate) fn table_color(c: &str) -> bool {
-    c.len() == 7
-        && c.strip_prefix('#').is_some_and(|x| hex_digits(x, 6))
-        && c == c.to_ascii_uppercase()
-}
-
 /// borderStyles are the border styles format_table and format_cell write.
 pub(crate) static BORDER_STYLES: &[&str] = &[
     "nil",
@@ -219,9 +212,9 @@ pub(crate) fn border_rules<T: 'static>(
             ),
         ));
         out.push(rule(
-            "border color must be #RRGGBB with A to F in upper case",
+            "border color must be #RRGGBB",
             &format!("{base}.color"),
-            move |t: &T| color(t).and_then(|b| b.color).is_some_and(|c| !table_color(&c)),
+            move |t: &T| color(t).and_then(|b| b.color).is_some_and(|c| !is_color(&c)),
             &format!(r#"{{"op":{},"at":{},"format":{{"borders":{{{}:{{"style":"single","color":"red"}}}}}}}}"#, op, at, key),
         ));
         out.push(rule(
@@ -394,9 +387,9 @@ pub(crate) fn format_cell_rules() -> Vec<Rule> {
             r#"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"clear":["shading"]}}"#,
         ),
         rule(
-            "cell fill must be #RRGGBB with A to F in upper case",
+            "cell fill must be #RRGGBB",
             "format.fill",
-            |f: &FormatCell| f.format.fill.as_ref().is_some_and(|c| !table_color(c)),
+            |f: &FormatCell| f.format.fill.as_ref().is_some_and(|c| !is_color(c)),
             r##"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#fff"}}"##,
         ),
         rule(

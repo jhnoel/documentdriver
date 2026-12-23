@@ -51,6 +51,11 @@ pub fn blocks(items: &[Item]) -> std::result::Result<Vec<Block>, gostd::Error> {
 pub(crate) struct Frame {
     pub(crate) table: Table,
     pub(crate) in_cell: bool,
+    /// around is the text-align of the cell the table is in, align the
+    /// open cell's, "" for none: a cell without one has the one around it,
+    /// as CSS inherits it.
+    pub(crate) around: &'static str,
+    pub(crate) align: &'static str,
 }
 
 /// container is where the next block goes: the open cell's blocks, or the
@@ -84,11 +89,13 @@ pub(crate) fn collect(
     for it in items {
         match it.kind {
             ItemKind::ItemParaOpen => {
+                let align = stack.last().map_or("", |f: &Frame| f.align);
                 let Some(c) = container(&mut root, &mut stack) else {
                     return Err(content_err("a paragraph inside a table goes in a cell"));
                 };
-                let attrs = it.para.as_deref().cloned().unwrap_or_default();
+                let mut attrs = it.para.as_deref().cloned().unwrap_or_default();
                 check_para(&attrs)?;
+                align_paragraph(&mut attrs, align);
                 c.push(Block {
                     para: Some(Para {
                         attrs,
@@ -142,11 +149,12 @@ pub(crate) fn structure(
                 return Err(content_err("a table inside a table goes in a cell"));
             }
             stack.push(Frame {
+                around: stack.last().map_or("", |f| f.align),
                 table: Table {
                     css,
                     rows: Vec::new(),
                 },
-                in_cell: false,
+                ..Default::default()
             });
         }
         "/table" => {
@@ -190,25 +198,44 @@ pub(crate) fn structure(
         },
         // "td …"
         _ => {
-            let Some((f, row)) = stack
-                .last_mut()
-                .filter(|f| !f.in_cell)
-                .and_then(|f| f.table.rows.last_mut().map(|r| (&mut f.in_cell, r)))
-            else {
+            let Some(f) = stack.last_mut().filter(|f| !f.in_cell) else {
+                return Err(content_err("<td> belongs in a table row"));
+            };
+            let Some(row) = f.table.rows.last_mut() else {
                 return Err(content_err("<td> belongs in a table row"));
             };
             let colspan = span("colspan", &a.colspan)?;
             let rowspan = span("rowspan", &a.rowspan)?;
+            f.align = text_align(&css).unwrap_or(f.around);
             row.cells.push(BuildCell {
                 css,
                 colspan,
                 rowspan,
                 blocks: Vec::new(),
             });
-            *f = true;
+            f.in_cell = true;
         }
     }
     Ok(())
+}
+
+/// textAlign is the text-align of a style, none when it has none a
+/// paragraph takes (a cell's tableCSS refuses that).
+fn text_align(css: &str) -> Option<&'static str> {
+    if !ascii::lower(css).contains("text-align") {
+        return None;
+    }
+    let decls = docx_html::declarations(css).ok()?;
+    let d = decls.iter().find(|d| d.name == "text-align")?;
+    TEXT_ALIGNS.into_iter().find(|v| *v == d.value)
+}
+
+/// alignedCSS gives a paragraph in a cell of text-align align that
+/// alignment, unless its own style gives one.
+fn align_paragraph(a: &mut ParaAttrs, align: &str) {
+    if !align.is_empty() && text_align(&a.css.v).is_none() {
+        a.css = docx_html::some(format!("{};text-align:{align}", a.css.v));
+    }
 }
 
 /// maxTableCells is the most cells the tables of one HTML may have as

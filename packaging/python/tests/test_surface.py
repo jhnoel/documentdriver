@@ -17,8 +17,8 @@ from documentdriver import _document, _engine, _formats, _plan, _results, _spec,
 
 from .helpers import DECK
 
-# Flags with no parameter: the method's shape supplies them, or they change whitespace only.
-IMPLIED_FLAGS = {"out", "dry-run", "pretty", "help"}
+# Flags with no parameter: the method's shape supplies them, or they change only how the result is printed.
+IMPLIED_FLAGS = {"out", "dry-run", "pretty", "help", "plain"}
 
 # Words of the process underneath, which only the low-level API (run, EngineError.exit_code) may use.
 PROCESS_WORDS = ("argv", "stdin", "stdout", "subprocess", "exit")

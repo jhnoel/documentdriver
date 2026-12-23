@@ -676,12 +676,15 @@ them per operation.
 - **Values that are not OOXML tokens**, matched exactly as spelled, as
   every enumerated value is: paragraph `alignment` `left`, `center`,
   `right`, `justify`; `line_spacing` `mode` `multiple`, `exact`,
-  `at_least`; `width` `unit` `auto`, `points`, `percent`; `height_rule`
+  `at_least`; `width` `unit` `auto`, `points`, `percent` (`pt` and
+  `percentage` are taken as `points` and `percent`); `height_rule`
   `auto`, `at_least`, `exact`; `page_size` `letter`, `legal`, `a4`, `a3`,
   `a5`; a header's or footer's `kind` `default` (the one meant when left
   out), `first`, `even`; a comment's `status` `open`, `resolved`.
 - **Colours** are `#RRGGBB` in upper case; `marker_color` of a `list.set`
-  level is six hex digits without the `#`.
+  level is six hex digits without the `#`. Six hex digits in either case,
+  with or without the `#`, are taken as that, also in `html`; results
+  show the standard form.
 - **`html`** of `paragraph.insert` is a string, or a list of strings: a
   list gives one paragraph per string.
 
@@ -2220,9 +2223,13 @@ package); only a file it cannot open fails, with `io`. It is the check for a doc
 means, such as its XML by hand: a fault it reports, old or new, can
 then be fixed there.
 
-**docx** `create` prints `{"dry_run", "saved", "new_base"}`: the file
-written and its hash, to use as the `base` of a plan on the new
-document. With `--dry-run` it checks the HTML and writes nothing. Its
+**docx** `create` prints `{"dry_run", "saved", "new_base", "contents"}`:
+the file written, its hash, to use as the `base` of a plan on the new
+document, and what its body holds, `{"paragraphs": 12, "tables":
+["table:1", "table:2"], "figures": 1}`: the number of paragraphs (those
+in table cells, and an empty one a last table needs after it, included),
+the tables' addresses in document order (nested ones included) and the
+number of pictures. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
 `invalid_operation` and a path into the HTML (`html<footnote>`,
 `html@class`; `html@data-style` when the style was written as read
@@ -2230,8 +2237,8 @@ writes it). It builds paragraphs, headings, inline content (formatted
 runs, links, breaks, tabs), footnotes and endnotes (`<footnote>`,
 `<endnote>`, §7) in body paragraphs and table cells, equations, page fields, lists (each `<ol>` or
 `<ul>` a numbering definition of its own), tables (spans, nested tables,
-and the style `read` writes on a table, row or cell; any other style is
-refused at `html@style`), images (`<img>` whose `src` is a `data:` URL of
+and the style properties of §7 on a table, row or cell; any other is
+refused at `html@style`, all of them in one answer), images (`<img>` whose `src` is a `data:` URL of
 a PNG, JPEG or GIF), and sections with their headers and footers
 (default, first page, even pages). A footnote or endnote in a header or
 footer, or inside a note of either kind (`html<footnote>`,
@@ -2906,8 +2913,29 @@ operation take those their own rules allow (`create` refuses `<ins>`,
   `text-align`, `margin-top`, `margin-bottom`, `margin-left`,
   `margin-right`, `text-indent` and `line-height`. `style` is taken on
   a paragraph or heading, a `<span>` and the formatting elements `<b>` to
-  `<sub>` above, and in `create` on a table, row or cell with the
-  properties `read` writes there; on any other element it is refused.
+  `<sub>` above, and in `create` on a table, row or cell; on any other
+  element it is refused.
+- Style properties of a table, row or cell, in `create`: those `read`
+  writes, and other CSS that can only mean the same. `read` always shows
+  the first form.
+  - Lengths are in `pt`; `px` (0.75 points) and a bare `0` are taken.
+    Colours are `#RRGGBB`; `#RGB` is taken.
+  - `<table>`, `<td>` and `<th>`: `border-top`, `border-right`,
+    `border-bottom` and `border-left`, each `<width> <style> <colour>`
+    (`0.5pt solid #000000`; styles `none`, `solid`, `double`, `dotted`,
+    `dashed`; colour `currentColor` is automatic), and `padding-top` to
+    `padding-left`, written as `table.format` and `cell.format` write
+    `borders` and `padding`. `border` is all four sides and `padding`
+    one to four lengths, the later property of a style winning; a
+    border's parts may come in any order, its colour may be left out
+    (automatic), and `none` or `0` alone is no border. A width is
+    quarter points, or whole eighths, which is how a document holds it.
+  - `text-align` on `<td>` or `<th>` is that of each paragraph in the
+    cell that gives none; `read` shows it on the paragraphs.
+  - `border-collapse:collapse` is what Word does, and changes nothing.
+  - `create` reports every style property and table attribute it refuses
+    in the HTML together, each once for an element name, with the
+    property, attribute or operation that does it.
 
 docx footnotes and endnotes: `<footnote>…</footnote>` is inline content
 that writes a **new** footnote: its reference where the element stands
@@ -3215,7 +3243,13 @@ form in `read` output and in plans (`help values`).
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
-  gives `{"base","matches":[…]}`. For each match use `selectable_text`
+  gives `{"base","matches":[…]}`. With `--plain` they print text instead
+  of JSON: `read` its `markup` and a line feed (only with `--kind
+  document`), `find` one line per match, its `id` (empty when it has
+  none), a tab and its `text`, in which a backslash, tab, line feed and
+  carriage return are `\\`, `\t`, `\n` and `\r`; no match prints
+  nothing. `base` and `notes` are not printed; `--pretty` with it is
+  `usage`; errors are as ever. For each match use `selectable_text`
   when present and `text` otherwise (§6). find searches every paragraph
   read shows: the body's matches come first (each with its `index`),
   then those of its text boxes, then those of the headers and footers (the parts the sections name, in

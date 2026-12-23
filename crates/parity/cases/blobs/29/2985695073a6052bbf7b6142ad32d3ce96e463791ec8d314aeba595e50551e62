@@ -1,4 +1,4 @@
-usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--view markup|final|original] [--pretty]
+usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--view markup|final|original] [--plain] [--pretty]
 
 Prints {"base", "matches", "notes"}: one entry per paragraph whose text
 contains the query, with its address (id), its text in the view and, only when different,
@@ -11,4 +11,5 @@ then headers and footers, then footnotes and endnotes; those have "story"
 flags:
   --ignore-case                match letters of either case
   --view markup|final|original the text to search (default markup)
+  --plain                      print a line per match instead of JSON: id, tab, text (\\, \t, \n and \r escaped)
   --pretty                     indent the JSON

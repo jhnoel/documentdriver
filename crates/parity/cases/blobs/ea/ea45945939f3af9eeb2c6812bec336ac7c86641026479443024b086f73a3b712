@@ -1,0 +1,9 @@
+{
+  "format": "docx",
+  "dry_run": true,
+  "contents": {
+    "paragraphs": 1,
+    "tables": [],
+    "figures": 0
+  }
+}

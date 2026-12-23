@@ -3,7 +3,9 @@ package build
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 )
 
@@ -47,6 +49,10 @@ func Blocks(items []html.Item) ([]Block, error) {
 type frame struct {
 	table  *Table
 	inCell bool
+	// around is the text-align of the cell the table is in, align the
+	// open cell's, "" for none: a cell without one has the one around it,
+	// as CSS inherits it.
+	around, align string
 }
 
 // collect is Blocks; without tables, table structure is refused as
@@ -76,6 +82,9 @@ func collect(items []html.Item, tables bool) ([]Block, error) { // tables: docum
 			a := *it.Para
 			if err := checkPara(a); err != nil {
 				return nil, err
+			}
+			if len(stack) > 0 {
+				a.CSS = alignedCSS(a.CSS, stack[len(stack)-1].align)
 			}
 			c := container()
 			*c = append(*c, Block{Para: &Para{Attrs: a}})
@@ -122,7 +131,11 @@ func structure(stack *[]frame, container func() *[]Block, inContent func() bool,
 		if !inContent() {
 			return contentErr("a table inside a table goes in a cell")
 		}
-		*stack = append(*stack, frame{table: &Table{CSS: css}})
+		f := frame{table: &Table{CSS: css}}
+		if len(*stack) > 0 {
+			f.around = top().align
+		}
+		*stack = append(*stack, f)
 	case "/table":
 		if len(*stack) == 0 || top().inCell {
 			return contentErr("</table> closes no table")
@@ -170,8 +183,38 @@ func structure(stack *[]frame, container func() *[]Block, inContent func() bool,
 		row := &rows[len(rows)-1]
 		row.Cells = append(row.Cells, Cell{CSS: css, Colspan: cs, Rowspan: rs})
 		top().inCell = true
+		if top().align = textAlign(css); top().align == "" {
+			top().align = top().around
+		}
 	}
 	return nil
+}
+
+// textAlign is the text-align of a style, "" when it has none a
+// paragraph takes (a cell's tableCSS refuses that).
+func textAlign(css string) string {
+	if !strings.Contains(ascii.Lower(css), "text-align") {
+		return ""
+	}
+	decls, err := html.Declarations(css)
+	if err != nil {
+		return ""
+	}
+	for _, d := range decls {
+		if d.Name == "text-align" && textAligns[d.Value] {
+			return d.Value
+		}
+	}
+	return ""
+}
+
+// alignedCSS is the style css of a paragraph in a cell of text-align
+// align: with it, unless the paragraph gives its own.
+func alignedCSS(css html.Opt[string], align string) html.Opt[string] {
+	if align == "" || textAlign(css.V) != "" {
+		return css
+	}
+	return html.Some(css.V + ";text-align:" + align)
 }
 
 // maxTableCells is the most cells the tables of one HTML may have as

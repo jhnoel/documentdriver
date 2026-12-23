@@ -439,6 +439,7 @@ order, by this closed table:
 | --- | --- |
 | hidden (`--seed`, `--clock`) | none: outside the contract; `run()` reaches them |
 | `out`, `dry-run` | none: the shape supplies them |
+| `plain` | none: text in place of the result a method returns |
 | `format` with `Enum` holding `json` | none on the JSON method; one more method per other value, `<command>_<value>(...) -> str` through `_text` with `--format=<value>` and the same other flags (`read_svg`) |
 | no `Value` | `name: bool = False` |
 | `Enum` | `name: Optional[Literal[...]] = None` |
@@ -597,6 +598,7 @@ format's `Document`.
 | all | `help`, `help <format> [<topic>]`, `<format> help [<command>\|<topic>\|<op>]`, `--help` | `documentdriver.help(format, topic)`, `D.help(topic)`, `<module>.help(topic)` |
 | all | format left out | `documentdriver.open`, `documentdriver.recognise` |
 | all | `--pretty` | not exposed: whitespace only |
+| docx | `read`, `find` `--plain` | not exposed: `result["markup"]` and the matches are the same text |
 | docx | `read [--kind] [--view]` | `D.read(kind=, view=)` |
 | docx | `find <query> [--ignore-case] [--view]` | `D.find(query, ignore_case=, view=)` |
 | docx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)`; `-o` is the new snapshot |

@@ -30,6 +30,7 @@ pub(crate) fn op_cell_format() -> OpDef {
         name: "cell.format".into(),
         new: Some(Rc::new(|| Box::new(FormatCell::default()))),
         rules: format_cell_rules(),
+        normalize: Some(Rc::new(normalize_format_cell)),
         ..Default::default()
     }
 }

@@ -60,11 +60,7 @@ pub struct FormatText {
         doc = "true sets it, false turns it off, also where the style has it."
     )]
     pub subscript: Option<bool>,
-    #[tag(
-        json = "color",
-        default_ = "null",
-        doc = "#RRGGBB, with A to F in upper case."
-    )]
+    #[tag(json = "color", default_ = "null", doc = "#RRGGBB.")]
     pub color: Option<String>,
     #[tag(
         json = "highlight",
@@ -100,6 +96,7 @@ pub(crate) fn op_text_format() -> OpDef {
         name: "text.format".into(),
         new: Some(Rc::new(|| Box::new(FormatText::default()))),
         rules: format_text_rules(),
+        normalize: Some(Rc::new(normalize_format_text)),
         ..Default::default()
     }
 }

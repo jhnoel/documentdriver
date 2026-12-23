@@ -155,7 +155,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
  *
  * Makes a new Word document whose body is the HTML. The HTML is the dialect
  * `read()` shows (`docx.help("html")`). The result holds the document and its
- * hash, new_base; use it as the base of a plan on the new document.
+ * hash, new_base, the base of a plan on the new document, and counts its body:
+ * {"contents": {"paragraphs", "tables", "figures"}}, tables by address.
  *
  * Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
  * document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -176,7 +177,7 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
  * tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
  * read writes on a table, row or cell: width, table-layout, margin-left/right as
  * alignment, background-color, vertical-align, height, break-inside,
- * border-spacing, padding-*, border-*), and images (<img
+ * border-spacing, padding, border), and images (<img
  * src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
  * with neither size the image's own, with one its aspect), and footnotes and
  * endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
@@ -203,7 +204,7 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
  *                            style of the new document
  *   html@class               a class that names no style of the new document
  *   html@data-style          likewise a data-style (read's form of class)
- *   html@style               a table, row or cell style read does not write;
+ *   html@style               a table, row or cell style Word does not store;
  *                            run CSS on a paragraph with no content
  *   html@data-indent-chars  a value that is not left, right and
  *                            first-line in characters, or an indent CSS
@@ -494,7 +495,7 @@ export interface TextInsert {
  *   strike             boolean, optional. true sets it, false turns it off, also where the style has it.
  *   superscript        boolean, optional. true sets it, false turns it off, also where the style has it.
  *   subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
- *   color              string, optional. #RRGGBB, with A to F in upper case.
+ *   color              string, optional. #RRGGBB.
  *   highlight          black|blue|cyan|green|magenta|red|yellow|white|darkBlue|darkCyan|darkGreen|darkMagenta|darkRed|darkYellow|darkGray|lightGray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
  *   font_size          points, optional. 1 to 1638, in steps of 0.5.
  *   clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
@@ -504,7 +505,7 @@ export interface TextInsert {
  *   select must be non-empty
  *   occurrence must be positive
  *   superscript and subscript cannot both be enabled
- *   color must be #RRGGBB with A to F in upper case
+ *   color must be #RRGGBB
  *   text.format requires a property
  *   text.format clear contains an unknown property
  */
@@ -530,7 +531,7 @@ export interface TextFormat {
   superscript?: boolean;
   /** true sets it, false turns it off, also where the style has it. */
   subscript?: boolean;
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** Word's highlight colours; none turns it off, also where the style has one. */
   highlight?: "black" | "blue" | "cyan" | "green" | "magenta" | "red" | "yellow" | "white" | "darkBlue" | "darkCyan" | "darkGreen" | "darkMagenta" | "darkRed" | "darkYellow" | "darkGray" | "lightGray" | "none";
@@ -879,27 +880,27 @@ export interface TableDelete {
  *     format.borders   object, optional. The sides given are set, the others stay.
  *       format.borders.top object, optional. The top edge.
  *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.top.color string, optional. #RRGGBB.
  *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.left object, optional. The left edge.
  *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.left.color string, optional. #RRGGBB.
  *         format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.bottom object, optional. The bottom edge.
  *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.bottom.color string, optional. #RRGGBB.
  *         format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.right object, optional. The right edge.
  *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.right.color string, optional. #RRGGBB.
  *         format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.inside_horizontal object, optional. The lines between rows.
  *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_horizontal.color string, optional. #RRGGBB.
  *         format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.inside_vertical object, optional. The lines between columns.
  *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_vertical.color string, optional. #RRGGBB.
  *         format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
  *     format.cell_spacing points, optional. The space between cells.
  *     format.padding   object, optional. The space inside every cell; the sides given are set.
@@ -916,7 +917,7 @@ export interface TableDelete {
  *   column_widths cannot be cleared: the grid must retain its dimensions
  *   table percentage width must be > 0 and <= 100
  *   unsupported table border style
- *   border color must be #RRGGBB with A to F in upper case
+ *   border color must be #RRGGBB
  *   border width must be 0.25..12 points in quarter-point increments
  *   format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
  *   layout must be autofit or fixed
@@ -985,7 +986,7 @@ export interface TableFormatFormatBorders {
 export interface TableFormatFormatBordersTop {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -995,7 +996,7 @@ export interface TableFormatFormatBordersTop {
 export interface TableFormatFormatBordersLeft {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1005,7 +1006,7 @@ export interface TableFormatFormatBordersLeft {
 export interface TableFormatFormatBordersBottom {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1015,7 +1016,7 @@ export interface TableFormatFormatBordersBottom {
 export interface TableFormatFormatBordersRight {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1025,7 +1026,7 @@ export interface TableFormatFormatBordersRight {
 export interface TableFormatFormatBordersInsideHorizontal {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1035,7 +1036,7 @@ export interface TableFormatFormatBordersInsideHorizontal {
 export interface TableFormatFormatBordersInsideVertical {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1260,29 +1261,29 @@ export interface CellSplit {
  *     format.borders   object, optional. The sides given are set, the others stay.
  *       format.borders.top object, optional. The top edge.
  *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.top.color string, optional. #RRGGBB.
  *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.left object, optional. The left edge.
  *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.left.color string, optional. #RRGGBB.
  *         format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.bottom object, optional. The bottom edge.
  *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.bottom.color string, optional. #RRGGBB.
  *         format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.right object, optional. The right edge.
  *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.right.color string, optional. #RRGGBB.
  *         format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.inside_horizontal object, optional. The lines between rows.
  *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_horizontal.color string, optional. #RRGGBB.
  *         format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
  *       format.borders.inside_vertical object, optional. The lines between columns.
  *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+ *         format.borders.inside_vertical.color string, optional. #RRGGBB.
  *         format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
- *     format.fill      string, optional. #RRGGBB, with A to F in upper case.
+ *     format.fill      string, optional. #RRGGBB.
  *     format.padding   object, optional. The space inside the cell; the sides given are set.
  *       format.padding.top points, optional. 0 to 1584.
  *       format.padding.right points, optional. 0 to 1584.
@@ -1296,10 +1297,10 @@ export interface CellSplit {
  *   table, row and cell lengths must be between 0 and 1584 points
  *   table percentage width must be > 0 and <= 100
  *   unsupported table border style
- *   border color must be #RRGGBB with A to F in upper case
+ *   border color must be #RRGGBB
  *   border width must be 0.25..12 points in quarter-point increments
  *   format.clear lists only width, borders, fill, padding, vertical_alignment
- *   cell fill must be #RRGGBB with A to F in upper case
+ *   cell fill must be #RRGGBB
  *   vertical_alignment must be top, center or bottom
  *   cell.format requires a property
  */
@@ -1317,7 +1318,7 @@ export interface CellFormatFormat {
   width?: Width;
   /** The sides given are set, the others stay. */
   borders?: CellFormatFormatBorders;
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   fill?: string;
   /** The space inside the cell; the sides given are set. */
   padding?: CellFormatFormatPadding;
@@ -1350,7 +1351,7 @@ export interface CellFormatFormatBorders {
 export interface CellFormatFormatBordersTop {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1360,7 +1361,7 @@ export interface CellFormatFormatBordersTop {
 export interface CellFormatFormatBordersLeft {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1370,7 +1371,7 @@ export interface CellFormatFormatBordersLeft {
 export interface CellFormatFormatBordersBottom {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1380,7 +1381,7 @@ export interface CellFormatFormatBordersBottom {
 export interface CellFormatFormatBordersRight {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1390,7 +1391,7 @@ export interface CellFormatFormatBordersRight {
 export interface CellFormatFormatBordersInsideHorizontal {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;
@@ -1400,7 +1401,7 @@ export interface CellFormatFormatBordersInsideHorizontal {
 export interface CellFormatFormatBordersInsideVertical {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
-  /** #RRGGBB, with A to F in upper case. */
+  /** #RRGGBB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
   width?: number;

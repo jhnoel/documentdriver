@@ -109,7 +109,8 @@ pub fn apply_inline_css(mut fmt: Fmt, css: &str) -> gostd::Result<Fmt> {
                 };
             }
             "color" => {
-                let Some(hex) = value.strip_prefix('#') else {
+                let bare = value.len() == 6 && value.bytes().all(|c| c.is_ascii_hexdigit());
+                let Some(hex) = value.strip_prefix('#').or(bare.then_some(value)) else {
                     gostd::bail!("colors require #RGB or #RRGGBB");
                 };
                 let hex = if hex.len() == 3 {
