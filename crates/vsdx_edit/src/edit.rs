@@ -879,7 +879,7 @@ impl Workspace {
             label = parent;
         }
         let nodes = self
-            .parse(container, frag)
+            .parse(container, &self.styled(frag)?)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment: {e}"))?;
         let u = match nodes[..] {
             [u] if is_elem(u, vsdx_vsd::ELEM_SHAPE) => u,

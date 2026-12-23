@@ -100,3 +100,30 @@ fn issues_with_several_targets() {
     let d = patched("v20-refs", &[("visio/validation.xml", target, &inner)]);
     assert_eq!(codes(&d.path, PLANS[5]), []);
 }
+
+/// A drawing whose style sheets do not include 3, Visio's Normal, takes new
+/// shapes, connectors and groups: they name a style sheet it has, or none.
+#[test]
+fn drawings_without_the_normal_style() {
+    for zero in ["ID='0'", "ID='40'"] {
+        let mut members = members_of("v20-refs");
+        for (name, body) in &mut members {
+            if name.ends_with(".xml") {
+                let text = String::from_utf8(body.clone()).unwrap();
+                *body = text
+                    .replace("Style='3'", "Style='33'")
+                    .replace("<StyleSheet ID='3'", "<StyleSheet ID='33'")
+                    .replace("<StyleSheet ID='0'", &format!("<StyleSheet {zero}"))
+                    .into_bytes();
+            }
+        }
+        let d = write(&members);
+        for op in [
+            r#"{"op":"object.add","at":"page0","geom":"rect","box":[1,1,50,50]}"#,
+            r#"{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[50,50]}"#,
+            r#"{"op":"object.group","at":["page0/s1","page0/s2"]}"#,
+        ] {
+            assert_eq!(codes(&d.path, op), [], "{zero} {op}");
+        }
+    }
+}
