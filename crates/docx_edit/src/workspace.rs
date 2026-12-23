@@ -35,7 +35,8 @@ pub struct Workspace {
     /// splits are the paragraphs comment.add split runs in, by comment
     /// id (comment_splits.go).
     pub(crate) splits: RefCell<HashMap<String, CommentSplit>>,
-    /// copied is the size of the story parts CopyStory has copied.
+    /// copied is the cost of the story parts CopyStory has copied
+    /// (storyCost).
     pub(crate) copied: Cell<usize>,
 }
 

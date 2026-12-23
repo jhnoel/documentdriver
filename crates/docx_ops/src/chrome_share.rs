@@ -58,7 +58,7 @@ impl Env {
                     "operation_failed",
                     "at",
                     format!(
-                        "the plan would copy more than {} MB of headers and footers that sections share: split it into several plans",
+                        "the copies of headers and footers that sections share would take more than {} MB of memory: split the plan into several",
                         docx_edit::STORY_COPY_LIMIT >> 20
                     ),
                 ),

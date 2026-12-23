@@ -196,7 +196,7 @@ fn a_copy_made_and_dropped_in_one_plan() {
     laws::same_parts(&input, &out, "/word/document.xml").unwrap();
 }
 
-/// One plan copies at most STORY_COPY_LIMIT bytes of shared parts: the
+/// One plan copies shared parts up to STORY_COPY_LIMIT: the
 /// operation that would pass it is refused, the two copies before it are
 /// not, and nothing is written.
 #[test]

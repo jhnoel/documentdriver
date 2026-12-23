@@ -4,11 +4,18 @@ use gostd::path;
 use ooxml_tree::Node;
 use std::collections::{BTreeMap, HashSet};
 
-/// StoryCopyLimit bounds the bytes of story parts one plan copies
-/// (CopyStory). Each copy is a parsed part of its own until the plan is
+/// StoryCopyLimit bounds what the story parts one plan copies (CopyStory)
+/// take, as storyCost counts it. Each copy is a parsed part of its own until the plan is
 /// done, and the sections that share a part can be many: without a bound a
 /// small document and a short plan need any amount of memory.
 pub const STORY_COPY_LIMIT: usize = 64 << 20;
+
+/// storyCost is what a copy of the story part data counts against
+/// StoryCopyLimit: its bytes, and 256 for each tag, because a part of many
+/// small elements takes far more memory parsed than its bytes say.
+fn story_cost(data: &[u8]) -> usize {
+    data.len() + 256 * data.iter().filter(|&&b| b == b'<').count()
+}
 
 gostd::sentinel! {
     /// ErrStoryCopyLimit is CopyStory's error for a copy past StoryCopyLimit;
@@ -49,10 +56,11 @@ impl Workspace {
     ) -> gostd::Result<StoryCopy> {
         let doc = self.tree(part)?;
         let data = doc.bytes();
-        if data.len() > STORY_COPY_LIMIT - self.copied.get() {
+        let cost = story_cost(data.as_ref());
+        if cost > STORY_COPY_LIMIT - self.copied.get() {
             return Err(err_story_copy_limit());
         }
-        self.copied.set(self.copied.get() + data.len());
+        self.copied.set(self.copied.get() + cost);
         let name = opc::rels_name(part);
         let related = match self.pkg.has(&name) {
             true => Some(self.pkg.part(&name)?.bytes()?),
@@ -138,5 +146,23 @@ impl Workspace {
             h.remove_node(n)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copy costs its bytes and 256 for each tag.
+    #[test]
+    fn story_costs() {
+        for (data, want) in [
+            (String::new(), 0),
+            ("text".into(), 4),
+            ("<w:p/>".into(), 6 + 256),
+            ("<w:p></w:p>".repeat(9), 9 * (11 + 512)),
+        ] {
+            assert_eq!(story_cost(data.as_bytes()), want, "{data}");
+        }
     }
 }
