@@ -162,13 +162,15 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
 pub(crate) fn xml_command() -> cli::Command {
     cli::Command {
         name: "xml".into(),
+        xml: true,
         args: vec!["deck.pptx".into(), "address".into()],
         summary: "print the source XML of one object".into(),
         help: format!(
             r#"Prints the exact source bytes of one object, addressed as {} shows
 it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
 object inside mc:AlternateContent prints the whole AlternateContent
-element. The output is XML, not JSON."#,
+element. The output is XML, not JSON; --pretty sets each element that
+holds no text on a line of its own."#,
             cli::spell("pptx", "read")
         ),
         ..Default::default()
@@ -194,7 +196,7 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
     let Some(o) = found else {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "", "no object {id} on {}", s.name).into());
     };
-    let mut xml = o.xml();
+    let mut xml = p.xml(o.xml());
     xml.push(b'\n');
     stdout.write_all(&xml)?;
     Ok(())

@@ -157,7 +157,8 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 - Flags are `--name value` or `--name=value`, anywhere after the command;
   `--` ends flags. Boolean flags take no value. There are no short flags
   except `-o` (`--out`) and `-h` (`--help`).
-- Shared flags: `--pretty` (indent JSON), `--help`.
+- Shared flags: `--pretty` (indent JSON, and the XML that `xml` prints:
+  each element that holds no text on a line of its own), `--help`.
 - A flag or command the tool does not know is a `usage` error; nothing is
   guessed. No command, an unknown command, a command the format does not
   have, `create` without a format, a flag where the document must be, or

@@ -6,6 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"unicode/utf8"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Hash is the base of a document: "sha256:" and the hex SHA-256 of its
@@ -77,3 +80,12 @@ func (r *resultWriter) Write(b []byte) (int, error) {
 // Marshal is the JSON of v without HTML escaping, for results built from
 // Go values.
 func Marshal(v any) ([]byte, error) { return marshal(v) }
+
+// XML returns the XML of a result as --pretty asks: indented, or with its
+// very bytes. XML in another encoding than UTF-8 keeps them too.
+func (p *Parsed) XML(b []byte) []byte {
+	if !p.Has("pretty") || !utf8.Valid(b) {
+		return b
+	}
+	return []byte(xmlscan.Indent(string(b)))
+}

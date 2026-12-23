@@ -34,10 +34,13 @@ pub struct Command {
     /// meant, None for a command without one.
     pub place: Option<Place>,
     /// The command's own flags. Every command also takes --help; commands
-    /// that print JSON take --pretty (json).
+    /// that print JSON or XML take --pretty (json, xml).
     pub flags: Vec<Flag>,
     /// Marks a command whose result is JSON.
     pub json: bool,
+    /// Marks a command whose result is XML, written with Parsed::xml, be
+    /// it for some arguments only.
+    pub xml: bool,
     /// One line.
     pub summary: String,
     /// The text after the usage line.
@@ -79,6 +82,15 @@ impl Parsed {
         self.values.contains_key(name)
     }
 
+    /// Returns the XML of a result as --pretty asks: indented, or with its
+    /// very bytes. XML in another encoding than UTF-8 keeps them too.
+    pub fn xml(&self, b: Vec<u8>) -> Vec<u8> {
+        match std::str::from_utf8(&b) {
+            Ok(s) if self.has("pretty") => ooxml_xmlscan::indent(s).into_bytes(),
+            _ => b,
+        }
+    }
+
     /// Returns the flag's value, "" when it was not given.
     pub fn get(&self, name: &str) -> &str {
         self.values.get(name).map_or("", String::as_str)
@@ -104,22 +116,25 @@ pub fn required_out_flag() -> Flag {
     }
 }
 
-/// The --pretty flag of the commands that print JSON.
-fn pretty_flag() -> Flag {
-    Flag {
-        name: "pretty".into(),
-        help: "indent the JSON".into(),
-        ..Flag::default()
-    }
-}
-
 impl Command {
-    /// Returns the named flag of the command, including pretty for JSON commands.
+    /// Returns the named flag of the command, including pretty.
     fn flag(&self, name: &str) -> Option<Flag> {
-        if self.json && name == "pretty" {
-            return Some(pretty_flag());
+        self.all_flags().into_iter().find(|f| f.name == name)
+    }
+
+    /// Returns the command's own flags, then pretty when it prints JSON or
+    /// XML.
+    fn all_flags(&self) -> Vec<Flag> {
+        let mut flags = self.flags.clone();
+        if self.json || self.xml {
+            let what = if self.xml { "output" } else { "JSON" };
+            flags.push(Flag {
+                name: "pretty".into(),
+                help: format!("indent the {what}"),
+                ..Flag::default()
+            });
         }
-        self.flags.iter().find(|f| f.name == name).cloned()
+        flags
     }
 
     /// Builds a usage error for the command, hinting at its help.
@@ -217,12 +232,9 @@ impl Command {
         Ok(p)
     }
 
-    /// The flags as help lists them: the command's, then pretty.
+    /// The flags that help shows.
     fn shown_flags(&self) -> Vec<Flag> {
-        let mut flags = self.flags.clone();
-        if self.json {
-            flags.push(pretty_flag());
-        }
+        let mut flags = self.all_flags();
         flags.retain(|f| !f.hidden);
         flags
     }

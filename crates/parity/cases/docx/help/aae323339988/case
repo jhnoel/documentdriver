@@ -4,5 +4,5 @@ arg comment.resolve
 arg xml
 arg frob
 exit 2
-stdout 8083d7586f8b377695f7c56f2e7aefdf91274d802fa4f1c33bb02eb433496907
+stdout 5f71e7e2a69823cd942b340241c767ab1b68eeca43760989a0149ef944dad8a5
 stderr 7412a31b3a18c37507cbc3a2ebaf43da2bbeb2962ecbd6b2acaace3e138ff182

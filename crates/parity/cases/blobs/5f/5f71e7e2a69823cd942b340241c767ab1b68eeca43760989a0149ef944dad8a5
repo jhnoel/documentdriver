@@ -1,4 +1,4 @@
-usage: documentdriver docx xml <file.docx> [<part|address>]
+usage: documentdriver docx xml <file.docx> [<part|address>] [--pretty]
 
 With the file alone, lists the package's parts as JSON: name, content
 type and size in bytes. With a part's name (word/document.xml), prints
@@ -10,4 +10,8 @@ yet prints without w14:paraId; the tool writes it on the first save.
 
 documentdriver docx read is a projection of this XML: each id in its markup is a
 paragraph here, so a fact read leaves out can be looked up in the XML
-without unzipping the file. The output is the XML itself, not JSON.
+without unzipping the file. The output is the XML itself, not JSON;
+--pretty sets each element that holds no text on a line of its own.
+
+flags:
+  --pretty                     indent the output

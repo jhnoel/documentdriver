@@ -35,10 +35,13 @@ type Command struct {
 	// document is meant, nil for a command without one.
 	Place *Place
 	// Flags are the command's own flags. Every command also takes
-	// --help; commands that print JSON take --pretty (JSON).
+	// --help; commands that print JSON or XML take --pretty (JSON, XML).
 	Flags []Flag
 	// JSON marks a command whose result is JSON.
 	JSON bool
+	// XML marks a command whose result is XML, written with Parsed.XML,
+	// be it for some arguments only.
+	XML bool
 	// Summary is one line; Help is the text after the usage line.
 	Summary string
 	Help    string
@@ -81,8 +84,7 @@ func (p *Parsed) Has(name string) bool {
 func (p *Parsed) Get(name string) string { return p.values[name] }
 
 var (
-	outFlag    = Flag{Name: "out", Value: "file", Help: "write to this file (-o)"}
-	prettyFlag = Flag{Name: "pretty", Help: "indent the JSON"}
+	outFlag = Flag{Name: "out", Value: "file", Help: "write to this file (-o)"}
 )
 
 // OutFlag is the shared -o/--out flag, for commands that write a file.
@@ -96,17 +98,27 @@ func RequiredOutFlag() Flag {
 	return f
 }
 
-// flag returns the named flag of the command, including pretty for JSON commands.
+// flag returns the named flag of the command, including pretty.
 func (c *Command) flag(name string) (Flag, bool) {
-	if c.JSON && name == "pretty" {
-		return prettyFlag, true
-	}
-	for _, f := range c.Flags {
+	for _, f := range c.allFlags() {
 		if f.Name == name {
 			return f, true
 		}
 	}
 	return Flag{}, false
+}
+
+// allFlags returns the command's own flags, then pretty when it prints
+// JSON or XML.
+func (c *Command) allFlags() []Flag {
+	switch pretty := (Flag{Name: "pretty", Help: "indent the JSON"}); {
+	case c.XML:
+		pretty.Help = "indent the output"
+		return append(slices.Clone(c.Flags), pretty)
+	case c.JSON:
+		return append(slices.Clone(c.Flags), pretty)
+	}
+	return c.Flags
 }
 
 // usageErr builds a usage error for the command, hinting at its help.
@@ -199,10 +211,7 @@ func (c *Command) Usage(tool string) string {
 	if c.Place != nil && !slices.ContainsFunc(c.Flags, needed) {
 		b.WriteString(" [<" + c.Place.Name + ">]")
 	}
-	flags := slices.Clone(c.Flags)
-	if c.JSON {
-		flags = append(flags, prettyFlag)
-	}
+	flags := c.allFlags()
 	for _, f := range flags {
 		if f.Hidden {
 			continue
@@ -250,10 +259,7 @@ func (c *Command) HelpText(tool string) string {
 	if c.Help != "" {
 		b.WriteString("\n" + strings.TrimSpace(c.Help) + "\n")
 	}
-	flags := slices.Clone(c.Flags)
-	if c.JSON {
-		flags = append(flags, prettyFlag)
-	}
+	flags := c.allFlags()
 	var lines []string
 	if c.Place != nil {
 		lines = append(lines, fmt.Sprintf("  %-28s after the file: short for --%s", "<"+c.Place.Name+">", strings.Join(c.Place.Flags, " or --")))
