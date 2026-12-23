@@ -671,7 +671,8 @@ pub(crate) fn collect_run_css(n: Node, name: &str, val: &str, m: &mut BTreeMap<S
 /// collectParagraphCSS adds paragraph property n's CSS for name and val
 /// to m. An alignment of start or end, Strict's names of left and right
 /// (model.SideOf), shows as left or right, as w:start shows as a left
-/// margin. The indents (w:ind) resolve across the cascade's layers, not one
+/// margin. A page break before the paragraph shows as break-before: page, or
+/// auto where it is stored as off. The indents (w:ind) resolve across the cascade's layers, not one
 /// layer at a time: paragraphCascade declares them.
 pub(crate) fn collect_paragraph_css(
     n: Node,
@@ -702,6 +703,10 @@ pub(crate) fn collect_paragraph_css(
                 };
                 m.insert("line-height".to_string(), height);
             }
+        }
+        "pageBreakBefore" => {
+            let value = if is_off(val) { "auto" } else { "page" };
+            m.insert("break-before".to_string(), value.to_string());
         }
         _ => {}
     }
@@ -752,6 +757,27 @@ impl Styles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A page break before a paragraph shows as break-before, and one a
+    /// paragraph turns off, against its style, as auto.
+    #[test]
+    fn page_break_before() {
+        let w = docx_model::NSW;
+        for (attr, want) in [
+            ("", "page"),
+            (r#" w:val="true""#, "page"),
+            (r#" w:val="1""#, "page"),
+            (r#" w:val="0""#, "auto"),
+            (r#" w:val="false""#, "auto"),
+            (r#" w:val="off""#, "auto"),
+        ] {
+            let xml = format!(r#"<w:pPr xmlns:w="{w}"><w:pageBreakBefore{attr}/></w:pPr>"#);
+            let x = docx_model::parse_xml(xml.as_bytes()).expect("parse");
+            let mut m = BTreeMap::from([("break-before".to_string(), "page".to_string())]);
+            collect_css(x.root().expect("root"), false, &mut m);
+            assert_eq!(css_string(&m), format!("break-before:{want};"), "{attr}");
+        }
+    }
 
     /// A chain gives its nearest MAX_STYLE_CHAIN styles, base first.
     #[test]
