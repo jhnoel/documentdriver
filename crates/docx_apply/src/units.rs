@@ -75,7 +75,7 @@ pub fn unit_changes(
     now: Option<&Object>,
     paras: &[String],
     gone: &[String],
-    markup: &BTreeMap<String, String>,
+    markup: &docx_view::Affected,
     ids_only: bool,
     same_section: Option<SameSection>,
     kept: &mut Kept,
@@ -101,7 +101,7 @@ pub fn unit_changes(
         }
         let mut unit = BTreeMap::from([("id".to_string(), Value::from(id.as_str()))]);
         if let Some(html) = markup.get(id) {
-            unit.insert("html".to_string(), html.as_str().into());
+            unit.insert("html".to_string(), html.as_ref().into());
         }
         changed.push(unit.into());
     }
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn paragraphs_show_their_markup_and_gone_comments_are_deleted() {
         let before = units("comments", vec![unit("comment:1", 1)]);
-        let markup = BTreeMap::from([("A".to_string(), "<p>a</p>".to_string())]);
+        let markup = BTreeMap::from([("A".to_string(), "<p>a</p>".into())]);
         let paras = ["A".to_string(), "B".to_string()];
         for (ids_only, want) in [
             (false, r#"[{"html":"<p>a</p>","id":"A"},{"id":"B"}]"#),

@@ -159,7 +159,9 @@ func (r *renderer) revisionNumbers(ids map[*tree.Node]model.ParaID) RevisionNumb
 	if len(all) == 0 || !idsRepeatIn(revs, all) {
 		return numberRevisions(revs)
 	}
-	pre := newRenderer(r.doc, r.main, r.view, r.opt, r.overlay, r.agent)
+	opt := r.opt
+	opt.StoriesOnce = true // as in NotesShownOf
+	pre := newRenderer(r.doc, r.main, r.view, opt, r.overlay, r.agent)
 	pre.numbersDecided = true
 	shown := NotesShown(pre.renderParts(ids, nil))
 	if pre.err != nil {

@@ -56,6 +56,10 @@ pub fn notes_shown_of(
     d: &Rc<docx_model::Document>,
     opt: &Options,
 ) -> std::result::Result<ShownNotes, gostd::Error> {
+    let opt = &Options {
+        stories_once: true, // a note is shown once, whatever refers to it
+        ..opt.clone()
+    };
     Ok(notes_shown(Some(&*render_agent(d, View::Markup, opt)?)))
 }
 

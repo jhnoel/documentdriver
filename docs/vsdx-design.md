@@ -630,7 +630,12 @@ grounded in the 53 Visio-authored corpus files (docProps/app.xml
   No Style, 1 Text Only, 2 None, 3 Normal, 4 Guide, 6 Theme (the IDs
   and names of 53 of 53, Theme in 52) with explicit values and no
   `Themed` cells (there is no theme part), DocumentSheet; no Colors
-  element (one Visio file has none);
+  element (one Visio file has none). No Style stores `TextBkgnd` 0 and
+  `TextBkgndTrans` 0, as 47 of the 48 corpus files read for
+  this that store them do (the other stores a colour), so text without a background stores no cell of its own:
+  LibreOffice 24.2 (libvisio 0.1.7) draws a black bar behind the text of
+  a shape that stores `TextBkgnd` 0; the source of the libvisio the
+  corpus pins reads 0 as no background;
 - one page, `page0` "Page-1", US Letter 8.5 x 11 in (the corpus is
   mostly A4, 43 of 56 pages; the owner may prefer A4; `page.set` changes
   it), PrintPageOrientation inherited from StyleSheet 0 (1, portrait),

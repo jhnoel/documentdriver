@@ -39,6 +39,7 @@ func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, *view.Rend
 		opt.Equation = math.OMMLToLaTeX
 	}
 	opt.SectionInventory = true // as read renders it
+	opt.StoriesOnce = true      // shownElements reads the others from it
 	r, err := view.RenderAgent(d, view.Markup, opt)
 	if err != nil {
 		return paragraphs{}, nil, err
@@ -99,10 +100,12 @@ func paragraphRead(shown map[string][sha256.Size]byte, id string, p *tree.Node) 
 // boxes that follow a note, header or footer count as part of it. The
 // markup is parsed once by the shared HTML front end (htmlx, Aside for
 // the notes), and each piece is the markup between a node's Start and
-// its End or Off. A repeated address keeps its first element (a header
-// rendered for each section that uses it). Markup the front end
-// refuses, or a paragraph no end tag of its own closed, gives no entry,
-// so it is judged by its bytes.
+// its End or Off. A repeated address keeps its first element. What read
+// shows of a header or footer is its tag, its data-kind and the hash of
+// what is in it and its text boxes, which an element standing for one
+// already shown (view.SameStory) takes from that one. Markup the front
+// end refuses, or a paragraph no end tag of its own closed, gives no
+// entry, so it is judged by its bytes.
 func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.Size]byte) {
 	out := map[string][sha256.Size]byte{}
 	stories := map[int][sha256.Size]byte{}
@@ -113,9 +116,13 @@ func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.S
 	}
 	notes := noteReads(html, root)
 	type frame struct{ n, parent, grand *htmlx.Node }
-	var buf []byte // reused: one paragraph's read at a time
-	story := map[int][]byte{}
-	var order []int
+	var buf []byte    // reused: one paragraph's read at a time
+	type use struct { // a header or footer a section shows
+		tag, kind string
+		story     int // the index in inside
+	}
+	used := map[int][]use{}
+	var inside [][sha256.Size]byte // by the header's or footer's number less one
 	section := 0
 	stack := []frame{{n: root}}
 	for len(stack) > 0 {
@@ -130,13 +137,17 @@ func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.S
 			}
 		}
 		if (f.n.Tag == "header" || f.n.Tag == "footer") && section > 0 {
-			if _, seen := story[section]; !seen {
-				order = append(order, section)
+			kind, _ := f.n.Attr("data-kind")
+			at := len(inside)
+			if same, ok := f.n.Attr(view.SameStory); !ok {
+				inside = append(inside, sha256.Sum256(unaddressedRead(html, f.n, notes)))
+			} else if n, err := strconv.Atoi(same); err == nil {
+				at = n - 1
 			}
-			story[section] = append(story[section], unaddressedRead(html, f.n, notes)...)
+			used[section] = append(used[section], use{f.n.Tag, kind, at})
 		}
-		if f.n.Tag == "aside" && f.parent != nil && f.parent.Tag == "section" { // a text box of the header or footer before it
-			story[section] = append(story[section], unaddressedRead(html, f.n, nil)...)
+		if last := len(inside) - 1; last >= 0 && f.n.Tag == "aside" && f.parent != nil && f.parent.Tag == "section" { // a text box of the header or footer before it
+			inside[last] = sha256.Sum256(append(inside[last][:], unaddressedRead(html, f.n, nil)...))
 		}
 		if isParagraphTag(f.n.Tag) {
 			if id, ok := f.n.Attr("id"); ok {
@@ -159,8 +170,15 @@ func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.S
 			}
 		}
 	}
-	for _, n := range order {
-		stories[n] = sha256.Sum256(story[n])
+	for n, uses := range used {
+		buf = buf[:0]
+		for _, u := range uses {
+			buf = append(buf, u.tag+"\x00"+u.kind+"\x00"...)
+			if 0 <= u.story && u.story < len(inside) {
+				buf = append(buf, inside[u.story][:]...)
+			}
+		}
+		stories[n] = sha256.Sum256(buf)
 	}
 	return out, stories
 }
@@ -207,7 +225,8 @@ func noteReads(html string, root *htmlx.Node) map[string][]byte {
 func noteKey(kind, id string) string { return kind + "\x00" + id }
 
 // unaddressedRead is what read shows of element n of html outside its
-// addressed paragraphs: its markup with each paragraph that has an id
+// addressed paragraphs: its markup, a header's or footer's without its
+// start tag, with each paragraph that has an id
 // replaced by that id (the paragraph is judged under its own address),
 // then the reads in notes of the notes referenced outside those
 // paragraphs (appendNoteReads; none when notes is nil). An element
@@ -218,6 +237,9 @@ func unaddressedRead(html string, n *htmlx.Node, notes map[string][]byte) []byte
 	}
 	buf := []byte("story\x00")
 	from := n.Start
+	if n.Tag == "header" || n.Tag == "footer" {
+		from = n.Off
+	}
 	stack := []*htmlx.Node{n}
 	for len(stack) > 0 {
 		e := stack[len(stack)-1]

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -40,6 +41,7 @@ func AffectedMarkup(d *model.Document, paraIDs []string, opt Options) (map[strin
 		return AffectedMarkupFull(d, paraIDs, opt)
 	}
 	ids := d.ParaIDs().IDs
+	opt.StoriesOnce = true // an address has the markup of its first rendering
 	r := newRenderer(d, d.XML, Markup, opt, nil, true)
 	f, ok := r.affectedFilter(ids, paraIDs)
 	if !ok {
@@ -180,29 +182,40 @@ func agentForm(styles *Styles) func(string) string {
 
 // markupOf finds each address's markup in a rendering, through form:
 // agentForm for a full render, the identity for one in agent mode. Each
-// is followed by its notes (withNotes).
+// is followed by its notes (withNotes). A piece of the rendering is cut
+// once, whatever number of addresses it holds.
 func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form func(string) string) map[string]string {
-	rendered := map[blockSpan]string{}
+	blocks := map[blockSpan]string{}
+	regions := map[int]string{}
 	found := map[string]string{}
 	notes := newNoteIndex(r, form)
+	inBody, inHTML := idPlaces{html: r.Body}, idPlaces{html: r.HTML}
 	for _, id := range paraIDs {
 		at, ok := blockOf[id]
 		if !ok {
-			needle := `id="` + id + `"`
-			for j, b := range r.Blocks {
-				if strings.Contains(r.Body[b.Start:b.End], needle) {
-					at, ok = blockSpan{j, -1}, true
-					break
-				}
+			if n, has := inBody.first(id); has {
+				i := sort.Search(len(r.Blocks), func(i int) bool { return n < r.Blocks[i].End })
+				at, ok = blockSpan{i, -1}, i < len(r.Blocks) && r.Blocks[i].Start <= n
 			}
 		}
 		if !ok {
-			if m, ok := storyMarkup(r, id, form); ok {
-				found[id] = notes.withNotes(m)
+			n, has := inHTML.first(id)
+			if !has {
+				continue
 			}
+			i := storyRegion(r, n)
+			if i < 0 {
+				continue
+			}
+			m, done := regions[i]
+			if !done {
+				m = notes.withNotes(form(r.HTML[r.Regions[i].Start:r.Regions[i].End]))
+				regions[i] = m
+			}
+			found[id] = m
 			continue
 		}
-		m, done := rendered[at]
+		m, done := blocks[at]
 		if !done {
 			text := ""
 			if at.j == inBox {
@@ -218,34 +231,56 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form 
 				text = r.Body[start:end]
 			}
 			m = notes.withNotes(form(text))
-			rendered[at] = m
+			blocks[at] = m
 		}
 		found[id] = m
 	}
 	return found
 }
 
-// storyMarkup is the agent markup of the header or footer whose
-// rendering holds the paragraph with address id, or of the smallest
-// block of a note that does (the paragraph, or the list holding it, in
-// a table's cell too, as for a body paragraph).
-func storyMarkup(r *Rendered, id string, form func(string) string) (string, bool) {
-	needle := `id="` + id + `"`
-	at := strings.Index(r.HTML, needle)
-	if at < 0 {
-		return "", false
+// idPlaces finds where the markup html first has an id attribute, its text
+// gone through once, when first asked for.
+type idPlaces struct {
+	html   string
+	places map[string]int
+}
+
+// first returns the offset of the first id="id" in the markup, and whether
+// it has one.
+func (x *idPlaces) first(id string) (int, bool) {
+	if x.places == nil {
+		x.places = map[string]int{}
+		const attr = `id="`
+		for from := 0; ; {
+			n := strings.Index(x.html[from:], attr)
+			if n < 0 {
+				break
+			}
+			at := from + n
+			from = at + len(attr)
+			if v, _, ok := strings.Cut(x.html[from:], `"`); ok {
+				if _, seen := x.places[v]; !seen {
+					x.places[v] = at
+				}
+			}
+		}
 	}
+	at, ok := x.places[id]
+	return at, ok
+}
+
+// storyRegion is the index of the region of r that is the header or footer
+// whose rendering holds the offset at of r's HTML, or the smallest block of
+// a note that does (the paragraph, or the list holding it, in a table's
+// cell too, as for a body paragraph); -1 when none does.
+func storyRegion(r *Rendered, at int) int {
 	best := -1
 	for i, g := range r.Regions {
 		if g.Part != "" && g.Start <= at && at < g.End && (best < 0 || g.End-g.Start < r.Regions[best].End-r.Regions[best].Start) {
 			best = i
 		}
 	}
-	if best < 0 {
-		return "", false
-	}
-	g := r.Regions[best]
-	return form(r.HTML[g.Start:g.End]), true
+	return best
 }
 
 // AffectedMarkupOf is AffectedMarkup from r, a whole-document agent
