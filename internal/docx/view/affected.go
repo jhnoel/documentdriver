@@ -17,9 +17,8 @@ import (
 // paragraph has the markup of the smallest block of the box holding it,
 // an address no block lists is found by its rendered id attribute, and
 // an address not rendered at all is absent from the result. A paragraph
-// of a header or footer (StoryParagraphs) has the markup of the header or
-// footer it is in, one of a note the markup of the note's block holding
-// it. Markup that references notes is followed by the asides read
+// of a header, footer or note (StoryParagraphs) has the markup of the
+// smallest block of the story holding it. Markup that references notes is followed by the asides read
 // writes, cut to those notes (withNotes): what read shows of that
 // address (ruling B43).
 //
@@ -190,6 +189,7 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form 
 	found := map[string]string{}
 	notes := newNoteIndex(r, form)
 	inBody, inHTML := idPlaces{html: r.Body}, idPlaces{html: r.HTML}
+	stories := storyRegions{r: r}
 	for _, id := range paraIDs {
 		at, ok := blockOf[id]
 		if !ok {
@@ -203,7 +203,7 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form 
 			if !has {
 				continue
 			}
-			i := storyRegion(r, n)
+			i := stories.at(n)
 			if i < 0 {
 				continue
 			}
@@ -269,18 +269,49 @@ func (x *idPlaces) first(id string) (int, bool) {
 	return at, ok
 }
 
-// storyRegion is the index of the region of r that is the header or footer
-// whose rendering holds the offset at of r's HTML, or the smallest block of
-// a note that does (the paragraph, or the list holding it, in a table's
-// cell too, as for a body paragraph); -1 when none does.
-func storyRegion(r *Rendered, at int) int {
-	best := -1
-	for i, g := range r.Regions {
-		if g.Part != "" && g.Start <= at && at < g.End && (best < 0 || g.End-g.Start < r.Regions[best].End-r.Regions[best].Start) {
-			best = i
+// storyRegions finds the smallest region of a story holding an offset of
+// r's HTML. Regions nest or are apart.
+type storyRegions struct {
+	r *Rendered
+	// order are the regions' indexes by start, outer before inner; within
+	// is, for each, the place in order of the one around it, or -1.
+	order, within []int
+}
+
+// at is the index of the smallest region of r whose markup holds the
+// offset at: a header's or footer's, a note's or a text box's block (the
+// paragraph, or the list holding it, in a table's cell too, as for a body
+// paragraph), or a header or footer; -1 when none does.
+func (x *storyRegions) at(at int) int {
+	regions := x.r.Regions
+	if x.order == nil {
+		x.order = []int{}
+		for i, g := range regions {
+			if g.Part != "" {
+				x.order = append(x.order, i)
+			}
+		}
+		sort.SliceStable(x.order, func(a, b int) bool {
+			g, h := regions[x.order[a]], regions[x.order[b]]
+			return g.Start < h.Start || g.Start == h.Start && g.End > h.End
+		})
+		x.within = make([]int, len(x.order))
+		around := -1
+		for k, i := range x.order {
+			for around >= 0 && regions[x.order[around]].End <= regions[i].Start {
+				around = x.within[around]
+			}
+			x.within[k] = around
+			around = k
 		}
 	}
-	return best
+	k := sort.Search(len(x.order), func(k int) bool { return regions[x.order[k]].Start > at }) - 1
+	for ; k >= 0; k = x.within[k] {
+		if i := x.order[k]; at < regions[i].End {
+			return i
+		}
+	}
+	return -1
 }
 
 // AffectedMarkupOf is AffectedMarkup from r, a whole-document agent

@@ -2665,10 +2665,10 @@ An address is a string that names one thing in one document.
   `w14:paraId` only (the read markup shows it as the paragraph's `id`;
   one without a stored id has none), counted with `~n` across those
   stories; a body paragraph with the same address wins. Such a
-  paragraph is listed in `changed` with the markup of its header or
-  footer; a note's paragraph with the markup of the smallest block of
-  its note that holds it (the paragraph as `read` shows it in the note,
-  or its list, in a table cell too), as a body paragraph is.
+  paragraph is listed in `changed` once, however many sections show it,
+  with the markup of the smallest block of its header, footer or note
+  that holds it (the paragraph as `read` shows it there, or its list, in
+  a table cell too), as a body paragraph is.
   An operation that edits main-document paragraphs
   only (`table.insert`, `list.set`, `section.set_boundary`,
   `comment.add`, `equation.replace`, `equation.delete`) refuses such an

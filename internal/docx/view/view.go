@@ -123,6 +123,9 @@ const (
 	// RegionBox is one block of a text box's content, or one of a
 	// table's cells there.
 	RegionBox
+	// RegionStory is one block of a header's or footer's content, or one
+	// of a table's cells there, inside its RegionHeader or RegionFooter.
+	RegionStory
 )
 
 // Region is a span of the rendered HTML (byte offsets) and the paragraphs
