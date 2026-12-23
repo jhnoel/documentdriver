@@ -2,7 +2,6 @@ use crate::*;
 use casefold::simple;
 use gostd::Result;
 use gostd::json::RawMessage;
-use gostd::strings::equal_fold;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -68,7 +67,7 @@ pub(crate) fn finish_units(
     res.changed = Vec::with_capacity(res.units.len());
     res.changed_ids = Vec::with_capacity(res.units.len());
     let ranges = CellsReader::new(data, &opt);
-    let mut names = None;
+    let (mut names, mut tables) = (None, None);
     let mut shown_ranges: Vec<Option<RawMessage>> = vec![None; res.units.len()];
     let is_range = |&i: &usize| res.units[i].kind == UnitKind::UnitRange;
     let places: Vec<usize> = (0..res.units.len()).filter(is_range).collect();
@@ -127,10 +126,14 @@ pub(crate) fn finish_units(
                 cli::marshal(&DocumentUnit { id, properties })?
             }
             UnitKind::UnitTable => {
-                let Some(t) = find_table(&book()?.tables, &u.id) else {
+                let tables = match &mut tables {
+                    Some(tables) => tables,
+                    none => none.insert(table_index(&book()?.tables)),
+                };
+                let Some(t) = tables.get(&simple(&u.id)) else {
                     continue;
                 };
-                cli::marshal(t)?
+                cli::marshal(*t)?
             }
         };
         res.changed.push(RawMessage(shown));
@@ -375,12 +378,16 @@ pub(crate) fn find_name<'a>(
         .copied()
 }
 
-/// find_table finds the entry of table address id ("table:T1"; names
-/// match ignoring case) in tables.
-pub(crate) fn find_table<'a>(tables: &'a [TableEntry], id: &str) -> Option<&'a TableEntry> {
-    tables
-        .iter()
-        .find(|t| equal_fold(&xlsx_model::table_id(&t.name), id))
+/// table_index is the entry of each table by its address ("table:T1"), in
+/// one case, as names match ignoring it; the first of two with one name.
+fn table_index(tables: &[TableEntry]) -> HashMap<String, &TableEntry> {
+    let mut index = HashMap::new();
+    for t in tables {
+        index
+            .entry(simple(&xlsx_model::table_id(&t.name)))
+            .or_insert(t);
+    }
+    index
 }
 
 /// keep_changed keeps the entries of res.changed (and res.changed_ids)
@@ -422,10 +429,10 @@ pub(crate) fn drop_unread(
         return Ok(());
     }
     let wb = xlsx_read::workbook(input, &read_options())?;
-    let names = name_index(&wb.names);
+    let (names, tables) = (name_index(&wb.names), table_index(&wb.tables));
     keep_changed(res, |id, shown| {
         let was = match key(id) {
-            Some(r) if r.kind == REF_TABLE => find_table(&wb.tables, id).map(cli::marshal),
+            Some(r) if r.kind == REF_TABLE => tables.get(&simple(id)).map(|t| cli::marshal(*t)),
             Some(_) => find_name(&names, id)
                 .map(|e| cli::marshal(&NameUnit::new(e.clone(), String::new()))),
             None => None,

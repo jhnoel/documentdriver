@@ -97,6 +97,10 @@ impl Workspace {
             .collect();
         // The target of each part's copy, by part key.
         let mut copied: HashMap<String, String> = HashMap::new();
+        // The copies of the tables by number, the first free ones.
+        let (dir, prefix) = parts_dir(&ref_.part);
+        let mut added: Vec<(String, &[u8])> = Vec::new();
+        let mut last = 0;
         let mut i = 0;
         while i < src.len() as i64 {
             let t = xmlscan::next(&src, i)
@@ -118,7 +122,14 @@ impl Workspace {
                 Entry::Occupied(e) => e.get().clone(),
                 Entry::Vacant(e) => {
                     let target = match tables.get(e.key()) {
-                        Some(text) => self.copy_table_part(text, &ref_.part)?,
+                        Some(text) => {
+                            let (n, part) = first_free_from(&self.pkg, last + 1, |n| {
+                                path::join(&[&dir, "tables", &format!("table{n}.xml")])
+                            });
+                            last = n;
+                            added.push((part, text.as_bytes()));
+                            format!("{prefix}tables/table{n}.xml")
+                        }
                         None => self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?,
                     };
                     e.insert(target).clone()
@@ -142,6 +153,7 @@ impl Workspace {
                 text: tag,
             });
         }
+        self.add_parts(&added, ctypes::CT_SPREADSHEETML_TABLE)?;
         let out = xmlscan::apply(&src, &mut edits)?;
         self.add_part(
             &opc::rels_name(&ref_.part),
@@ -149,18 +161,6 @@ impl Workspace {
             ctypes::CT_PACKAGE_RELATIONSHIPS,
         )?;
         Ok(ref_)
-    }
-
-    /// copy_table_part adds a table part holding text beside the directory
-    /// of the sheet part to, as add_table_part does, and returns the target
-    /// that reaches it from the sheet.
-    fn copy_table_part(&self, text: &str, to: &str) -> gostd::Result<String> {
-        let (dir, prefix) = parts_dir(to);
-        let (n, part) = first_free(&self.pkg, |n| {
-            path::join(&[&dir, "tables", &format!("table{n}.xml")])
-        });
-        self.add_part(&part, text.as_bytes(), ctypes::CT_SPREADSHEETML_TABLE)?;
-        Ok(format!("{prefix}tables/table{n}.xml"))
     }
 
     /// copyPrinterSettings copies the printer settings part relationship r

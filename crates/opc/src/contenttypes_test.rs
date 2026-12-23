@@ -157,3 +157,39 @@ fn default_fold() {
         assert!(ct.idx.borrow().is_some());
     }
 }
+
+/// add_parts leaves what add_part of each leaves, over a stale Override, a
+/// Default that gives the type and a deleted part; and adds none when one is
+/// there or named twice.
+#[test]
+fn add_parts_is_add_part_of_each() {
+    let parts = [
+        ("/f.bin".to_string(), &b"f"[..]),
+        ("/c.XML".to_string(), b"<c/>"),
+        ("/b.bin".to_string(), b"b"),
+        ("/y.\u{e4}bc".to_string(), b"y"),
+        ("/new.rels".to_string(), b"<r/>"),
+    ];
+    for typ in ["t/c", "t/abc", "t/rels", "t/new"] {
+        let [one, all] = [(); 2].map(|()| fixture());
+        for (p, _) in [&one, &all] {
+            p.delete_part("/c.xml").unwrap();
+        }
+        for (name, data) in &parts {
+            one.0.add_part(name, data, typ).unwrap();
+        }
+        all.0.add_parts(&parts, typ).unwrap();
+        let text = |ct: &ContentTypes| String::from_utf8(ct.doc.bytes().to_vec()).unwrap();
+        assert_eq!(text(&one.1), text(&all.1), "{typ}");
+        assert_eq!(one.0.names(), all.0.names());
+        for (name, data) in &parts {
+            assert_eq!(&*all.0.part(name).unwrap().bytes().unwrap(), *data);
+        }
+    }
+    for bad in ["/A.XML", "/N.bin", "/x//y"] {
+        let (p, ct) = fixture();
+        let parts = [("/n.bin".to_string(), &b"n"[..]), (bad.to_string(), b"")];
+        assert!(p.add_parts(&parts, "t/new").is_err(), "{bad}");
+        assert!(!p.has("/n.bin") && !ct.doc.modified());
+    }
+}
