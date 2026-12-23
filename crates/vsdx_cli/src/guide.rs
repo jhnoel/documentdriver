@@ -8,6 +8,7 @@ pub(crate) const GUIDE: Guide = Guide {
     addresses: "Addresses are the ids read shows: page0 (a page), page0/s5 (a shape on it),
 page0/s5/prop:Cost (a shape's data). read alone lists the pages and the
 masters; read --page page0 shows the shapes and connections of one.",
+    plan: "",
     tasks: &[
         ("change words", &["text.replace"]),
         ("new text in a shape", &["text.set"]),

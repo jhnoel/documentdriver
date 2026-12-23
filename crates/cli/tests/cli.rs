@@ -95,7 +95,9 @@ fn parses_plans() {
         (r#"{"ops":[{"op":"a"}],"base":"abc"}"#, "base"),
         (r#"{"ops":[{}]}"#, "ops[0].op"),
         (r#"{"ops":[1]}"#, "ops[0]"),
-        ("[]", ""),
+        ("[]", "ops"),
+        ("[{\"op\":1}]", "ops[0].op"),
+        ("1", ""),
     ] {
         let (_, d) = parse_plan(plan.as_bytes(), &GRAMMAR);
         let es = d.errs();
@@ -164,6 +166,7 @@ fn test_app() -> App {
 const GRAMMAR: Grammar<'static> = Grammar {
     settings: &[("units", &["pt", "in"])],
     aliases: &[],
+    no_ops: &[],
     fields: &|_| None,
 };
 

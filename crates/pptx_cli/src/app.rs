@@ -28,6 +28,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topic: Some(Rc::new(op_help)),
         ops: Some(pptx_ops::op_names),
         aliases: pptx_ops::ALIASES,
+        no_ops: pptx_ops::NO_OPS,
         op_docs: Some(crate::op_docs),
         settings: Some(settings),
         debug: Some(Rc::new(run_debug)),

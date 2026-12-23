@@ -12,3 +12,10 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::op_alias("rows.insert", "row.insert", "trials"),
     cli::op_alias("set_validation", "range.set_validation", "trials"),
 ];
+
+/// The operations that people look for and xlsx does not have.
+pub const NO_OPS: &[cli::NoOp] = &[cli::NoOp {
+    name: "text.delete",
+    instead: &["text.replace", "range.clear"],
+    how: "text.replace with \"\" as with deletes words, range.clear what cells hold",
+}];

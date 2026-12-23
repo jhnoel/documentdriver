@@ -647,3 +647,111 @@ fn create_without_a_file() {
         assert!(code == 2 && err.contains(r#""path":"-o""#), "{line}: {err}");
     }
 }
+
+/// Every format says what does the work of an operation it does not have,
+/// in help and in a plan.
+#[test]
+fn operations_there_are_not() {
+    let files = Files::new("noop");
+    std::fs::write(
+        files.0.join("p.json"),
+        r#"{"change_mode":"direct","ops":[{"op":"text.delete"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(files.0.join("q.json"), r#"{"ops":[{"op":"text.delete"}]}"#).unwrap();
+    for (format, plan, want) in [
+        ("docx", "p.json", vec!["text.replace", "paragraph.delete"]),
+        (
+            "pptx",
+            "q.json",
+            vec!["text.replace", "text.set", "object.delete"],
+        ),
+        (
+            "vsdx",
+            "q.json",
+            vec!["text.replace", "text.set", "object.delete"],
+        ),
+        ("xlsx", "q.json", vec!["text.replace", "range.clear"]),
+    ] {
+        for (line, exit) in [
+            (format!("{format} help text.delete"), 2),
+            (format!("{format} help textDelete"), 2),
+            (format!("{format} apply in.{format} {plan}"), 1),
+        ] {
+            let (code, _, err) = files.run(&line);
+            assert_eq!(
+                (code, suggested(&err)),
+                (exit, want.clone()),
+                "{line}: {err}"
+            );
+            assert!(
+                hint(&err).starts_with("text.replace with \"\" as with deletes words"),
+                "{err}"
+            );
+        }
+    }
+}
+
+/// A list alone is a plan with those operations, and its faults have the
+/// paths they have in one.
+#[test]
+fn plan_as_a_list() {
+    let files = Files::new("list");
+    let op = r#"{"op":"cell.set","at":"Sheet1!A1","value":1}"#;
+    let plan = |name: &str, text: String| std::fs::write(files.0.join(name), text).unwrap();
+    plan("list.json", format!("[{op}]"));
+    plan("full.json", format!(r#"{{"ops":[{op}]}}"#));
+    plan("bad.json", format!(r#"[{op},{{"op":"nope"}}]"#));
+    plan(
+        "text.json",
+        r#"[{"op":"text.replace","at":"0A1B2C3D","select":"a","with":"b"}]"#.into(),
+    );
+    let run = |plan: &str| files.run(&format!("xlsx apply in.xlsx {plan} --dry-run"));
+    assert_eq!(run("list.json"), run("full.json"));
+    assert_eq!(run("list.json").0, 0);
+    let (code, _, err) = run("bad.json");
+    assert!(code == 1 && err.contains(r#""path":"ops[1].op""#), "{err}");
+    let (code, _, err) = files.run("docx apply in.docx text.json");
+    assert!(
+        code == 1 && err.contains(r#""path":"change_mode""#),
+        "{err}"
+    );
+}
+
+/// A plan or HTML given as a file and as - is told which to leave out.
+#[test]
+fn two_inputs() {
+    let files = Files::new("two");
+    for (line, what) in [
+        ("docx create new.html - -o out.docx", "HTML"),
+        ("docx apply in.docx p.json -", "plan"),
+        ("pptx create p.json - -o out.pptx", "plan"),
+        ("vsdx create p.json - -o out.vsdx", "plan"),
+        ("xlsx create p.json - -o out.xlsx", "plan"),
+        ("xlsx apply in.xlsx p.json -", "plan"),
+    ] {
+        let (code, _, err) = files.run(line);
+        let want = format!("give the {what} as a file or as -, not both");
+        assert_eq!((code, hint(&err)), (2, want), "{line}: {err}");
+    }
+}
+
+/// Every format has the shared pages with one text, but for its own names
+/// and what it adds; errors lists every code.
+#[test]
+fn shared_pages() {
+    for topic in ["addresses", "errors", "plans", "results", "values"] {
+        let pages = ["docx", "pptx", "vsdx", "xlsx"].map(|format| {
+            let (code, page, err) = run(Path::new("."), &format!("{format} help {topic}"));
+            assert_eq!(code, 0, "{err}");
+            page.replace(format, "FORMAT")
+        });
+        let first = pages[0].split("\n\n").next().unwrap();
+        for page in &pages {
+            assert!(page.starts_with(first), "{topic}: {page}");
+        }
+        for c in cli::ERROR_CODES.iter().filter(|_| topic == "errors") {
+            assert!(pages[0].contains(&format!("\n  {} ", c.code)), "{}", c.code);
+        }
+    }
+}

@@ -27,6 +27,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
                 ("styles", &[]),
             ],
             aliases: ALIASES,
+            no_ops: NO_OPS,
             fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
         },
     );

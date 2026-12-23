@@ -302,7 +302,19 @@ impl Command {
                     "unexpected argument \"-\": {} is the input already, leave the \"-\" out",
                     q(&p.args[n - 1])
                 );
-                return Err(self.usage_err(tool, "", message));
+                let err = self.usage_err(tool, "", message);
+                let last = self.args.iter().chain(&self.optional).next_back();
+                return Err(match last.and_then(|a| a.strip_suffix("|-")) {
+                    Some(name) => {
+                        let what = if name.ends_with(".html") {
+                            "HTML"
+                        } else {
+                            "plan"
+                        };
+                        err.with_hint(format!("give the {what} as a file or as -, not both"))
+                    }
+                    None => err,
+                });
             }
             return Err(self.usage_err(tool, "", format!("unexpected argument {}", q(extra))));
         }

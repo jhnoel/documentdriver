@@ -110,7 +110,7 @@ pub(crate) fn alias(table: &[Alias], of: Of, within: &str, name: &str) -> Option
 
 /// A name in the spelling that every name has: snake_case, with `_` for
 /// `-` (flipH and flip-h are flip_h).
-fn spelling(name: &str) -> String {
+pub(crate) fn spelling(name: &str) -> String {
     snake(&name.replace('-', "_"))
 }
 
@@ -152,6 +152,8 @@ pub struct Grammar<'a> {
     pub settings: &'a [(&'a str, &'a [&'a str])],
     /// The format's aliases.
     pub aliases: &'static [Alias],
+    /// The operations it does not have that people look for.
+    pub no_ops: &'static [NoOp],
     /// The fields of the operation of a name, None when there is none.
     pub fields: &'a dyn Fn(&str) -> Option<Vec<FieldDoc>>,
 }
@@ -384,6 +386,7 @@ mod tests {
         let grammar = Grammar {
             settings: &[("units", &["pt", "in"])],
             aliases: TABLE,
+            no_ops: &[],
             fields: &fields,
         };
         let (env, d) = parse_plan(text.as_bytes(), &grammar);
