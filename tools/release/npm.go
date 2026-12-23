@@ -116,8 +116,9 @@ func npmFiles(root, version string, bins map[string][]byte, wasm []byte, license
 
 // npmBinaryManifest is the package.json of a package that carries the
 // program for t; npm skips it on another platform. Of the two for Linux,
-// npm from 9.6.3 on takes the one for the system's C library; an older one
-// takes both, and the SDK chooses (lib/host-node.js).
+// an npm that knows libc takes the one for the system's C library; an older
+// one takes both, and the SDK chooses (lib/host-node.js). preferUnplugged
+// has Yarn unpack it: a program cannot run from inside a zip.
 func npmBinaryManifest(version string, t target) []byte {
 	libc := ""
 	if t.GOOS == "linux" {
@@ -130,6 +131,7 @@ func npmBinaryManifest(version string, t target) []byte {
   "license": %q,
   "repository": { "type": "git", "url": "git+%s.git" },
   "publishConfig": { "access": "public" },
+  "preferUnplugged": true,
   "os": [%q],
   "cpu": [%q]%s
 }

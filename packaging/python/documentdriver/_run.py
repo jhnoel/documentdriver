@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -292,7 +293,11 @@ def _execute(argv: Sequence[Union[str, bytes]], private: str, *, env: Mapping[st
                 argv, cwd=os.path.join(private, "work"), env=env,
                 stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL, stdout=out_f, stderr=err_f)
         except OSError as error:
-            raise EngineFailure("%s: cannot run the binary: %s" % (label, error)) from None
+            why = ""
+            # A program that is there is "not found" when the loader it names is not.
+            if isinstance(error, FileNotFoundError) and sys.platform == "linux" and os.path.isfile(argv[0]):
+                why = " (it is there, but this system lacks the glibc it needs: install the musllinux wheel)"
+            raise EngineFailure("%s: cannot run the binary: %s%s" % (label, error, why)) from None
         # Not subprocess.run, which does not wait for the program after a KeyboardInterrupt.
         try:
             _wait(process, stdin, timeout)

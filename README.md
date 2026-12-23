@@ -1,8 +1,7 @@
 # documentdriver
 
 One command-line program that lets an agent read and edit Office documents
-without breaking them, built on one lossless OOXML engine in standard-library
-Go. A command is `documentdriver <format> <command>`, for four formats:
+without breaking them, built on one lossless OOXML engine. A command is `documentdriver <format> <command>`, for four formats:
 
 - `pptx` reads and edits the objects on PowerPoint slides (shapes,
   connectors, groups, pictures and their text) as native DrawingML.
@@ -13,9 +12,8 @@ Go. A command is `documentdriver <format> <command>`, for four formats:
   defined names and formats, and creates new workbooks.
 - `vsdx` reads, edits and creates Visio drawings: pages, shapes,
   connectors and their glue, groups, shape data and text, with masters
-  and style sheets resolved. Its agent surface is drafted in
-  [docs/vsdx-contract-draft.md](docs/vsdx-contract-draft.md) and its
-  design is [docs/vsdx-design.md](docs/vsdx-design.md).
+  and style sheets resolved. Its agent surface is in
+  [docs/contract.md](docs/contract.md) and its design is [docs/vsdx-design.md](docs/vsdx-design.md).
 
 It leaves everything it did not target untouched, byte for byte. It derives
 facts and never decides layout, routing, size or style.
@@ -128,9 +126,7 @@ the program that leaves nothing behind.
 
 ## For agents
 
-The program follows one contract, [docs/contract.md](docs/contract.md)
-(vsdx's additions are in [docs/vsdx-contract-draft.md](docs/vsdx-contract-draft.md)
-until the owner signs them into it):
+The program follows one contract, [docs/contract.md](docs/contract.md):
 
 ```sh
 documentdriver pptx read deck.pptx                       # slides, as JSON

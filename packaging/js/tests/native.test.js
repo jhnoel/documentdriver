@@ -94,7 +94,11 @@ describe("native", () => {
       await assert.rejects((await fake("broken", script)).version(), EngineFailure, script);
     }
     await assert.rejects((await fake("chatty", "yes", { maxResult: 100_000 })).version(), /maxResult/);
-    await assert.rejects(new Engine({ binary: join(dir, "absent"), scratch }).version(), EngineFailure);
+    await assert.rejects(new Engine({ binary: join(dir, "absent"), scratch }).version(), (/** @type {any} */ e) => e instanceof EngineFailure && !e.message.includes("glibc"));
+    // As a program for glibc is on a system without it: there, but its loader is not.
+    const orphan = join(dir, "orphan");
+    await writeFile(orphan, "#!/no/such/loader\n", { mode: 0o755 });
+    await assert.rejects(new Engine({ binary: orphan, scratch }).version(), process.platform === "linux" ? /lacks the glibc.*-musl/ : EngineFailure);
   });
 
   it("gives the program only the environment it is told to", async () => {

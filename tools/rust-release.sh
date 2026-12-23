@@ -66,7 +66,8 @@ mingw() {
 # Unpacks, below the target directory, what a program that uses the system's
 # glibc is linked with for ARCH: the libraries and start files of glibc 2.17,
 # as conda-forge packs them from CentOS 7, and Ubuntu 20.04's libgcc_s. The
-# linker reads the libraries' symbols; no code of them reaches the program.
+# linker reads the libraries' symbols; of their code only the start files and
+# a few functions of libc_nonshared.a reach the program.
 # Prints the directory.
 glibc() {
   local arch="$1" cpu sysroot sysroot_sha256 base gcc_sha256 from l
