@@ -5,7 +5,8 @@
 // JavaScript SDK (packaging/js: one per platform, one with the
 // WebAssembly build, and the SDK) —
 // the linux wheels under a compressed manylinux/musllinux tag set, one
-// file per architecture — and SHA256SUMS over all of them. Builds are
+// file per architecture — the source of the glibc in the linux programs,
+// and SHA256SUMS over all of them. Builds are
 // CGO_ENABLED=0 -trimpath with the version stamped into main.version,
 // and the wheels are written with
 // sorted entries and fixed times, so two runs on one commit give
@@ -19,6 +20,11 @@
 //	go run ./tools/release -version 0.1.0 [-out dist]         build and check
 //	go run ./tools/release -version 0.1.0 [-out dist] -check  check only
 //	go run ./tools/release -version 0.1.0 [-out dist] -host-wheel
+//	go run ./tools/release -version 0.1.0 [-out dist] -programs dir
+//
+// It builds the Rust program with tools/rust-release.sh, which needs a Mac
+// for the macOS one. With -programs it compiles nothing and packages the
+// programs in dir, which that script wrote, on more than one machine if need be.
 package main
 
 import (
@@ -49,6 +55,7 @@ func main() {
 	out := flag.String("out", "", "the output directory (default dist/ at the repository root)")
 	check := flag.Bool("check", false, "only check an existing release in -out, build nothing")
 	hostWheel := flag.Bool("host-wheel", false, "only print the path of this machine's wheel in -out, build nothing")
+	programs := flag.String("programs", "", "package the programs in this directory (tools/rust-release.sh) instead of compiling them")
 	flag.Parse()
 	if *hostWheel {
 		p, err := hostWheelPath(*version, *out)
@@ -59,7 +66,7 @@ func main() {
 		fmt.Println(p)
 		return
 	}
-	if err := run(*version, *out, *check); err != nil {
+	if err := run(*version, *out, *programs, *check); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)
 	}
@@ -87,8 +94,9 @@ func hostWheelPath(version, out string) (string, error) {
 	return "", fmt.Errorf("%s/%s is not a release platform", runtime.GOOS, runtime.GOARCH)
 }
 
-// run builds the release unless checkOnly, then checks it.
-func run(version, out string, checkOnly bool) error {
+// run builds the release unless checkOnly, from the programs in the
+// directory programs when one is named, then checks it.
+func run(version, out, programs string, checkOnly bool) error {
 	if version == "" {
 		return errors.New("-version is required")
 	}
@@ -100,20 +108,45 @@ func run(version, out string, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
+	if err := checkNotices(root); err != nil {
+		return err
+	}
 	if out == "" {
 		out = filepath.Join(root, "dist")
 	}
 	if !checkOnly {
-		if err := buildRelease(root, version, pyVersion, out); err != nil {
+		if err := makeRelease(root, version, pyVersion, out, programs); err != nil {
 			return err
 		}
 	}
 	return checkRelease(out, version, pyVersion)
 }
 
-// buildRelease writes the binaries, the wheels and SHA256SUMS into out.
-func buildRelease(root, version, pyVersion, out string) error {
+// makeRelease compiles the programs unless the directory programs is
+// named, then packages them into out.
+func makeRelease(root, version, pyVersion, out, programs string) (err error) {
+	if programs != "" {
+		return buildRelease(root, version, pyVersion, out, programs)
+	}
+	dir, err := os.MkdirTemp("", "documentdriver-release-")
+	if err != nil {
+		return fmt.Errorf("make a directory for the programs: %w", err)
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	if err := buildPrograms(root, version, dir); err != nil {
+		return err
+	}
+	return buildRelease(root, version, pyVersion, out, dir)
+}
+
+// buildRelease writes the binaries, of the directory programs, the wheels,
+// the npm packages, glibc's source and SHA256SUMS into out.
+func buildRelease(root, version, pyVersion, out, programs string) error {
 	pkg, err := readPackage(root)
+	if err != nil {
+		return err
+	}
+	private, err := privateDirs(root)
 	if err != nil {
 		return err
 	}
@@ -125,15 +158,14 @@ func buildRelease(root, version, pyVersion, out string) error {
 	for _, t := range targets {
 		name := binaryName(version, t)
 		p := filepath.Join(out, name)
-		fmt.Fprintf(os.Stderr, "build %s\n", name)
-		if err := build(root, version, t, p); err != nil {
+		bin, err := readProgram(programs, version, t, private)
+		if err != nil {
 			return err
 		}
-		files = append(files, name)
-		bin, err := os.ReadFile(p) //nolint:gosec // G304: the binary just built
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
+		if err := os.WriteFile(p, bin, 0o755); err != nil { //nolint:gosec // G306: a program others run
+			return fmt.Errorf("write %s: %w", name, err)
 		}
+		files = append(files, name)
 		npmBins[npmPlatform(t)] = bin
 		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, map[string][]byte{cli.ProgramName: bin})
 		if err != nil {
@@ -146,13 +178,27 @@ func buildRelease(root, version, pyVersion, out string) error {
 		}
 		files = append(files, name)
 	}
-	npm, err := buildNpm(root, version, npmBins, pkg.Licenses)
+	wasm, err := readProgram(programs, version, wasmTarget, private)
+	if err != nil {
+		return err
+	}
+	npm, err := npmFiles(root, version, npmBins, wasm, pkg.Licenses)
 	if err != nil {
 		return err
 	}
 	for _, name := range sortedKeys(npm) {
 		fmt.Fprintf(os.Stderr, "npm %s\n", name)
 		if err := os.WriteFile(filepath.Join(out, name), npm[name], 0o644); err != nil { //nolint:gosec // G306: a release file others read
+			return fmt.Errorf("write %s: %w", name, err)
+		}
+		files = append(files, name)
+	}
+	for _, name := range glibcSources {
+		b, err := os.ReadFile(filepath.Join(programs, name)) //nolint:gosec // G304: a fixed name in the directory the caller named or the build's own
+		if err != nil {
+			return fmt.Errorf("the source of glibc (tools/rust-release.sh VERSION DIR glibc-source): %w", err)
+		}
+		if err := os.WriteFile(filepath.Join(out, name), b, 0o644); err != nil { //nolint:gosec // G306: a release file others read
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 		files = append(files, name)
@@ -165,26 +211,6 @@ func buildRelease(root, version, pyVersion, out string) error {
 		return fmt.Errorf("write %s: %w", sumsName, err)
 	}
 	return nil
-}
-
-// buildNpm compiles the WebAssembly build and returns the npm packages
-// by file name.
-func buildNpm(root, version string, bins map[string][]byte, licenses []wheelFile) (npm map[string][]byte, err error) {
-	dir, err := os.MkdirTemp("", "documentdriver-release-")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	fmt.Fprintln(os.Stderr, "build documentdriver.wasm")
-	p := filepath.Join(dir, "documentdriver.wasm")
-	if err := build(root, version, wasmTarget, p); err != nil {
-		return nil, err
-	}
-	wasm, err := os.ReadFile(p) //nolint:gosec // G304: the build just made
-	if err != nil {
-		return nil, err
-	}
-	return npmFiles(root, version, bins, wasm, licenses)
 }
 
 // checksums is SHA256SUMS for the named files of dir, sorted by name, in
@@ -278,6 +304,11 @@ func checkRelease(out, version, pyVersion string) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		fmt.Fprintf(os.Stderr, "ok %s\n", name)
+	}
+	for _, name := range glibcSources {
+		if !listed[name] {
+			return fmt.Errorf("%s does not list %s, source the Linux programs' licence asks for", sumsName, name)
+		}
 	}
 	fmt.Fprintf(os.Stderr, "release %s in %s: %d files, %s ok\n", version, out, len(listed), sumsName)
 	return nil

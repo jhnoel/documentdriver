@@ -1,0 +1,6 @@
+# The compiler every build uses, so that a release can be built again bit for
+# bit. rustup installs it by itself. Change it in a commit of its own.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

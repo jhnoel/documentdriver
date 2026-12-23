@@ -1,0 +1,16 @@
+[package]
+name = "opc"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+casefold = { path = "../casefold" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_splice = { path = "../ooxml_splice" }
+ooxml_tree = { path = "../ooxml_tree" }
+
+[lints]
+workspace = true

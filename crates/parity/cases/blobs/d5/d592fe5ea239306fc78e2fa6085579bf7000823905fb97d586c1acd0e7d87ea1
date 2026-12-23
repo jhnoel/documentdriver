@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--slide","message":"xlsx read: unknown flag --slide","hint":"run `documentdriver xlsx help read`"}]}

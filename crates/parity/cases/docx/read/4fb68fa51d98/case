@@ -1,0 +1,8 @@
+arg docx
+arg read
+arg in.docx
+arg --json
+in fdd3a9def133f29860daadef2b5893b0aeec45fbcf6bfd12673bb83007646edb in.docx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr fe61279e8f96e0138a25f39ba0557f6220d335a055ffa6e94b691c32fbdbebcf

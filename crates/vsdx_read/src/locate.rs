@@ -1,0 +1,121 @@
+use crate::*;
+use gostd::Result;
+use std::rc::Rc;
+
+/// PageInfo locates one page: its stored order, which is also its PDF
+/// page in LibreOffice's export, and its size in points.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageInfo {
+    /// the page address, "page0"
+    pub page: String,
+    /// 0-based PDF page index, the page's stored order
+    pub index: i64,
+    /// pages in stored order
+    pub count: i64,
+    /// the page is a background page
+    pub background: bool,
+    /// page size in points
+    pub w: f64,
+    pub h: f64,
+}
+
+/// Locate maps address to its PageInfo. LibreOffice exports every page,
+/// background pages included, in pages.xml order (measured on V8: page0
+/// is PDF page 1 composited with its background page3, page1 is PDF
+/// page 2, and page3 is PDF page 3 on its own), so the index is the
+/// 0-based PDF page number. A non-page or unknown address is not_found
+/// at --page; a page whose size cannot be derived is an error; a page
+/// that cannot be read (its part is missing or not well formed) is
+/// unreadable_target at --page, as read refuses it, so a caller that
+/// renders the page refuses it before any rendering.
+pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
+    let a = vsdx_vsd::parse(address)
+        .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "--page", err.to_string()))?;
+    let not_found = || {
+        cli::err!(
+            cli::CODE_NOT_FOUND,
+            "--page",
+            "no page {address}: not found"
+        )
+    };
+    if a.kind != vsdx_vsd::KIND_PAGE {
+        return Err(not_found().into());
+    }
+    let (_, d, r) = open_doc(input)?;
+    let pages = d.pages.borrow();
+    let index = page_index(&pages, a.container, a.page_dup).ok_or_else(not_found)?;
+    let e = Some(&pages[index]);
+    let p = vsdx_model::page_sheet(Some(&d), &r, e);
+    if !p.has_size.get() {
+        gostd::bail!("vsdx: page {address} has no page size");
+    }
+    vsdx_model::build_page(Some(&d), &r, e, &vsdx_model::Options::default())
+        .map_err(|err| unreadable("--page", "the page cannot be read", &err))?;
+    let ppi = vsdx_vsd::POINTS_PER_INCH as f64;
+    Ok(PageInfo {
+        page: p.id.borrow().clone(),
+        index: index as i64,
+        count: pages.len() as i64,
+        background: p.background.get(),
+        w: p.w.get() * ppi,
+        h: p.h.get() * ppi,
+    })
+}
+
+/// PageModel returns the read model of one page (or master) of input,
+/// with its objects kept by o.IDs and o.Region, as Page shows them but
+/// without the JSON. An unknown address is not_found; a page that
+/// cannot be read is unreadable_target at --page (at --master for a
+/// master), as Page reports it.
+pub fn page_model(input: &[u8], address: &str, o: &Options) -> Result<Rc<vsdx_model::Page>> {
+    let a = vsdx_vsd::parse(address)
+        .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
+    if a.kind != vsdx_vsd::KIND_PAGE && a.kind != vsdx_vsd::KIND_MASTER {
+        return Err(cli::err!(cli::CODE_NOT_FOUND, "", "no page {address}: not found").into());
+    }
+    let (_, d, r) = open_doc(input)?;
+    let full = o.detail == "full";
+    let mo = vsdx_model::Options {
+        sites: o.detail == "sites" || full,
+        full,
+        ..Default::default()
+    };
+    let p = build_container(&d, &r, &a, &mo, address, || {
+        cli::err!(
+            cli::CODE_NOT_FOUND,
+            "--page",
+            "no page {address}: not found"
+        )
+    })?;
+    let kept = select_objects(&p, o);
+    p.objects.replace(kept);
+    Ok(p)
+}
+
+/// buildContainer builds the page or master a, parsed from address,
+/// names. A master that does not exist is not_found at --master, a page
+/// no_page's error; one that cannot be read is unreadable_target at
+/// --master or --page.
+pub(crate) fn build_container(
+    d: &Rc<vsdx_doc::Document>,
+    r: &Rc<vsdx_inherit::Resolver>,
+    a: &vsdx_vsd::Address,
+    mo: &vsdx_model::Options,
+    address: &str,
+    no_page: impl FnOnce() -> cli::Error,
+) -> Result<Rc<vsdx_model::Page>> {
+    if a.kind == vsdx_vsd::KIND_MASTER {
+        let m = d.master(a.container).ok_or_else(|| {
+            cli::err!(
+                cli::CODE_NOT_FOUND,
+                "--master",
+                "no master {address}: not found"
+            )
+        })?;
+        return vsdx_model::build_master(Some(d), r, Some(&m), mo)
+            .map_err(|err| unreadable("--master", "the master cannot be read", &err));
+    }
+    let e = page_entry(d, a.container, a.page_dup).ok_or_else(no_page)?;
+    vsdx_model::build_page(Some(d), r, Some(&e), mo)
+        .map_err(|err| unreadable("--page", "the page cannot be read", &err))
+}

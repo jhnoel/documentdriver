@@ -1,0 +1,13 @@
+[package]
+name = "pptx_show"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+pptx_derive = { path = "../pptx_derive" }
+
+[lints]
+workspace = true

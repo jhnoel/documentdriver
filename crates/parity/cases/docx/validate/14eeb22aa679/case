@@ -1,0 +1,6 @@
+arg docx
+arg validate
+arg missing.docx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 16ea5630f696e077609c2fce3c6fec90197f46b059548c8a8aa6b2455e493f1b

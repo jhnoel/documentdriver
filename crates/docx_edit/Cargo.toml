@@ -1,0 +1,18 @@
+[package]
+name = "docx_edit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+docx_model = { path = "../docx_model" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_schema = { path = "../ooxml_schema" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+
+[lints]
+workspace = true

@@ -1,0 +1,90 @@
+0 0 0|<a:path w="12700" h="6350"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12700" y="6350"/></a:lnTo><a:close/></a:path>
+0 0 1|<a:path w="0" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12700" y="6350"/></a:lnTo><a:close/></a:path>
+0 0 2|<a:path w="25400" h="6350"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="25400" y="3175"/></a:lnTo><a:close/></a:path>
+0 1 0|<a:path w="12700" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12701" y="6350"/></a:lnTo><a:close/></a:path>
+0 1 1|<a:path w="0" h="6350"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12701" y="6350"/></a:lnTo><a:close/></a:path>
+0 1 2|<a:path w="25400" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="25401" y="3175"/></a:lnTo><a:close/></a:path>
+0 2 0|<a:path w="12700" h="6350"/>
+0 2 1|<a:path w="0" h="6350" fill="none" stroke="0"/>
+0 2 2|<a:path w="25400" h="6350"/>
+0 3 0|<a:path w="12700" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="1" y="2"/></a:moveTo><a:cubicBezTo><a:pt x="3" y="4"/><a:pt x="5" y="6"/><a:pt x="7" y="8"/></a:cubicBezTo><a:quadBezTo><a:pt x="9" y="10"/><a:pt x="11" y="12"/></a:quadBezTo></a:path>
+0 3 1|<a:path w="0" h="6350"><a:moveTo><a:pt x="1" y="2"/></a:moveTo><a:cubicBezTo><a:pt x="3" y="4"/><a:pt x="5" y="6"/><a:pt x="7" y="8"/></a:cubicBezTo><a:quadBezTo><a:pt x="9" y="10"/><a:pt x="11" y="12"/></a:quadBezTo></a:path>
+0 3 2|<a:path w="25400" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="2" y="1"/></a:moveTo><a:cubicBezTo><a:pt x="6" y="2"/><a:pt x="10" y="3"/><a:pt x="14" y="4"/></a:cubicBezTo><a:quadBezTo><a:pt x="18" y="5"/><a:pt x="22" y="6"/></a:quadBezTo></a:path>
+0 4 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+0 4 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+0 4 2|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+1 0 0|<a:path w="100" h="50" extrusionOk="0"><a:moveTo ><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="100" y=" 50"/></a:lnTo><a:close></a:close></a:path>
+1 0 1|<a:path w="0" h="6350" fill="none" extrusionOk="0" stroke="0"><a:moveTo ><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12700" y="6350"/></a:lnTo><a:close></a:close></a:path>
+1 0 2|<a:path w="100" h="50" extrusionOk="0"><a:moveTo ><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="100" y="25"/></a:lnTo><a:close></a:close></a:path>
+1 1 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+1 1 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+1 1 2|<a:path w="25400" h="6350" fill="none" extrusionOk="0" stroke="0"><a:moveTo ><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="25401" y="3175"/></a:lnTo><a:close></a:close></a:path>
+1 2 0|<a:path w="100" h="50" extrusionOk="0"/>
+1 2 1|<a:path w="100" h="50" fill="none" extrusionOk="0" stroke="0"/>
+1 2 2|<a:path w="100" h="50" extrusionOk="0"/>
+1 3 0|<a:path w="12700" h="6350" fill="none" extrusionOk="0" stroke="0"><a:moveTo><a:pt x="1" y="2"/></a:moveTo><a:cubicBezTo><a:pt x="3" y="4"/><a:pt x="5" y="6"/><a:pt x="7" y="8"/></a:cubicBezTo><a:quadBezTo><a:pt x="9" y="10"/><a:pt x="11" y="12"/></a:quadBezTo></a:path>
+1 3 1|<a:path w="0" h="6350" extrusionOk="0"><a:moveTo><a:pt x="1" y="2"/></a:moveTo><a:cubicBezTo><a:pt x="3" y="4"/><a:pt x="5" y="6"/><a:pt x="7" y="8"/></a:cubicBezTo><a:quadBezTo><a:pt x="9" y="10"/><a:pt x="11" y="12"/></a:quadBezTo></a:path>
+1 3 2|<a:path w="25400" h="6350" fill="none" extrusionOk="0" stroke="0"><a:moveTo><a:pt x="2" y="1"/></a:moveTo><a:cubicBezTo><a:pt x="6" y="2"/><a:pt x="10" y="3"/><a:pt x="14" y="4"/></a:cubicBezTo><a:quadBezTo><a:pt x="18" y="5"/><a:pt x="22" y="6"/></a:quadBezTo></a:path>
+1 4 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+1 4 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+1 4 2|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+2 0 0|<a:path w="7" h="7" foo="a&amp;&quot;b"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="7" y="7"/></a:lnTo><a:close/></a:path>
+2 0 1|<a:path w="0" h="6350" stroke="false" foo="a&amp;&quot;b" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12700" y="6350"/></a:lnTo><a:close/></a:path>
+2 0 2|<a:path w="25400" h="6350" foo="a&amp;&quot;b"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="25400" y="3175"/></a:lnTo><a:close/></a:path>
+2 1 0|<a:path w="7" h="7" stroke="false" foo="a&amp;&quot;b" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="7" y="7"/></a:lnTo><a:close/></a:path>
+2 1 1|<a:path w="0" h="6350" foo="a&amp;&quot;b"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12701" y="6350"/></a:lnTo><a:close/></a:path>
+2 1 2|<a:path w="25400" h="6350" stroke="false" foo="a&amp;&quot;b" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="25401" y="3175"/></a:lnTo><a:close/></a:path>
+2 2 0|<a:path w="7" h="7" foo="a&amp;&quot;b"/>
+2 2 1|<a:path w="7" h="7" stroke="false" foo="a&amp;&quot;b" fill="none"/>
+2 2 2|<a:path w="7" h="7" foo="a&amp;&quot;b"/>
+2 3 0|<a:path w="7" h="7" stroke="false" foo="a&amp;&quot;b" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:cubicBezTo><a:pt x="0" y="0"/><a:pt x="0" y="0"/><a:pt x="0" y="0"/></a:cubicBezTo><a:quadBezTo><a:pt x="0" y="0"/><a:pt x="0" y="0"/></a:quadBezTo></a:path>
+2 3 1|<a:path w="7" h="7" foo="a&amp;&quot;b"><a:moveTo><a:pt x="-9223372036854775808" y="0"/></a:moveTo><a:cubicBezTo><a:pt x="-9223372036854775808" y="0"/><a:pt x="-9223372036854775808" y="0"/><a:pt x="-9223372036854775808" y="0"/></a:cubicBezTo><a:quadBezTo><a:pt x="-9223372036854775808" y="0"/><a:pt x="-9223372036854775808" y="0"/></a:quadBezTo></a:path>
+2 3 2|<a:path w="7" h="7" stroke="false" foo="a&amp;&quot;b" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:cubicBezTo><a:pt x="0" y="0"/><a:pt x="0" y="0"/><a:pt x="0" y="0"/></a:cubicBezTo><a:quadBezTo><a:pt x="0" y="0"/><a:pt x="0" y="0"/></a:quadBezTo></a:path>
+2 4 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+2 4 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+2 4 2|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+3 0 0|<path><moveTo><pt x="0" y="0"/></moveTo><lnTo><pt x="12700" y="6350"/></lnTo><close/></path>
+3 0 1|<path fill="none" stroke="0"><moveTo><pt x="0" y="0"/></moveTo><lnTo><pt x="12700" y="6350"/></lnTo><close/></path>
+3 0 2|<path><moveTo><pt x="0" y="0"/></moveTo><lnTo><pt x="25400" y="3175"/></lnTo><close/></path>
+3 1 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+3 1 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+3 1 2|<path fill="none" stroke="0"><moveTo><pt x="0" y="0"/></moveTo><lnTo><pt x="25401" y="3175"/></lnTo><close/></path>
+3 2 0|<a:path/>
+3 2 1|<path fill="none" stroke="0"/>
+3 2 2|<a:path/>
+3 3 0|<path fill="none" stroke="0"><moveTo><pt x="1" y="2"/></moveTo><cubicBezTo><pt x="3" y="4"/><pt x="5" y="6"/><pt x="7" y="8"/></cubicBezTo><quadBezTo><pt x="9" y="10"/><pt x="11" y="12"/></quadBezTo></path>
+3 3 1|<path><moveTo><pt x="1" y="2"/></moveTo><cubicBezTo><pt x="3" y="4"/><pt x="5" y="6"/><pt x="7" y="8"/></cubicBezTo><quadBezTo><pt x="9" y="10"/><pt x="11" y="12"/></quadBezTo></path>
+3 3 2|<path fill="none" stroke="0"><moveTo><pt x="2" y="1"/></moveTo><cubicBezTo><pt x="6" y="2"/><pt x="10" y="3"/><pt x="14" y="4"/></cubicBezTo><quadBezTo><pt x="18" y="5"/><pt x="22" y="6"/></quadBezTo></path>
+3 4 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+3 4 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+3 4 2|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+4 0 0|<path w="12700" h="6350"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="12700" y="6350"/></lnTo><close/></path>
+4 0 1|<path w="0" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="12700" y="6350"/></lnTo><close/></path>
+4 0 2|<path w="25400" h="6350"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="25400" y="3175"/></lnTo><close/></path>
+4 1 0|<path w="12700" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="12701" y="6350"/></lnTo><close/></path>
+4 1 1|<path w="0" h="6350"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="12701" y="6350"/></lnTo><close/></path>
+4 1 2|<path w="25400" h="6350" fill="none" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="25401" y="3175"/></lnTo><close/></path>
+4 2 0|<path w="12700" h="6350"/>
+4 2 1|<path w="0" h="6350" fill="none" stroke="0"/>
+4 2 2|<path w="25400" h="6350"/>
+4 3 0|<path w="12700" h="6350" fill="none" stroke="0"><moveTo><pt x="1" y="2"/></moveTo><cubicBezTo><pt x="3" y="4"/><pt x="5" y="6"/><pt x="7" y="8"/></cubicBezTo><quadBezTo><pt x="9" y="10"/><pt x="11" y="12"/></quadBezTo></path>
+4 3 1|<path w="0" h="6350"><moveTo><pt x="1" y="2"/></moveTo><cubicBezTo><pt x="3" y="4"/><pt x="5" y="6"/><pt x="7" y="8"/></cubicBezTo><quadBezTo><pt x="9" y="10"/><pt x="11" y="12"/></quadBezTo></path>
+4 3 2|<path w="25400" h="6350" fill="none" stroke="0"><moveTo><pt x="2" y="1"/></moveTo><cubicBezTo><pt x="6" y="2"/><pt x="10" y="3"/><pt x="14" y="4"/></cubicBezTo><quadBezTo><pt x="18" y="5"/><pt x="22" y="6"/></quadBezTo></path>
+4 4 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+4 4 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+4 4 2|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+5 0 0|<a:path w="0" h="0" stroke="1" fill="norm"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="12700" y="6350"/></lnTo><close/></a:path>
+5 0 1|<path w="0" h="0" stroke="0" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="12700" y="6350"/></lnTo><close/></path>
+5 0 2|<a:path w="0" h="0" stroke="1" fill="norm"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="25400" y="3175"/></lnTo><close/></a:path>
+5 1 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+5 1 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+5 1 2|<path w="0" h="0" stroke="0" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><lnTo><pt x="25401" y="3175"/></lnTo><close/></path>
+5 2 0|<a:path w="0" h="0" stroke="1" fill="norm"></a:path>
+5 2 1|<path w="0" h="0" stroke="0" fill="none"/>
+5 2 2|<a:path w="0" h="0" stroke="1" fill="norm"></a:path>
+5 3 0|<path w="0" h="0" stroke="0" fill="none"><moveTo><pt x="1" y="2"/></moveTo><cubicBezTo><pt x="3" y="4"/><pt x="5" y="6"/><pt x="7" y="8"/></cubicBezTo><quadBezTo><pt x="9" y="10"/><pt x="11" y="12"/></quadBezTo></path>
+5 3 1|<a:path w="0" h="0" stroke="1" fill="norm"><moveTo><pt x="1" y="2"/></moveTo><cubicBezTo><pt x="3" y="4"/><pt x="5" y="6"/><pt x="7" y="8"/></cubicBezTo><quadBezTo><pt x="9" y="10"/><pt x="11" y="12"/></quadBezTo></a:path>
+5 3 2|<path w="0" h="0" stroke="0" fill="none"><moveTo><pt x="2" y="1"/></moveTo><cubicBezTo><pt x="6" y="2"/><pt x="10" y="3"/><pt x="14" y="4"/></cubicBezTo><quadBezTo><pt x="18" y="5"/><pt x="22" y="6"/></quadBezTo></path>
+5 4 0|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+5 4 1|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given
+5 4 2|ERR transform not expressible in the group's coordinate space: the points do not round to whole EMU of the shape's coordinates as given

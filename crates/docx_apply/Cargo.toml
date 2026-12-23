@@ -1,0 +1,32 @@
+[package]
+name = "docx_apply"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docx_edit = { path = "../docx_edit" }
+docx_integrity = { path = "../docx_integrity" }
+docx_math = { path = "../docx_math" }
+docx_model = { path = "../docx_model" }
+docx_ops = { path = "../docx_ops" }
+docx_read = { path = "../docx_read" }
+docx_revise = { path = "../docx_revise" }
+docx_view = { path = "../docx_view" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+htmlx = { path = "../htmlx" }
+ids = { path = "../ids" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+
+[dev-dependencies]
+docx_span = { path = "../docx_span" }
+laws = { path = "../laws" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+
+[lints]
+workspace = true

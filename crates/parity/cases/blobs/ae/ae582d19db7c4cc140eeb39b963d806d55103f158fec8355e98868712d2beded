@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"the range overlaps merged cells Other!F1:G2; a table has none","detail":"merged cells Other!F1:G2"}]}

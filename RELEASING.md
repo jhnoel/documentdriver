@@ -12,10 +12,18 @@ CI.
 
 | File | What |
 | --- | --- |
-| `documentdriver-<version>-<os>-<arch>` | The program, for `linux-amd64`, `linux-arm64` and `darwin-arm64`: static, `CGO_ENABLED=0 -trimpath`, with the version stamped into `--version` |
+| `documentdriver-<version>-<os>-<arch>` | The program, for `linux-amd64`, `linux-arm64` and `darwin-arm64`: built from the Rust sources by `tools/rust-release.sh` (the linux ones static, with glibc), with the version stamped into `--version` |
 | `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
-| `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64` and `darwin-arm64` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm`. All have the release's version as given |
+| `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64` and `darwin-arm64` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm` (`tools/build-wasm.sh`), which carries the fonts of Visio pages as files. All have the release's version as given |
+| `glibc_2.31.orig.tar.xz`, `glibc_2.31-0ubuntu9.18.debian.tar.xz`, `glibc_2.31-0ubuntu9.18.dsc` | The source of the glibc in the linux programs. Its licence, the LGPL, asks for it: publish these wherever the programs are published |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
+
+Every wheel and npm package carries the licence of this repository, those
+of the fonts and the notices of what a Rust build contains
+(`packaging/licenses`). `tools/release` refuses to build or check a release
+when a crate in `Cargo.lock` or the pinned compiler has none:
+`tools/licenses.sh` writes them. It also refuses one without the source of
+glibc, or whose notice of it names another version than the programs hold.
 
 The wheel's import package (`packaging/python/documentdriver`, standard
 library only, Python 3.8 and later) is a typed SDK over the program.
@@ -82,12 +90,35 @@ spelling:
 
 A plain `go build` (no release flags) reports `0.0.0`.
 
-Everything is reproducible: two releases of one commit with one Go
-toolchain give byte-identical files, so identical `SHA256SUMS`. The
-binaries are built with `-trimpath -buildvcs=false -ldflags "-s -w
--buildid="` and the build environment pinned (`GOAMD64=v1`,
-`GOARM64=v8.0`, no `GOFLAGS` or `GOEXPERIMENT`); the wheels are zips with
+Everything is reproducible: two releases of one commit give byte-identical files, so identical `SHA256SUMS`. The
+programs are built by the compiler `rust-toolchain.toml` pins, with this
+machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
+
+The programs are the Rust ones; the Go sources stay the reference their
+output is compared with (`tools/rust-check.sh parity`). A release needs
+`rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
+`make release` stops at once. To put a release together from programs built
+on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
+each (`glibc-source` is one of the targets), collect the files in one
+directory, and run
+`go run ./tools/release -version VERSION -out dist -programs DIR`.
+
+### On the owner's Mac
+
+Once: `xcode-select --install`, [rustup](https://rustup.rs), Go, uv and Node 20 or
+later. The compiler and its targets install themselves. Then, for each release, in a
+clean checkout of `main`:
+
+```sh
+make release VERSION=0.6.0         # builds all four programs, packs and checks them
+make release-check VERSION=0.6.0   # does it twice more and compares
+make release-smoke VERSION=0.6.0   # installs and runs this Mac's wheel
+make jssdk-smoke VERSION=0.6.0     # and the npm packages
+```
+
+The Linux programs have not been built on a Mac yet. If one does not build there,
+build it on Linux and pack with `-programs`, as above.
 
 ## Cutting a release
 
@@ -102,7 +133,7 @@ tree already passed), `release-check`, `release`, `release-smoke`, the
 tag, `make publish` and `git push origin main v0.2.1`. If it stops
 partway, fix the cause and run the same command again: a tag already at
 HEAD is kept and wheels already on PyPI are skipped. It does not upload
-the raw binaries to a download host (step 4).
+the raw binaries and glibc's source to a download host (step 4).
 
 The steps one by one:
 
@@ -128,8 +159,11 @@ The steps one by one:
 3. Tag the commit locally: `git tag -a v0.1.0 -m "documentdriver 0.1.0"`.
 4. Publish (the owner's call; nothing runs it automatically):
    - the wheels to PyPI with `make publish` (below);
-   - the binaries and `SHA256SUMS` to the download host consumers fetch
-     from, at a URL per version (for example `<base>/v0.1.0/<file>`).
+   - the binaries, the three `glibc_*` source files and `SHA256SUMS` to the
+     download host consumers fetch from, at a URL per version (for example
+     `<base>/v0.1.0/<file>`). The notice in every wheel and npm package says
+     that the release has that source, so do this for every version that goes
+     to PyPI or npm, before it does.
 
    Publish the files exactly as built: a rebuild of the same commit gives
    the same bytes, but a different Go toolchain does not.
@@ -269,5 +303,5 @@ version, use a requirements file with hashes
 The linux wheels are tagged `manylinux2014` (glibc) and `musllinux_1_1`
 (musl) for both `x86_64` and `aarch64`, and the darwin wheel
 `macosx_11_0` (arm64): pip on a musl system (Alpine) picks the linux
-wheels too. The binaries are static (no cgo, no libc), so the same
+wheels too. The binaries are static, with glibc inside, so the same
 binaries serve both linux tags: there is no separate musl build.

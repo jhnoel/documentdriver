@@ -1,0 +1,14 @@
+arg docx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg in.docx
+arg plan.json
+arg -o
+arg out.docx
+in 4c46083df30931e407961625b7370e7d6ed9713d2b3d264141c8608ec5c4e6c7 in.docx
+in 51e2079611fdcf02d7f049d45672941d03bd3954b5f1f6504e7a4f9b538b330b plan.json
+ops section.set_margins
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr ddd33ef447ad33b91ae59a7c8fc6b7c016bc9381111a602f7644e7572c8030b9

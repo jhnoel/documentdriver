@@ -1,0 +1,27 @@
+[package]
+name = "pptx_ops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+cli = { path = "../cli" }
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ids = { path = "../ids" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+pptx_derive = { path = "../pptx_derive" }
+pptx_ops_edit = { path = "../pptx_ops_edit" }
+pptx_ops_prop = { path = "../pptx_ops_prop" }
+pptx_ops_text = { path = "../pptx_ops_text" }
+pptx_show = { path = "../pptx_show" }
+
+[lints]
+workspace = true

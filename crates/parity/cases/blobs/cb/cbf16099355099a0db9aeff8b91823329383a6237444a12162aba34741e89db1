@@ -1,0 +1,17 @@
+vsdx reads, edits and creates Visio drawings: pages, shapes, connectors, groups, shape data and their text; its command line, results and errors follow docs/contract.md.
+
+usage: documentdriver vsdx <command> [arguments]
+
+commands:
+  read     list the pages and masters, or show one page's objects
+  find     list the shapes and shape data whose text contains the query
+  xml      print the source XML of one shape
+  media    write the bytes of one image to a file
+  apply    apply a plan of operations, all or nothing
+  create   write a new drawing, optionally with a plan applied
+  render   rasterise a page to a PNG, with optional overlays
+  help     help [<command>|fonts|html|ops|<op>]
+
+documentdriver vsdx --version prints the tool, release and contract version.
+The contract is docs/contract.md: one JSON result on stdout; on failure
+one errors object on stderr and exit 1 (2 for a wrong command line).

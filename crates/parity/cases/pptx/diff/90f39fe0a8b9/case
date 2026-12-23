@@ -1,0 +1,6 @@
+arg pptx
+arg diff
+arg --help
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 6575f7786a4b019cf6dd765da3666a83cc1aea337d56fb4e28255a38e58c0467

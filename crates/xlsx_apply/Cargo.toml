@@ -1,0 +1,30 @@
+[package]
+name = "xlsx_apply"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+casefold = { path = "../casefold" }
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ids = { path = "../ids" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+xlsx_edit = { path = "../xlsx_edit" }
+xlsx_formula = { path = "../xlsx_formula" }
+xlsx_integrity = { path = "../xlsx_integrity" }
+xlsx_model = { path = "../xlsx_model" }
+xlsx_ops = { path = "../xlsx_ops" }
+xlsx_read = { path = "../xlsx_read" }
+xlsx_recalc = { path = "../xlsx_recalc" }
+xlsx_sheet = { path = "../xlsx_sheet" }
+xlsx_sml = { path = "../xlsx_sml" }
+
+[dev-dependencies]
+laws = { path = "../laws" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+
+[lints]
+workspace = true

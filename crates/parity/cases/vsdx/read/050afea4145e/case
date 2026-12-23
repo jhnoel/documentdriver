@@ -1,0 +1,13 @@
+arg vsdx
+arg read
+arg in.vsdx
+arg --page
+arg page4
+arg --detail
+arg full
+arg --units
+arg in
+in 427008502b230148441ee56ff400ee1190736757274c92a0b12d302baef84e23 in.vsdx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr e3aee8474d85286ca8b54a74cdb21b04eb5a86d21ef55c43b68ec44d92e4480e

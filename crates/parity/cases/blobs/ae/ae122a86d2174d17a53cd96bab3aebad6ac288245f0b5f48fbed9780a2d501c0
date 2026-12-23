@@ -1,0 +1,1 @@
+{"ops":[{"op":"range.set_validation","at":"Budget!XFD1048576","type":"list","items":["law 1848","b"],"show_error_message":true},{"op":"range.set_validation","at":"'dd no such sheet'!A1","type":"none"},{"op":"range.set_validation","at":"Other!XFD1048576","type":"list","items":["law 9710","b"],"show_error_message":true}]}

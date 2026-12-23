@@ -88,7 +88,10 @@ def refuses(call, words):
         raise AssertionError("no ValueError with %r" % words)
 
 
-LICENCE_FILES = ["LICENSE", "fonts/OFL.txt", "fonts/LICENSE-DejaVu.txt", "fonts/PROVENANCE.md"]
+LICENCE_FILES = ["LICENSE", "fonts/OFL.txt", "fonts/LICENSE-DejaVu.txt", "fonts/PROVENANCE.md",
+                 "go/LICENSE", "rust/crates/miniz_oxide-0.9.1.txt", "rust/crates/adler2-2.0.1.txt",
+                 "rust/1.97.0/COPYRIGHT-library.html", "rust/1.97.0/musl.txt",
+                 "linux/NOTICE.md", "linux/LGPL-2.1.txt"]
 
 
 def check_licences():
@@ -96,7 +99,9 @@ def check_licences():
     embedded fonts' licence files, under the combined expression."""
     meta = metadata.metadata("documentdriver")
     expr = meta.get("License-Expression")
-    want = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause"
+    want = ("Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev"
+            " AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception"
+            " AND LGPL-2.1-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1")
     assert expr == want, "License-Expression %r, want %r" % (expr, want)
     named = meta.get_all("License-File") or []
     files = {str(f): f for f in (metadata.files("documentdriver") or [])}

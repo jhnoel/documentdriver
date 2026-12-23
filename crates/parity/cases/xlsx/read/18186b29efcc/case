@@ -1,0 +1,11 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --limit
+arg 10000
+arg --sheet
+arg sheet:S
+in 339749ae48b97ace05d5d53f067763e39757314b5a167d38be7f95e7b07568fa in.xlsx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 4449499ab25a5c4b41f0f9e99ff3857d748fd009ab348e5cb0b8fbeb449601fa

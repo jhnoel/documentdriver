@@ -1,0 +1,242 @@
+use crate::*;
+use gostd::fmt::q;
+use std::io::Write;
+use std::rc::Rc;
+
+/// The executable's name. It is spelled here and nowhere else: every text
+/// that shows a command builds it with spell.
+pub const PROGRAM_NAME: &str = "documentdriver";
+
+/// Returns the command line of format for rest ("help ops"), as every help
+/// text, hint and message shows it: always the named form, `documentdriver
+/// docx help ops`, which is valid however the caller started. format is ""
+/// for the program's own commands (rest "help").
+pub fn spell(format: &str, rest: &str) -> String {
+    if format.is_empty() {
+        return format!("{PROGRAM_NAME} {rest}");
+    }
+    format!("{PROGRAM_NAME} {format} {rest}")
+}
+
+/// The one executable: the formats it carries and how the format of a
+/// document is recognised when the command line does not name it. Its own
+/// file name is not an input.
+#[derive(Clone)]
+pub struct Program {
+    /// The formats' applications, in help order. They share one version.
+    pub apps: Vec<App>,
+    /// Returns the format (an App's tool) the document at path states it
+    /// has, or an error write_errors reports: it never guesses.
+    pub recognise: Rc<dyn Fn(&str) -> gostd::Result<String>>,
+}
+
+/// A hint to run a command.
+fn run_hint(command: &str) -> String {
+    format!("run `{command}`")
+}
+
+impl Program {
+    /// Returns the application of the named format, or None.
+    fn app(&self, format: &str) -> Option<&App> {
+        self.apps.iter().find(|a| a.tool == format)
+    }
+
+    /// Returns the formats, in help order, whose application ok accepts.
+    fn having(&self, ok: impl Fn(&App) -> bool) -> Vec<&str> {
+        self.apps
+            .iter()
+            .filter(|a| ok(a))
+            .map(|a| a.tool.as_str())
+            .collect()
+    }
+
+    /// The executable: the first argument is a format's name, and the rest
+    /// is that format's command line; or it is a command, whose format is
+    /// recognised from the document that must follow it; or it is help or
+    /// --version. Anything else is a usage error, before any file is
+    /// opened. It returns the exit code; a failure leaves stdout empty and
+    /// one errors object on stderr, which holds the format once one is
+    /// established.
+    pub fn run(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+        let mut usage = |hint: String, message: String| {
+            write_errors(
+                stderr,
+                "",
+                &Error::new(CODE_USAGE, "", message).with_hint(hint).into(),
+            )
+        };
+        let help = run_hint(&spell("", "help"));
+        let Some(name) = args.first() else {
+            return usage(help, "no command".to_string());
+        };
+        if let Some(a) = self.app(name) {
+            return self.named(a, &args[1..], stdout, stderr);
+        }
+        match name.as_str() {
+            "-h" | "--help" => return write_text(stdout, stderr, "", &self.overview()),
+            "--version" => return self.version(stdout, stderr),
+            "help" => return self.help(&args[1..], stdout, stderr),
+            _ => {}
+        }
+        let formats = self.having(|a| a.command(name).is_some());
+        let Some(command) = self.apps.iter().rev().find_map(|a| a.command(name)) else {
+            return usage(help, format!("unknown command {}", q(name)));
+        };
+        if command.no_document {
+            return usage(
+                run_hint(&spell(formats[0], &format!("help {name}"))),
+                format!(
+                    "{name} needs a format: `{}`",
+                    spell(&formats.join("|"), name)
+                ),
+            );
+        }
+        if args.len() == 1 || args[1].starts_with('-') {
+            return usage(
+                help,
+                format!(
+                    "{name} has no format and no file to take it from: name the format, or put the file first"
+                ),
+            );
+        }
+        let format = match (self.recognise)(&args[1]) {
+            Ok(f) => f,
+            Err(e) => return write_errors(stderr, "", &e),
+        };
+        match self.app(&format) {
+            Some(a) => self.named(a, args, stdout, stderr),
+            None => {
+                let e = err!(
+                    CODE_INTERNAL,
+                    "",
+                    "no application for the recognised format {}",
+                    q(&format)
+                );
+                write_errors(stderr, "", &e.into())
+            }
+        }
+    }
+
+    /// Runs a format's command line. The version is the program's,
+    /// whichever format is named.
+    fn named(
+        &self,
+        a: &App,
+        args: &[String],
+        stdout: &mut dyn Write,
+        stderr: &mut dyn Write,
+    ) -> i64 {
+        if args.first().is_some_and(|a| a == "--version") {
+            return self.version(stdout, stderr);
+        }
+        a.run(args, stdout, stderr)
+    }
+
+    /// Writes the --version object.
+    fn version(&self, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+        #[derive(crate::ToJson)]
+        struct Version<'a> {
+            #[tag(json = "tool")]
+            tool: &'a str,
+            #[tag(json = "version")]
+            version: &'a str,
+            #[tag(json = "contract")]
+            contract: i64,
+            #[tag(json = "formats")]
+            formats: Vec<&'a str>,
+        }
+        let mut formats = self.having(|_| true);
+        formats.sort_unstable();
+        let version = self.apps.first().map_or("", |a| a.version.as_str());
+        match marshal(&Version {
+            tool: PROGRAM_NAME,
+            version,
+            contract: CONTRACT,
+            formats,
+        }) {
+            Ok(b) => write_text(
+                stdout,
+                stderr,
+                "",
+                &format!("{}\n", String::from_utf8_lossy(&b)),
+            ),
+            Err(e) => write_errors(stderr, "", &e),
+        }
+    }
+
+    /// Answers `help [<format> [<topic>]]`. A topic with no format is a
+    /// usage error that names the formats having it: there is no merged
+    /// help.
+    fn help(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+        let Some(topic) = args.first() else {
+            return write_text(stdout, stderr, "", &self.overview());
+        };
+        if let Some(a) = self.app(topic) {
+            let args: Vec<String> = std::iter::once("help".to_string())
+                .chain(args[1..].iter().cloned())
+                .collect();
+            return a.run(&args, stdout, stderr);
+        }
+        let formats = self.having(|a| a.help(topic).is_ok());
+        let e = match formats.first() {
+            None => err!(CODE_USAGE, "", "no help for {}", q(topic))
+                .with_hint(run_hint(&spell("", "help"))),
+            Some(f) => err!(
+                CODE_USAGE,
+                "",
+                "help {topic} needs a format; formats that have it: {}",
+                formats.join(", ")
+            )
+            .with_hint(run_hint(&spell(f, &format!("help {topic}")))),
+        };
+        write_errors(stderr, "", &e.into())
+    }
+
+    /// The program's own help: the formats, the commands each has, the two
+    /// forms of a command line, and the recognition rule.
+    fn overview(&self) -> String {
+        let mut b = format!(
+            "{PROGRAM_NAME} reads, edits and creates Word, PowerPoint, Excel and Visio
+documents. It leaves everything it did not target untouched.
+
+usage: {}
+
+formats and their commands:
+",
+            spell("", "[<format>] <command> [arguments]")
+        );
+        for a in &self.apps {
+            let names: Vec<&str> = a
+                .commands
+                .iter()
+                .filter(|c| !c.hidden)
+                .map(|c| c.name.as_str())
+                .collect();
+            b += &format!("  {}  {}\n", a.tool, names.join(" "));
+        }
+        let creators = self.having(|a| a.command("create").is_some());
+        b += &format!(
+            "
+Name the format:       {}
+or put the file first: {}
+Without a name, the format is the one the package itself states: the content
+type of its main part. The file's name is not looked at and nothing is
+guessed: a file that states no known format is refused. A format that is
+named is never overridden. Every result and errors object says in format
+which one was used. create has no document to look at, so it always names the
+format ({}).
+
+{} prints a format's help, or one command's, topic's or
+operation's. {} prints the version and the formats.
+The contract is docs/contract.md: one JSON result on stdout; on failure one
+errors object on stderr and exit 1 (2 for a wrong command line).
+",
+            spell("docx", "read in.docx"),
+            spell("", "read in.docx"),
+            creators.join(", "),
+            spell("", "help <format> [<command>|<topic>|<op>]"),
+            spell("", "--version")
+        );
+        b
+    }
+}

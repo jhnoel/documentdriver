@@ -1,0 +1,6 @@
+usage: documentdriver pptx xml <deck.pptx> <address>
+
+Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
+it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
+object inside mc:AlternateContent prints the whole AlternateContent
+element. The output is XML, not JSON.

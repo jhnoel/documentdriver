@@ -1,0 +1,33 @@
+[package]
+name = "vsdx_ops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+casefold = { path = "../casefold" }
+cli = { path = "../cli" }
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ids = { path = "../ids" }
+linkurl = { path = "../linkurl" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+vsdx_doc = { path = "../vsdx_doc" }
+vsdx_edit = { path = "../vsdx_edit" }
+vsdx_emit = { path = "../vsdx_emit" }
+vsdx_formula = { path = "../vsdx_formula" }
+vsdx_inherit = { path = "../vsdx_inherit" }
+vsdx_path = { path = "../vsdx_path" }
+vsdx_place = { path = "../vsdx_place" }
+vsdx_sheet = { path = "../vsdx_sheet" }
+vsdx_text = { path = "../vsdx_text" }
+vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

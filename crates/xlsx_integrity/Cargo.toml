@@ -1,0 +1,18 @@
+[package]
+name = "xlsx_integrity"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_schema = { path = "../ooxml_schema" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+xlsx_formula = { path = "../xlsx_formula" }
+xlsx_model = { path = "../xlsx_model" }
+xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

@@ -65,12 +65,13 @@ A bundler that knows `new URL("…", import.meta.url)` (Vite, webpack 5)
 finds the file; otherwise say where it is:
 
 ```js
-const engine = new Engine({ wasm: "/assets/documentdriver.wasm" });
+const engine = new Engine({ wasm: "/assets/documentdriver.wasm", fonts: "/assets/fonts" });
 const doc = await docx.open(file, { engine }); // a File from an input
 ```
 
-It is about 11 MB compressed, and compiled once per engine: keep the
-engine. Each call then runs on the calling thread until it is done, tens
+It is about 3.5 MB compressed, and compiled once per engine: keep the
+engine. Drawing a Visio page loads its fonts, once, another 3.3 MB; nothing
+else needs them. Each call then runs on the calling thread until it is done, tens
 of milliseconds for a small document, and nothing can stop it: call it
 from a Web Worker to keep a page live. It has no file system and no
 network, so a plan cannot name a file but those you pass in `files`. That

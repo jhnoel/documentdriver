@@ -1,0 +1,15 @@
+arg vsdx
+arg create
+arg plan.json
+arg -o
+arg out.vsdx
+arg --seed
+arg 0
+arg --clock
+arg 2000-01-01T00:00:00Z
+in 0a93c296329f7f73b5af49609fca10436ed8b37fad35034dc4617684bb2b1e57 plan.json
+ops object.add
+exit 0
+stdout 31e39b5ed695457aef213474480503594d94cf728b33d8b245a0c551edb749e8
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out fa13efd8ddf89ed8c42a353e02e97c493114106e4bc22354291d94275692b9fc out.vsdx

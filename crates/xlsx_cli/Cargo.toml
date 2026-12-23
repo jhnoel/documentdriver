@@ -1,0 +1,20 @@
+[package]
+name = "xlsx_cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+plan = { path = "../plan" }
+soffice = { path = "../soffice" }
+xlsx_apply = { path = "../xlsx_apply" }
+xlsx_create = { path = "../xlsx_create" }
+xlsx_integrity = { path = "../xlsx_integrity" }
+xlsx_model = { path = "../xlsx_model" }
+xlsx_ops = { path = "../xlsx_ops" }
+xlsx_read = { path = "../xlsx_read" }
+
+[lints]
+workspace = true

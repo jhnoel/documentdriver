@@ -1,0 +1,205 @@
+use crate::*;
+use gostd::fmt::q;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::rc::Rc;
+
+/// Runs a parsed command. It writes the result to stdout and returns an
+/// error (an Error, Errors, or one write_errors classifies) when it fails,
+/// having written nothing to stdout.
+pub type Handler = Rc<dyn Fn(&Parsed, &mut dyn Write) -> gostd::Result<()>>;
+
+/// A hidden debug command: the arguments, stdout and stderr; the exit code.
+pub type DebugCommand = Rc<dyn Fn(&[String], &mut dyn Write, &mut dyn Write) -> i64>;
+
+/// One format of the program: its commands, help topics and version.
+#[derive(Clone, Default)]
+pub struct App {
+    /// The format's name ("docx").
+    pub tool: String,
+    /// The program's release.
+    pub version: String,
+    /// One line about the tool.
+    pub summary: String,
+    /// The commands, in help order.
+    pub commands: Vec<Command>,
+    /// Each command's handler.
+    pub handlers: BTreeMap<String, Handler>,
+    /// The extra `help <topic>` texts (ops, html, hazards), by name.
+    pub topics: BTreeMap<String, Rc<dyn Fn() -> String>>,
+    /// When set, answers names topics does not have (one operation's
+    /// reference).
+    pub topic: Option<Rc<dyn Fn(&str) -> Option<String>>>,
+    /// When set, runs the hidden debug command, whose output is outside the
+    /// contract.
+    pub debug: Option<DebugCommand>,
+}
+
+impl App {
+    /// Returns the named command, or None when the app has none.
+    pub(crate) fn command(&self, name: &str) -> Option<&Command> {
+        self.commands.iter().find(|c| c.name == name)
+    }
+
+    /// The top-level help.
+    pub fn usage(&self) -> String {
+        let mut b = format!(
+            "{}\n\nusage: {}\n\ncommands:\n",
+            self.summary,
+            spell(&self.tool, "<command> [arguments]")
+        );
+        for c in self.commands.iter().filter(|c| !c.hidden) {
+            b += &format!("  {:<8} {}\n", c.name, c.summary);
+        }
+        let topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
+        b += &format!(
+            "  {:<8} help [<command>{}]\n",
+            "help",
+            prefixed_bar(&topics)
+        );
+        b += &format!(
+            "\n{} prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n",
+            spell(&self.tool, "--version")
+        );
+        b
+    }
+
+    /// Answers `help [topic]`.
+    pub(crate) fn help(&self, topic: &str) -> Result<String, Error> {
+        if topic.is_empty() {
+            return Ok(self.usage());
+        }
+        if let Some(c) = self.command(topic) {
+            return Ok(c.help_text(&self.tool));
+        }
+        if let Some(f) = self.topics.get(topic) {
+            return Ok(f());
+        }
+        if let Some(text) = self.topic.as_ref().and_then(|f| f(topic)) {
+            return Ok(text);
+        }
+        Err(err!(CODE_USAGE, "", "no help for {}", q(topic))
+            .with_hint(format!("run `{}`", spell(&self.tool, "help"))))
+    }
+
+    /// Runs a format's command line: it parses it, runs the command and
+    /// returns the exit code. On failure stdout is empty and stderr holds
+    /// one errors object, which names the format.
+    pub fn run(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+        match self.answer(args) {
+            Ok(Answer::Text(s)) => write_text(stdout, stderr, &self.tool, &s),
+            Ok(Answer::Result(b)) => match stdout.write_all(&b) {
+                Ok(()) => EXIT_OK,
+                Err(e) => {
+                    let e = err!(
+                        CODE_IO,
+                        "",
+                        "write the result: {}",
+                        gostd::errors::io_text(&e)
+                    );
+                    write_errors(stderr, &self.tool, &e.into())
+                }
+            },
+            Ok(Answer::Debug(f)) => f(&args[1..], stdout, stderr),
+            Err(e) => write_errors(stderr, &self.tool, &e),
+        }
+    }
+
+    /// What `run` writes to stdout, or the failure.
+    fn answer(&self, args: &[String]) -> gostd::Result<Answer> {
+        let hint = format!("run `{}`", spell(&self.tool, "help"));
+        let Some(first) = args.first() else {
+            return Err(err!(CODE_USAGE, "", "no command").with_hint(hint).into());
+        };
+        match first.as_str() {
+            "-h" | "--help" => return Ok(Answer::Text(self.help("")?)),
+            "help" => {
+                return match args.len() {
+                    1 => Ok(Answer::Text(self.help("")?)),
+                    2 => Ok(Answer::Text(self.help(&args[1])?)),
+                    _ => Err(err!(CODE_USAGE, "", "help takes one topic").into()),
+                };
+            }
+            "debug" => {
+                if let Some(f) = &self.debug {
+                    return Ok(Answer::Debug(f.clone()));
+                }
+            }
+            _ => {}
+        }
+        let Some(c) = self.command(first) else {
+            return Err(err!(CODE_USAGE, "", "{} has no command {first}", self.tool)
+                .with_hint(hint)
+                .into());
+        };
+        let p = c
+            .parse(&self.tool, &args[1..])
+            .map_err(|e| self.naming(c, &e.into()))?;
+        if p.help {
+            return Ok(Answer::Text(self.help(&c.name)?));
+        }
+        // The result is buffered so that a failure leaves stdout empty.
+        let mut out = Vec::new();
+        let Some(handler) = self.handlers.get(&c.name) else {
+            return Err(err!(
+                CODE_INTERNAL,
+                "",
+                "{} has no handler for {}",
+                self.tool,
+                c.name
+            )
+            .into());
+        };
+        handler(&p, &mut out).map_err(|e| self.naming(c, &e))?;
+        Ok(Answer::Result(out))
+    }
+
+    /// Returns err with the command in front of the message of each entry
+    /// about the command line (usage): "xlsx read: unknown flag --view".
+    /// Which grammar applied is not plain from a command line that leaves
+    /// the format out.
+    fn naming(&self, c: &Command, err: &gostd::Error) -> gostd::Error {
+        let mut es = as_errors(err);
+        for e in es.iter_mut().filter(|e| e.code == CODE_USAGE) {
+            e.message = format!("{} {}: {}", self.tool, c.name, e.message);
+        }
+        es.into()
+    }
+}
+
+/// What a format's command line gives.
+enum Answer {
+    Text(String),
+    Result(Vec<u8>),
+    Debug(DebugCommand),
+}
+
+/// Formats names as a bar-separated help suffix, or empty when none.
+fn prefixed_bar(names: &[&str]) -> String {
+    if names.is_empty() {
+        return String::new();
+    }
+    format!("|{}|<op>", names.join("|"))
+}
+
+/// Writes a text answer (help, --version) and returns the exit code; format
+/// is the format it is about, or "".
+pub(crate) fn write_text(
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    format: &str,
+    s: &str,
+) -> i64 {
+    match stdout.write_all(s.as_bytes()) {
+        Ok(()) => EXIT_OK,
+        Err(e) => {
+            let e = err!(
+                CODE_IO,
+                "",
+                "write the help: {}",
+                gostd::errors::io_text(&e)
+            );
+            write_errors(stderr, format, &e.into())
+        }
+    }
+}

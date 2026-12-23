@@ -1,0 +1,23 @@
+[package]
+name = "xlsx_read"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+casefold = { path = "../casefold" }
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+xlsx_cellfmt = { path = "../xlsx_cellfmt" }
+xlsx_formula = { path = "../xlsx_formula" }
+xlsx_model = { path = "../xlsx_model" }
+xlsx_numfmt = { path = "../xlsx_numfmt" }
+xlsx_sheet = { path = "../xlsx_sheet" }
+xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

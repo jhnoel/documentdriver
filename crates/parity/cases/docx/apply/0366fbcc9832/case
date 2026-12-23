@@ -1,0 +1,12 @@
+arg docx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg in.docx
+arg plan.json
+in 9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902 in.docx
+in 946590e97dacb8527c81e06cfeecf1d618c90ffd77cf90e80a510d9ce0a673b2 plan.json
+ops bookmark.add
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr a48ec819c8ebb360f2ed52a1412285368849e0bf85c40a0be18ee5b269ee0ab4

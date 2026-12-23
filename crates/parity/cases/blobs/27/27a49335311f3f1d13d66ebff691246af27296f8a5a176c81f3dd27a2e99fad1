@@ -1,0 +1,1 @@
+{"ops":[{"op":"range.set_conditional_format","at":"Budget!J1:J10","rules":[{"type":"cell_is","operator":"greater_than","formulas":["=5"],"dxf":{"bold":true,"fill":"00FF00"}},{"type":"contains_text","text":"ab","dxf":{"color":"0000FF"}}]},{"op":"range.delete_conditional_format","at":"Budget!G1:G5"}]}

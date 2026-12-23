@@ -1,0 +1,10 @@
+arg xlsx
+arg diff
+arg in.xlsx
+arg in.xlsx
+in a3b8d024fb0876d45eee0c2cd3b60e692b68e016901aad3e3e8588620a437427 in.xlsx
+in 7e507f5ad5cecbafc87d686ccf116bfcc97a9450209aec7ec775bc43617c3038 plan.json
+ops cell.set
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 5cb18d645cb68cb0713ffd2212b98082d8ea50963fd711a015ed48e19514fbe0

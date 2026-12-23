@@ -1,0 +1,57 @@
+use gostd::Result;
+use xlsx_model::{AddressError, Ref};
+
+/// addressFlag parses the value of flag (--sheet or --range) with
+/// model.ParseRef, the grammar of read's addresses, and keeps it when ok
+/// accepts its kind. Any other value is a bad flag value: usage at the
+/// flag, exit 2 (contract section 2), with message msg and the grammar's
+/// reason as detail. A well-formed address the workbook lacks is left to
+/// the reader, which reports not_found.
+pub(crate) fn address_flag(
+    p: &cli::Parsed,
+    flag: &str,
+    msg: &str,
+    ok: impl Fn(&Ref) -> bool,
+) -> Result<Ref> {
+    let mut e = cli::err!(cli::CODE_USAGE, format!("--{flag}"), "{msg}");
+    match xlsx_model::parse_ref(p.get(flag)) {
+        Ok(r) if ok(&r) => return Ok(r),
+        Ok(_) => {}
+        Err(err) => {
+            if let Some(reason) = err.with_as(|a: &AddressError| a.reason.clone()) {
+                e.detail = reason;
+            }
+        }
+    }
+    Err(e.into())
+}
+
+/// sheetFlag checks --sheet for read, find and read --kind comments: the
+/// sheet name of a sheet:Name address, or "" when --sheet is absent. Any
+/// other value (a bare name, an empty value, a name, table or cell
+/// address) is usage at --sheet (addressFlag).
+pub(crate) fn sheet_flag(p: &cli::Parsed) -> Result<String> {
+    if !p.has("sheet") {
+        return Ok(String::new());
+    }
+    let msg = "--sheet takes a sheet address: sheet:Budget";
+    address_flag(p, "sheet", msg, |r| r.kind == xlsx_model::REF_SHEET).map(|r| r.sheet)
+}
+
+/// rangeFlag checks read's --range: any address of read --range's grammar
+/// (a sheet-qualified A1 range, name:, table:, table:T/column:C or
+/// sheet:), nil when --range is absent. A value outside the grammar
+/// (a bare sheet name, a $, an unqualified cell, an empty value) is usage
+/// at --range (addressFlag); whether the address resolves to one plain
+/// range of the workbook is the reader's to say.
+pub(crate) fn range_flag(p: &cli::Parsed) -> Result<()> {
+    if p.has("range") {
+        address_flag(
+            p,
+            "range",
+            "--range takes a range address: Budget!A1:D10",
+            |_| true,
+        )?;
+    }
+    Ok(())
+}

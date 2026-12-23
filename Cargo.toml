@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+
+# Every crate takes these (`[lints] workspace = true`).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Allowed because a crate keeps the names, the signatures and the shapes of
+# the Go package it stands for, which its reader has beside it.
+[workspace.lints.clippy]
+enum_variant_names = "allow"
+len_without_is_empty = "allow"
+new_ret_no_self = "allow"
+should_implement_trait = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+upper_case_acronyms = "allow"
+wrong_self_convention = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+overflow-checks = true
+
+# The WebAssembly program of the JavaScript SDK: small rather than fast
+# (docs/rust-sdk-wasm.md has the measurements).
+# tools/build-wasm.sh builds it.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

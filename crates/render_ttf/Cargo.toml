@@ -1,0 +1,13 @@
+[package]
+name = "render_ttf"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gostd = { path = "../gostd" }
+
+[dev-dependencies]
+render_fonts = { path = "../render_fonts" }
+
+[lints]
+workspace = true

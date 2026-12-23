@@ -1,0 +1,20 @@
+[package]
+name = "docx_view"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+docx_edit = { path = "../docx_edit" }
+docx_math = { path = "../docx_math" }
+docx_model = { path = "../docx_model" }
+docx_revise = { path = "../docx_revise" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+linkurl = { path = "../linkurl" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }
+
+[lints]
+workspace = true

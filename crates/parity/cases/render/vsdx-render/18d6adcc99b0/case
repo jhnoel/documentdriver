@@ -1,0 +1,16 @@
+arg vsdx
+arg render
+arg in.vsdx
+arg --page
+arg page0
+arg -o
+arg out.png
+arg --renderer
+arg svg
+arg --overlay
+arg ids,sites,glue
+in 7a1f89f3913ba90da89e6315c871ae53410e07510e47d49d7310d4b188886919 in.vsdx
+exit 0
+stdout aa841cd75170f5d541bcc1198c8b2776db9c97f7a9f6c1382a964a2394002de0
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out cac7c7656c14359731b6a2ca3e3638f5122363e994b32e1266198e6d53d0ec2b out.png

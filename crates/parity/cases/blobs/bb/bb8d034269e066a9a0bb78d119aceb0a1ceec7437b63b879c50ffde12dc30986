@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--changed","message":"xlsx apply: --changed is ids or full, not \"some\"","hint":"run `documentdriver xlsx help apply`"}]}

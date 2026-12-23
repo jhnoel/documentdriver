@@ -1,0 +1,23 @@
+use ooxml_tree::ScanNode;
+
+/// frame is an open element of a scan. Namespace bindings live in
+/// ooxml_tree::ScanStack, pushed and popped beside these frames by the visitor;
+/// the stack is the namespace resolution, these frames are the scan's
+/// own per-element state (see internal/xlsx/integrity/scan.go).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct Frame<'a> {
+    pub(crate) local: &'a str,
+    pub(crate) main: bool,
+    /// this element is inside a subtree the scan ignores
+    pub(crate) skipped: bool,
+    /// the default namespace in the element is a main one
+    pub(crate) default_main: bool,
+}
+
+/// isText reports whether n carries character data.
+pub(crate) fn is_text(n: ScanNode) -> bool {
+    matches!(
+        n.kind(),
+        ooxml_tree::Kind::TextNode | ooxml_tree::Kind::CDataNode
+    )
+}

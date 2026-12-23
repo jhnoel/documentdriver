@@ -1,0 +1,17 @@
+{
+  "format": "xlsx",
+  "base": "sha256:06d421ae4678b90233dc1e00debcd76a8c7950d3d8d5a175358d6bf90396824e",
+  "sheets": [
+    {
+      "id": "sheet:Sheet1",
+      "name": "Sheet1",
+      "state": "visible",
+      "dimension": "Sheet1!A1",
+      "tables": []
+    }
+  ],
+  "names": [],
+  "tables": [],
+  "properties": {},
+  "notes": []
+}

@@ -1,0 +1,13 @@
+arg apply
+arg in.xlsx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg nodir/out.xlsx
+in 28fda83870b61fb84e6d92d0970b30377ac7e6aef131c2eeb562e238f6f461eb in.xlsx
+in 50cb59ca33f8fbda2aa226de4afa0d2cd664c429e914fc9a38f394fbf2aa0f3a plan.json
+ops range.set_hyperlink
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 132ea05a54e495160ad3c78127d64f5439e85cf0dc97c2637f2302e9c085b78d

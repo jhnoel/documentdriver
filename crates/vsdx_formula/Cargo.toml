@@ -1,0 +1,13 @@
+[package]
+name = "vsdx_formula"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+vsdx_units = { path = "../vsdx_units" }
+
+[lints]
+workspace = true

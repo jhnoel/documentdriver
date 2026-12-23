@@ -1,0 +1,32 @@
+[package]
+name = "documentdriver"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docx_cli = { path = "../docx_cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree", optional = true }
+opc = { path = "../opc" }
+pptx_cli = { path = "../pptx_cli" }
+render_fonts = { path = "../render_fonts", optional = true }
+vsdx_cli = { path = "../vsdx_cli" }
+xlsx_cli = { path = "../xlsx_cli" }
+
+[features]
+# The program stops at any use of a recycled tree node.
+recycle-check = ["ooxml_tree/recycle-check"]
+# The program holds no fonts and reads them from /fonts when vsdx measures
+# or draws text. For the WebAssembly build alone.
+external-fonts = ["dep:render_fonts", "render_fonts/external"]
+
+[dev-dependencies]
+laws = { path = "../laws" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
+parity = { path = "../parity" }
+
+[lints]
+workspace = true

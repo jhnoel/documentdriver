@@ -1,0 +1,189 @@
+//! header.set, footer.set and their tracked deletion on a header or footer
+//! part two sections name (section.set_boundary splits a section so): the
+//! named section gets its own copy, and the other's story stays as it is.
+use crate::laws_test::*;
+use laws::TempDir;
+
+const RELS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+/// FOOT is a footer with stored paragraph ids, a link and a bookmark;
+/// LATE another author's insertion.
+const FOOT: &str = r#"<w:p w14:paraId="1B000001"><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink r:id="rId1"><w:r><w:t>the site</w:t></w:r></w:hyperlink></w:p><w:p w14:paraId="1B000002"><w:bookmarkStart w:id="7" w:name="foot"/><w:r><w:t>Foot two</w:t></w:r><w:bookmarkEnd w:id="7"/>"#;
+const LATE: &str = r#"<w:ins w:id="40" w:author="Bea" w:date="2020-01-01T00:00:00Z"><w:r><w:t xml:space="preserve"> late</w:t></w:r></w:ins>"#;
+
+/// shared_footer_doc writes a document of two sections that both name
+/// word/footer1.xml, its content foot, and returns its path.
+fn shared_footer_doc(foot: &str) -> (TempDir, String) {
+    let sect = r#"<w:sectPr><w:footerReference w:type="default" r:id="rId1"/></w:sectPr>"#;
+    let ns = format!(
+        r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="{RELS}" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14""#
+    );
+    let rels = |inner: String| {
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{inner}</Relationships>"#
+        )
+    };
+    let members = [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#.to_string()),
+        ("_rels/.rels", rels(format!(r#"<Relationship Id="rId1" Type="{RELS}/officeDocument" Target="word/document.xml"/>"#))),
+        ("word/_rels/document.xml.rels", rels(format!(r#"<Relationship Id="rId1" Type="{RELS}/footer" Target="footer1.xml"/>"#))),
+        ("word/_rels/footer1.xml.rels", rels(format!(r#"<Relationship Id="rId1" Type="{RELS}/hyperlink" Target="https://example.com/" TargetMode="External"/>"#))),
+        ("word/document.xml", format!(r#"<w:document {ns}><w:body><w:p w14:paraId="0A000001"><w:pPr>{sect}</w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:p w14:paraId="0A000002"><w:r><w:t>Two</w:t></w:r></w:p>{sect}</w:body></w:document>"#)),
+        ("word/footer1.xml", format!("<w:ftr {ns}>{foot}</w:ftr>")),
+    ]
+    .map(|(name, body)| opc::ZipMember { name: name.into(), body });
+    let dir = TempDir::new();
+    let path = dir.file("doc.docx");
+    std::fs::write(&path, opc::build_zip(&members).unwrap()).unwrap();
+    (dir, path)
+}
+
+/// part is part name of the document at path, "" when it has none.
+fn part(path: &str, name: &str) -> String {
+    let b = laws::parts(path).unwrap().remove(name);
+    String::from_utf8(b.unwrap_or_default()).unwrap()
+}
+
+/// texts are the texts of the paragraphs of a footer that have any.
+fn texts(path: &str, name: &str) -> Vec<String> {
+    let doc = ooxml_tree::parse(part(path, name).as_bytes()).unwrap();
+    docx_model::XML { doc }
+        .all_paragraphs()
+        .into_iter()
+        .map(|p| docx_model::paragraph_text(p, docx_model::View::Current).to_string())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+#[test]
+fn a_shared_story_is_copied() {
+    let plain = format!("{FOOT}</w:p>");
+    let late = format!("{FOOT}{LATE}</w:p>");
+    let link = r#"<p>See <a href=\"https://example.com/\">"#;
+    for (name, foot, mode, op, want) in [
+        (
+            "set first",
+            &late,
+            laws::DIRECT,
+            r#""footer.set","at":"section:1","html":"<p>Own</p>""#.to_string(),
+            &["Own"][..],
+        ),
+        (
+            "set last",
+            &late,
+            laws::DIRECT,
+            r#""footer.set","at":"section:final","html":"<p>Own</p>""#.into(),
+            &["Own"],
+        ),
+        (
+            "tracked set",
+            &late,
+            laws::TRACK,
+            format!(
+                r#""footer.set","at":"section:final","html":"{link}the site</a></p><p>Foot 2 late</p>""#
+            ),
+            &["See the site", "Foot 2 late"],
+        ),
+        (
+            "paired set",
+            &plain,
+            laws::TRACK,
+            format!(
+                r#""footer.set","at":"section:final","html":"{link}our site</a></p><p>Foot two</p>""#
+            ),
+            &["See our site", "Foot two"],
+        ),
+        (
+            "tracked delete",
+            &late,
+            laws::TRACK,
+            r#""footer.delete","at":"section:1""#.into(),
+            &[],
+        ),
+    ] {
+        let (dir, input) = shared_footer_doc(foot);
+        let out = dir.file("out.docx");
+        run_plan(&input, &out, mode, &format!(r#"[{{"op":{op}}}]"#))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(
+            part(&out, "/word/footer1.xml"),
+            part(&input, "/word/footer1.xml"),
+            "{name}: the other section's footer"
+        );
+        assert_eq!(texts(&out, "/word/footer2.xml"), want, "{name}");
+        let main = part(&out, "/word/document.xml");
+        assert_eq!(main.matches(r#"r:id="rId1""#).count(), 1, "{name}: {main}");
+        let own = part(&out, "/word/footer2.xml");
+        for id in [r#""1B00000"#, r#"w:id="40""#, "w:bookmark"] {
+            assert!(!own.contains(id), "{name}: the copy keeps {id}: {own}");
+        }
+        assert!(
+            !own.contains("w:hyperlink")
+                || part(&out, "/word/_rels/footer2.xml.rels").contains("https://example.com/"),
+            "{name}: the copy's link has no relationship"
+        );
+    }
+}
+
+#[test]
+fn rejecting_gives_both_sections_their_story_back() {
+    let (dir, input) = shared_footer_doc(&format!("{FOOT}</w:p>"));
+    let out = dir.file("out.docx");
+    run_plan(
+        &input,
+        &out,
+        laws::TRACK,
+        r#"[{"op":"footer.set","at":"section:final","html":"<p>Own</p>"}]"#,
+    )
+    .unwrap();
+    run_plan(
+        &out,
+        &out,
+        laws::DIRECT,
+        r#"[{"op":"revision.reject","all":true}]"#,
+    )
+    .unwrap();
+    for name in ["/word/footer1.xml", "/word/footer2.xml"] {
+        assert_eq!(texts(&out, name), ["See the site", "Foot two"], "{name}");
+    }
+}
+
+#[test]
+fn a_shared_story_left_as_it_is_stays_shared() {
+    let plain = format!("{FOOT}</w:p>");
+    let same = r#""footer.set","at":"section:final","html":"<p>See <a href='https://example.com/'>the site</a></p><p>Foot two</p>""#;
+    for (foot, mode, op, except) in [
+        (&*plain, laws::DIRECT, same, ""),
+        (&*plain, laws::TRACK, same, ""),
+        (
+            "<w:p/>",
+            laws::TRACK,
+            r#""footer.delete","at":"section:1""#,
+            "",
+        ),
+        (
+            &*plain,
+            laws::DIRECT,
+            r#""footer.delete","at":"section:final""#,
+            "/word/document.xml",
+        ),
+    ] {
+        let (dir, input) = shared_footer_doc(foot);
+        let out = dir.file("out.docx");
+        run_plan(&input, &out, mode, &format!(r#"[{{"op":{op}}}]"#)).unwrap();
+        laws::same_parts(&input, &out, except).unwrap_or_else(|e| panic!("{mode} {op}: {e}"));
+    }
+}
+
+/// The copy made for a section the same plan split off goes with the split.
+#[test]
+fn a_copy_made_and_dropped_in_one_plan() {
+    let (dir, input) = shared_footer_doc(&format!("{FOOT}</w:p>"));
+    let out = dir.file("out.docx");
+    let split = r#"{"op":"section.set_boundary","at":"0A000002"},{"op":"footer.set","at":"section:0A000002","html":"<p>Own</p>"}"#;
+    run_plan(&input, &out, laws::DIRECT, &format!("[{split}]")).unwrap();
+    assert_eq!(texts(&out, "/word/footer2.xml"), ["Own"]);
+    let undo = r#"{"op":"section.set_boundary","at":"0A000002","remove":true}"#;
+    run_plan(&input, &out, laws::DIRECT, &format!("[{split},{undo}]")).unwrap();
+    laws::same_parts(&input, &out, "/word/document.xml").unwrap();
+}

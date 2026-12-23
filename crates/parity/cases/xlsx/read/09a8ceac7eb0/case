@@ -1,0 +1,13 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --limit
+arg 50
+arg --sheet
+arg sheet:Gone
+arg --detail
+arg styles
+in a519fdb260749b12966d031209f49531a7e237d54a55b65a83b97ab5b866ae04 in.xlsx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 2dabbe717d38fdc7d440d44ba1a534e30e4dc8dbe94f5110204eea04815dae89

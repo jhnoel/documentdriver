@@ -1,0 +1,23 @@
+[package]
+name = "docx_cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docs = { path = "../docs" }
+docx_apply = { path = "../docx_apply" }
+docx_create = { path = "../docx_create" }
+docx_integrity = { path = "../docx_integrity" }
+docx_math = { path = "../docx_math" }
+docx_model = { path = "../docx_model" }
+docx_ops = { path = "../docx_ops" }
+docx_read = { path = "../docx_read" }
+docx_view = { path = "../docx_view" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+
+[lints]
+workspace = true

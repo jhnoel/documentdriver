@@ -1,0 +1,7 @@
+arg docx
+arg help
+arg -h
+arg --bogus
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 3a9bec06c99fdac3184ad3937a35065c3b864924b843c8e02a6b831198e2c47f

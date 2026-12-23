@@ -1,0 +1,26 @@
+[package]
+name = "xlsx_edit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+casefold = { path = "../casefold" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_schema = { path = "../ooxml_schema" }
+ooxml_splice = { path = "../ooxml_splice" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+xlsx_cellfmt = { path = "../xlsx_cellfmt" }
+xlsx_formula = { path = "../xlsx_formula" }
+xlsx_model = { path = "../xlsx_model" }
+xlsx_numfmt = { path = "../xlsx_numfmt" }
+xlsx_sheet = { path = "../xlsx_sheet" }
+xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

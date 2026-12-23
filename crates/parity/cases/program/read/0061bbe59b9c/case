@@ -1,0 +1,8 @@
+arg read
+arg in.pptx
+in fcab7fcc2b4cffd9bb45003bfc2e468a04ef6f77ca8200a7341f027631584d25 in.pptx
+in 5fe3fd035fcea74080575f683a36d7369c2c805af6fbd12a5f2c2628af6312c4 plan.json
+ops object.delete
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 6efc3bd1525d5daf90e4dc7a2031254e723e08abe8cbecab48f6bb2baa582281

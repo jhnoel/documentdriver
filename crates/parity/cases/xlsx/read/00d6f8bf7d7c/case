@@ -1,0 +1,10 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --scale
+in 0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58 in.xlsx
+in 7e507f5ad5cecbafc87d686ccf116bfcc97a9450209aec7ec775bc43617c3038 plan.json
+ops cell.set
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr aa697d62c245033e89cfffd817e9b7e5ee1be6f24de6db2ebeef65f386dc18d6

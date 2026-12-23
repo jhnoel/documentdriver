@@ -1,0 +1,7 @@
+arg xlsx
+arg -h
+arg -h
+arg --bogus
+exit 0
+stdout 2cac1b93853f8bbaa0708164ed44d2c3939118a9d2392c7f4987c3299210ad9d
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

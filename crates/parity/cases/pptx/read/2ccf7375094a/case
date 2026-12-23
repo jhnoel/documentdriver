@@ -1,0 +1,9 @@
+arg pptx
+arg read
+arg in.pptx
+arg --format
+arg svg
+in f44142a5b6a63b70109dc538f3016866cf5351f24fb4989d288f3a989eed52d8 in.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 52b4b8b081afafe57913bcab59d476c9fd4b5e88823247694ea8b1fb4a5bb769

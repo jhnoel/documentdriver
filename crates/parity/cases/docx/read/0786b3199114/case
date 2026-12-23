@@ -1,0 +1,10 @@
+arg docx
+arg read
+arg in.docx
+arg --kind
+arg bookmarks
+arg --pretty
+in c6b03fefff2f7c7262a91c1b7dcfb681ef7f106e74df04afd65a0d7ee29e4240 in.docx
+exit 0
+stdout bb1435cdc6dbaae0f3e785853cc45f73205e0f7bb76db994d7b312976a7a253a
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

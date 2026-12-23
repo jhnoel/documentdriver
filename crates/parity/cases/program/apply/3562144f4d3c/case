@@ -1,0 +1,13 @@
+arg apply
+arg in.docx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg nodir/out.docx
+in bf7da18f58760bb79fa38f7e0fcb2c85adfe5999ab1c2b82f0d3742e811331bf in.docx
+in c511ee5fc56bdba44a838301d9962aad6939e2e4b136bf642272092b3d78a90f plan.json
+ops paragraph.format
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 000f64e4f8fd6ac031a315f5639e2a8c0e01b9e15d89c6f8fc9011f4359c48a2

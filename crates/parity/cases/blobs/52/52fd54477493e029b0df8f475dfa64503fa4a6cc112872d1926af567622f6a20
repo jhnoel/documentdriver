@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"unreadable_target","path":"ops[0]","message":"the document's properties cannot be read, so document.set_properties cannot set them","detail":"the package relationship to the core properties names docProps/core.xml, which is not in the package"}]}

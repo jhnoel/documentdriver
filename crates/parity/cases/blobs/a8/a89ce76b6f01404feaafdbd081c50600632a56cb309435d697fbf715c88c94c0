@@ -1,0 +1,21 @@
+usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+
+Applies a plan (a JSON file, or - for stdin) to the deck and prints the
+edit result: base and new_base (the deck's hash before and after), the
+addresses given to aliases, every changed object as documentdriver pptx read shows it,
+deleted addresses, the hazards on the slides after the plan (new marks
+those the plan introduced) and the parts touched. Without -o the deck is
+replaced in place, atomically; --dry-run prints the result and writes
+nothing. A plan that fails changes no file.
+
+plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
+optional plan fields: base (the hash documentdriver pptx read shows: the plan is refused
+if the deck has changed), units (pt, the default, or emu).
+
+`documentdriver pptx help ops` lists the operations; `documentdriver pptx help <op>` gives one.
+
+flags:
+  --dry-run                    do everything except write
+  -o <file>                    write to this file (-o)
+  --changed ids|full           show changed objects as addresses only, or in full (default)
+  --pretty                     indent the JSON

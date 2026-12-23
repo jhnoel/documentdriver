@@ -1,0 +1,28 @@
+[package]
+name = "docx_ops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+casefold = { path = "../casefold" }
+cli = { path = "../cli" }
+docx_build = { path = "../docx_build" }
+docx_edit = { path = "../docx_edit" }
+docx_html = { path = "../docx_html" }
+docx_math = { path = "../docx_math" }
+docx_model = { path = "../docx_model" }
+docx_revise = { path = "../docx_revise" }
+docx_span = { path = "../docx_span" }
+docx_view = { path = "../docx_view" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+
+[lints]
+workspace = true

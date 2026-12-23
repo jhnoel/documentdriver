@@ -1,0 +1,1 @@
+{"author":"Ann","base":"sha256:1f2314452ece224f6d955160e05f6f2006e11bd9cca06c16bbf0c5fb2af9911b","change_mode":"direct","ops":[{"at":"39670EF1","clear":[],"op":"text.format","select":"One","style":"LawStrong"},{"at":"0000000A","clear":[],"op":"text.format","select":"x","style":"MissingLawStyle"},{"at":"05209637","clear":[],"op":"text.format","select":"Two","style":"LawStrong"}]}

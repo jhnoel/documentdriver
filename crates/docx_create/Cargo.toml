@@ -1,0 +1,26 @@
+[package]
+name = "docx_create"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docx_build = { path = "../docx_build" }
+docx_edit = { path = "../docx_edit" }
+docx_html = { path = "../docx_html" }
+docx_integrity = { path = "../docx_integrity" }
+docx_math = { path = "../docx_math" }
+docx_model = { path = "../docx_model" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+
+[dev-dependencies]
+docx_read = { path = "../docx_read" }
+laws = { path = "../laws" }
+
+[lints]
+workspace = true

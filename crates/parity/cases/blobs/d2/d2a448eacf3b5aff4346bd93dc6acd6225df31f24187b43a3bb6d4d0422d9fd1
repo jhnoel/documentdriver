@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"invalid_operation","path":"ops[0].at","message":"\"slide1/s3/row:0\": rows count from 1, with no leading zero, such as slide3/s17/row:2"}]}

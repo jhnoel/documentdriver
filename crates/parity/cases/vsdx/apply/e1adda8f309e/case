@@ -1,0 +1,13 @@
+arg vsdx
+arg apply
+arg in.vsdx
+arg -
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --out=out.vsdx
+in 34dc069454aa1b84762858288cf50f1aecc12cd0bba654715d2e14b7cc523f37 in.vsdx
+stdin fde0f9aa43a035231e0fbe9483edc0bf74350536bb51662a75482a569b982303
+ops object.set
+exit 0
+stdout db85664a0f8de9ec46aba33a173dd87779123b0bbf656b273894a2a48ca75af9
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

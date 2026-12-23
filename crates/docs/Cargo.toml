@@ -1,0 +1,11 @@
+[package]
+name = "docs"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+
+[lints]
+workspace = true

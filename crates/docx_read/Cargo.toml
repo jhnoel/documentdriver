@@ -1,0 +1,18 @@
+[package]
+name = "docx_read"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+casefold = { path = "../casefold" }
+cli = { path = "../cli" }
+docx_model = { path = "../docx_model" }
+docx_view = { path = "../docx_view" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
+
+[lints]
+workspace = true

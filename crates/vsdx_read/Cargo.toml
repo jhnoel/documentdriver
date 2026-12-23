@@ -1,0 +1,23 @@
+[package]
+name = "vsdx_read"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+casefold = { path = "../casefold" }
+cli = { path = "../cli" }
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+render = { path = "../render" }
+vsdx_doc = { path = "../vsdx_doc" }
+vsdx_inherit = { path = "../vsdx_inherit" }
+vsdx_model = { path = "../vsdx_model" }
+vsdx_view = { path = "../vsdx_view" }
+vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

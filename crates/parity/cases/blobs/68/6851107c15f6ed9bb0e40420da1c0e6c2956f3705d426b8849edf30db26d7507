@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--pretty","message":"xlsx find: --pretty takes no value","hint":"run `documentdriver xlsx help find`"}]}

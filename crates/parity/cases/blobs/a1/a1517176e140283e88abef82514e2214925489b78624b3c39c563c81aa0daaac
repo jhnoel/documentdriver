@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"the sheet's filter at Filtered!A1:B4 has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)","detail":"auto_filter Filtered!A1:B4"}]}

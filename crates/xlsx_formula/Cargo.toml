@@ -1,0 +1,12 @@
+[package]
+name = "xlsx_formula"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+casefold = { path = "../casefold" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+
+[lints]
+workspace = true

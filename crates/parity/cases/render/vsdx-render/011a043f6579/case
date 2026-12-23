@@ -1,0 +1,14 @@
+arg vsdx
+arg render
+arg in.vsdx
+arg --page
+arg page0
+arg --scale
+arg 1
+arg -o
+arg out.png
+in 05d363b33e0b959a5473d96ae3a1d479332f7a3242bca4cd6c22011428d55378 in.vsdx
+exit 0
+stdout da999dffd39fb6815ebe02fe61fbf39743e015555ce4e8f07a019f15ffae6915
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 133003c1417f55946b8b3f7154a6457b8514cc403c7ec896a358b68922887030 out.png

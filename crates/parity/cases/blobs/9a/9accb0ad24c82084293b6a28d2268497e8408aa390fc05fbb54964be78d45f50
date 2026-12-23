@@ -1,0 +1,1 @@
+{"base":"sha256:c18e01f3e1f4781c50ec608c3b99623e35aeac81267715a0104cdb927883c935","author":"Ann","change_mode":"track","ops":[{"op":"footer.set","at":"section:1","kind":"default","html":"\u003cp\u003ea\u003c/p\u003e\u003ctable\u003e\u003ctr\u003e\u003ctd\u003e\u003cp\u003ex\u003c/p\u003e\u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e"}]}

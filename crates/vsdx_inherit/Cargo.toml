@@ -1,0 +1,17 @@
+[package]
+name = "vsdx_inherit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree" }
+vsdx_doc = { path = "../vsdx_doc" }
+vsdx_sheet = { path = "../vsdx_sheet" }
+vsdx_theme = { path = "../vsdx_theme" }
+vsdx_units = { path = "../vsdx_units" }
+vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

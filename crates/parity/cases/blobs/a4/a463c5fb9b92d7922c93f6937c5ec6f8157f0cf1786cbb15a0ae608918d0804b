@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","path":"--renderer","message":"vsdx render: --renderer is auto or libreoffice or svg, not \"2020-13-01T00:00:00Z\"","hint":"run `documentdriver vsdx help render`"}]}

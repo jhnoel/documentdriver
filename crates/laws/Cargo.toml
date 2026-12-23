@@ -1,0 +1,13 @@
+[package]
+name = "laws"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+
+[lints]
+workspace = true

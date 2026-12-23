@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"invalid_operation","path":"ops[0].value","message":"value holds the character U+0000 at byte 1, which a document cannot store (XML has no such character)","span":{"line":1,"column":57,"end_line":1,"end_column":66}}]}

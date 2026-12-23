@@ -1,0 +1,10 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg a
+arg b
+arg --changed=ids
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr a2f6cc4625dc1173a63b344ef43cf3584b92ef8152e2b833b456e79e09bab4cb

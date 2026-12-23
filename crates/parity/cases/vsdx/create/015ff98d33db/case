@@ -1,0 +1,10 @@
+arg vsdx
+arg create
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg out.vsdx
+exit 0
+stdout e9a8118158bc50d391d7bc27d38d61c005310c7c44c1aaeeb9a4d1c486906b5c
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 625399d8d3a4cd0c2149e665b91aa03fa00179ef405863fe0be8bcf07da67a3a out.vsdx

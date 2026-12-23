@@ -1,0 +1,93 @@
+use crate::*;
+use ooxml_tree::Node;
+
+impl Workspace {
+    /// DeletePage deletes a page: its pages.xml entry, its part, the part's
+    /// Override and the pages relationship that points at it. It refuses a
+    /// page another page uses as BackPage, and the last foreground page.
+    /// Chunk PGD.
+    pub fn delete_page(&self, page: &str) -> std::result::Result<(), gostd::Error> {
+        let a = want_page(page)?;
+        if self.pages_part.is_empty() {
+            return Err(not_found_at(page));
+        }
+        let root = self.pages_root_(page)?;
+        let Some(target) = find_page_elem(root, a.container, a.page_dup) else {
+            return Err(not_found_at(page));
+        };
+        let background = |p: Node| {
+            p.attr("Background")
+                .and_then(|v| vsdx_vsd::bool(&v))
+                .unwrap_or(false)
+        };
+        let mut foreground_others = 0;
+        let mut counts: std::collections::BTreeMap<u32, i64> = std::collections::BTreeMap::new();
+        for p in root.elements_seq() {
+            if !is_elem(p, vsdx_vsd::ELEM_PAGE) {
+                continue;
+            }
+            let Some(pid) = shape_id(p) else { continue };
+            let count = counts.entry(pid).or_insert(0);
+            *count += 1;
+            if p == target {
+                continue;
+            }
+            let back = p
+                .attr("BackPage")
+                .and_then(|bp| gostd::strconv::parse_uint(&bp, 10, 32).ok());
+            if back == Some(u64::from(a.container)) {
+                let user = vsdx_vsd::page_id(pid, *count);
+                return Err(gostd::errorf!(
+                    "vsdx edit: {page} is the background of {user}; delete {user} first"
+                ));
+            }
+            if !background(p) {
+                foreground_others += 1;
+            }
+        }
+        if !background(target) && foreground_others == 0 {
+            return Err(gostd::errorf!(
+                "vsdx edit: {page} is the last foreground page"
+            ));
+        }
+        let rel_id = child(target, vsdx_vsd::ELEM_REL)
+            .and_then(|rel| rel.attr_ns(vsdx_vsd::NS_REL, "id"))
+            .unwrap_or_default();
+        let mut part_name = String::new();
+        let mut rels = None;
+        if !rel_id.is_empty() {
+            let r = self
+                .pkg
+                .rels(&self.pages_part)
+                .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: pages relationships: {e}"))?;
+            if let Some(rel) = r.get(&rel_id) {
+                part_name = r.target_part(&rel).unwrap_or_default();
+            }
+            rels = Some(r);
+        }
+        self.core
+            .delete(&self.pages_part, target)
+            .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: delete {page}: {e}"))?;
+        if let Some(rels) = rels {
+            self.core.declare_part(&rels.name());
+            rels.remove(&rel_id);
+        }
+        if !part_name.is_empty() && self.pkg.has(&part_name) {
+            self.core.declare_part(&part_name);
+            self.core.declare_part(opc::CONTENT_TYPES_NAME);
+            if let Err(e) = self.pkg.delete_part(&part_name)
+                && !e.is(&opc::err_no_part())
+            {
+                return Err(gostd::errorf!(wrap e; "vsdx edit: delete part {part_name}: {e}"));
+            }
+        }
+        let mut pages = self.doc.pages.borrow_mut();
+        if let Some(i) = page_entry_index(&pages, &a) {
+            pages.remove(i);
+        }
+        if !part_name.is_empty() {
+            self.drop_index(&part_name);
+        }
+        Ok(())
+    }
+}

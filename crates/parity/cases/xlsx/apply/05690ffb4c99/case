@@ -1,0 +1,12 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg in.xlsx
+arg plan.json
+in 0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58 in.xlsx
+in 20dab18d8880875af68a139abe060a29dab76ef18561c591b00c4e4a89db4a3f plan.json
+ops range.delete_hyperlink
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 1ad577b7fa4f81b08bf3a8569e6be349ba80442095bd74d8b73a4a5baaad787d

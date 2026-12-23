@@ -1,0 +1,9 @@
+arg docx
+arg find
+arg in.docx
+arg E
+arg --ignore-case
+in a43098bea3a1f4916d2962c344316befc7002770d9c5b943b8c4926cd751df2a in.docx
+exit 0
+stdout 2b7ca1cab3151ac6077a5fb55a09b97d937a7d6fde4297e9c3f09cb5f21ac793
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

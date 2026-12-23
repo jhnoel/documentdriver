@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EngineFailure } from "./errors.js";
+import { loadFonts } from "./fonts.js";
 import { nativeBackend } from "./native.js";
 import { VERSION } from "./version.js";
 export { platformSha256 as sha256 } from "./sha256.js";
@@ -55,7 +56,7 @@ export const handles = undefined;
 /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
 export function createBackend(options) {
   const binary = options.wasm ? undefined : (options.binary ?? findBinary());
-  if (!binary) return wasmBackend(() => compile(options.wasm));
+  if (!binary) return wasmBackend(() => compile(options.wasm), () => loadFonts(options.fonts, readAsset));
   return nativeBackend(binary, {
     inherit: options.inherit ?? ["PATH", "DD_SOFFICE", "PPTX_SOFFICE", "HOME"],
     env: options.env ?? {},
@@ -96,12 +97,19 @@ async function compile(source) {
     })).default;
   }
   if (source instanceof WebAssembly.Module) return source;
-  if (typeof source === "string" && /^(https?|file):/i.test(source)) source = new URL(source);
-  if (typeof source === "string" || (source instanceof URL && source.protocol === "file:")) source = await fs.readFile(source);
-  else if (source instanceof URL) source = await fetch(source);
-  if (source instanceof Response) {
-    if (!source.ok) throw new TypeError(`${source.url}: HTTP status ${source.status}`);
-    source = await source.arrayBuffer();
-  }
+  if (typeof source === "string" || source instanceof URL) source = await readAsset(source);
+  if (source instanceof Response) source = await body(source);
   return WebAssembly.compile(source);
+}
+
+/** The bytes at a path or a URL. @param {string | URL} from @returns {Promise<Uint8Array>} */
+async function readAsset(from) {
+  if (typeof from === "string" && /^(https?|file):/i.test(from)) from = new URL(from);
+  return from instanceof URL && from.protocol !== "file:" ? body(await fetch(from)) : readFile(from);
+}
+
+/** The bytes of an answer, which must be a good one. @param {Response} response */
+async function body(response) {
+  if (!response.ok) throw new TypeError(`${response.url}: HTTP status ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
 }

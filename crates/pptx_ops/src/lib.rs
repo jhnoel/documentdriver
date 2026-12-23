@@ -1,0 +1,50 @@
+//! Package ops applies plans: ordered operations run against an in-memory
+//! working copy, all or nothing. Each plan returns the changed objects, the
+//! hazards (stale-connector, dangling-glue, group-frame, inset-overflow) and the parts touched.
+//! Hazards are reported, never fixed.
+#![forbid(unsafe_code)]
+
+mod copies;
+mod debug;
+mod document_properties;
+mod group;
+mod image_file;
+mod object;
+mod pathspec;
+mod picture;
+mod plan_;
+mod refusal;
+mod set;
+mod slide;
+mod slide_add;
+mod slide_duplicate;
+mod slide_notes;
+mod table;
+mod table_lines;
+mod table_shape;
+mod text;
+mod text_timing;
+mod tx;
+mod validate;
+
+pub use copies::*;
+pub use debug::*;
+pub use document_properties::*;
+pub use group::*;
+pub(crate) use image_file::*;
+pub use object::*;
+pub use pathspec::*;
+pub(crate) use picture::*;
+pub use plan_::*;
+pub(crate) use refusal::*;
+pub use set::*;
+pub use slide::*;
+pub use slide_add::*;
+pub use slide_duplicate::*;
+pub use slide_notes::*;
+pub use table::*;
+pub(crate) use table_lines::*;
+pub use table_shape::*;
+pub use text::*;
+pub use tx::*;
+pub(crate) use validate::*;
