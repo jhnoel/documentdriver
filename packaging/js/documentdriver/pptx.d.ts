@@ -27,6 +27,21 @@ export class Document extends Base {
   readSvg(options?: ReadOptions): Promise<string>;
 
   /**
+   * List the shapes, table cells and speaker notes whose text contains the query.
+   *
+   * Returns {"base", "matches", "notes"}: one entry per text that contains the
+   * query, as {"at", "text"}. text.replace at that address takes the query,
+   * spelled as text shows it, as select:
+   *   `find()` deck.pptx "Q3 plan"
+   *   {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
+   * A match with not_replaceable is one text.replace refuses, and why: it touches
+   * a field, an equation, a line_break, a paragraph_break or alternate_content, or
+   * is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
+   * cut search has truncated.after, the last match returned.
+   */
+  find(query: string, options?: FindOptions): Promise<Result>;
+
+  /**
    * Apply a plan of operations, all or nothing.
    *
    * The result's document is a new one; this one never changes.
@@ -176,6 +191,15 @@ export interface ReadOptions extends CallOptions {
   region?: readonly [x: number, y: number, w: number, h: number];
   /** units of lengths (default pt) */
   units?: "pt" | "emu";
+}
+
+export interface FindOptions extends CallOptions {
+  /** match letters of either case (simple Unicode case folding) */
+  ignoreCase?: boolean;
+  /** search one slide (default every slide, in presentation order) */
+  slide?: string;
+  /** at most n matches (default 10000; 0 is no limit) */
+  limit?: number;
 }
 
 export interface ApplyOptions extends CallOptions {

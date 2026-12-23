@@ -855,6 +855,28 @@ options:
 
 The same as read, as SVG text. See help("read").
 ` },
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["slide", "slide", "string"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, slide?, limit? })
+
+List the shapes, table cells and speaker notes whose text contains the query.
+
+Returns {"base", "matches", "notes"}: one entry per text that contains the
+query, as {"at", "text"}. text.replace at that address takes the query,
+spelled as text shows it, as select:
+  \`find()\` deck.pptx "Q3 plan"
+  {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a field, an equation, a line_break, a paragraph_break or alternate_content, or
+is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
+cut search has truncated.after, the last match returned.
+
+options:
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  slide: string - search one slide (default every slide, in presentation
+      order)
+  limit: number - at most n matches (default 10000; 0 is no limit)
+` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
 
@@ -1036,6 +1058,7 @@ throws an EngineError with code, path and message.
 Methods, each giving a promise:
   doc.read({ slide?, detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
   doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.find(query, { ignoreCase?, slide?, limit? }) - List the shapes, table cells and speaker notes whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   pptx.create(plan?, { size?, accents?, fonts? }) - Make a new deck, optionally with a plan applied

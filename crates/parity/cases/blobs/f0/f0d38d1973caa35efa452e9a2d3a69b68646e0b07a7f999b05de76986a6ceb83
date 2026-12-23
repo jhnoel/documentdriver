@@ -5,7 +5,7 @@ usage: documentdriver [<format>] <command> [arguments]
 
 formats and their commands:
   docx  read find apply diff validate xml create
-  pptx  read apply create xml render
+  pptx  read find apply create xml render
   xlsx  read find apply create
   vsdx  read find xml media apply create render
 

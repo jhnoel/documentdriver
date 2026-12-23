@@ -120,6 +120,17 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "units": {"value": "pt|emu", "enum": ("pt", "emu"), "hidden": False, "required": False},
             },
         },
+        "find": {
+            "args": ("deck.pptx", "query"),
+            "optional": (),
+            "json": True,
+            "no_document": False,
+            "flags": {
+                "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
+                "slide": {"value": "slideN", "enum": (), "hidden": False, "required": False},
+                "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
+            },
+        },
         "apply": {
             "args": ("deck.pptx", "plan.json|-"),
             "optional": (),
