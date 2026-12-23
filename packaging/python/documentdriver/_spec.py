@@ -277,7 +277,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "view": {"value": "view", "enum": ("cells", "values", "formulas"), "hidden": False, "required": False},
                 "group": {"value": "", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "kind": {"value": "kind", "enum": ("workbook", "names", "tables", "styles", "comments"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("workbook", "comments"), "hidden": False, "required": False},
                 "detail": {"value": "detail", "enum": ("styles",), "hidden": False, "required": False},
             },
         },

@@ -460,6 +460,42 @@ class CommandTest(ScratchTest):
             documentdriver.run("docx", ["help", "text.set"])
         self.assertIn("`documentdriver docx help ops`", caught.exception.hint or "")
 
+    def test_keywords(self) -> None:
+        """An address may be given as at; any other keyword a method has not is refused with what to write."""
+        deck: Any = pptx.open(DECK, engine=self.engine)
+        self.assertEqual(deck.read(at="slide1"), deck.read("slide1"))
+        self.assertEqual(deck.xml(at="slide1/s4"), deck.xml("slide1/s4"))
+        book: Any = xlsx.create(engine=self.engine).document
+        self.assertEqual(book.read(at="Sheet1!A1:B2"), book.read("Sheet1!A1:B2"))
+        ops: Any = {"ops": []}
+        plan: Any = pptx.Plan()
+        for call, says in (
+                (lambda: deck.read("slide1", at="slide1"), "read() has no argument at: it has slide, detail"),
+                (lambda: deck.find(at="a"), "find() has no argument at: it has query"),
+                (lambda: deck.find("a", ignoreCase=True), "find() has no argument ignoreCase: write ignore_case"),
+                (lambda: deck.find("a", regex=True), "find() has no argument regex: it looks for the text as it is"),
+                (lambda: deck.read(pretty=True), "json.dumps(dict(result), indent=1) prints it"),
+                (lambda: deck.apply(ops, output="x"), "the result's document has save(path)"),
+                (lambda: deck.apply(ops, dry_run=True), "apply_dry_run() makes no document"),
+                (lambda: plan.object_move(at="slide1/s4", to=[1, 2]), "object_move() has no argument to: it has at, dx, dy")):
+            with self.assertRaises(TypeError) as caught:
+                call()
+            self.assertIn(says, str(caught.exception))
+        self.assertEqual(plan.ops, [])
+        self.assertIn("slide", inspect.signature(pptx.Document.read).parameters)
+
+    def test_result_attributes(self) -> None:
+        """A name a result has not says where its value is."""
+        result: Any = self.report().find("draft")
+        for name, says in (("result", "it is the result itself"), ("matches", "write result['matches']")):
+            with self.assertRaises(AttributeError) as caught:
+                getattr(result, name)
+            self.assertIn(says, str(caught.exception))
+        self.assertFalse(hasattr(result, "nope"))
+        self.assertEqual(copy.copy(result), result)
+        self.assertEqual(pickle.loads(pickle.dumps(result)), result)
+        self.assertEqual(json.loads(json.dumps(dict(result))), result)
+
     def test_spoken_lines(self) -> None:
         """What stands for each form of a command line."""
         for said, call in (

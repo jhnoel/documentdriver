@@ -25,8 +25,7 @@ class Document(_Document):
 
     def read(self, sheet_or_range: Optional[str] = None, *, sheet: Optional[str] = None, range: Optional[str] = None,
              view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False,
-             limit: Optional[int] = None,
-             kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None,
+             limit: Optional[int] = None, kind: Optional[Literal["workbook", "comments"]] = None,
              detail: Optional[Literal["styles"]] = None) -> Result:
         r"""Show the workbook, or the cells of a sheet or range.
 
@@ -78,9 +77,9 @@ class Document(_Document):
               rectangle once, in groups (cells are then not in row order)
           limit: int - at most n cells, cut at a whole row (default 10000; 0 is no
               limit)
-          kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
-              list (default workbook; comments: every cell comment, with `sheet` one
-              sheet's; names, tables and styles are not yet supported)
+          kind: "workbook" | "comments" - what to list (default workbook, with its
+              names and tables; comments: every cell comment, with `sheet` one
+              sheet's)
           detail: "styles" - with `sheet` or `range`: add styles, the stored
               cells' formats in range.format's fields
         """
