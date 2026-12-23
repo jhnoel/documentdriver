@@ -272,3 +272,29 @@ fn path_on_a_shape_of_no_width() {
     );
     assert!(got.contains(want), "{got}");
 }
+
+/// A deck whose main part has no relationships, or ones that cannot be
+/// read, is an invalid document to every command, naming the file: no slide
+/// it lists can be found.
+#[test]
+fn main_part_without_relationships() {
+    const RELS: &str = "ppt/_rels/presentation.xml.rels";
+    for (what, data) in [("missing", None), ("cut", Some("<Relationships"))] {
+        let deck = changed(&slides(), &[(RELS, data)]);
+        let plan = plan(MOVE);
+        for args in [
+            &["pptx", "read", &deck][..],
+            &["pptx", "read", &deck, "--slide", "slide2"],
+            &["pptx", "find", &deck, "a"],
+            &["pptx", "apply", &deck, &plan, "--dry-run"],
+        ] {
+            let e = fails(what, args);
+            let said = e.message + &e.detail;
+            assert!(
+                e.code == "invalid_document" && said.contains(RELS),
+                "{what} {args:?}: {} {said}",
+                e.code
+            );
+        }
+    }
+}

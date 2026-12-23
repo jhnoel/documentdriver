@@ -58,7 +58,8 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let mut tried: BTreeMap<String, usize> = BTreeMap::new();
     let dir = TempDir::new();
     let dst = dir.file("out.pptx");
-    let all = find_deck(path, "", false, 0).matches;
+    let whole = find_deck(path, "", false, 0);
+    let (all, left_out) = (whole.matches, whole.notes);
     let (noted, texts): (Vec<_>, Vec<_>) = all
         .into_iter()
         .partition(|m| m.not_replaceable == SPEAKER_NOTES);
@@ -67,9 +68,14 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let found: BTreeMap<&str, &str> = texts.iter().map(|m| (&*m.at, &*m.text)).collect();
     let (_open, d) = open_read(path).unwrap();
     for part in &d.slides {
-        // A slide read cannot show, on a master or in a member that is
-        // damaged: read refuses it by name.
+        // A slide read refuses is damaged: find leaves it out with a note.
         let Ok(s) = d.read_slide(part) else {
+            let name = short_name_of(part);
+            let noted = left_out.iter().any(|n| n.at == name);
+            assert!(
+                noted,
+                "{path}: {name} is not read, and find has no note of it"
+            );
             c.add("find unread slides", 1);
             continue;
         };
