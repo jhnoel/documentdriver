@@ -1,0 +1,6 @@
+arg xlsx
+arg help
+arg kind
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 1961aa2e9ebae16516110834cb015bba429d826638572eeb9f600ffd76f1df87

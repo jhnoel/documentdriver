@@ -36,6 +36,9 @@ type App struct {
 	// Ops, when set, returns the names of the operations, for the hint when
 	// a topic is none of them.
 	Ops func() []string
+	// OpDocs, when set, returns the reference of the operations, for the
+	// hint when a topic is a field of some.
+	OpDocs func() []OpDoc
 	// Debug, when set, runs the hidden debug command, whose output is
 	// outside the contract.
 	Debug func(args []string, stdout, stderr io.Writer) int
@@ -110,9 +113,21 @@ func (a *App) help(topic string) (string, *Error) {
 			return "", e
 		}
 	}
+	var docs []OpDoc
+	if a.OpDocs != nil {
+		docs = a.OpDocs()
+	}
+	if hint := fieldHint(a.Tool, topic, docs); hint != "" {
+		e.Hint = hint
+		return "", e
+	}
 	names := slices.Collect(maps.Keys(a.Topics))
 	for _, c := range a.Commands {
 		names = append(names, c.Name)
+	}
+	if near := nearField(topic, docs); near != "" && len(Near(topic, names)) == 0 {
+		e.Hint = fieldHint(a.Tool, near, docs)
+		return "", e
 	}
 	e.Hint = didYouMean(topic, names) + e.Hint
 	return "", e

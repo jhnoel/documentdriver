@@ -41,6 +41,9 @@ pub struct App {
     /// When set, returns the names of the operations, for the hint when a
     /// topic is none of them.
     pub ops: Option<fn() -> Vec<&'static str>>,
+    /// When set, returns the reference of the operations, for the hint when
+    /// a topic is a field of some.
+    pub op_docs: Option<fn() -> Vec<OpDoc>>,
     /// When set, runs the hidden debug command, whose output is outside the
     /// contract.
     pub debug: Option<DebugCommand>,
@@ -91,17 +94,20 @@ impl App {
             return Ok(text);
         }
         let names = self.ops.map_or_else(Vec::new, |f| f());
-        let hint = if near(topic, &names).is_empty() {
+        let docs = self.op_docs.map_or_else(Vec::new, |f| f());
+        let hint = if !near(topic, &names).is_empty() {
+            ops_hint(&self.tool, topic, &names)
+        } else if let Some(hint) = field_hint(&self.tool, topic, &docs) {
+            hint
+        } else {
             let commands = self.commands.iter().map(|c| &c.name);
             let names = self.topics.keys().chain(commands).map(String::as_str);
             let names: Vec<&str> = names.collect();
-            format!(
-                "{}run `{}`",
-                did_you_mean(topic, &names),
-                spell(&self.tool, "help")
-            )
-        } else {
-            ops_hint(&self.tool, topic, &names)
+            let ask = did_you_mean(topic, &names);
+            let field = near_field(topic, &docs).filter(|_| ask.is_empty());
+            field
+                .and_then(|name| field_hint(&self.tool, name, &docs))
+                .unwrap_or_else(|| format!("{ask}run `{}`", spell(&self.tool, "help")))
         };
         Err(err!(CODE_USAGE, "", "no help for {}", q(topic)).with_hint(hint))
     }

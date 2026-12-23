@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -173,7 +174,7 @@ func alike(asked, w string) (of, ofAsked int) {
 		return wordSame, wordSame * len(w) / len(asked)
 	case len(asked) >= 3 && strings.HasPrefix(w, asked):
 		return wordSame, wordSame
-	case distance(asked, w) <= min(len(asked), len(w))/4:
+	case asked != "" && w != "" && asked[0] == w[0] && distance(asked, w) <= min(len(asked), len(w))/4:
 		return wordNear, wordNear
 	}
 	return 0, 0
@@ -221,6 +222,49 @@ func opsHint(tool, name string, names []string) string {
 
 // listHint says where the operations of the format tool are listed.
 func listHint(tool string) string { return "run `" + Spell(tool, "help ops") + "` for the list" }
+
+// fieldHint is the hint for a help topic that is a field of a plan: the
+// first operations that have it and how many more, "" when none has.
+func fieldHint(tool, name string, docs []OpDoc) string {
+	var with []string
+	for _, d := range docs {
+		if hasField(d.Fields, name) {
+			with = append(with, d.Name)
+		}
+	}
+	if len(with) == 0 {
+		return ""
+	}
+	of := strings.Join(with[:min(len(with), 3)], ", ")
+	if more := len(with) - 3; more > 0 {
+		of += fmt.Sprintf(" and %d more", more)
+	}
+	return name + " is a field of " + of + ": run `" + Spell(tool, "help <operation>") + "`"
+}
+
+// nearField is the first field of an operation whose name has the words of
+// name (`from_glue` for glue or fromGlue), "" for none.
+func nearField(name string, docs []OpDoc) string {
+	asked := words(name)
+	for _, d := range docs {
+		for _, f := range d.Fields {
+			of := words(f.Name)
+			missing := slices.ContainsFunc(asked, func(w string) bool { return !slices.Contains(of, w) })
+			if len(asked) != 0 && !missing || strings.Join(of, "") == ascii.Lower(name) {
+				return f.Name
+			}
+		}
+	}
+	return ""
+}
+
+// hasField reports whether name is one of the fields or a field of their
+// objects, by its path (`line.color`) or by its own name (`color`).
+func hasField(fields []FieldDoc, name string) bool {
+	return slices.ContainsFunc(fields, func(f FieldDoc) bool {
+		return f.Name == name || f.Name[strings.LastIndexByte(f.Name, '.')+1:] == name || hasField(f.Fields, name)
+	})
+}
 
 // near is didYouMean for a fault of a plan. Only the first ones ask: a
 // plan may have any number of them.

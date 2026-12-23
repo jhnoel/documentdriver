@@ -1,0 +1,6 @@
+arg docx
+arg help
+arg kind
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f1d8e7944e1b74da199382766a1e92c7c0dd0f7638b8832131dd847e909fc0cc

@@ -44,3 +44,24 @@ func TestHintsSayWhatThereIs(t *testing.T) {
 		}
 	}
 }
+
+// TestHelpOnAField checks the hint of help on a field of a plan: which
+// operations have it. A command is no near name for one.
+func TestHelpOnAField(t *testing.T) {
+	const run = ": run `documentdriver "
+	for line, want := range map[string]string{
+		"pptx help kind":     "kind is a field of object.add" + run + "pptx help <operation>`",
+		"vsdx help line":     "line is a field of object.add, object.set" + run + "vsdx help <operation>`",
+		"vsdx help fromGlue": "from_glue is a field of object.add, object.set" + run + "vsdx help <operation>`",
+		"pptx help glue":     "from_glue is a field of object.add, object.set" + run + "pptx help <operation>`",
+		"docx help kind":     "kind is a field of header.set, header.delete, footer.set and 1 more" + run + "docx help <operation>`",
+		"xlsx help kind":     "run `documentdriver xlsx help`",
+		"pptx help widths":   "run `documentdriver pptx help`",
+		"docx help row":      "did you mean row.delete, row.format or row.insert? run `documentdriver docx help ops` for the list",
+	} {
+		_, _, stderr := exec(strings.Fields(line)...)
+		if _, e := errorObject(t, stderr); e.Hint != want {
+			t.Errorf("%s: hint %q, want %q", line, e.Hint, want)
+		}
+	}
+}

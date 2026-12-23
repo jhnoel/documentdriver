@@ -135,7 +135,9 @@ fn alike(asked: &str, w: &str) -> (usize, usize) {
         (SAME, SAME * w.len() / asked.len())
     } else if asked.len() >= 3 && w.starts_with(asked) {
         (SAME, SAME)
-    } else if distance(asked, w) <= asked.len().min(w.len()) / 4 {
+    } else if asked.bytes().next() == w.bytes().next()
+        && distance(asked, w) <= asked.len().min(w.len()) / 4
+    {
         (NEAR, NEAR)
     } else {
         (0, 0)
@@ -177,6 +179,40 @@ pub(crate) fn ops_hint(tool: &str, name: &str, names: &[&str]) -> String {
 /// Says where the operations of the format tool are listed.
 pub(crate) fn list_hint(tool: &str) -> String {
     format!("run `{}` for the list", spell(tool, "help ops"))
+}
+
+/// The hint for a help topic that is a field of a plan: the first
+/// operations that have it and how many more, None when none has.
+pub(crate) fn field_hint(tool: &str, name: &str, docs: &[OpDoc]) -> Option<String> {
+    let with = docs.iter().filter(|d| has_field(&d.fields, name));
+    let with: Vec<&str> = with.map(|d| d.name.as_str()).collect();
+    let mut of = with[..with.len().min(3)].join(", ");
+    if with.len() > 3 {
+        of += &format!(" and {} more", with.len() - 3);
+    }
+    let run = spell(tool, "help <operation>");
+    (!with.is_empty()).then(|| format!("{name} is a field of {of}: run `{run}`"))
+}
+
+/// The first field of an operation whose name has the words of name
+/// (`from_glue` for glue or fromGlue).
+pub(crate) fn near_field<'a>(name: &str, docs: &'a [OpDoc]) -> Option<&'a str> {
+    let asked = words(name);
+    let fields = docs.iter().flat_map(|d| &d.fields);
+    let mut names = fields.map(|f| f.name.as_str());
+    names.find(|n| {
+        let of = words(n);
+        !asked.is_empty() && asked.iter().all(|w| of.contains(w))
+            || of.concat() == name.to_ascii_lowercase()
+    })
+}
+
+/// Reports whether name is one of the fields or a field of their objects,
+/// by its path (`line.color`) or by its own name (`color`).
+fn has_field(fields: &[FieldDoc], name: &str) -> bool {
+    fields.iter().any(|f| {
+        f.name == name || f.name.rsplit('.').next() == Some(name) || has_field(&f.fields, name)
+    })
 }
 
 impl Decoder {

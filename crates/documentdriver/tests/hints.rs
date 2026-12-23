@@ -125,3 +125,24 @@ fn hints_say_what_there_is() {
         );
     }
 }
+
+/// The hint of help on a field of a plan: which operations have it. A
+/// command is no near name for one.
+#[test]
+fn help_on_a_field() {
+    let field = |f: &str, text: &str| format!("{text}: run `documentdriver {f} help <operation>`");
+    for (line, want) in [
+        ("pptx help kind", field("pptx", "kind is a field of object.add")),
+        ("pptx help line.color", field("pptx", "line.color is a field of object.add, object.set")),
+        ("vsdx help line", field("vsdx", "line is a field of object.add, object.set")),
+        ("vsdx help fromGlue", field("vsdx", "from_glue is a field of object.add, object.set")),
+        ("pptx help glue", field("pptx", "from_glue is a field of object.add, object.set")),
+        ("docx help kind", field("docx", "kind is a field of header.set, header.delete, footer.set and 1 more")),
+        ("xlsx help kind", "run `documentdriver xlsx help`".into()),
+        ("pptx help widths", "run `documentdriver pptx help`".into()),
+        ("docx help row", "did you mean row.delete, row.format or row.insert? run `documentdriver docx help ops` for the list".into()),
+    ] {
+        let (code, _, err) = run(Path::new("."), line);
+        assert_eq!((code, hint(&err)), (2, want), "{line}");
+    }
+}
