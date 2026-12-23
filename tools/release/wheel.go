@@ -46,11 +46,6 @@ var licenseFiles = []struct{ Source, Name string }{
 	{"internal/render/fonts/LICENSE-DejaVu.txt", "fonts/LICENSE-DejaVu.txt"},
 	{"internal/render/fonts/PROVENANCE.md", "fonts/PROVENANCE.md"},
 	{"crates/gostd/LICENSE-GO", "go/LICENSE"},
-	{noticeSource + "/linux/GCC-exception-3.1.txt", "linux/GCC-exception-3.1.txt"},
-	{noticeSource + "/linux/GPL-3.0.txt", "linux/GPL-3.0.txt"},
-	{noticeSource + "/linux/LGPL-2.1.txt", "linux/LGPL-2.1.txt"},
-	{noticeSource + "/linux/NOTICE.md", "linux/NOTICE.md"},
-	{noticeSource + "/linux/glibc-LICENSES.txt", "linux/glibc-LICENSES.txt"},
 	{noticeSource + "/rust/1.97.0/COPYRIGHT-library.html", "rust/1.97.0/COPYRIGHT-library.html"},
 	{noticeSource + "/rust/1.97.0/Unicode-3.0.txt", "rust/1.97.0/Unicode-3.0.txt"},
 	{noticeSource + "/rust/1.97.0/addr2line-0.25.1.txt", "rust/1.97.0/addr2line-0.25.1.txt"},
@@ -78,9 +73,8 @@ var licenseFiles = []struct{ Source, Name string }{
 // (crates/gostd), MIT for the crates and musl, and in the standard library
 // Zlib for foldhash, Unicode-3.0 for its character tables, BSD-2-Clause for
 // wasi-libc's cloudlibc, and LLVM's licence for libunwind and the compiler's
-// support functions; and, in the Linux programs, glibc under the LGPL and
-// libgcc under the GPL with GCC's runtime exception.
-const licenseExpression = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception AND LGPL-2.1-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1"
+// support functions.
+const licenseExpression = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception"
 
 // projectURL is the public source repository, the wheel's Project-URL.
 const projectURL = "https://github.com/jhnoel/documentdriver"

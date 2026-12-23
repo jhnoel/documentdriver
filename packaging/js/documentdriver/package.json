@@ -20,7 +20,9 @@
   "optionalDependencies": {
     "@documentdriver/darwin-arm64": "0.0.0",
     "@documentdriver/linux-arm64": "0.0.0",
-    "@documentdriver/linux-x64": "0.0.0"
+    "@documentdriver/linux-arm64-musl": "0.0.0",
+    "@documentdriver/linux-x64": "0.0.0",
+    "@documentdriver/linux-x64-musl": "0.0.0"
   },
   "peerDependencies": { "@documentdriver/wasm": "0.0.0" },
   "peerDependenciesMeta": { "@documentdriver/wasm": { "optional": true } }

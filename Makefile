@@ -322,8 +322,8 @@ jssdk-smoke:
 	node smoke.js "$(VERSION)"
 
 # release builds a release into dist/ (gitignored) with tools/release:
-# the program for linux/amd64, linux/arm64 and darwin/arm64 as
-# documentdriver-<VERSION>-<os>-<arch>, built from Rust by
+# the program for linux/amd64, linux/arm64 (each for glibc and musl) and
+# darwin/arm64 as documentdriver-<VERSION>-<platform>, built from Rust by
 # tools/rust-release.sh (VERSION stamped into --version; the macOS one
 # needs a Mac), one documentdriver wheel per platform carrying
 # it (packaging/python), and SHA256SUMS. It then checks what it wrote
@@ -393,9 +393,9 @@ release-smoke:
 # file in the repository. Before uploading it re-checks dist/ (go run
 # ./tools/release -check: SHA256SUMS, every wheel's RECORD and tags), and
 # for PyPI it also wants a clean tree with HEAD tagged vVERSION. Only the
-# wheels go up: the raw binaries, glibc's source and SHA256SUMS belong to
-# the download host. --check-url makes a rerun skip files already uploaded
-# with the same hash. PUBLISH_DRY_RUN=1 passes uv publish --dry-run (no token).
+# wheels go up: the raw binaries and SHA256SUMS belong to the download
+# host. --check-url makes a rerun skip files already uploaded with the
+# same hash. PUBLISH_DRY_RUN=1 passes uv publish --dry-run (no token).
 # Usage: make publish VERSION=0.2.0 [PYPI=testpypi] [PUBLISH_DRY_RUN=1]
 PYPI ?= pypi
 PUBLISH_DRY_RUN ?=
@@ -417,7 +417,7 @@ publish:
 	go run ./tools/release -version $(VERSION) -out dist -check; \
 	py="$$(basename "$$(go run ./tools/release -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
 	set -- dist/documentdriver-$$py-py3-none-*.whl; \
-	{ [ "$$#" = 3 ] && [ -f "$$1" ]; } || { echo "publish: want 3 wheels for $$py in dist/, found: $$*"; exit 1; }; \
+	{ [ "$$#" = 5 ] && [ -f "$$1" ]; } || { echo "publish: want 5 wheels for $$py in dist/, found: $$*"; exit 1; }; \
 	echo "publish: $$* -> $(PYPI)"; \
 	uv publish --trusted-publishing never --publish-url "$$up" --check-url "$$check" $(if $(PUBLISH_DRY_RUN),--dry-run) "$$@"
 
