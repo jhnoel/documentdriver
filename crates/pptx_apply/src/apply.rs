@@ -129,7 +129,9 @@ fn io_error(what: &str, err: impl std::fmt::Display) -> gostd::Error {
 /// the deck) together, then the first operation that does not apply.
 pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
     let mut p = pptx_ops::parse_plan(plan_text)?;
-    let steps = p.compile()?;
+    let steps = p
+        .compile()
+        .map_err(|err| crate::box_hint::with_box_hints(path, &p, err))?;
     let base = hash_file(path).map_err(|err| io_error("read the deck", err))?;
     if let Some(e) = cli::check_hash(&p.base, &base) {
         return Err(e.into());
@@ -382,7 +384,7 @@ pub(crate) fn result(
         )?
         .1
         {
-            hz_post.extend(inset_hazards(&post.name, &o));
+            hz_post.extend(changed_hazards(&post, &o));
         }
     }
     for slide in p.slides() {
@@ -405,10 +407,10 @@ pub(crate) fn result(
             objects.entry(key.clone()).or_default(),
         )?;
         for b in was {
-            hz_pre.extend(inset_hazards(&pre.name, &b));
+            hz_pre.extend(changed_hazards(&pre, &b));
         }
         for o in is {
-            hz_post.extend(inset_hazards(&post.name, &o));
+            hz_post.extend(changed_hazards(&post, &o));
         }
         let had = res.deleted.len();
         for o in &pre_objects {
@@ -752,6 +754,65 @@ pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
         best = prev[i];
     }
     out
+}
+
+/// changed_hazards returns the hazards of an object of slide s that are
+/// checked only on objects a plan changed, so never reported by read.
+pub(crate) fn changed_hazards(s: &Slide, o: &Object) -> Vec<Hazard> {
+    let edge = o.off_page(s.w, s.h).filter(|(r, _)| *r == "crosses_edge");
+    let edge = edge.map(|(reason, detail)| Hazard {
+        kind: "off_page".into(),
+        reason: reason.into(),
+        at: format!("{}/{}", s.name, o.id),
+        detail,
+        ..Hazard::default()
+    });
+    let text = inset_hazards(&s.name, o).or_else(|| box_hazard(&s.name, o));
+    edge.into_iter().chain(text).collect()
+}
+
+/// box_hazard returns the text_overflow hazard of an object that has less
+/// room between its insets than its text needs whatever its lines: lower
+/// than the smallest font size in it, or, where the text wraps, narrower
+/// than a quarter of that size, less than letters take. An object whose
+/// text PowerPoint shrinks or turns has none, nor one with a value of these
+/// that is not known.
+fn box_hazard(slide: &str, o: &Object) -> Option<Hazard> {
+    let t = get(&o.text)?;
+    let b = o.box_.as_ref()?;
+    let size = t.min_size?;
+    let vert = t.attrs.get("vert").map_or("horz", |v| v);
+    if t.autofit.mode == "shrink" || vert != "horz" {
+        return None;
+    }
+    let [Some(l), Some(tp), Some(r), Some(bt)] = t.insets else {
+        return None;
+    };
+    let pt = |e: f64| e / pptx_model::EMU_PER_POINT as f64;
+    let (w, h) = (pt(b.w - l - r), pt(b.h - tp - bt));
+    let num = pptx_derive::format_num;
+    let detail = if h < size {
+        format!(
+            "{} pt high inside its insets: lower than a line of {} pt text",
+            num(h),
+            num(size)
+        )
+    } else if t.wrap != "none" && w < size / 4.0 {
+        format!(
+            "{} pt wide inside its insets: narrower than a character of {} pt text",
+            num(w),
+            num(size)
+        )
+    } else {
+        return None;
+    };
+    Some(Hazard {
+        kind: "text_overflow".into(),
+        reason: "box".into(),
+        at: format!("{slide}/{}", o.id),
+        detail,
+        ..Hazard::default()
+    })
 }
 
 /// insetHazards returns the text_overflow hazard of an object whose text

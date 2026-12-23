@@ -1,0 +1,17 @@
+arg pptx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --seed
+arg 7
+arg in.pptx
+arg plan.json
+arg -o
+arg out.pptx
+in 1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b in.pptx
+in 69afea7622a3f15c0763768587457a78f4c342095f24261316d112005138f827 plan.json
+ops table.add column.insert object.duplicate object.reorder object.add
+exit 0
+stdout 3dc9d7044b815c41918792667a835d0812a6e013477016e08ff0f61ed52e8679
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 9718cb69265c69ef7ab065cddba417090d270095e0394a22ed55a9b2ed40cc77 out.pptx

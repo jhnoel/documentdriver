@@ -2663,6 +2663,28 @@ by the owner 2026-12-16). Names and fields follow docx (`at`, `position`,
 - **Coverage.** Four operation-matrix rows on kind `other`, run on the
   merged table fixture (the probe deck's frame has no `a:tbl`).
 
+### New tables (2026-12-23)
+
+`table.add` writes a graphic frame trimmed from a file PowerPoint 16
+wrote: a header row, banded rows and the id of the default style, Medium
+Style 2 - Accent 1, whose definition is in the program and not in the
+deck. `column_widths` are shared out over the width of `box` in
+proportion.
+
+**Unconfirmed in PowerPoint.** LibreOffice and `render` draw the header
+row in the style's colours but not in bold. PowerPoint's own style makes
+it bold; that a table of ours shows so there has not been seen.
+
+A table counts as one object for `object.move`, `object.duplicate`,
+`object.reorder`, `object.delete` and the `box` of `object.set`, which
+scales the lines of each side whose size changes. Two hazards say what a
+new size did: `off_page` (`outside`, or `crosses_edge` by more than half
+a point, on objects the plan changed), and `text_overflow` with reason
+`box`: less height between the insets than the smallest font size of the
+text, or, where it wraps, less width than a quarter of that size. Both
+are lower bounds, so no line is laid out to find them. Text that
+PowerPoint shrinks to fit, turned text and table cells are not checked.
+
 ## Coverage tracker
 
 Added 2026-11-13 so that coverage is measured, not claimed

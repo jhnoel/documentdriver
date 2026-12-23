@@ -55,7 +55,7 @@ pub fn op_notes(op: &str) -> Notes {
         "object.duplicate" | "object.reorder" => (
             &[],
             &[
-                "operation_failed (at): an object of kind other (a table, a chart, SmartArt), which is read only",
+                "operation_failed (at): an object of kind other but a table (a chart, SmartArt), which is read only",
             ],
         ),
         "object.delete" => (
@@ -109,7 +109,7 @@ pub fn op_notes(op: &str) -> Notes {
             &[
                 "cells, or rows and columns for an empty table; rows and columns beside cells are those of cells",
                 "a table has 1 to 100 rows and columns",
-                "column_widths has a width for each column, and they add up to the width of box within half a point",
+                "column_widths has a width for each column",
                 "a value in html outside its range is refused: all the text is new",
             ],
             &[
@@ -119,6 +119,7 @@ pub fn op_notes(op: &str) -> Notes {
         "row.insert" | "column.insert" => (
             &["count is from 1 to 1000"],
             &[
+                "the table grows by what is inserted, as in PowerPoint; changed shows its new box, and a table that then crosses the slide's edge has the hazard off_page: narrow it with object.set box, which scales its columns and rows",
                 "unreadable_target (at): a stored width or height, or a frame size, outside what the file format allows; detail names it",
                 "operation_failed (at): the frame would grow past 2147483647 EMU",
                 "beside a merged cell, not inside it, the merge stays as it is",

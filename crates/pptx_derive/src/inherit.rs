@@ -242,6 +242,25 @@ pub fn bounds_box(x: geom::GeomBox) -> geom::GeomBox {
     }
 }
 
+/// off_page says how the box of an object lies beyond a slide of w by h EMU,
+/// as the reason of an off_page hazard: outside when no part of it is on the
+/// slide, crosses_edge when it extends past an edge by more than
+/// GROUP_FRAME_TOLERANCE, None when it does neither.
+pub fn off_page(b: geom::GeomBox, w: f64, h: f64) -> Option<&'static str> {
+    let b = bounds_box(b);
+    let sides = [(b.x, b.w, w), (b.y, b.h, h)];
+    // A line along an edge has no extent across it and is on the slide.
+    let out = |(at, len, side): (f64, f64, f64)| {
+        at > side || at + len < 0.0 || (len > 0.0 && (at >= side || at + len <= 0.0))
+    };
+    let past =
+        |(at, len, side): (f64, f64, f64)| math::max(-at, at + len - side) > GROUP_FRAME_TOLERANCE;
+    if sides.into_iter().any(out) {
+        return Some("outside");
+    }
+    sides.into_iter().any(past).then_some("crosses_edge")
+}
+
 /// OutsideFrame reports how far, in the group's parent units (EMU at the
 /// top level), the child's BoundsBox (in the group's child space) extends
 /// beyond the group's child frame (chOff/chExt).

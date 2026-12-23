@@ -834,13 +834,13 @@ class Plan(_Plan):
           cells              list of list of string, optional. The rows, each a list of its cells' html, which takes what text.set takes. The table has as many rows, and as many columns as the longest row; cells left out of a row are empty.
           rows               integer, optional. The number of rows of an empty table, 1 to 100; beside cells it must be theirs.
           columns            integer, optional. The number of columns of an empty table, 1 to 100; beside cells it must be theirs.
-          column_widths      list of number, optional. The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide.
+          column_widths      list of number, optional. The width of each column. Widths that do not add up to the width of box are scaled to it, so they may be plain proportions; changed shows the widths stored. Left out, the columns are equally wide.
           header             boolean, optional. The first row is drawn as a header; default true.
 
         rules:
           cells, or rows and columns for an empty table; rows and columns beside cells are those of cells
           a table has 1 to 100 rows and columns
-          column_widths has a width for each column, and they add up to the width of box within half a point
+          column_widths has a width for each column
           a value in html outside its range is refused: all the text is new
         """
         return self._op("table.add", ("at", at), ("as", as_), ("name", name), ("box", box),

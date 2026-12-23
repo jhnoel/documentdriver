@@ -96,17 +96,29 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     },
     HazardKind {
         kind: "off_page",
-        formats: &["vsdx"],
+        formats: &["pptx", "vsdx"],
         on_read: true,
-        doc: "an object lies wholly outside its page",
-        reasons: &[],
+        doc: "an object lies outside its slide or page",
+        reasons: &[
+            ("outside", "no part of it is on the slide or page"),
+            (
+                "crosses_edge",
+                "part of it is; only for an object the plan changed, so not in read",
+            ),
+        ],
     },
     HazardKind {
         kind: "text_overflow",
         formats: &["pptx"],
         on_read: false,
         doc: "an object the plan changed cannot hold its text",
-        reasons: &[("insets", "the text insets leave no room for it")],
+        reasons: &[
+            ("insets", "the text insets leave no room for it"),
+            (
+                "box",
+                "the box is lower than one line of it or narrower than one character",
+            ),
+        ],
     },
     HazardKind {
         kind: "stale_picture",
