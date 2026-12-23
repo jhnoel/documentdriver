@@ -32,6 +32,9 @@ pub(crate) struct TextTarget {
     /// beside: what is added next to a complex field's result goes beside
     /// the field, not into the result (text.insert).
     pub(crate) beside: bool,
+    /// anchorAfter: text.insert's text goes after the text it is placed
+    /// beside, not before it (anchorDirection).
+    pub(crate) anchor_after: bool,
 }
 
 impl Env {
@@ -60,6 +63,7 @@ impl Env {
             h,
             ids,
             beside: false,
+            anchor_after: false,
         })
     }
 }
@@ -453,7 +457,15 @@ impl Env {
         } else {
             let point = para.point(docx_model::View::Current, a)?;
             let mut link = beside_direction(&para, a, e.cs, e.ce);
+            if e.cs == e.ce && t.anchor_after {
+                link = self.anchor_direction(t, &para, a);
+            }
             reading.put(para);
+            if e.cs == e.ce && !t.anchor_after {
+                let next = reading.window(docx_model::View::Current, a, a + 1);
+                link = self.anchor_direction(t, &next, a);
+                reading.put(next);
+            }
             if a == e.cs && a < e.ce {
                 // Added before the replaced text, text has the direction of
                 // that text, not of the text before it.

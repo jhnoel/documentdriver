@@ -1,5 +1,5 @@
 //! A rewrite keeps the text direction read does not show.
-use crate::laws_test::{main_xml, refusal, run_plan, settle_file, write_docx};
+use crate::laws_test::{main_xml, read_file, refusal, run_plan, run_text, settle_file, write_docx};
 use laws::{DIRECT, TRACK};
 
 /// run is a run of text s with properties r_pr.
@@ -37,7 +37,7 @@ fn joined(content: &str) -> String {
 
 /// Direction rows: a run's w:rtl goes to the text that takes its place,
 /// and text in w:bdo or w:dir is rewritten inside it, by paragraph.replace
-/// and text.replace, directly and as a tracked change accepted; rejected,
+/// and text.replace, and so is text text.insert places beside it, directly and as a tracked change accepted; rejected,
 /// the paragraph is as it was. New text for text inside and outside a
 /// wrapper in one piece is refused.
 #[test]
@@ -52,6 +52,20 @@ fn direction_is_kept() {
     let text = |select: &str, with: &str| {
         format!(r#"{{"op":"text.replace","at":"0000000A","select":"{select}","with":"{with}"}}"#)
     };
+    let insert = |position: &str, select: &str, with: &str| {
+        let select = if select.is_empty() {
+            String::new()
+        } else {
+            format!(r#""select":"{select}","#)
+        };
+        format!(
+            r#"{{"op":"text.insert","at":"0000000A",{select}"position":"{position}","with":"{with}"}}"#
+        )
+    };
+    let linked = format!(
+        r#"<w:hyperlink w:anchor="x">{}</w:hyperlink>"#,
+        bdo(&run("", "one"))
+    );
     let refused = String::new();
     for (name, content, op, want) in [
         ("rtl, new text", &hebrew, html("חדש"), run(RTL, "חדש")),
@@ -120,6 +134,42 @@ fn direction_is_kept() {
             &part("one"),
             text("one", "one two"),
             part("one two"),
+        ),
+        (
+            "inserted after bdo's text",
+            &part("one"),
+            insert("after", "one", " two"),
+            part("one two"),
+        ),
+        (
+            "inserted before bdo's text",
+            &part("one"),
+            insert("before", "one", "two "),
+            part("two one"),
+        ),
+        (
+            "inserted after the text before bdo",
+            &part("one"),
+            insert("after", "a ", "b "),
+            run("", "a b ") + &bdo(&run("", "one")) + &run("", " z"),
+        ),
+        (
+            "inserted at the end, in dir",
+            &dir(&run("", "one")),
+            insert("after", "", " two"),
+            dir(&run("", "one two")),
+        ),
+        (
+            "inserted at the start, in bdo",
+            &bdo(&run("", "one")),
+            insert("before", "", "two "),
+            bdo(&run("", "two one")),
+        ),
+        (
+            "inserted beside bdo in a link",
+            &linked,
+            insert("after", "one", " two"),
+            linked.clone() + &run("", " two"),
         ),
         (
             "bdo and text around it",

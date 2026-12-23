@@ -2910,7 +2910,8 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
 - Text in a direction of its own (`w:bdo`, `w:dir`), which `read` does
   not show, keeps it when rewritten: the new text goes inside, and so
   does text `paragraph.replace` or `text.replace` adds right after it
-  (or right before it, at the start). New text that would replace text
+  (or right before it, at the start), and text `text.insert` places
+  beside it. New text that would replace text
   inside and outside one in a single piece is refused with
   `operation_failed` at `html` or `select`; change each side by itself.
 - A line break rides in the run of the text before it; one that starts

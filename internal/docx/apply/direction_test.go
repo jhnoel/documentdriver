@@ -42,7 +42,8 @@ func joinedRuns(content string) string {
 
 // TestDirectionIsKept: a run's w:rtl goes to the text that takes its
 // place, and text in w:bdo or w:dir is rewritten inside it, by
-// paragraph.replace and text.replace, directly and as a tracked change
+// paragraph.replace and text.replace, and so is text text.insert places
+// beside it, directly and as a tracked change
 // accepted; rejected, the paragraph is as it was. New text for text
 // inside and outside a wrapper in one piece is refused.
 func TestDirectionIsKept(t *testing.T) {
@@ -57,6 +58,13 @@ func TestDirectionIsKept(t *testing.T) {
 	text := func(sel, with string) string {
 		return `{"op":"text.replace","at":"0000000A","select":"` + sel + `","with":"` + with + `"}`
 	}
+	insert := func(position, sel, with string) string {
+		if sel != "" {
+			sel = `"select":"` + sel + `",`
+		}
+		return `{"op":"text.insert","at":"0000000A",` + sel + `"position":"` + position + `","with":"` + with + `"}`
+	}
+	linked := `<w:hyperlink w:anchor="x">` + bdo("one") + `</w:hyperlink>`
 	hebrew := run(rtl, "שלום עולם")
 	mixed := run("", "one ") + run(boldRTL, "שלום") + run("", " two")
 	paragraph := func(content string) string { return `<w:p w14:paraId="0000000A">` + content + `</w:p>` }
@@ -73,6 +81,12 @@ func TestDirectionIsKept(t *testing.T) {
 		{"bdo, a word in it", part("one two"), html("a one three z"), part("one three")},
 		{"bdo, all its text", part("one two"), text("one two", "new"), part("new")},
 		{"bdo, its text grown", part("one"), text("one", "one two"), part("one two")},
+		{"inserted after bdo's text", part("one"), insert("after", "one", " two"), part("one two")},
+		{"inserted before bdo's text", part("one"), insert("before", "one", "two "), part("two one")},
+		{"inserted after the text before bdo", part("one"), insert("after", "a ", "b "), run("", "a b ") + bdo("one") + run("", " z")},
+		{"inserted at the end, in dir", dir("one"), insert("after", "", " two"), dir("one two")},
+		{"inserted at the start, in bdo", bdo("one"), insert("before", "", "two "), bdo("two one")},
+		{"inserted beside bdo in a link", linked, insert("after", "one", " two"), linked + run("", " two")},
 		{"bdo and text around it", part("one"), html("new"), ""},
 		{"bdo and text before it", part("one"), text("a one", "new"), ""},
 	} {

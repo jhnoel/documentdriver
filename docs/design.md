@@ -3959,6 +3959,8 @@ The steps:
   that takes a run's place, `w:bdo` and `w:dir` are wrappers a change
   goes into, as a hyperlink is, and a rewrite that would lose one
   (`losesDirection`, `crossesDirection`) is refused.
+  `text.insert` writes into the wrapper of the text it is placed beside
+  (`anchorDirection`).
 
 ### Equations
 

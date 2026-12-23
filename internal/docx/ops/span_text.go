@@ -55,6 +55,9 @@ type textTarget struct {
 	// beside: what is added next to a complex field's result goes beside
 	// the field, not into the result (text.insert).
 	beside bool
+	// anchorAfter: text.insert's text goes after the text it is placed
+	// beside, not before it (anchorDirection).
+	anchorAfter bool
 }
 
 // textTargetOf resolves at and opens a region over the paragraph.
@@ -339,6 +342,9 @@ func (env *Env) change(t *textTarget, para *span.Para, e textEdit, a, b int, tex
 			return err
 		}
 		link = besideDirection(para, a, e.cs, e.ce)
+		if e.cs == e.ce {
+			link = env.anchorDirection(t, para, a)
+		}
 		if a == e.cs && a < e.ce {
 			// Added before the replaced text, text has the direction of
 			// that text, not of the text before it.

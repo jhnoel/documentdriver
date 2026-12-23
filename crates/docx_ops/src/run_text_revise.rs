@@ -278,6 +278,7 @@ impl ReviseText {
                 h,
                 ids: Rc::new(move || ws.revision_id(&part)),
                 beside: false,
+                anchor_after: false,
             };
             env.edit_text(&t, &edits)?;
         }
