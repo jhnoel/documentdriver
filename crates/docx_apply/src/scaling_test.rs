@@ -629,8 +629,8 @@ fn story_keep() {
 
 /// header.set of one section where a section for every forty of n shares a
 /// header of n paragraphs: the header is rendered for the result once, not
-/// for each section, and marking its paragraphs deleted costs the same for
-/// each.
+/// for each section, marking its paragraphs deleted costs the same for each,
+/// and so does finding their markup, which is the header's.
 #[test]
 fn shared_story() {
     let docx = |n: usize| {
@@ -638,6 +638,9 @@ fn shared_story() {
         let r = r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
         let main = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", "");
         let sections = format!("<w:p><w:pPr>{sect}</w:pPr></w:p>").repeat(n / 40 - 1);
+        let paragraphs: String = (1..=n)
+            .map(|i| format!(r#"<w:p w14:paraId="{i:08X}"/>"#))
+            .collect();
         package(&[
             (
                 "[Content_Types].xml",
@@ -654,7 +657,7 @@ fn shared_story() {
             ),
             (
                 "word/header1.xml",
-                format!("<w:hdr{W}>{}</w:hdr>", "<w:p/>".repeat(n)),
+                format!("<w:hdr{W}{W14}{IGNORABLE}>{paragraphs}</w:hdr>"),
             ),
         ])
     };

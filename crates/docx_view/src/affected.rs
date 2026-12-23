@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -30,9 +31,9 @@ pub fn affected_markup(
     d: &Rc<docx_model::Document>,
     para_ids: &[String],
     opt: &Options,
-) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
+) -> std::result::Result<Affected, gostd::Error> {
     if para_ids.is_empty() {
-        return Ok(BTreeMap::new());
+        return Ok(Affected::new());
     }
     if opt.equation.is_none() {
         // ErrNoEquation depends on every part the full render renders.
@@ -64,9 +65,9 @@ pub fn affected_markup_full(
     d: &Rc<docx_model::Document>,
     para_ids: &[String],
     opt: &Options,
-) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
+) -> std::result::Result<Affected, gostd::Error> {
     if para_ids.is_empty() {
-        return Ok(BTreeMap::new());
+        return Ok(Affected::new());
     }
     let r = render(d, View::Markup, opt)?;
     Ok(markup_of(
@@ -192,85 +193,107 @@ pub(crate) fn agent_form(styles: &Styles) -> impl Fn(&str) -> String + use<> {
     move |html| agent_html(html, &catalog, def.as_deref().unwrap_or(""), def.is_some())
 }
 
+/// Affected is the markup of each paragraph address. Addresses whose
+/// markup is one element, as those of a header's paragraphs are, share it.
+pub type Affected = BTreeMap<String, Rc<str>>;
+
+/// Span is a piece of a rendering: the block of its body or, with a region
+/// index, the region of its HTML that markup is cut from.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Span {
+    Block(BlockSpan),
+    Region(usize),
+}
+
 /// markupOf finds each address's markup in a rendering, through form:
 /// agentForm for a full render, the identity for one in agent mode. Each
-/// is followed by its notes (withNotes).
+/// is followed by its notes (withNotes). A piece of the rendering is cut
+/// once, whatever number of addresses it holds.
 pub(crate) fn markup_of(
     r: &Rendered,
     para_ids: &[String],
     block_of: &HashMap<&str, BlockSpan>,
     form: &dyn Fn(&str) -> String,
-) -> BTreeMap<String, String> {
-    // The first address found in each block, whose markup later ones share.
-    let mut rendered: HashMap<BlockSpan, &str> = HashMap::new();
-    let mut found: BTreeMap<String, String> = BTreeMap::new();
+) -> Affected {
+    let mut rendered: HashMap<Span, Rc<str>> = HashMap::new();
+    let mut found = Affected::new();
     let mut notes = new_note_index(r, form);
+    let (in_body, in_html) = (IdPlaces::default(), IdPlaces::default());
     for id in para_ids {
-        let at = block_of.get(id.as_str()).copied().or_else(|| {
-            let needle = format!("id=\"{id}\"");
-            let i = r
-                .blocks
-                .iter()
-                .position(|b| r.body[b.start as usize..b.end as usize].contains(&needle))?;
-            Some(BlockSpan {
+        let block = block_of.get(id.as_str()).copied().or_else(|| {
+            let at = in_body.first(&r.body, id)? as i64;
+            let i = r.blocks.partition_point(|b| b.end <= at);
+            let holds = r.blocks.get(i).is_some_and(|b| b.start <= at);
+            holds.then_some(BlockSpan {
                 i,
                 ..Default::default()
             })
         });
-        let m = match at {
-            None => story_markup(r, id, form).map(|m| notes.with_notes(&m)),
-            Some(at) => match rendered.get(&at) {
-                Some(&first) => found.get(first).cloned(),
-                None => {
-                    rendered.insert(at, id);
-                    let (text, start, end) = if at.in_box {
-                        let g = &r.regions[at.i];
-                        (&r.html, g.start, g.end)
-                    } else {
-                        let b = &r.blocks[at.i];
-                        match at.j.map(|j| &b.inner[j]) {
-                            Some(n) => (&r.body, b.start + n.start, b.start + n.end),
-                            None => (&r.body, b.start, b.end),
-                        }
-                    };
-                    Some(notes.with_notes(&form(&text[start as usize..end as usize])))
+        let span = block
+            .map(Span::Block)
+            .or_else(|| story_region(r, in_html.first(&r.html, id)? as i64).map(Span::Region));
+        let Some(span) = span else { continue };
+        let m = rendered.entry(span).or_insert_with(|| {
+            let (html, start, end) = match span {
+                Span::Region(i)
+                | Span::Block(BlockSpan {
+                    i, in_box: true, ..
+                }) => (&r.html, r.regions[i].start, r.regions[i].end),
+                Span::Block(BlockSpan { i, j, .. }) => {
+                    let b = &r.blocks[i];
+                    let n = j.map(|j| &b.inner[j]);
+                    let end = n.map_or(b.end, |n| b.start + n.end);
+                    (&r.body, b.start + n.map_or(0, |n| n.start), end)
                 }
-            },
-        };
-        found.extend(m.map(|m| (id.clone(), m)));
+            };
+            let cut = form(&html[start as usize..end as usize]);
+            notes.with_notes(&cut).into()
+        });
+        found.insert(id.clone(), m.clone());
     }
     found
 }
 
-/// storyMarkup is the agent markup of the header or footer whose
-/// rendering holds the paragraph with address id, or of the smallest
-/// block of a note that does (the paragraph, or the list holding it, in
-/// a table's cell too, as for a body paragraph).
-pub(crate) fn story_markup(
-    r: &Rendered,
-    id: &str,
-    form: &dyn Fn(&str) -> String,
-) -> Option<String> {
-    let at = r.html.find(&format!("id=\"{id}\""))? as i64;
-    let holds = |g: &&Region| !g.part.is_empty() && g.start <= at && at < g.end;
-    let g = r
-        .regions
-        .iter()
-        .filter(holds)
-        .min_by_key(|g| g.end - g.start)?;
-    Some(form(&r.html[g.start as usize..g.end as usize]))
+/// idPlaces finds where a markup first has an id attribute, its text gone
+/// through once, when first asked for.
+#[derive(Default)]
+struct IdPlaces<'a>(OnceCell<HashMap<&'a str, usize>>);
+
+impl<'a> IdPlaces<'a> {
+    /// first returns the offset of the first id="id" in html, which is the
+    /// same markup in every call.
+    fn first(&self, html: &'a str, id: &str) -> Option<usize> {
+        const ID: &str = "id=\"";
+        let places = self.0.get_or_init(|| {
+            let mut places = HashMap::new();
+            for (at, _) in html.match_indices(ID) {
+                if let Some((id, _)) = html[at + ID.len()..].split_once('"') {
+                    places.entry(id).or_insert(at);
+                }
+            }
+            places
+        });
+        places.get(id).copied()
+    }
+}
+
+/// storyRegion is the index of the region of r that is the header or footer
+/// whose rendering holds the offset at of r's HTML, or the smallest block of
+/// a note that does (the paragraph, or the list holding it, in a table's
+/// cell too, as for a body paragraph).
+fn story_region(r: &Rendered, at: i64) -> Option<usize> {
+    let holds = |g: &Region| !g.part.is_empty() && g.start <= at && at < g.end;
+    (0..r.regions.len())
+        .filter(|&i| holds(&r.regions[i]))
+        .min_by_key(|&i| r.regions[i].end - r.regions[i].start)
 }
 
 /// AffectedMarkupOf is AffectedMarkup from r, a whole-document agent
 /// render of d (RenderAgent, with an equation converter), for a caller
 /// that already holds one: nothing is rendered again.
-pub fn affected_markup_of(
-    r: &Rendered,
-    d: &docx_model::Document,
-    para_ids: &[String],
-) -> BTreeMap<String, String> {
+pub fn affected_markup_of(r: &Rendered, d: &docx_model::Document, para_ids: &[String]) -> Affected {
     if para_ids.is_empty() {
-        return BTreeMap::new();
+        return Affected::new();
     }
     markup_of(
         r,
@@ -330,11 +353,11 @@ mod tests {
         };
         let want: Vec<String> = ["A", "B", "C", "T", "H", "Z"].map(String::from).into();
         let found = markup_of(&r, &want, &block_index(&r, &ids), &str::to_string);
-        assert_eq!(found["A"], "<p id=\"A\"/>");
-        assert_eq!(found["B"], "<p id=\"B\"/>");
-        assert_eq!(found["C"], "<p id=\"B\"/><p id=\"C\"/>");
-        assert_eq!(found["T"], body[12..]);
-        assert_eq!(found["H"], "<header><p id=\"H\"/></header>"[..28]);
+        assert_eq!(&*found["A"], "<p id=\"A\"/>");
+        assert_eq!(&*found["B"], "<p id=\"B\"/>");
+        assert_eq!(&*found["C"], "<p id=\"B\"/><p id=\"C\"/>");
+        assert_eq!(*found["T"], body[12..]);
+        assert_eq!(*found["H"], "<header><p id=\"H\"/></header>"[..28]);
         assert_eq!(found.len(), 5);
     }
 }
