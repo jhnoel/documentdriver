@@ -414,8 +414,8 @@ OPS: Dict[str, Tuple[str, ...]] = {
         "prop.delete",
         "page.delete",
         "page.reorder",
-        "group.create",
-        "group.ungroup",
+        "object.group",
+        "object.ungroup",
         "document.set_properties",
     ),
     "xlsx": (

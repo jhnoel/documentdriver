@@ -30,8 +30,12 @@ static HELP_BY_OP: LazyLock<BTreeMap<&'static str, HelpInfo>> = LazyLock::new(||
         ("page.add", PAGE_ADD_RULES, PAGE_ADD_REFUSES),
         ("page.rename", PAGE_RENAME_RULES, PAGE_RENAME_REFUSES),
         ("page.set", PAGE_SET_RULES, PAGE_SET_REFUSES),
-        ("group.create", GROUP_CREATE_RULES, GROUP_CREATE_REFUSES),
-        ("group.ungroup", GROUP_UNGROUP_RULES, GROUP_UNGROUP_REFUSES),
+        ("object.group", OBJECT_GROUP_RULES, OBJECT_GROUP_REFUSES),
+        (
+            "object.ungroup",
+            OBJECT_UNGROUP_RULES,
+            OBJECT_UNGROUP_REFUSES,
+        ),
         ("object.delete", OBJECT_DELETE_RULES, OBJECT_DELETE_REFUSES),
         (
             "object.duplicate",

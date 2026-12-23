@@ -252,8 +252,8 @@ export type Op =
   | PropDelete
   | PageDelete
   | PageReorder
-  | GroupCreate
-  | GroupUngroup
+  | ObjectGroup
+  | ObjectUngroup
   | DocumentSetProperties;
 
 /**
@@ -1087,12 +1087,12 @@ export interface PageReorder {
 }
 
 /**
- * group.create
+ * object.group
  *
  * group shapes of one container into a new group
  *
  * example:
- *   {"op": "group.create", "at": ["page0/s5", "page0/s6"], "as": "group"}
+ *   {"op": "object.group", "at": ["page0/s5", "page0/s6"], "as": "group"}
  *
  * fields:
  *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
@@ -1104,8 +1104,8 @@ export interface PageReorder {
  *   at must not name a shape twice
  *   as must match [A-Za-z_][A-Za-z0-9_]*
  */
-export interface GroupCreate {
-  op: "group.create";
+export interface ObjectGroup {
+  op: "object.group";
   /** The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). */
   at: readonly string[];
   /** A name for the new group; later operations write $name for it. */
@@ -1115,12 +1115,12 @@ export interface GroupCreate {
 }
 
 /**
- * group.ungroup
+ * object.ungroup
  *
  * move a group's children into its container and remove the group
  *
  * example:
- *   {"op": "group.ungroup", "at": "page0/s7"}
+ *   {"op": "object.ungroup", "at": "page0/s7"}
  *
  * fields:
  *   at                 string, required. A group address as read shows it (page0/s3), or $name.
@@ -1128,8 +1128,8 @@ export interface GroupCreate {
  * rules:
  *   at must be a shape address or $name
  */
-export interface GroupUngroup {
-  op: "group.ungroup";
+export interface ObjectUngroup {
+  op: "object.ungroup";
   /** A group address as read shows it (page0/s3), or $name. */
   at: string;
 }

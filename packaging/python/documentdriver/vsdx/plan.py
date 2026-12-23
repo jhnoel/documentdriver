@@ -749,14 +749,14 @@ class Plan(_Plan):
         """
         return self._op("page.reorder", ("at", at), ("to", to), ("position", position))
 
-    def group_create(self, *, at: Union[List[str], Tuple[str, ...]], as_: Optional[str] = None,
+    def object_group(self, *, at: Union[List[str], Tuple[str, ...]], as_: Optional[str] = None,
                      name: Optional[str] = None) -> "Plan":
-        r"""group.create
+        r"""object.group
 
         group shapes of one container into a new group
 
         example:
-          plan.group_create(at=["page0/s5", "page0/s6"], as_="group")
+          plan.object_group(at=["page0/s5", "page0/s6"], as_="group")
 
         fields:
           at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
@@ -768,15 +768,15 @@ class Plan(_Plan):
           at must not name a shape twice
           as must match [A-Za-z_][A-Za-z0-9_]*
         """
-        return self._op("group.create", ("at", at), ("as", as_), ("name", name))
+        return self._op("object.group", ("at", at), ("as", as_), ("name", name))
 
-    def group_ungroup(self, *, at: str) -> "Plan":
-        r"""group.ungroup
+    def object_ungroup(self, *, at: str) -> "Plan":
+        r"""object.ungroup
 
         move a group's children into its container and remove the group
 
         example:
-          plan.group_ungroup(at="page0/s7")
+          plan.object_ungroup(at="page0/s7")
 
         fields:
           at                 string, required. A group address as read shows it (page0/s3), or $name.
@@ -784,7 +784,7 @@ class Plan(_Plan):
         rules:
           at must be a shape address or $name
         """
-        return self._op("group.ungroup", ("at", at))
+        return self._op("object.ungroup", ("at", at))
 
     def document_set_properties(self, *, title: Optional[str] = None, subject: Optional[str] = None,
                                 creator: Optional[str] = None, keywords: Optional[str] = None,

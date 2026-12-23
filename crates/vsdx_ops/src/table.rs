@@ -126,14 +126,14 @@ pub static OPS: [OpDef; 19] = [
         new: || Box::<PageReorderSpec>::default(),
     },
     OpDef {
-        name: "group.create",
+        name: "object.group",
         summary: "group shapes of one container into a new group",
-        new: || Box::<GroupCreateSpec>::default(),
+        new: || Box::<ObjectGroupSpec>::default(),
     },
     OpDef {
-        name: "group.ungroup",
+        name: "object.ungroup",
         summary: "move a group's children into its container and remove the group",
-        new: || Box::<GroupUngroupSpec>::default(),
+        new: || Box::<ObjectUngroupSpec>::default(),
     },
     OpDef {
         name: "document.set_properties",
@@ -191,7 +191,7 @@ spec! {
     PropDeleteSpec checker;
     PageDeleteSpec checker;
     PageReorderSpec checker;
-    GroupCreateSpec checker;
-    GroupUngroupSpec checker;
+    ObjectGroupSpec checker;
+    ObjectUngroupSpec checker;
     DocumentSetPropertiesSpec;
 }

@@ -8,7 +8,7 @@ use std::rc::Rc;
 /// height to scale its children by).
 pub(crate) const MIN_GROUP_INCHES: f64 = 0.01;
 
-/// groupMember is one shape group.create wraps: its address, its loaded
+/// groupMember is one shape object.group wraps: its address, its loaded
 /// sheet and its transform in the container's space.
 #[derive(Clone)]
 pub(crate) struct GroupMember {
@@ -17,8 +17,8 @@ pub(crate) struct GroupMember {
     pub(crate) one_d: bool,
 }
 
-impl GroupCreateSpec {
-    /// Run implements group.create: it wraps the shapes at At (resolved
+impl ObjectGroupSpec {
+    /// Run implements object.group: it wraps the shapes at At (resolved
     /// through aliases), all of one container, in a new group, as Visio's
     /// Group command writes one: a Shape of Type Group with LineStyle,
     /// FillStyle and TextStyle 3, its PinX and PinY at the centre of the
@@ -175,7 +175,7 @@ impl GroupCreateSpec {
             return Err(cli::err!(
                 cli::CODE_INTERNAL,
                 "",
-                "group.create: the group is {group}, want ID {gid}"
+                "object.group: the group is {group}, want ID {gid}"
             )
             .into());
         }
