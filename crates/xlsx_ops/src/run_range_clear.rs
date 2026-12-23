@@ -19,10 +19,18 @@ impl Spec for RangeClear {
 
 /// opRangeClear is range.clear's entry in the operation table.
 pub(crate) fn op_range_clear() -> OpDef {
-    new_op::<RangeClear>(
-        "range.clear",
-        "Empties the content of every cell in a range (values and formulas), keeping each cell's format.",
-    )
+    OpDef {
+        refuses: vec![
+            no("a range that cuts an array formula, a dynamic-array spill or a data table")
+                .detail("an array formula at Budget!B2:B5"),
+            no("a range with cells of a table's header row").detail("the header of table Sales"),
+            SHARED_FORMULA,
+        ],
+        ..new_op::<RangeClear>(
+            "range.clear",
+            "Empties the content of every cell in a range (values and formulas), keeping each cell's format.",
+        )
+    }
 }
 
 impl RangeClear {

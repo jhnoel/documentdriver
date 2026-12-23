@@ -16,7 +16,7 @@ mod table_equations;
 
 pub use apply::*;
 pub(crate) use copies::*;
-pub use plan::hazards_help;
+pub use plan::{hazards_help, not_replaceable_help};
 pub(crate) use table_equations::*;
 
 #[cfg(test)]

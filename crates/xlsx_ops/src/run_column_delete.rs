@@ -19,11 +19,11 @@ impl Spec for ColumnDelete {
 pub(crate) fn op_column_delete() -> OpDef {
     let op = new_op::<ColumnDelete>(
         "column.delete",
-        "Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink.",
+        "Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink. A hyperlink, validation or conditional format whose cells are all deleted goes; one that loses its top left cell keeps its rules for the cells left. Each formula left with #REF! is a ref_error hazard. A deleted column's filter criteria go.",
     );
     OpDef {
         adjusts: texts(STRUCTURAL_ADJUSTS),
-        refuses: texts(STRUCTURAL_REFUSES),
+        refuses: STRUCTURAL_REFUSES.to_vec(),
         ..op
     }
 }

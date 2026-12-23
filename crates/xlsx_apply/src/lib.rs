@@ -57,6 +57,8 @@ mod comments_shared_test;
 #[cfg(test)]
 mod damaged_books_test;
 #[cfg(test)]
+mod damaged_packages_test;
+#[cfg(test)]
 mod defects_test;
 #[cfg(test)]
 mod find_replace_test;

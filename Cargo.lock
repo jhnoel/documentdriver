@@ -590,6 +590,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
+ "plan",
  "pptx_derive",
  "pptx_ops_text",
 ]
@@ -662,6 +663,7 @@ dependencies = [
  "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
+ "plan",
  "pptx_derive",
  "pptx_ops_edit",
 ]
@@ -1239,6 +1241,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
+ "plan",
  "xlsx_cellfmt",
  "xlsx_formula",
  "xlsx_model",

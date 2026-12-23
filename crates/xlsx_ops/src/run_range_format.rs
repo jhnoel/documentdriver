@@ -26,45 +26,50 @@ pub struct RangeFormat {
     pub italic: Option<bool>,
     #[tag(json = "underline", doc = "Single underline.")]
     pub underline: Option<bool>,
-    #[tag(json = "color", doc = "Font colour, RRGGBB.")]
-    pub color: Option<String>,
-    #[tag(json = "fill", doc = "Solid fill colour, RRGGBB.")]
-    pub fill: Option<String>,
+    #[tag(json = "color", doc = "Font colour: #RRGGBB, RRGGBB or #RGB.")]
+    pub color: Option<cli::Rgb>,
+    #[tag(json = "fill", doc = "Solid fill colour: #RRGGBB, RRGGBB or #RGB.")]
+    pub fill: Option<cli::Rgb>,
     #[tag(
         json = "align",
-        enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed",
+        enum_ = "general,left,center,right,fill,justify,center_continuous,distributed",
         doc = "Where the content stands, left to right."
     )]
-    pub align: Option<String>,
+    pub align: Option<Align>,
     #[tag(
         json = "valign",
         enum_ = "top,center,bottom,justify,distributed",
         doc = "Where the content stands, top to bottom."
     )]
-    pub valign: Option<String>,
+    pub valign: Option<Valign>,
     #[tag(json = "wrap", doc = "Wrap text.")]
     pub wrap: Option<bool>,
     #[tag(
         json = "border",
         doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.",
-        enum_ = "none,thin,medium,dashed,dotted,thick,double,hair,mediumDashed,dashDot,mediumDashDot,dashDotDot,mediumDashDotDot,slantDashDot"
+        enum_ = "none,thin,medium,dashed,dotted,thick,double,hair,medium_dashed,dash_dot,medium_dash_dot,dash_dot_dot,medium_dash_dot_dot,slant_dash_dot"
     )]
-    pub border: Option<String>,
+    pub border: Option<Border>,
     #[tag(
         json = "border_color",
-        doc = "The border colour, RRGGBB; with border (default: automatic)."
+        doc = "The border colour, #RRGGBB, RRGGBB or #RGB; with a border other than none (default: automatic)."
     )]
-    pub border_color: Option<String>,
+    pub border_color: Option<cli::Rgb>,
 }
 
 /// opRangeFormat is range.format's entry in the operation table.
 pub(crate) fn op_range_format() -> OpDef {
     let op = new_op::<RangeFormat>(
         "range.format",
-        "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.",
+        "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content and diagonal borders are unchanged. A workbook without styles gets a styles part.",
     );
     OpDef {
         rules: range_format_rules(),
+        refuses: vec![
+            no("a range of more than 100,000 cells (format whole rows or columns)"),
+            no("columns, when every row has a format of its own"),
+            no("a style that cannot be read, or a Strict workbook without styles").unreadable(),
+        ],
         ..op
     }
 }
@@ -252,15 +257,20 @@ impl RangeFormat {
             bold: self.bold,
             italic: self.italic,
             underline: self.underline,
-            color: self.color.clone(),
-            fill: self.fill.clone(),
-            align: self.align.clone(),
-            valign: self.valign.clone(),
+            color: rgb(&self.color),
+            fill: rgb(&self.fill),
+            align: self.align.as_ref().map(|a| a.stored().into()),
+            valign: self.valign.as_ref().map(|a| a.stored().into()),
             wrap: self.wrap,
-            border: self.border.clone(),
-            border_color: self.border_color.clone(),
+            border: self.border.as_ref().map(|b| b.stored().into()),
+            border_color: rgb(&self.border_color),
         }
     }
+}
+
+/// rgb is the digits of a colour field, as the edit layer takes them.
+pub(crate) fn rgb(c: &Option<cli::Rgb>) -> Option<String> {
+    c.as_ref().map(|c| c.digits().into())
 }
 
 /// unreadable_style is the unreadable_target at at for a style the

@@ -16,14 +16,15 @@ pub struct RangeDeleteConditionalFormat {
 pub(crate) fn op_range_delete_conditional_format() -> OpDef {
     OpDef {
         rules: delete_cond_format_rules(),
-        refuses: texts(&[
-            "a range that cuts a conditional format (one that covers cells inside and outside it)",
-            "a range with cells of an extension-list (x14) conditional format, which is read-only",
-            "a pivot table's conditional format",
-        ]),
+        refuses: vec![
+        no("a range that cuts a conditional format (one that covers cells inside and outside it)").detail("the conditional format's range"),
+        no("a range with cells of an extension-list (x14) conditional format, which is read-only").detail("its range"),
+        no("a pivot table's conditional format").detail("its range"),
+        no("conditional formats that cannot be read").unreadable(),
+    ],
         ..new_op::<RangeDeleteConditionalFormat>(
             "range.delete_conditional_format",
-            "Removes the conditional formats of one or more areas of a sheet. Cell values and cell formats are not changed; a range without conditional formats is left as it is.",
+            "Removes the conditional formats of one or more areas of a sheet, read-only ones (color scales, data bars, icon sets) included. Cell values and cell formats are not changed; a range without conditional formats is left as it is.",
         )
     }
 }

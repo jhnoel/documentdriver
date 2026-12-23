@@ -118,7 +118,7 @@ pub struct Book {
     /// the stale_values hazard (decision 7).
     pub full_calc_on_load: bool,
     /// Notes collect the notes of the command using the Book, starting
-    /// with opc's leniency notes (NotePackage, at "package").
+    /// with opc's leniency notes (NotePackage, at "document").
     pub notes: Rc<xlsx_model::Notes>,
     pub(crate) pkg: Rc<opc::Package>,
     /// The workbook part's relationships.
@@ -240,7 +240,7 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
 
     let notes = Rc::new(xlsx_model::Notes::default());
     for n in pkg.notes() {
-        notes.add(xlsx_model::NOTE_PACKAGE, "package", &n);
+        notes.add(xlsx_model::NOTE_PACKAGE, "document", &n);
     }
     if !ct_note.is_empty() {
         notes.add(xlsx_model::NOTE_PACKAGE, opc::CONTENT_TYPES_NAME, &ct_note);

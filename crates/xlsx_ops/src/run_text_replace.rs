@@ -49,6 +49,25 @@ pub(crate) fn op_text_replace() -> OpDef {
     );
     OpDef {
         rules: text_replace_rules(),
+        refuses: vec![
+            no("a select no text in at holds")
+                .code(cli::CODE_NOT_FOUND)
+                .at("select"),
+            no("an occurrence past the last match")
+                .code(cli::CODE_NOT_FOUND)
+                .at("occurrence"),
+            no("several matches without occurrence or all")
+                .code(cli::CODE_AMBIGUOUS)
+                .at("select")
+                .detail("none; matches is their number"),
+            no("a match in an array formula, a dynamic-array spill or a data table")
+                .detail("an array or data table at B2:B5"),
+            no("a match in a table's header row").detail("the header of table Sales"),
+            no("a match in a cell with rich text (several formats in one cell)").detail("the cell"),
+            no("a text over 32,767 UTF-16 units")
+                .at("with")
+                .detail("the cell"),
+        ],
         ..op
     }
 }

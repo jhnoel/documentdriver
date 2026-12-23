@@ -166,7 +166,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "Common operations:\n"
         "  values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with \"=\")\n"
-        "  look of cells: range.format (bold, \"fill\": \"FFFF00\", \"number_format\": \"0.0%\")\n"
+        "  look of cells: range.format (bold, \"fill\": \"#FFFF00\", \"number_format\": \"0.0%\")\n"
         "  rows and columns: row.insert, column.insert; formulas elsewhere are adjusted\n"
         "  sheets: sheet.add, sheet.rename, sheet.set (freeze)\n"
         "  dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format\n"
