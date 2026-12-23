@@ -75,10 +75,10 @@ func TestNewIDsPassOverUsedOnes(t *testing.T) {
 }
 
 // TestClaimedIDs checks that an id the plan names is taken once, and
-// not when it is below the part's next one.
+// not when it is below the part's next one or used without a definition.
 func TestClaimedIDs(t *testing.T) {
-	ids := &IDs{floor: 4, next: 4, given: map[uint64]bool{}}
-	if ids.Claim(3) || !ids.Claim(5) || ids.Claim(5) {
+	ids := &IDs{floor: 4, next: 4, dangling: map[uint64]bool{7: true}, given: map[uint64]bool{}}
+	if ids.Claim(3) || !ids.Claim(5) || ids.Claim(5) || ids.Claim(7) {
 		t.Fatal("Claim took a used id or refused a free one")
 	}
 	if a, b := ids.Next(), ids.Next(); a != 4 || b != 6 {

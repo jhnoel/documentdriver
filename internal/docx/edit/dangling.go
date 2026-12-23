@@ -193,9 +193,10 @@ func (s *IDs) Next() uint64 {
 }
 
 // Claim takes id, one the plan names, and reports whether it was free:
-// no lower than the first fresh id and not handed out before.
+// no lower than the first fresh id, not used without a definition and not
+// handed out before.
 func (s *IDs) Claim(id uint64) bool {
-	if id < s.floor || s.given[id] {
+	if id < s.floor || s.dangling[id] || s.given[id] {
 		return false
 	}
 	s.given[id] = true
