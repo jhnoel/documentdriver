@@ -8,9 +8,9 @@ use std::rc::Rc;
 pub struct DeleteParagraphs {
     #[tag(
         json = "at",
-        doc = "The paragraphs, always a list: [\"0A1B2C3D\"]. $name of a list html stands for all its paragraphs."
+        doc = "One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs."
     )]
-    pub at: Vec<ParagraphAddress>,
+    pub at: ParagraphTargets,
 }
 
 impl Spec for DeleteParagraphs {
@@ -24,7 +24,6 @@ pub(crate) fn op_paragraph_delete() -> OpDef {
     OpDef {
         name: "paragraph.delete".into(),
         new: Some(Rc::new(|| Box::new(DeleteParagraphs::default()))),
-        rules: delete_paragraphs_rules(),
         ..Default::default()
     }
 }
@@ -78,8 +77,8 @@ impl DeleteParagraphs {
         };
         let mut by_part: BTreeMap<String, Vec<Target>> = BTreeMap::new();
         let mut roots: BTreeMap<String, Node> = BTreeMap::from([(main.clone(), body)]);
-        for (i, at) in self.at.iter().enumerate() {
-            let field = format!("at[{i}]");
+        for (i, at) in self.at.items.iter().enumerate() {
+            let field = self.at.field(i);
             let (part, p, id) = env
                 .story_paragraph(at, STORY_CHROME, "paragraph.delete")
                 .map_err(|err| amend_rejection(err, |r| r.field = field.clone()))?;

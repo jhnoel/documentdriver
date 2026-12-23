@@ -445,9 +445,8 @@ impl FormatParagraph {
             }
             self.format_one(env, at).map_err(|err| {
                 amend_rejection(err, |r| {
-                    if r.field == "at" && self.at.list {
-                        r.field =
-                            cli::index("at", self.at.origins.get(i).copied().unwrap_or(i as i64));
+                    if r.field == "at" {
+                        r.field = self.at.field(i);
                     }
                 })
             })?;
@@ -469,8 +468,7 @@ impl FormatParagraph {
         if docx_model::child_w(p, "pPr")
             .is_some_and(|ppr| docx_model::child_w(ppr, "pPrChange").is_some())
         {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "blocked in paragraph {id}: the paragraph already has a pending format change (w:pPrChange) — incompatible with a new change; accept or reject it before formatting again"

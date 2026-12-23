@@ -14,9 +14,9 @@ pub struct SetList {
     pub levels: Option<Vec<ListLevel>>,
     #[tag(
         json = "at",
-        doc = "The body paragraphs that become list items, in order."
+        doc = "The body paragraphs that become list items, in order: one address or a nonempty list. In a list, $name of a list html stands for all its paragraphs."
     )]
-    pub at: Vec<ParagraphAddress>,
+    pub at: ParagraphTargets,
     #[tag(
         json = "num_id",
         default_ = "null",
@@ -86,8 +86,8 @@ impl SetList {
         let (part, x) = env.main()?;
         let mut targets: Vec<(Node, String)> = Vec::new();
         let mut seen = HashSet::new();
-        for (i, at) in self.at.iter().enumerate() {
-            let field = format!("at[{i}]");
+        for (i, at) in self.at.items.iter().enumerate() {
+            let field = self.at.field(i);
             let (p, id) = env
                 .body_paragraph(at, "list.set")
                 .map_err(|err| amend_rejection(err, |r| r.field = field.clone()))?;

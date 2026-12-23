@@ -54,8 +54,6 @@ fn resolve_field(env: &Env, name: &str, x: &mut dyn Any, before: bool) -> gostd:
         a.0 = anchor(env, &a.0, name, before)?;
     } else if let Some(a) = x.downcast_mut::<ParagraphTargets>() {
         *a = resolve_paragraphs(env, name, a)?;
-    } else if let Some(items) = x.downcast_mut::<Vec<ParagraphAddress>>() {
-        *items = resolve_list(env, name, std::mem::take(items))?;
     } else if let Some(Some(scope)) = x.downcast_mut::<Option<RevisionScope>>() {
         scope.paragraphs = resolve_list(env, name, std::mem::take(&mut scope.paragraphs))?;
     }
