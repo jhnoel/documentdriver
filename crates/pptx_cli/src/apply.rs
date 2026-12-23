@@ -96,7 +96,7 @@ Fields of object.add and object.set, as {} shows them:
   bottom] -- not CSS order -- or {{"left","top","right","bottom"}} with
   any subset (the rest keep their shown values). Insets that leave no
   room for text (left+right >= width or top+bottom >= height) apply
-  but report the inset_overflow hazard.
+  but report the text_overflow hazard.
 html is the text body in the HTML {} shows (<p>, <ul> with
 <li data-char="•">, <ol> with <li data-type="arabicPeriod">, <b>, <i>,
 <u>, <s>, <a href>, <br>, <span style>, lang and data-* attributes).

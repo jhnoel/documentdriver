@@ -123,7 +123,7 @@ OVERVIEWS: Dict[str, str] = {
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  vsdx.create(plan=None, *, files, engine) - Make a new drawing, optionally with a plan applied\n"
         "  vsdx.create_dry_run(plan=None, *, files, engine) - Check what create would do, without making a document\n"
-        "  doc.render(page, *, overlay, ids, scale, renderer) - Rasterise a page to a PNG, with optional overlays\n"
+        "  doc.render(page, *, overlay, ids, region, scale, renderer) - Rasterise a page to a PNG, with optional overlays\n"
         "\n"
         "Common operations:\n"
         "  change text: text.set (html), text.replace\n"

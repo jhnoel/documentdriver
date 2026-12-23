@@ -334,6 +334,10 @@ class Document(_Document):
                                                   end is glued cannot be derived
           dangling_glue    (read) a connector is glued to an object that is not there
           off_page         (read) an object lies wholly outside its page
+          text_overflow    an object the plan changed cannot hold its text
+                           insets  the insets of its text box leave no room for text
+                           box     its text box is lower than one line or narrower
+                                   than one character
           dead_reference   a formula or hyperlink still names a shape or page the plan
                            deleted
           defect           a fault the input already had in a part the plan touched; a
@@ -379,13 +383,12 @@ class Document(_Document):
         run with, which a document made keeps; None is Engine().
 
         Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
-        masters, and applies the plan to it when one is given. Returns dry_run and
-        new_base, and with a plan its aliases, changed, deleted, hazards and parts,
-        and units when the plan sets it. The plan must not have base. The page is
-        page0; object.add with a master is not_found until there is one, which only a
-        drawing that has masters can give. A box is [x, y, width, height] in points
-        (72 to an inch) from the page's top left corner, y down, unless the plan sets
-        units.
+        masters, and applies the plan to it when one is given. Returns dry_run,
+        new_base and units, and with a plan its aliases, changed, deleted, hazards and
+        parts. The plan must not have base. The page is page0; object.add with a
+        master is not_found until there is one, which only a drawing that has masters
+        can give. A box is [x, y, width, height] in points (72 to an inch) from the
+        page's top left corner, y down, unless the plan sets units.
         """
         return cls._create(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
@@ -404,7 +407,8 @@ class Document(_Document):
         return cls._create_dry_run(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
     def render(self, page: str, *, overlay: Optional[Union[str, Sequence[str]]] = None,
-               ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None,
+               ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Literal["content"]] = None,
+               scale: Optional[float] = None,
                renderer: Optional[Literal["auto", "libreoffice", "svg"]] = None) -> Output:
         r"""Rasterise a page to a PNG, with optional overlays.
 
@@ -441,22 +445,26 @@ class Document(_Document):
         coordinates.
 
         The result: saved, px [width, height] in pixels, size [width, height] in
-        points, scale, hidden, key [{n, id}] (the number each marked object has in the
-        picture), renderer, notes [{at, reason}] (what svg left out; always empty for
-        libreoffice).
+        points (the page's), region [x, y, width, height] in points with
+        `region="content"`, scale, hidden, key [{n, id}] (the number each marked
+        object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+        always empty for libreoffice).
 
         Arguments:
           page: str - the page (required)
           overlay: Union[str, Sequence[str]] - marks to draw
           ids: Union[str, Sequence[str]] - limit the marks to these objects and
               their descendants
+          region: "content" - content: cut the picture to what is drawn, with a
+              small margin (default: the whole page); the result's region [x, y,
+              width, height] says which part of the page it is, in points
           scale: float - pixels per point (default 1.5)
           renderer: "auto" | "libreoffice" | "svg" - who draws the page: auto
               (default; LibreOffice when installed, else svg), libreoffice, or svg
               (the `read_svg()` drawing, which needs no other program)
         """
-        return self._file("render", (("--page", page), ("--overlay", overlay), ("--ids", ids), ("--scale", scale),
-                          ("--renderer", renderer)))
+        return self._file("render", (("--page", page), ("--overlay", overlay), ("--ids", ids), ("--region", region),
+                          ("--scale", scale), ("--renderer", renderer)))
 
 
 def open(source: Source, *, engine: Optional[Engine] = None) -> Document:

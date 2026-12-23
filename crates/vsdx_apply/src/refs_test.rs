@@ -9,7 +9,7 @@ type Parts = BTreeMap<String, String>;
 
 /// run_on applies the plan of the operations ops to d and returns the
 /// result and the written drawing.
-fn run_on(d: Drawing, ops: &str) -> gostd::Result<(PlanResult, Drawing)> {
+pub(crate) fn run_on(d: Drawing, ops: &str) -> gostd::Result<(PlanResult, Drawing)> {
     let out = d.dir.file("out.vsdx");
     let opt = Options {
         out: out.clone(),
@@ -266,7 +266,7 @@ fn renamed_page_is_followed() {
         .collect();
     // Page0 has only a formula rewritten, which read does not show.
     assert_eq!(changed.len(), 3);
-    for (got, id) in changed.iter().zip(["page1", "page0/s2", "page2/s1"]) {
+    for (got, id) in changed.iter().zip(["page0/s2", "page1", "page2/s1"]) {
         assert!(got.starts_with(&format!("{{\"id\":\"{id}\"")), "{got}");
     }
     let quoted = "Pages[&apos;It&apos;&apos;s [2]&apos;]!";

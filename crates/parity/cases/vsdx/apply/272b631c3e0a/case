@@ -2,5 +2,5 @@ arg vsdx
 arg apply
 arg --help
 exit 0
-stdout 98ef40bf6310d86a890705e94067bad8f1c88fc8acfbc8e4db1ca2c16dc3155e
+stdout 4bb7757b693d3355485e729ab6ede43faf9abb6eecffaf11f6e60c429b6ed718
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

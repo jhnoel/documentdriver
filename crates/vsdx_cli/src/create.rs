@@ -6,12 +6,12 @@ use std::io::Write;
 pub(crate) fn create_command() -> cli::Command {
     let help = "Writes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt),
 no masters, and applies the plan to it when one is given. Prints
-dry_run, saved and new_base, and with a plan its aliases, changed,
-deleted, hazards and parts, and units when the plan sets it. The plan
-must not have base. The page is page0; object.add with a master is
-not_found until there is one, which only a drawing that has masters can
-give. A box is [x, y, width, height] in points (72 to an inch) from the
-page's top left corner, y down, unless the plan sets units."
+dry_run, saved, new_base and units, and with a plan its aliases, changed,
+deleted, hazards and parts. The plan must not have base. The page is
+page0; object.add with a master is not_found until there is one, which
+only a drawing that has masters can give. A box is [x, y, width, height]
+in points (72 to an inch) from the page's top left corner, y down,
+unless the plan sets units."
         .to_string();
     cli::Command {
         name: "create".into(),
@@ -49,6 +49,8 @@ page's top left corner, y down, unless the plan sets units."
 struct Created {
     #[tag(json = "new_base,omitempty")]
     new_base: String,
+    #[tag(json = "units")]
+    units: &'static str,
     #[tag(json = "dry_run")]
     dry_run: bool,
     #[tag(json = "saved,omitempty")]
@@ -83,6 +85,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     let Some(plan) = plan else {
         let b = cli::marshal(&Created {
             new_base: res.new_base,
+            units: "pt",
             dry_run: res.dry_run,
             saved: res.saved,
         })?;

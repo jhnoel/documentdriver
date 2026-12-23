@@ -67,8 +67,8 @@ export class Document extends Base {
    *                                      have
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   group_frame      (read) an object extends outside the frame of its group
-   *   inset_overflow   the text insets of an object the plan changed leave no room
-   *                    for its text
+   *   text_overflow    an object the plan changed cannot hold its text
+   *                    insets  the insets of its text box leave no room for text
    *   stale_picture    the picture that programs without equation support show
    *                    instead of the text still shows the old text
    *

@@ -289,17 +289,15 @@ fn changed_parts(ws: &vsdx_edit::Workspace) -> Result<Vec<String>> {
 }
 
 /// ResultJSON writes res as the vsdx apply or create result JSON (chunk
-/// CC9, contract section 4): when units is the plan's units it is
-/// echoed after base, and for a create result (whose Base is empty)
-/// after new_base, as pptx does; with empty units it is res.JSON().
+/// CC9, contract section 4): units, the plan's or points when it has none,
+/// come after base, and for a create result (whose Base is empty) after
+/// new_base.
 pub fn result_json(res: &mut PlanResult, units: &str, create: bool) -> Result<Vec<u8>> {
     let field = |key: &str, value: &str| plan::Field {
         key: key.to_string(),
         value: Rc::new(value.to_string()),
     };
-    if units.is_empty() {
-        return res.json(&[]);
-    }
+    let units = if units.is_empty() { "pt" } else { units };
     if !create || res.new_base.is_empty() {
         return res.json(&[field("units", units)]);
     }
@@ -740,8 +738,17 @@ pub(crate) fn finish_units(
     }
     res.hazards = plan::mark_new(&in_hazards, &out_hazards, made);
     mark_copies(&mut res.hazards, &in_hazards, origins);
+    let deleted = std::mem::take(&mut res.deleted);
+    res.deleted = in_order(deleted, &before.pages, &in_parts);
     let pages = PageChanges::of(&before.pages, &summary.pages);
-    for a in all_changed(changed, &pages, &out_parts, &in_parts, layers) {
+    let changed = all_changed(changed, &pages, &out_parts, &in_parts, layers);
+    let changed = in_order(changed, &summary.pages, &out_parts);
+    let (had, has) = (
+        text_overflows(input, &changed)?,
+        text_overflows(sealed, &changed)?,
+    );
+    res.hazards.extend(plan::mark_new(&had, &has, made));
+    for a in changed {
         let Ok(addr) = vsdx_vsd::parse(&a) else {
             continue;
         };
@@ -784,11 +791,12 @@ pub(crate) fn finish_units(
             id: plan::DOCUMENT,
             properties,
         };
-        res.changed.push(if changed_ids {
-            cli::marshal(plan::DOCUMENT)?.into()
+        let entry = if changed_ids {
+            cli::marshal(plan::DOCUMENT)?
         } else {
-            cli::marshal(&entry)?.into()
-        });
+            cli::marshal(&entry)?
+        };
+        res.changed.insert(0, entry.into());
     }
     Ok(())
 }
@@ -902,6 +910,7 @@ pub(crate) struct PageParts {
     /// order is the object ids in read's paint order.
     pub(crate) order: Vec<String>,
     pub(crate) props: HashMap<String, RawMessage>,
+    pub(crate) prop_order: Vec<String>,
     pub(crate) hazards: Vec<Hazard>,
     /// layers holds the page's layers by address, layer_order their
     /// addresses in read's order.
@@ -965,6 +974,7 @@ pub(crate) fn read_page_parts(
         out.order.push(id);
         for praw in list_member(&object, "props").unwrap_or_default() {
             if let Ok(pid) = raw_object(&praw).and_then(|prop| text_member(&prop, "id")) {
+                out.prop_order.push(pid.clone());
                 out.props.insert(pid, praw);
             }
         }

@@ -184,6 +184,10 @@ export class Document extends Base {
    *                                           end is glued cannot be derived
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   off_page         (read) an object lies wholly outside its page
+   *   text_overflow    an object the plan changed cannot hold its text
+   *                    insets  the insets of its text box leave no room for text
+   *                    box     its text box is lower than one line or narrower
+   *                            than one character
    *   dead_reference   a formula or hyperlink still names a shape or page the plan
    *                    deleted
    *   defect           a fault the input already had in a part the plan touched; a
@@ -237,9 +241,10 @@ export class Document extends Base {
    * coordinates.
    *
    * The result: saved, px [width, height] in pixels, size [width, height] in
-   * points, scale, hidden, key [{n, id}] (the number each marked object has in the
-   * picture), renderer, notes [{at, reason}] (what svg left out; always empty for
-   * libreoffice).
+   * points (the page's), region [x, y, width, height] in points with
+   * `region: "content"`, scale, hidden, key [{n, id}] (the number each marked
+   * object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+   * always empty for libreoffice).
    */
   render(...given: [options: RenderOptions] | [page: string, options?: Omit<RenderOptions, "page">]): Promise<Output>;
 }
@@ -261,13 +266,12 @@ export * as vsdx from "./vsdx.js";
  * The result's document is the new one.
  *
  * Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
- * masters, and applies the plan to it when one is given. Returns dry_run and
- * new_base, and with a plan its aliases, changed, deleted, hazards and parts,
- * and units when the plan sets it. The plan must not have base. The page is
- * page0; object.add with a master is not_found until there is one, which only a
- * drawing that has masters can give. A box is [x, y, width, height] in points
- * (72 to an inch) from the page's top left corner, y down, unless the plan sets
- * units.
+ * masters, and applies the plan to it when one is given. Returns dry_run,
+ * new_base and units, and with a plan its aliases, changed, deleted, hazards and
+ * parts. The plan must not have base. The page is page0; object.add with a
+ * master is not_found until there is one, which only a drawing that has masters
+ * can give. A box is [x, y, width, height] in points (72 to an inch) from the
+ * page's top left corner, y down, unless the plan sets units.
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -319,6 +323,8 @@ export interface RenderOptions extends CallOptions {
   overlay?: string | readonly string[];
   /** limit the marks to these objects and their descendants */
   ids?: string | readonly string[];
+  /** content: cut the picture to what is drawn, with a small margin (default: the whole page); the result's region [x, y, width, height] says which part of the page it is, in points */
+  region?: "content";
   /** pixels per point (default 1.5) */
   scale?: number;
   /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the `readSvg()` drawing, which needs no other program) */

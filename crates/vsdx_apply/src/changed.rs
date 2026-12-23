@@ -19,7 +19,6 @@ pub(crate) struct DocumentEntry {
 pub(crate) struct PageChanges<'a> {
     before: HashMap<&'a str, &'a PageEntry>,
     after: HashMap<&'a str, &'a PageEntry>,
-    order: Vec<&'a str>,
     /// Whether the pages both have are in another order.
     moved: bool,
 }
@@ -34,7 +33,6 @@ impl<'a> PageChanges<'a> {
         let stay = after.iter().filter(|e| was.contains_key(e.id.as_str()));
         PageChanges {
             moved: !kept.map(|e| &e.id).eq(stay.map(|e| &e.id)),
-            order: after.iter().map(|e| e.id.as_str()).collect(),
             before: was,
             after: now,
         }
@@ -60,9 +58,9 @@ impl<'a> PageChanges<'a> {
     }
 }
 
-/// all_changed is what the operations report as changed, in their order, then
-/// everything else read shows differently: pages, and on the pages they
-/// touched layers, objects and shape data, each once. A page is left out when
+/// all_changed is what the operations report as changed and everything else
+/// read shows differently, in no order: pages, and on the pages they touched
+/// layers, objects and shape data, each once. A page is left out when
 /// only something on it changed; so is an object when only its shape data did,
 /// whose rows are listed. On a new page only what the operations report is
 /// listed, and of a new object not its rows.
@@ -87,7 +85,7 @@ pub(crate) fn all_changed(
             add(a);
         }
     }
-    for a in &pages.order {
+    for &a in pages.after.keys() {
         if pages.differs(a) {
             add(a);
         }
@@ -162,4 +160,69 @@ pub(crate) fn with_was(raw: &RawMessage, a: &str, was: Option<&str>) -> Result<R
     Ok([&id, br#","was":"#.as_slice(), &cli::marshal(was)?, rest]
         .concat()
         .into())
+}
+
+/// in_order is addresses in the order read shows them, a page before its
+/// layers and its objects, an object before its shape data. What read does not
+/// show comes after what holds it.
+pub(crate) fn in_order(
+    mut addresses: Vec<String>,
+    pages: &[PageEntry],
+    parts: &BTreeMap<String, PageParts>,
+) -> Vec<String> {
+    let mut place: HashMap<&str, usize> = HashMap::new();
+    for page in pages {
+        let of_page = std::iter::once(&page.id);
+        let on_page = parts.get(&page.id);
+        let layers = on_page.iter().flat_map(|p| &p.layer_order);
+        let objects = on_page.iter().flat_map(|p| &p.order);
+        for a in of_page.chain(layers).chain(objects) {
+            let n = place.len();
+            place.entry(a).or_insert(n);
+        }
+    }
+    let rows = parts.values().flat_map(|p| &p.prop_order).enumerate();
+    let rows: HashMap<&str, usize> = rows.map(|(i, a)| (a.as_str(), i)).collect();
+    addresses.sort_by_cached_key(|a| {
+        let known = |a: &str| place.get(a).copied();
+        let mut at = a.as_str();
+        while known(at).is_none()
+            && let Some((parent, _)) = at.rsplit_once('/')
+        {
+            at = parent;
+        }
+        let below = at != a.as_str();
+        let row = rows.get(a.as_str()).copied().unwrap_or(usize::MAX);
+        (known(at).unwrap_or(usize::MAX), below, row)
+    });
+    addresses
+}
+
+/// text_overflows are the text_overflow hazards of the objects among
+/// addresses in the drawing input; one that is not there has none.
+pub(crate) fn text_overflows(
+    input: vsdx_read::Input,
+    addresses: &[String],
+) -> Result<Vec<plan::Hazard>> {
+    let mut on_page: BTreeMap<String, HashSet<&str>> = BTreeMap::new();
+    for a in addresses {
+        if let Ok(addr) = vsdx_vsd::parse(a)
+            && addr.kind == vsdx_vsd::KIND_SHAPE
+        {
+            on_page.entry(container_of(&addr)).or_default().insert(a);
+        }
+    }
+    let mut out = Vec::new();
+    for (page, ids) in on_page {
+        for (at, reason, detail) in vsdx_read::text_overflows(input, &page, &ids)? {
+            out.push(plan::Hazard {
+                kind: "text_overflow".into(),
+                at,
+                reason: reason.into(),
+                detail,
+                ..Default::default()
+            });
+        }
+    }
+    Ok(out)
 }

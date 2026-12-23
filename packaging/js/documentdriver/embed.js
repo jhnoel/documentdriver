@@ -1020,8 +1020,8 @@ the input had it. read lists those marked (read) too, without new.
                                      have
   dangling_glue    (read) a connector is glued to an object that is not there
   group_frame      (read) an object extends outside the frame of its group
-  inset_overflow   the text insets of an object the plan changed leave no room
-                   for its text
+  text_overflow    an object the plan changed cannot hold its text
+                   insets  the insets of its text box leave no room for text
   stale_picture    the picture that programs without equation support show
                    instead of the text still shows the old text
 
@@ -1420,6 +1420,10 @@ had it. read lists those marked (read) too, without new.
                                           end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
   off_page         (read) an object lies wholly outside its page
+  text_overflow    an object the plan changed cannot hold its text
+                   insets  the insets of its text box leave no room for text
+                   box     its text box is lower than one line or narrower
+                           than one character
   dead_reference   a formula or hyperlink still names a shape or page the plan
                    deleted
   defect           a fault the input already had in a part the plan touched; a
@@ -1453,13 +1457,12 @@ Make a new drawing, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
-masters, and applies the plan to it when one is given. Returns dry_run and
-new_base, and with a plan its aliases, changed, deleted, hazards and parts,
-and units when the plan sets it. The plan must not have base. The page is
-page0; object.add with a master is not_found until there is one, which only a
-drawing that has masters can give. A box is [x, y, width, height] in points
-(72 to an inch) from the page's top left corner, y down, unless the plan sets
-units.
+masters, and applies the plan to it when one is given. Returns dry_run,
+new_base and units, and with a plan its aliases, changed, deleted, hazards and
+parts. The plan must not have base. The page is page0; object.add with a
+master is not_found until there is one, which only a drawing that has masters
+can give. A box is [x, y, width, height] in points (72 to an inch) from the
+page's top left corner, y down, unless the plan sets units.
 
 options:
   files: { [name]: source } - The files the input names, by plain file
@@ -1470,8 +1473,8 @@ options:
 
 Checks what create would do and makes no document. See help("create").
 ` },
-  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
-    help: `doc.render(page?, { overlay?, ids?, scale?, renderer? })
+  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["region", "region", "string"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render(page?, { overlay?, ids?, region?, scale?, renderer? })
 
 Rasterise a page to a PNG, with optional overlays.
 
@@ -1506,15 +1509,19 @@ what Visio draws. Overlays come from the read model, in the page's
 coordinates.
 
 The result: saved, px [width, height] in pixels, size [width, height] in
-points, scale, hidden, key [{n, id}] (the number each marked object has in the
-picture), renderer, notes [{at, reason}] (what svg left out; always empty for
-libreoffice).
+points (the page's), region [x, y, width, height] in points with
+\`region: "content"\`, scale, hidden, key [{n, id}] (the number each marked
+object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+always empty for libreoffice).
 
 options:
   page: string - the page (required)
   overlay: string | readonly string[] - marks to draw
   ids: string | readonly string[] - limit the marks to these objects and
       their descendants
+  region: "content" - content: cut the picture to what is drawn, with a
+      small margin (default: the whole page); the result's region [x, y,
+      width, height] says which part of the page it is, in points
   scale: number - pixels per point (default 1.5)
   renderer: "auto" | "libreoffice" | "svg" - who draws the page: auto
       (default; LibreOffice when installed, else svg), libreoffice, or svg
@@ -1546,7 +1553,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
-  doc.render(page?, { overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+  doc.render(page?, { overlay?, ids?, region?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
 Common operations:
   change text: text.set (html), text.replace

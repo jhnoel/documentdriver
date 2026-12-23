@@ -752,7 +752,7 @@ fn what_an_edit_result_holds() {
     assert_eq!(
         (&*layered.0, &*layered.1),
         (
-            "page0/s1 page0/s1/prop:P page0/layer:A page0/layer:B page0/layer:C",
+            "page0/layer:A page0/layer:B page0/layer:C page0/s1 page0/s1/prop:P",
             ""
         )
     );
@@ -761,13 +761,13 @@ fn what_an_edit_result_holds() {
         // A rename has was; the object on the layer shows its new name.
         (
             "{'op':'page.set','at':'page0','layers':[{'index':0,'name':'Z'},{'index':1},{'index':2}]}",
-            "page0/s1 page0/layer:Z<page0/layer:A",
+            "page0/layer:Z<page0/layer:A page0/s1",
             "",
         ),
         // Names exchanged, then one layer renamed again.
         (
             "{'op':'page.set','at':'page0','layers':[{'index':0,'name':'B'},{'index':1,'name':'A'},{'index':2}]},{'op':'page.set','at':'page0','layers':[{'index':0,'name':'D'},{'index':1},{'index':2}]}",
-            "page0/s1 page0/layer:D<page0/layer:A page0/layer:A<page0/layer:B",
+            "page0/layer:D<page0/layer:A page0/layer:A<page0/layer:B page0/s1",
             "",
         ),
         // One removed, and another takes its name.
@@ -813,6 +813,12 @@ fn what_an_edit_result_holds() {
             "page1 page1/s1",
             "",
         ),
+        // In the order read shows them, whatever the plan's.
+        (
+            "{'op':'prop.add','at':'page0/s2','name':'Q','type':'string'},{'op':'object.move','at':'page0/s2','dx':3},{'op':'object.set','at':'page0/s1','name':'X'},{'op':'object.delete','at':'page0/s6'},{'op':'object.delete','at':'page0/s4'},{'op':'document.set_properties','title':'T'}",
+            "document page0/s1 page0/s2 page0/s2/prop:Q page0/s3",
+            "page0/s4 page0/s6",
+        ),
         (
             "{'op':'page.set','at':'page0','size':[612,700]}",
             "page0 page0/s1 page0/s2 page0/s3 page0/s4 page0/s5 page0/s6",
@@ -826,7 +832,7 @@ fn what_an_edit_result_holds() {
     for (ops, changed) in [
         (
             "{'op':'page.rename','at':'page1','name':'Zed'}",
-            "page1 page0/s2 page2/s1",
+            "page0/s2 page1 page2/s1",
         ),
         (
             "{'op':'page.reorder','at':'page0','to':'page1','position':'after'}",
@@ -839,4 +845,32 @@ fn what_an_edit_result_holds() {
     ] {
         assert_eq!(run(&refs, &lists(ops)).0, changed, "{ops}");
     }
+}
+
+/// An object the plan changed whose text box is lower than a line or narrower
+/// than a character, or whose insets fill it, is a hazard; one with room and
+/// a connector are not.
+#[test]
+fn text_that_cannot_fit() {
+    let shape = |w: f64, h: f64, more: &str| {
+        format!(
+            r#"{{"op":"object.add","at":"page0","geom":"rect","box":[9,9,{w},{h}],"html":"<p>Wide</p>"{more}}}"#
+        )
+    };
+    let found = |ops: &str| {
+        let (res, _) = crate::refs_test::run_on(fixture("v5-glue"), ops).unwrap();
+        let kinds = res
+            .hazards
+            .into_iter()
+            .filter(|h| h.kind == "text_overflow");
+        kinds.map(|h| (h.at, h.reason, h.new)).collect::<Vec<_>>()
+    };
+    let hazard = |reason: &str| vec![("page0/s10".to_string(), reason.to_string(), true)];
+    assert_eq!(found(&shape(80.0, 40.0, "")), []);
+    assert_eq!(found(&shape(80.0, 5.0, "")), hazard("box"));
+    assert_eq!(found(&shape(3.0, 40.0, "")), hazard("box"));
+    let insets = r#","text_block":{"insets":{"left":40,"right":40,"top":0,"bottom":0}}"#;
+    assert_eq!(found(&shape(80.0, 40.0, insets)), hazard("insets"));
+    let wire = r#"{"op":"object.add","at":"page0","kind":"connector","from":[80,80],"to":[90,80]},{"op":"text.set","at":"page0/s10","html":"<p>Wide</p>"}"#;
+    assert_eq!(found(wire), []);
 }
