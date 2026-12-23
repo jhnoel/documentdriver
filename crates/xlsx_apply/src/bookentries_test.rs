@@ -38,8 +38,13 @@ fn as_is(_: &str, body: String) -> String {
 
 /// refused_at checks that r is an operation_failed at path.
 fn refused_at(r: gostd::Result<BTreeMap<String, String>>, path: &str) {
+    refused_as(r, cli::CODE_OPERATION_FAILED, path);
+}
+
+/// refused_as checks that r is a refusal of code at path.
+fn refused_as(r: gostd::Result<BTreeMap<String, String>>, code: &str, path: &str) {
     let e = refusal(&r.expect_err(path)).expect("a contract error");
-    let want = (cli::CODE_OPERATION_FAILED.to_string(), path.to_string());
+    let want = (code.to_string(), path.to_string());
     assert_eq!((e.code.to_string(), e.path.clone()), want);
 }
 
@@ -171,8 +176,9 @@ fn duplicate_scoped_names_once() {
         sheets: named_sheets(&["A", "B"]),
         ..Default::default()
     };
-    refused_at(
+    refused_as(
         entries_run(&book, as_is, &[copy_sheet("A", "C")]),
+        cli::CODE_UNREADABLE_TARGET,
         "ops[0].at",
     );
 }

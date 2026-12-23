@@ -157,7 +157,7 @@ const WIDTH: usize = 78;
 
 /// entry writes text after a name padded to width, at indent, wrapped with
 /// its lines aligned.
-fn entry(out: &mut String, indent: usize, name: &str, width: usize, text: &str) {
+pub(crate) fn entry(out: &mut String, indent: usize, name: &str, width: usize, text: &str) {
     let left = indent + width + 2;
     let mut line = format!("{:indent$}{name:<width$} ", "");
     for word in text.split(' ') {

@@ -32,7 +32,7 @@ pub(crate) fn op_column_insert() -> OpDef {
     OpDef {
         rules: column_insert_rules(),
         adjusts: texts(STRUCTURAL_ADJUSTS),
-        refuses: texts(STRUCTURAL_REFUSES),
+        refuses: STRUCTURAL_REFUSES.to_vec(),
         ..op
     }
 }

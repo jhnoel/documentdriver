@@ -1,0 +1,6 @@
+arg xlsx
+arg help
+arg sheet.delete
+exit 0
+stdout 7ffed587e385160b48ccfd4cc60420ec49420afc29e205055559432ca06a34cc
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

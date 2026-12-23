@@ -1,8 +1,6 @@
 use crate::*;
 use ooxml_xmlscan as xmlscan;
-use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 use xlsx_edit::{SheetKind, SheetRef};
 
 /// SheetSet is sheet.set.
@@ -15,7 +13,7 @@ pub struct SheetSet {
         doc = "visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it.",
         enum_ = "visible,hidden,very_hidden"
     )]
-    pub state: Option<String>,
+    pub state: Option<SheetState>,
     #[tag(
         json = "freeze",
         doc = "The first cell that scrolls, as read shows it: B2 keeps row 1 and column A in view, A2 the top row, B1 the first column; A1 unfreezes."
@@ -27,23 +25,19 @@ pub struct SheetSet {
 pub(crate) fn op_sheet_set() -> OpDef {
     let op = new_op::<SheetSet>(
         "sheet.set",
-        "Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does.",
+        "Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does. A freeze is set in every view of the sheet, scrolled to its top left. A value read shows writes nothing (a sheet without freeze reads as A1).",
     );
     OpDef {
         rules: sheet_set_rules(),
+        refuses: vec![
+            no("hiding the only visible sheet").at("state"),
+            no("freeze on a sheet that is not a worksheet (a chartsheet, dialog or macro sheet)")
+                .at("freeze"),
+            no("sheet views that cannot be read").unreadable(),
+        ],
         ..op
     }
 }
-
-/// storedState maps sheet.set's state values to sheet@state as stored.
-pub(crate) static STORED_STATE: LazyLock<BTreeMap<&'static str, &'static str>> =
-    LazyLock::new(|| {
-        BTreeMap::from([
-            ("visible", "visible"),
-            ("hidden", "hidden"),
-            ("very_hidden", "veryHidden"),
-        ])
-    });
 
 impl Spec for SheetSet {
     /// Run applies sheet.set. not_found for the sheet. state: the same state is a no-op;
@@ -68,7 +62,7 @@ impl Spec for SheetSet {
         };
         let mut changed = false;
         if let Some(state) = &self.state {
-            changed |= set_state(state, env, &ref_)?;
+            changed |= set_state(state.stored(), env, &ref_)?;
         }
         if let Some(freeze) = &self.freeze {
             changed |= set_freeze(freeze, env, &ref_)?;
@@ -80,9 +74,8 @@ impl Spec for SheetSet {
     }
 }
 
-/// setState applies state to ref and reports whether anything changed.
-pub(crate) fn set_state(state: &str, env: &Env, ref_: &SheetRef) -> gostd::Result<bool> {
-    let want = STORED_STATE.get(state).copied().unwrap_or_default();
+/// setState applies want, a state as stored, to ref and reports whether anything changed.
+pub(crate) fn set_state(want: &str, env: &Env, ref_: &SheetRef) -> gostd::Result<bool> {
     if ref_.state == want {
         return Ok(false);
     }

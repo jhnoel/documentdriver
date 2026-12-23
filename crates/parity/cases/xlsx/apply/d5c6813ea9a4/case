@@ -1,0 +1,10 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+in db4d107da404133674b8cf5d369d2eb52a79e013477e5d55db76ca2434572aea in.xlsx
+in 476796dbc97c9b9950eb06a3194b466af08eee1246dbd2819b368d8cdd085b46 plan.json
+ops range.format range.set_conditional_format sheet.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 8c7f68e16fe206650a54e8edaf1dc1584e4c1318dbc9961d36a64d29e19f4fb6

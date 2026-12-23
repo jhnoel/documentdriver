@@ -63,7 +63,7 @@ fn send_back_auto_filter(e: &AutoFilterEntry) -> RangeSetAutoFilter {
         .map(|c| {
             let values = (!c.values.is_empty()).then(|| c.values.clone());
             let custom = c.custom.iter().map(|f| CustomFilter {
-                operator: f.operator.clone(),
+                operator: f.operator.clone().into(),
                 value: f.value.clone(),
             });
             FilterColumn {

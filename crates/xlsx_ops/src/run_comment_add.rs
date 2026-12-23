@@ -16,12 +16,15 @@ pub struct CommentAdd {
 /// opCommentAdd is comment.add's entry in the operation table.
 pub(crate) fn op_comment_add() -> OpDef {
     OpDef {
-        refuses: texts(&[
-            "a cell that already has a comment (use comment.set)",
-            "a cell with a threaded comment",
-            "a new comments part on a Strict workbook",
-            "a VML drawing the tool cannot edit safely (not well-formed, no free shape id in its id blocks, or a note shape already on the cell)",
-        ]),
+        rules: vec![comment_text_rule("comment.add", |o: &CommentAdd| &o.text)],
+        refuses: vec![
+        no("a cell that already has a comment (use comment.set)").detail("comment Budget!A1"),
+        no("a cell with a threaded comment").detail("threaded comment Budget!A1"),
+        no("a new comments part or VML drawing in a Strict workbook"),
+        no("a VML drawing with a note shape on the cell already, or with no free shape id").detail("the note shape or the drawing"),
+        no("comments, threaded comments or a VML drawing that cannot be read, or that two sheets share").unreadable(),
+        CONTENT_TYPES,
+    ],
         ..new_op::<CommentAdd>(
             "comment.add",
             "Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
@@ -51,7 +54,6 @@ impl Spec for CommentAdd {
     ///   - Changed: the cell, as a range unit.
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let a = &self.at;
-        check_comment_text(&self.text)?;
         let s = env.sheet(&a.sheet, "at")?;
         let st = load_comments(env, &s)?;
         st.refuse_threaded(a.row, a.col)?;

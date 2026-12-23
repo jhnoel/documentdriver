@@ -24,7 +24,7 @@ impl Spec for RowFormat {
 pub(crate) fn op_row_format() -> OpDef {
     let op = new_op::<RowFormat>(
         "row.format",
-        "Sets the height of rows (points) or hides or shows them.",
+        "Sets the height of rows (points) or hides or shows them. The rows are not listed in changed.",
     );
     OpDef {
         rules: row_format_rules(),

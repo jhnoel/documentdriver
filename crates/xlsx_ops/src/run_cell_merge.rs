@@ -19,10 +19,16 @@ impl Spec for CellMerge {
 pub(crate) fn op_cell_merge() -> OpDef {
     let op = new_op::<CellMerge>(
         "cell.merge",
-        "Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden.",
+        "Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden. A range the sheet already merges writes nothing.",
     );
     OpDef {
         rules: merge_rules(),
+        refuses: vec![
+            no("a range that overlaps another merged range").detail("the merged range"),
+            no("a range that overlaps an array formula or a dynamic-array spill")
+                .detail("its range"),
+            no("a range that overlaps a table").detail("the table's name"),
+        ],
         ..op
     }
 }
