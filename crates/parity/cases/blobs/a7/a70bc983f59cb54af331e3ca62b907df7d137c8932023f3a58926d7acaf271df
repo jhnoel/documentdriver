@@ -40,7 +40,7 @@ flags:
   --page <pageN>               show this page's objects (page0: the page's stored ID)
   --master <masterN>           show this master's objects (read only)
   --format json|svg            the view: JSON (default) or a drawing of the page as SVG
-  --detail sites|full          add connection sites, or origins and stored cells
+  --detail sites|full          add connection sites ({n, at, side}; glue is s12:n), or origins and stored cells
   --ids <ids>                  only these objects and their descendants (page0/s12,page0/s13)
   --region <x,y,w,h>           only objects whose box intersects this one
   --units pt|in                units of lengths (default pt)

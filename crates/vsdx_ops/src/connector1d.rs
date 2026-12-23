@@ -74,22 +74,20 @@ pub(crate) fn whole_glue_refusal(
         return err;
     }
     let q = gostd::fmt::q;
-    let named: Vec<u32> = d
-        .masters
-        .borrow()
-        .iter()
-        .filter(|m| m.name == DYNAMIC_MASTER_NAME || m.name_u == DYNAMIC_MASTER_NAME)
-        .filter(|m| !m.part.is_empty())
-        .map(|m| m.id)
-        .collect();
+    let named = masters_named(d, DYNAMIC_MASTER_NAME);
     let mut hint = point_hint(&located[&g.target], &g.target, field, raw, height);
-    if named
-        .iter()
-        .any(|&id| has_dynamic_master(r, Some(&instance_of(id))))
-    {
+    let usable = |m: &&vsdx_doc::MasterEntry| {
+        !m.part.is_empty() && has_dynamic_master(r, Some(&instance_of(m.id)))
+    };
+    if let Some(m) = named.iter().find(usable) {
+        // The name, while it means this one alone.
+        let master = match named.len() {
+            1 => DYNAMIC_MASTER_NAME.to_string(),
+            _ => vsdx_vsd::master_id(m.id),
+        };
         hint += &format!(
             ", or add the connector with object.add master {}",
-            q(DYNAMIC_MASTER_NAME)
+            q(&master)
         );
     }
     cli::err!(cli::CODE_OPERATION_FAILED, field, "{connector} is not from a master with Visio's dynamic glue cells: whole-shape glue needs one")

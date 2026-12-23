@@ -740,7 +740,7 @@ impl PageAddSpec {
             &[
                 need("name").xml(),
                 may("as"),
-                may("at"),
+                may("to"),
                 may("position"),
                 may("size"),
                 may("orientation"),

@@ -72,7 +72,7 @@ The drawing's limits:
                 name: "detail".into(),
                 value: "sites|full".into(),
                 enum_: vec!["sites".into(), "full".into()],
-                help: "add connection sites, or origins and stored cells".into(),
+                help: "add connection sites ({n, at, side}; glue is s12:n), or origins and stored cells".into(),
                 ..Default::default()
             },
             cli::Flag {

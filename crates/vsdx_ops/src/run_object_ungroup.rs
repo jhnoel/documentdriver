@@ -2,8 +2,8 @@ use crate::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-impl GroupUngroupSpec {
-    /// Run implements group.ungroup: it moves the children of the group at
+impl ObjectUngroupSpec {
+    /// Run implements object.ungroup: it moves the children of the group at
     /// At into the group's container where the group stood, in paint
     /// order, and removes the group. Each child keeps its place on the
     /// page: a 2-D child's PinX, PinY, Width, Height, Angle, FlipX and
@@ -160,8 +160,8 @@ pub(crate) fn group_origin_of(st: &StyleShape, t: &vsdx_place::Transform) -> Opt
 /// exact corner of an unturned, unflipped group (groupOriginOf), the
 /// child moves by it alone: its position cells are its stored values
 /// plus the corner in exact decimals and its size, angle and flips keep
-/// their stored values (ungroupExact), so a group.create then
-/// group.ungroup restores them byte for byte.
+/// their stored values (ungroupExact), so a object.group then
+/// object.ungroup restores them byte for byte.
 pub(crate) fn ungroup_cells(
     cst: &StyleShape,
     loc: &AddLocated,

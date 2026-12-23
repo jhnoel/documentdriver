@@ -310,7 +310,7 @@ fn glue_sides() {
 /// read --detail sites gives each connection site its number, and its
 /// side where it lies on one.
 #[test]
-fn site_names() {
+fn site_objects() {
     let opt = vsdx_read::Options {
         detail: "sites".into(),
         ..Default::default()
@@ -318,13 +318,150 @@ fn site_names() {
     for (name, want) in [
         (
             "v5-glue",
-            r#""sites":[[180,144],[108,144]],"site_names":["1 right","2 left"]"#,
+            r#""sites":[{"n":1,"at":[180,144],"side":"right"},{"n":2,"at":[108,144],"side":"left"}]"#,
         ),
-        ("v2-master", r#""sites":[[144,117]],"site_names":["1 top"]"#),
+        (
+            "v2-master",
+            r#""sites":[{"n":1,"at":[144,117],"side":"top"}]"#,
+        ),
     ] {
         let input = std::fs::read(&fixture(name).path).unwrap();
         let page = vsdx_read::page(&input[..], "", "page0", &opt).unwrap();
         let page = String::from_utf8(page).unwrap();
         assert!(page.contains(want), "{name}: {page}, want {want}");
+    }
+}
+
+/// A name that several masters or layers have is ambiguous, with how many
+/// there are and what tells them apart; a layer list as read shows it is
+/// still no change.
+#[test]
+fn names_that_match_twice() {
+    let refuse = |d: &crate::testdrawing::Drawing, op: &str| {
+        let (plan, _) = vsdx_ops::parse_plan(format!("{{\"ops\":[{op}]}}").as_bytes());
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let res = run(&d.path, plan.as_ref(), &opt).map(|res| res.changed.len());
+        res.map_err(|err| {
+            let e = err.downcast_ref::<cli::Error>().unwrap().clone();
+            (e.code, e.path, e.matches, e.hint)
+        })
+    };
+    let d = patched(
+        "v2-master",
+        &[(
+            "visio/masters/masters.xml",
+            "NameU='Pair' IsCustomNameU='1' Name='Pair'",
+            "NameU='Process' IsCustomNameU='1' Name='Pair'",
+        )],
+    );
+    let add = r#"{"op":"object.add","at":"page0","master":"Process","box":[10,10,50,50]}"#;
+    assert_eq!(
+        refuse(&d, add),
+        Err((
+            cli::CODE_AMBIGUOUS.to_string(),
+            "ops[0].master".to_string(),
+            2,
+            "give the address of one: master2, master3".to_string()
+        ))
+    );
+    assert_eq!(refuse(&d, &add.replace("Process", "master3")), Ok(3));
+    assert_eq!(refuse(&d, &add.replace("Process", "Pair")), Ok(3));
+
+    // Two layers named Flowchart, and s1 in both, then in the second alone.
+    let two = (
+        "visio/pages/pages.xml",
+        "V='Connector'/><Cell N='Color'",
+        "V='Flowchart'/><Cell N='Color'",
+    );
+    let second = (
+        "visio/pages/page1.xml",
+        "N='LayerMember' V='0;1'",
+        "N='LayerMember' V='1'",
+    );
+    let (one, both) = (
+        r#"["page0/layer:Flowchart"]"#,
+        r#"["page0/layer:Flowchart","page0/layer:Flowchart"]"#,
+    );
+    for (edits, list, want) in [
+        (&[two][..], both, Ok(0)),
+        (&[two, second], one, Ok(0)),
+        (&[two, second], "[]", Ok(1)),
+        (
+            &[
+                two,
+                (
+                    "visio/pages/page1.xml",
+                    "N='LayerMember' V='0;1'",
+                    "N='LayerMember' V=''",
+                ),
+            ],
+            one,
+            Err((
+                cli::CODE_AMBIGUOUS.to_string(),
+                "ops[0].layers[0]".to_string(),
+                2,
+                "rename one with page.set, whose layers name each by its index (0, 1)".to_string(),
+            )),
+        ),
+    ] {
+        let d = patched("v8-pages", edits);
+        let set = format!(r#"{{"op":"object.set","at":"page0/s1","layers":{list}}}"#);
+        assert_eq!(refuse(&d, &set), want, "{list}");
+    }
+}
+
+/// A link to a file is not written as a new one, nor a new text with a
+/// control character or a name of another form; what the shape stores is kept
+/// in the list as read shows it, and beside a new link.
+#[test]
+fn stored_links_are_kept() {
+    let row = "<Row N='Row_1'><Cell N='Description' V='go'/><Cell N='Address' V=''/>";
+    let set = |d: &crate::testdrawing::Drawing, links: &str| {
+        let op = format!(r#"{{"op":"object.set","at":"page0/s2","hyperlinks":{links}}}"#);
+        let (plan, errs) = vsdx_ops::parse_plan(format!("{{\"ops\":[{op}]}}").as_bytes());
+        assert!(errs.is_empty(), "{errs}");
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let res = run(&d.path, plan.as_ref(), &opt).map(|res| res.changed.len());
+        res.map_err(|err| err.to_string())
+    };
+    for (stored, shown) in [
+        (
+            r"<Row N='Row_1'><Cell N='Description' V='a&#10;b'/><Cell N='Address' V='..\a.vsdx'/>",
+            r#"{"name":"Row_1","address":"..\\a.vsdx","sub_address":"Page-2","description":"a\nb"}"#,
+        ),
+        (
+            r"<Row N='Row 1'><Cell N='Description' V='go'/><Cell N='Address' V='file:///x'/>",
+            r#"{"name":"Row 1","address":"file:///x","sub_address":"Page-2","description":"go"}"#,
+        ),
+    ] {
+        let d = patched("v20-refs", &[("visio/pages/page1.xml", row, stored)]);
+        assert_eq!(set(&d, &format!("[{shown}]")), Ok(0), "{shown}");
+        let more = format!(r#"[{shown},{{"name":"B","address":"https://example.com"}}]"#);
+        assert_eq!(set(&d, &more), Ok(1), "{shown}");
+    }
+    let d = fixture("v20-refs");
+    for (link, want) in [
+        (
+            r#"{"address":"file:///x"}"#,
+            r#"ops[0].hyperlinks[0].address: address "file:///x": a new"#,
+        ),
+        (
+            r#"{"description":"a\nb"}"#,
+            "ops[0].hyperlinks[0].description",
+        ),
+        (r#"{"name":"Row 1"}"#, "ops[0].hyperlinks[0].name"),
+        (
+            r#"{"name":"Row_2"},{}"#,
+            "ops[0].hyperlinks[1]: hyperlink row Row_2 is given twice",
+        ),
+    ] {
+        let got = set(&d, &format!("[{link}]")).unwrap_err();
+        assert!(got.contains(want), "{link}: {got}");
     }
 }
