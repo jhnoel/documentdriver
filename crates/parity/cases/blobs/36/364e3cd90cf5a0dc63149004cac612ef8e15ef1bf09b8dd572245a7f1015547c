@@ -1,0 +1,1 @@
+{"ops":[{"op":"table.add","id":"table:Sales","at":"Sheet1!A1:B3","name":"Sales","header":true,"style":"TableStyleMedium2","columns":["Item","Qty"]}]}

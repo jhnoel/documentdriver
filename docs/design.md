@@ -4454,6 +4454,14 @@ save that changes a value, a formula or the structure:
 A no-op plan writes nothing. This is the second stated exception to the
 contract's byte-for-byte rule (draft §9).
 
+With `--recalc` (Rust, 2026-12-23), when LibreOffice gave every formula
+of the workbook a value, `fullCalcOnLoad` is not set, one the input had
+goes, and `stale_values` is not reported. Not every formula counts as
+given: a `#NAME?` (LibreOffice's answer to a function it does not have),
+a formula it left out, a sheet that cannot be read, and an array formula
+or data table of more than one cell, of which only the first is written.
+Then the flag and the hazard stay.
+
 ### Integrity
 
 - **Schema.** `internal/ooxml/schema` tabulates sml (`sml.xsd`, prefix
@@ -4625,7 +4633,7 @@ then a verification pass that owns the design. What it settled:
   34 before the 11 workbooks with no styles part got one, see Styles
   above); `row.insert` at row 1, 962 ok, 469
   `operation_failed`, nearly all v1's closed list (drawings, VML and
-  comments, pivots, external links, x14 and protected ranges);
+  comments, which move since 2026-12-23, pivots, external links, x14 and protected ranges);
   `column.delete` with `sheet.rename`, 887 ok. Nothing internal or
   `invalid_output`. Before V's fixes it found new rows of an empty
   sheetData written in map order (166 files, all refused by the gate),
@@ -4761,8 +4769,7 @@ then a verification pass that owns the design. What it settled:
 - Relationships (`edit.CopyableRel`): external hyperlinks are kept with
   their ids; a printer settings part is copied beside the source's
   (`printerSettingsN`, first free N) and the copied relationship
-  retargeted; anything else refuses by name. Tables need workbook-wide
-  unique names and ids, drawings and charts their own parts and ids,
+  retargeted; tables are below; anything else refuses by name. Drawings and charts their own parts and ids,
   comments a VML drawing, pivot tables their caches: each is a copy of
   its own with renaming rules, left for later.
 - Names: each sheet-scoped name of the source is appended with all its
@@ -4792,6 +4799,24 @@ then a verification pass that owns the design. What it settled:
   VML 19, other parts 42, non-worksheets 8); 4 unreadable. 15 sampled
   outputs recalculated by LibreOffice (`--recalc`) give the copy the
   source's values. Not opened in Excel.
+- Tables (Rust, 2026-12-23; `copytables.rs`): each table of the sheet is
+  copied to a part of its own (`tables/tableN.xml`, first free N) under
+  the relationship id the source uses, so `tableParts` stays as copied.
+  Its id is one past the largest table id of the package, and its name
+  the source's followed by the number after that id. That rule is read
+  off workbooks Excel 16 wrote, each with tables that are copies:
+  closedxml TableStyle-input.xlsx (Table2 to Table24, id 3, and Table25,
+  id 4), apache-poi ConditionalFormattingSamples.xlsx (Table6 to Table69,
+  id 8, and Table610, id 9) and dataValidationTableRange.xlsx (`_1` to
+  `_17`, id 6, and `_17` to `_179`, id 8). Unconfirmed, as no file shows
+  them: the next number when the name is taken, a `_` before the number
+  when the name would be a cell (Tax and 5), and a name cut to stay
+  within 255 characters. Structured references and bare table names in
+  the copy's cells, conditional formats, validations (extension lists
+  too), its scoped names and the copied tables' own column formulas name
+  the copied table; text in quotes (`INDIRECT("Sales[Qty]")`) stays, as
+  do references to tables of other sheets. A table linked to a query or
+  an XML map is refused.
 
 ### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, accepted by the owner 2026-12-16)
 
@@ -5259,6 +5284,11 @@ placeholder note and a persons part), closedxml CommentAndButton.xlsx
   the drawing and `legacyDrawing`, and the note type with the last
   note shape, so an add and a delete in one plan write nothing. An
   emptied relationships part stays (the package keeps it cached).
+- **Rows and columns** (Rust, 2026-12-23; `commentmove.rs`): on an insert
+  or delete a comment, its box and its thread move with their cell, and
+  go with a cell that is deleted. The box moves as far as its cell, keeps
+  its size and stays on the grid. Unconfirmed: what Excel does with a box
+  that only spans the point of the edit; here it stays.
 - **Shifts.** Row and column inserts and deletes refuse comments and
   VML anchors at or after the point (`shift/guard.go`, existing); they
   are not moved.

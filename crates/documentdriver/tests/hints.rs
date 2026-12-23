@@ -116,7 +116,7 @@ fn hints_say_what_there_is() {
             "sheets of the file: sheet:Sheet1".into(),
         ),
         ("xlsx read none.xlsx --limit 3", String::new()),
-        ("xlsx read in.xlsx --kind names", "without --kind, read lists the workbook's sheets, names and tables; --detail styles shows the formats of cells".into()),
+        ("xlsx read in.xlsx --kind sheets", "without --kind, read lists the workbook's sheets, names and tables; --kind styles shows the formats of cells".into()),
     ] {
         let (code, out, err) = files.run(line);
         assert_eq!(

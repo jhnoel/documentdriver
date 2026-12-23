@@ -19,6 +19,8 @@ pub struct Table {
     pub totals_rows: i64,
     /// Columns are tableColumns/tableColumn@name in order (never nil).
     pub columns: Vec<String>,
+    /// Style is tableStyleInfo@name ("" for none).
+    pub style: String,
 }
 
 /// ParseTable reads the root of a parsed table part. It fails when root
@@ -55,6 +57,12 @@ pub fn parse_table(root: impl Into<Option<Node>>) -> std::result::Result<Table, 
             }
         }
     }
+    if let Some(name) = root
+        .child(ns, "tableStyleInfo")
+        .and_then(|si| si.attr("name"))
+    {
+        t.style = name.into_owned();
+    }
     Ok(t)
 }
 
@@ -70,7 +78,7 @@ mod tests {
     #[test]
     fn table_facts() {
         let tbl = parse_table(parse(&format!(
-            r#"<table xmlns="{NS_MAIN}" name="T1" displayName="Sales" ref=" C5:A1 " headerRowCount="2" totalsRowCount="1"><tableColumns count="2"><tableColumn id="1" name="Q"/><tableColumn id="2"/><other name="x"/><tableColumn id="3" name="R"/></tableColumns></table>"#
+            r#"<table xmlns="{NS_MAIN}" name="T1" displayName="Sales" ref=" C5:A1 " headerRowCount="2" totalsRowCount="1"><tableColumns count="2"><tableColumn id="1" name="Q"/><tableColumn id="2"/><other name="x"/><tableColumn id="3" name="R"/></tableColumns><tableStyleInfo name="TableStyleLight1"/></table>"#
         )))
         .unwrap();
         let want = Table {
@@ -91,6 +99,7 @@ mod tests {
             },
             header_rows: 2,
             totals_rows: 1,
+            style: "TableStyleLight1".into(),
             columns: vec!["Q".into(), "R".into()],
         };
         assert_eq!(tbl, want);

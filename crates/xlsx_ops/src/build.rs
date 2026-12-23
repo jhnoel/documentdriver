@@ -59,6 +59,7 @@ pub fn at_text(s: &str) -> TextScope {
     TextScope {
         range_address: range_of(s, &r),
         whole: false,
+        document: false,
     }
 }
 

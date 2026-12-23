@@ -14,7 +14,7 @@
 //!   - untargeted: every part but the workbook, its relationships, the
 //!     content types and the calculation chain is byte for byte the
 //!     input's, the source sheet's included; the added parts are the copy,
-//!     its relationships and its printer settings; in the workbook only
+//!     its relationships, its printer settings and its tables; in the workbook only
 //!     sheets, definedNames, bookViews and calcPr change;
 //!   - atomicity: a plan failing after the copy, and a fault at each save
 //!     stage, leave the file as it was;
@@ -171,7 +171,7 @@ fn workbook_rest(data: &[u8]) -> (String, Vec<u8>) {
 /// every input part but the content types, the workbook, its relationships
 /// and a calculation chain byte for byte, lists the parts it changed
 /// (changed), adds only a worksheet beside the workbook part (worksheets/
-/// in its folder), its relationships and printer settings, and changes in
+/// in its folder), its relationships, printer settings and tables, and changes in
 /// the workbook part only the elements workbook_rest leaves out.
 fn check_parts(input: &[u8], written: &[u8], changed: &[String]) {
     let slashed = |data: &[u8]| -> BTreeMap<String, Vec<u8>> {
@@ -204,7 +204,9 @@ fn check_parts(input: &[u8], written: &[u8], changed: &[String]) {
     for name in b.keys().filter(|name| !a.contains_key(*name)) {
         assert!(changed.contains(name), "added {name} is not listed");
         assert!(
-            name.starts_with(&worksheets) || name.contains("/printerSettings"),
+            name.starts_with(&worksheets)
+                || name.contains("/printerSettings")
+                || name.contains("/tables/"),
             "added {name}"
         );
     }
@@ -217,9 +219,70 @@ fn check_parts(input: &[u8], written: &[u8], changed: &[String]) {
 /// The five laws on the law workbook, for a copy of each sheet.
 #[test]
 fn laws_sheet_duplicate() {
+    check_laws(&dup_law_book(), &["Budget", "Other"], &[]);
+}
+
+/// The same laws for a sheet with tables, whose copies have new names: the
+/// copy's formulas, validations, formats and names say those.
+#[test]
+fn laws_sheet_duplicate_tables() {
+    check_laws(
+        &dup_tables_book(),
+        &["Data"],
+        &[("Sales7", "Sales"), ("Tax_8", "Tax")],
+    );
+}
+
+/// dup_tables_book has a sheet with two tables, one without a header row,
+/// that every kind of formula reads, and a sheet that reads one of them.
+fn dup_tables_book() -> Book {
+    Book {
+        defined_names: concat!(
+            r#"<definedName name="Mine" localSheetId="0">SUM(Sales[Qty],Data!$A$1)</definedName>"#,
+            r#"<definedName name="All">SUM(Sales[Qty])</definedName>"#
+        )
+        .into(),
+        sheets: vec![
+            Sheet {
+                name: "Data".into(),
+                rows: concat!(
+                    r#"<row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Qty</t></is></c><c r="D1"><v>3</v></c></row>"#,
+                    r#"<row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>2</v></c><c r="D2"><v>4</v></c></row>"#
+                )
+                .into(),
+                tail: concat!(
+                    r#"<conditionalFormatting sqref="A1:A2"><cfRule type="expression" priority="1"><formula>A1&gt;ROWS(Sales)</formula></cfRule></conditionalFormatting>"#,
+                    r#"<dataValidations count="1"><dataValidation type="whole" sqref="A1:A2"><formula1>0</formula1><formula2>ROWS(Tax)</formula2></dataValidation></dataValidations>"#
+                )
+                .into(),
+                tables: vec![
+                    r#"<table id="5" name="Sales" displayName="Sales" ref="A1:B2"><autoFilter ref="A1:B2"/><tableColumns count="2"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Qty"><calculatedColumnFormula>Sales[[#This Row],[Item]]*ROWS(Tax)</calculatedColumnFormula></tableColumn></tableColumns><tableStyleInfo name="TableStyleLight1"/></table>"#.into(),
+                    r#"<table id="2" name="Tax" displayName="Tax" ref="D1:D2" headerRowCount="0"><tableColumns count="1"><tableColumn id="1" name="Rate"/></tableColumns></table>"#.into(),
+                ],
+                ..Default::default()
+            },
+            Sheet {
+                name: "Sum".into(),
+                rows: r#"<row r="1"><c r="A1"><v>2</v></c></row>"#.into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+/// check_laws checks the laws for a copy of each of sheets of book; renames
+/// are the names of the copied tables with those of their sources.
+fn check_laws(book: &Book, sheets: &[&str], renames: &[(&str, &str)]) {
     let dir = TempDir::new();
-    let src = dup_law_book().write(&dir, "in.xlsx").unwrap();
-    for sheet in ["Budget", "Other"] {
+    let src = book.write(&dir, "in.xlsx").unwrap();
+    let back = |mut s: String| {
+        for (copy, source) in renames {
+            s = s.replace(copy, source);
+        }
+        s
+    };
+    for &sheet in sheets {
         // Identity: a copy deleted in the same plan writes nothing.
         let doc = private(&src);
         let before = snapshot(&doc.path);
@@ -246,7 +309,7 @@ fn laws_sheet_duplicate() {
         let (input, written) = (file_bytes(&src), file_bytes(&out));
         let source = sheet_look(&input, sheet);
         assert_eq!(
-            sheet_look(&written, "Copy"),
+            back(sheet_look(&written, "Copy")),
             source,
             "{sheet}: the copy and the source"
         );
@@ -258,7 +321,10 @@ fn laws_sheet_duplicate() {
         let names = scoped_names(&input, sheet);
         assert!(!names.is_empty(), "{sheet} has no names of its own");
         assert_eq!(
-            scoped_names(&written, "Copy"),
+            scoped_names(&written, "Copy")
+                .into_iter()
+                .map(|(name, refers_to)| (name, back(refers_to)))
+                .collect::<BTreeMap<_, _>>(),
             names,
             "{sheet}: the names of the copy and of the source"
         );
@@ -312,11 +378,104 @@ fn laws_sheet_duplicate() {
     // Sequencing: the second copy is of the first, placed before its
     // source.
     let next = SheetDuplicate {
-        to: Some(at_sheet("sheet:Budget")),
+        to: Some(at_sheet(&xlsx_model::sheet_id(sheets[0]))),
         position: Some(Position(BEFORE.into())),
         ..duplicate("A", "B", "")
     };
-    same_sequence(&src, &law_op(duplicate("Budget", "A", "")), &law_op(next));
+    same_sequence(&src, &law_op(duplicate(sheets[0], "A", "")), &law_op(next));
+}
+
+/// The copied tables as read lists them and as the plan reports them, the
+/// parts that hold them, and the source's untouched beside them.
+#[test]
+fn sheet_duplicate_copies_tables() {
+    let dir = TempDir::new();
+    let mut book = dup_tables_book();
+    book.sheets[1].rows = r#"<row r="1"><c r="A1"><f>SUM(Sales[Qty])</f><v>2</v></c></row>"#.into();
+    book.sheets[0].rows = book.sheets[0].rows.replace(
+        r#"<c r="D2"><v>4</v></c>"#,
+        r#"<c r="D2"><v>4</v></c><c r="F2"><f>SUM(Sales[Qty])+Data!A2</f><v>3</v></c>"#,
+    );
+    let uid = r#"<table xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" xr:uid="{00000000-0000-0000-0000-00000000000A}""#;
+    book.sheets[0].tables[0] = book.sheets[0].tables[0].replacen("<table", uid, 1);
+    let src = book.write(&dir, "in.xlsx").unwrap();
+    let out = dir.file("out.xlsx");
+    let res = law_run(&src, &out, &[law_op(duplicate("Data", "Copy", ""))]).unwrap();
+    let opt = Default::default();
+    let tables = xlsx_read::tables(&file_bytes(&out), "", &opt)
+        .unwrap()
+        .tables;
+    let shown: Vec<String> = tables.iter().map(show_json).collect();
+    let want = [
+        r#"{"id":"table:Sales","at":"Data!A1:B2","name":"Sales","header":true,"style":"TableStyleLight1","columns":["Item","Qty"]}"#,
+        r#"{"id":"table:Tax","at":"Data!D1:D2","name":"Tax","header":false,"columns":["Rate"]}"#,
+        r#"{"id":"table:Sales7","at":"Copy!A1:B2","name":"Sales7","header":true,"style":"TableStyleLight1","columns":["Item","Qty"]}"#,
+        r#"{"id":"table:Tax_8","at":"Copy!D1:D2","name":"Tax_8","header":false,"columns":["Rate"]}"#,
+    ];
+    assert_eq!(shown, want);
+    for table in &want[2..] {
+        assert!(
+            res.changed.iter().any(|c| c.as_str() == *table),
+            "{:?}",
+            res.changed
+        );
+    }
+    let after = laws::parts(&out).unwrap();
+    let text = |name: &str| String::from_utf8_lossy(&after[name]).into_owned();
+    let table = text("/xl/tables/table3.xml");
+    assert!(
+        table.contains(r#"id="6" name="Sales7" displayName="Sales7""#),
+        "{table}"
+    );
+    assert!(
+        table.contains("<calculatedColumnFormula>Sales7[[#This Row],[Item]]*ROWS(Tax_8)<"),
+        "{table}"
+    );
+    assert!(
+        !table.contains("00000000000A"),
+        "the copy has the table's own GUID"
+    );
+    assert!(text("/xl/tables/table4.xml").contains(r#"id="7""#));
+    let copy = text("/xl/worksheets/sheet3.xml");
+    assert!(copy.contains("<f>SUM(Sales7[Qty])+Data!A2</f>"), "{copy}");
+    assert!(text("/xl/worksheets/sheet2.xml").contains("<f>SUM(Sales[Qty])</f>"));
+}
+
+/// A table linked to a query, one that is no table, and a formula that does
+/// not lex are refused; a formula that names no table is copied as it is.
+#[test]
+fn sheet_duplicate_table_refusals() {
+    let code = |change: &dyn Fn(&mut Sheet)| {
+        let mut book = dup_tables_book();
+        change(&mut book.sheets[0]);
+        let copy = law_op(duplicate("Data", "Copy", ""));
+        book_run(&book, &[copy]).map(drop).map_err(|e| {
+            let e = refusal(&e).unwrap_or_else(|| panic!("{e}"));
+            assert_eq!(e.path, "ops[0].at");
+            e.code.to_string()
+        })
+    };
+    let failed = |c: &str| Err(c.to_string());
+    let table = |from: &'static str, to: &'static str| {
+        move |s: &mut Sheet| s.tables[0] = s.tables[0].replace(from, to)
+    };
+    let cell = |f: &'static str| {
+        move |s: &mut Sheet| {
+            s.rows = s.rows.replace(
+                r#"<c r="D2"><v>4</v></c>"#,
+                &format!(r#"<c r="D2"><v>4</v></c><c r="F2"><f>{f}</f></c>"#),
+            )
+        }
+    };
+    assert_eq!(code(&|_| ()), Ok(()));
+    let query = table(r#" id="5""#, r#" id="5" tableType="queryTable""#);
+    assert_eq!(code(&query), failed(cli::CODE_OPERATION_FAILED));
+    let unreadable = failed(cli::CODE_UNREADABLE_TARGET);
+    assert_eq!(
+        code(&table(r#"ref="A1:B2"><auto"#, r#"ref="?"><auto"#)),
+        unreadable
+    );
+    assert_eq!(code(&cell("Sales[Qty]+(")), unreadable);
 }
 
 /// A copy of formulas drops the calculation chain, and asks for a

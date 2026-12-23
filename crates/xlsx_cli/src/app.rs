@@ -221,7 +221,7 @@ mod tests {
             &["read", "b.xlsx", "--kind", "names", "--limit", "x"],
             cli::EXIT_USAGE,
             cli::CODE_USAGE,
-            "--kind",
+            "--limit",
         );
     }
 

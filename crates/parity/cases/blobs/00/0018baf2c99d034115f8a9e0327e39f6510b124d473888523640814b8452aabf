@@ -1,0 +1,1 @@
+{"ops":[{"op":"table.add","at":"Sheet1!A1:B3","name":"Sales","columns":["Item","Cost"]}]}

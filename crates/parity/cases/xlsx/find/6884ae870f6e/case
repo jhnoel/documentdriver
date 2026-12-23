@@ -1,0 +1,10 @@
+arg xlsx
+arg find
+arg in.xlsx
+arg old
+arg --format
+arg text
+in 12d17c931e900cd623ea2df66d00f952746ec4163598709d96a51af837fed59a in.xlsx
+exit 0
+stdout 8817276d03f0060ec861036b35d64465fec728c5c7c7975e0c36bf75f947a255
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

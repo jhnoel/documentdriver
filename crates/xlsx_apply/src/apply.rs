@@ -289,7 +289,7 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     changed.sort();
     // The output asks for it when a plan or the input did.
     let input_stale = ws.input_full_calc();
-    let stale = ws.recalc_requested() || input_stale;
+    let mut stale = ws.recalc_requested() || input_stale;
     let scope = Scope {
         parts: changed,
         copies,
@@ -341,12 +341,13 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     if opt.recalc.is_some() {
         let target = if opt.out.is_empty() { path } else { &opt.out };
         let sealed = std::mem::take(&mut res.output);
-        (res.output, res.parts, res.unchanged) =
-            recalc_commit(&input, &sealed, path, target, scope, opt, &mut |out| {
-                report(&mut res, out)?;
-                opt.mark("reported");
-                Ok(())
-            })?;
+        let done = recalc_commit(&input, &sealed, path, target, scope, opt, &mut |out| {
+            report(&mut res, out)?;
+            opt.mark("reported");
+            Ok(())
+        })?;
+        stale &= !done.complete;
+        (res.output, res.parts, res.unchanged) = (done.output, done.parts, done.unchanged);
     } else {
         res.parts = scope.parts;
     }

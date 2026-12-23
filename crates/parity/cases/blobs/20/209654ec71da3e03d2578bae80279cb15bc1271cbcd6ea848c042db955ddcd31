@@ -1,0 +1,1 @@
+{"ops":[{"op":"sheet.add","name":"Q1 plan","as":"dec"},{"op":"range.set","at":"$dec!B2:B3","values":[[1],[2]]},{"op":"range.set_hyperlink","at":"Sheet1!F1","location":"$dec!B2"},{"op":"name.add","name":"Local","refers_to":"=1","scope":"$dec"}]}

@@ -1,0 +1,9 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --kind
+arg styles
+in 12d17c931e900cd623ea2df66d00f952746ec4163598709d96a51af837fed59a in.xlsx
+exit 0
+stdout 876345a0af9488866bb0d393e107bd14510671b9e82ba31e7873246fa853a48b
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

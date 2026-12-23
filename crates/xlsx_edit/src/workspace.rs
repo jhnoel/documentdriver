@@ -455,6 +455,16 @@ impl Workspace {
         Ok(())
     }
 
+    /// add_parts adds parts of one content type, as add_part adds each.
+    pub(crate) fn add_parts(&self, parts: &[(String, &[u8])], ct: &str) -> gostd::Result<()> {
+        for (name, _) in parts {
+            self.core.declare_part(name);
+        }
+        self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.table_names.replace(None);
+        self.pkg.add_parts(parts, ct)
+    }
+
     /// DeletePart deletes a part, declared as a whole (the calcChain).
     pub fn delete_part(&self, name: &str) -> gostd::Result<()> {
         self.core.declare_part(name);

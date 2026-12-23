@@ -27,8 +27,8 @@
 + A plan that fails changes nothing.
 - Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs).
 + {dry run} checks a plan and makes no document (with --recalc LibreOffice still runs).
-- without it --recalc is operation_failed at --recalc and nothing is written
-+ without it a call with --recalc is refused (operation_failed)
+- without LibreOffice --recalc is operation_failed at --recalc and nothing is written
++ without LibreOffice a call with --recalc is refused (operation_failed)
 - (the file's hash before and after), dry_run, saved, aliases
 + (the file's hash before and after), dry_run, aliases
 - the hash docx read shows

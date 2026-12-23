@@ -13,10 +13,10 @@ export class Document extends Base {
    * Show the workbook, or the cells of a sheet or range.
    *
    * Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
-   * (id, name, state, stored dimension, freeze, tables), names (name, scope,
-   * refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
-   * and notes. freeze is the first cell that scrolls, left out when nothing is
-   * frozen; comments is how many a sheet has, left out when none. With
+   * (id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+   * refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+   * hazards and notes. freeze is the first cell that scrolls, left out when
+   * nothing is frozen; comments is how many a sheet has, left out when none. With
    * `sheet: "Budget"` (its used range) or `range`: the cells, keyed by address
    * ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
    * rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
@@ -41,6 +41,11 @@ export class Document extends Base {
    * own cell included, also have "array":"cse", and those of a data table
    * "array":"data_table".
    *
+   * `kind: "names"` and `kind: "tables"` print {"names"} and {"tables"} alone, as
+   * the summary has them; with `sheet`, the names scoped to the sheet. A table's
+   * entry, with op, is the table.add that makes it. `kind: "styles"` returns
+   * {"styles","columns","rows"}, what `detail: "styles"` adds, for every
+   * worksheet; a sheet that cannot be read is left out with a note.
    * `kind: "comments"` returns {"comments"}: at, author and text of each, with
    * threaded and replies for a threaded comment.
    *
@@ -106,9 +111,10 @@ export class Document extends Base {
    * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
    * still runs). `changed: "ids"` returns each changed unit's id only; full (the
    * default) returns each unit as read shows it. `recalc` computes formula values
-   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
-   * a call with `recalc` is refused (operation_failed), and fullCalcOnLoad and the
-   * stale_values hazard still apply.
+   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; when every
+   * formula got one, the workbook does not ask Excel to recalculate and there is
+   * no stale_values hazard; without LibreOffice a call with `recalc` is refused
+   * (operation_failed).
    *
    * changed has one unit for each thing the plan changed, at its address in the
    * saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
@@ -204,8 +210,8 @@ export interface ReadOptions extends CallOptions {
   group?: boolean;
   /** at most n cells, cut at a whole row (default 10000; 0 is no limit) */
   limit?: number;
-  /** what to list (default workbook, with its names and tables; comments: every cell comment, with `sheet` one sheet's) */
-  kind?: "workbook" | "comments";
+  /** what to list: workbook (default), with its names and tables, or names, tables, styles or comments alone, with `sheet` one sheet's */
+  kind?: "workbook" | "names" | "tables" | "styles" | "comments";
   /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand */
   detail?: "styles";
 }
@@ -370,16 +376,16 @@ export interface RangeClear {
 /**
  * text.replace
  *
- * Replaces exact text inside text cells of a range or a whole sheet. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
+ * Replaces exact text inside text cells of a range, a whole sheet or the whole workbook. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
  *
  * example:
  *   {"op": "text.replace", "at": "Budget!A2", "select": "2024", "with": "2025"}
  *
  * fields:
- *   at                 address, required. A range (Budget!A1:D10) or a sheet (sheet:Budget).
+ *   at                 address, required. A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet.
  *   select             string, required. Exact text to find: case-sensitive, no normalisation.
  *   with               string, required. The replacement text.
- *   occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order.
+ *   occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order.
  *   all                boolean, default false. Replace every match. Not with `occurrence`.
  *
  * rules:
@@ -398,13 +404,13 @@ export interface RangeClear {
  */
 export interface TextReplace {
   op: "text.replace";
-  /** A range (Budget!A1:D10) or a sheet (sheet:Budget). */
+  /** A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet. */
   at: string;
   /** Exact text to find: case-sensitive, no normalisation. */
   select: string;
   /** The replacement text. */
   with: string;
-  /** 1-based: which match, counting every match of every cell in row-major order. */
+  /** 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order. */
   occurrence?: number;
   /**
    * Replace every match. Not with `occurrence`.
@@ -1140,7 +1146,7 @@ export interface CellSplit {
  *
  * fields:
  *   name               string, required. The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
- *   as                 string, optional. A name for the new sheet; later operations write $name for it.
+ *   as                 string, optional. A name for the new sheet; later operations write $name for it, and $name!B2 for its cells.
  *   to                 address, optional. The sheet the new one goes next to, with position; left out, the new sheet is the last.
  *   position           before|after, optional. Before or after to; given with to only.
  *
@@ -1158,7 +1164,7 @@ export interface SheetAdd {
   op: "sheet.add";
   /** The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History. */
   name: string;
-  /** A name for the new sheet; later operations write $name for it. */
+  /** A name for the new sheet; later operations write $name for it, and $name!B2 for its cells. */
   as?: string;
   /** The sheet the new one goes next to, with position; left out, the new sheet is the last. */
   to?: string;
@@ -1169,7 +1175,7 @@ export interface SheetAdd {
 /**
  * sheet.duplicate
  *
- * Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.
+ * Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks, print settings and tables, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. Each table gets a new name, made as Excel makes one (Sales copied is Sales3), and the copy's formulas that name a table of the sheet name its copy. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy, each copied table and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.
  *
  * example:
  *   {"op": "sheet.duplicate", "at": "sheet:Budget", "name": "Budget 2025"}
@@ -1177,7 +1183,7 @@ export interface SheetAdd {
  * fields:
  *   at                 address, required. The worksheet to copy: sheet:Budget, or $name.
  *   name               string, required. The copy's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
- *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   as                 string, optional. A name for the copy; later operations write $name for it, and $name!B2 for its cells.
  *   to                 address, optional. The sheet the copy goes next to, with position; left out, the copy goes right after at.
  *   position           before|after, optional. Before or after to; given with to only.
  *
@@ -1191,7 +1197,10 @@ export interface SheetAdd {
  *   a to naming no sheet (not_found at to)
  *   a sheet that is not a worksheet (chartsheet, dialog or macro sheet); detail: what it is
  *   a workbook with a VBA project; detail: what was found
- *   a sheet holding any part but printer settings (a table, drawing or chart, a background picture, an OLE object, comments or VML drawing, pivot table or control); detail: the part's kind
+ *   a sheet holding any part but printer settings and tables (a drawing or chart, a background picture, an OLE object, comments or VML drawing, pivot table or control); detail: the part's kind
+ *   a table linked to a query or an XML map; detail: the table
+ *   a formula that would be longer than 8192 characters with the copied table's name; detail: the formula
+ *   a formula that names a table of the sheet but does not lex cleanly (unreadable_target); detail: the formula
  *   a hyperlink stored as a relationship to a part of the package; detail: what was found
  *   a sheet-scoped name whose formula names the sheet but does not lex cleanly (unreadable_target); detail: the name
  *   markup or a relationships part that cannot be read (unreadable_target); detail: what cannot be read
@@ -1203,7 +1212,7 @@ export interface SheetDuplicate {
   at: string;
   /** The copy's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History. */
   name: string;
-  /** A name for the copy; later operations write $name for it. */
+  /** A name for the copy; later operations write $name for it, and $name!B2 for its cells. */
   as?: string;
   /** The sheet the copy goes next to, with position; left out, the copy goes right after at. */
   to?: string;
@@ -1497,18 +1506,22 @@ export interface CommentDelete {
  *   name               string, required. The table's name, unique in the workbook among tables and defined names (ignoring case): starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference; at most 255 characters.
  *   header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and no filter, and its columns are named Column1, Column2, ...
  *   style              string, optional. The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none.
+ *   columns            list of string, optional. The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ...
+ *   id                 string, optional. The table's address, as read lists it: table: and the name. It adds nothing.
  *
  * rules:
  *   at must be a cell or an area, not whole rows or columns
  *   a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
  *   a table with a header row has at least two rows: the header and a data row
  *   style must be a non-empty text without control characters
+ *   id is table: and the name
  *
  * refuses (operation_failed at at, unless said):
  *   a name another table or a defined name has, ignoring case (at name); detail: table Sales or name Sales
  *   a range that overlaps a table, merged cells, the sheet's filter, an array formula, a data table or a pivot table; detail: what it overlaps, such as merged cells Budget!A1:B2
  *   a header cell that is empty, holds a number, a boolean, an error, a date or a formula, or repeats another's name (ignoring case); detail: header Budget!B1
  *   a style the workbook does not name (its default table style, its own table styles and those its tables use; the message lists them) (at style); detail: style Name
+ *   columns that are not the names in the header cells or, without a header row, are not one name a column, each its own (at columns); detail: columns Item, Total
  *   a sheet other than a worksheet, or a Strict workbook
  *   merges, tables, pivot tables or table styles that cannot be read (unreadable_target)
  *   a new part, when the package's content types cannot be read (unreadable_target)
@@ -1523,6 +1536,10 @@ export interface TableAdd {
   header?: boolean;
   /** The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none. */
   style?: string;
+  /** The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ... */
+  columns?: readonly string[];
+  /** The table's address, as read lists it: table: and the name. It adds nothing. */
+  id?: string;
 }
 
 /**
