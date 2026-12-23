@@ -1,0 +1,3 @@
+input: a/review.pptx
+
+In review.pptx: add a new slide right after the Highlights slide, titled 'Outlook' with three bullets you make up; delete the Risks slide; move the Process slide so it is the second slide; and add speaker notes to the first slide saying 'Welcome everyone and introduce the team'. Save as out.pptx.

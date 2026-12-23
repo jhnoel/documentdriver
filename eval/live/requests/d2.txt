@@ -1,0 +1,3 @@
+input: a/contract.docx
+
+In contract.docx, fix the price table: add a fourth column 'Total' on the right (quantity times price, as plain numbers), remove the Bolt row, add a new first row that spans the whole width and says 'Price list 2027', and give the header row (Item, Quantity, Price) a light grey background. Save as out.docx.
