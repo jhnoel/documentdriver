@@ -150,3 +150,25 @@ func TestNextIDPassesAnimationTargets(t *testing.T) {
 		}
 	}
 }
+
+// TestNextIDBelowAnAnimationTarget: an animation target that holds the
+// largest object id does not use up the ids; the new ones are the lowest no
+// object, connector or animation names. A larger spid does not count.
+func TestNextIDBelowAnAnimationTarget(t *testing.T) {
+	for _, c := range []struct {
+		spid string
+		want []string
+	}{
+		{"4294967295", []string{"2", "4", "7"}},
+		{"4294967296", []string{"7", "8", "9"}},
+		{"9223372036854775807", []string{"7", "8", "9"}},
+	} {
+		slide := `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="1"/><p:cNvPr id="3"/><p:stCxn id="5"/></p:spTree></p:cSld><p:timing><p:spTgt spid="6"/><p:spTgt spid="` + c.spid + `"/></p:timing></p:sld>`
+		w := workspace(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(slide)}))
+		for _, want := range c.want {
+			if got, err := w.NextID(slide1); err != nil || got != want {
+				t.Errorf("spid %s: NextID = %s, %v; want %s", c.spid, got, err, want)
+			}
+		}
+	}
+}
