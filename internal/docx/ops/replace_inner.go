@@ -23,10 +23,10 @@ func unitNode(u unit) *tree.Node {
 
 // keepsIdentity reports whether n is an inline wrapper that a change
 // inside it keeps, writing the change inside it: a hyperlink, a smart
-// tag or custom XML around runs. A simple field is not one: a change
-// inside its result is a change of the field.
+// tag, custom XML or a direction wrapper around runs. A simple field is
+// not one: a change inside its result is a change of the field.
 func keepsIdentity(n *tree.Node) bool {
-	return model.IsW(n, "hyperlink") || model.IsW(n, "smartTag") || model.IsW(n, "customXml")
+	return model.IsW(n, "hyperlink") || model.IsW(n, "smartTag") || model.IsW(n, "customXml") || setsDirection(n)
 }
 
 // within reports whether n lies inside c (or is c).
@@ -53,7 +53,9 @@ type inner struct {
 // keeps its identity (keepsIdentity, every wrapper between it and p
 // too) and holds the whole change: the existing units between the kept
 // start kpre and end ksuf of old, or the two units around the place of
-// a pure insertion. The new units of the change must be text, tabs and
+// a pure insertion; an insertion they do not share a wrapper around goes
+// into the direction wrapper of the text before it, else after it
+// (directionBeside). The new units of the change must be text, tabs and
 // breaks outside any field, linked where the wrapper is (inside a
 // hyperlink) so they can go into it as they are; the old ones of the
 // change outside a field. False when there is no such wrapper: the
@@ -61,40 +63,28 @@ type inner struct {
 func innerContainer(p *tree.Node, old, news []unit, kpre, ksuf int) (inner, bool) {
 	nO, nN := len(old), len(news)
 	a, b := kpre, nO-ksuf
-	refs := old[a:b]
-	if a == b {
-		if a == 0 || b == nO {
-			return inner{}, false
-		}
-		refs = old[a-1 : b+1]
-	}
-	first := unitNode(refs[0])
-	if first == nil {
+	if nO == 0 {
 		return inner{}, false
 	}
-	// The wrappers from p down to the first unit, outermost first, as
-	// far as they keep their identity.
-	var chain []*tree.Node
-	for n := first.Parent(); n != nil && n != p; n = n.Parent() {
-		chain = append(chain, n)
+	refs := old[a:b]
+	near := old[min(a, nO-1)]
+	var beside *tree.Node
+	if a == b {
+		refs = old[max(a-1, 0):min(b+1, nO)]
+		near = refs[0]
+		linked := !slices.ContainsFunc(news[a:nN-ksuf], func(u unit) bool { return u.ctx.link != near.ctx.link })
+		beside = directionBeside(p, unitNode(near), linked)
+		if a == 0 || b == nO {
+			// The paragraph's own end is no place inside a wrapper but
+			// one that gives the text there its direction.
+			refs = nil
+		}
 	}
-	var c *tree.Node
-	for _, w := range slices.Backward(chain) {
-
-		if !keepsIdentity(w) {
-			break
+	c := beside
+	if len(refs) > 0 {
+		if w := sharedWrapper(p, refs); w != nil && (beside == nil || !within(beside, w)) {
+			c = w
 		}
-		all := true
-		for _, u := range refs {
-			if n := unitNode(u); n == nil || !within(n, w) {
-				all = false
-				break
-			}
-		}
-		if !all {
-			break
-		}
-		c = w
 	}
 	if c == nil {
 		return inner{}, false
@@ -102,7 +92,7 @@ func innerContainer(p *tree.Node, old, news []unit, kpre, ksuf int) (inner, bool
 	var link html.Opt[string]
 	for n := c; n != p; n = n.Parent() {
 		if model.IsW(n, "hyperlink") {
-			link = refs[0].ctx.link
+			link = near.ctx.link
 			break
 		}
 	}
@@ -122,6 +112,40 @@ func innerContainer(p *tree.Node, old, news []unit, kpre, ksuf int) (inner, bool
 		}
 	}
 	return inner{c: c, link: link}, true
+}
+
+// sharedWrapper is the innermost wrapper of paragraph p that holds all
+// of refs and keeps its identity (keepsIdentity), as every wrapper
+// between it and p does; nil for none.
+func sharedWrapper(p *tree.Node, refs []unit) *tree.Node {
+	first := unitNode(refs[0])
+	if first == nil {
+		return nil
+	}
+	// The wrappers from p down to the first unit, outermost first, as
+	// far as they keep their identity.
+	var chain []*tree.Node
+	for n := first.Parent(); n != nil && n != p; n = n.Parent() {
+		chain = append(chain, n)
+	}
+	var c *tree.Node
+	for _, w := range slices.Backward(chain) {
+		if !keepsIdentity(w) {
+			break
+		}
+		all := true
+		for _, u := range refs {
+			if n := unitNode(u); n == nil || !within(n, w) {
+				all = false
+				break
+			}
+		}
+		if !all {
+			break
+		}
+		c = w
+	}
+	return c
 }
 
 // keptEndsDeep is keptEnds over the children of c (the paragraph, or a

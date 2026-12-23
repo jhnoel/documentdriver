@@ -41,6 +41,8 @@ mod custom_xml_test;
 #[cfg(test)]
 mod delete_last_effects_test;
 #[cfg(test)]
+mod direction_test;
+#[cfg(test)]
 mod edits_test;
 #[cfg(test)]
 mod field_edge_test;

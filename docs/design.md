@@ -3944,16 +3944,21 @@ The steps:
   That whole copy is for units that stay the same at their place (the
   common start and end). Changed content gets a changed seed
   (`RunSeed.Changed`): the copy keeps, beyond the properties the HTML
-  carries, only `build.keptForNewText` (rFonts, bCs, iCs, szCs, lang,
-  noProof) and a character style only where the html names it, so
+  carries, only `build.keptForNewText` (rFonts, bCs, iCs, szCs, rtl,
+  lang, noProof) and a character style only where the html names it, so
   w:vanish, w:webHidden, caps, spacing and an unshown w:rStyle never
   spread from an old run to text that lines up with it (review batch 2,
   findings 1 and 2). Changed seeds are shared by what they write, so new
   text over several old runs that seed it alike is one run.
   Content the comparison does not follow (a pending insertion, deleted
   text, a complex field that is no placeholder, an object read does not
-  show as a placeholder) keeps and seeds nothing: the paragraph is
-  rewritten from the html as before.
+  show as a placeholder) keeps nothing and seeds only `w:rtl`'s runs
+  (`seedDirection`): the paragraph is rewritten from the html as before.
+- **Text direction**, which read does not show, stays with its text
+  (`internal/docx/ops/replace_direction.go`): `w:rtl` goes to the run
+  that takes a run's place, `w:bdo` and `w:dir` are wrappers a change
+  goes into, as a hyperlink is, and a rewrite that would lose one
+  (`losesDirection`, `crossesDirection`) is refused.
 
 ### Equations
 

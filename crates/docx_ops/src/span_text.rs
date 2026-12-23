@@ -388,7 +388,7 @@ impl Env {
         }
         for c in changes.iter().rev() {
             let text: String = repl[c.c as usize..c.d as usize].iter().collect();
-            self.change(t, reading, e.cs + c.a, e.cs + c.b, &text, &e.sel)?;
+            self.change(t, reading, e, e.cs + c.a, e.cs + c.b, &text)?;
         }
         Ok(())
     }
@@ -399,19 +399,23 @@ impl Env {
     /// or follows (typed.rs typing_rpr: "<b>bold text</b>", text -> words,
     /// gives "<b>words</b>"). Replacing, the text goes where the first
     /// replaced character was: after the replaced characters that share its
-    /// hyperlink, inside that hyperlink when it has one (firstCharacterRange,
-    /// rulings B8). reading is kept as the paragraph stands.
+    /// hyperlink or direction wrapper, inside it when it has one
+    /// (firstCharacterRange, rulings B8); text a replacement only adds goes
+    /// into the direction wrapper of the replaced text beside it
+    /// (besideDirection). [a, b) is a part of edit e. reading is kept as
+    /// the paragraph stands.
     pub(crate) fn change(
         &self,
         t: &TextTarget,
         reading: &mut docx_span::Reading,
+        e: &TextEditInner,
         a: i64,
         b: i64,
         text: &str,
-        field: &str,
     ) -> std::result::Result<(), gostd::Error> {
+        let field = &e.sel;
         let para = reading.window(docx_model::View::Current, a, b);
-        let like = typing_r_pr(&para, a, a < b);
+        let mut like = typing_r_pr(&para, a, a < b);
         let (point, link, join) = if a < b {
             let s = para.select(docx_model::View::Current, a, b)?;
             let (iso, cut) = t.isolate_from(para, s, field)?;
@@ -429,6 +433,9 @@ impl Env {
                     ),
                 ));
             }
+            if !text.is_empty() && crosses_direction(&cut, s) {
+                return Err(refuse_direction(field, &t.id));
+            }
             let (end, link) = first_character_range(&cut, s);
             let own = own_chars(self, &cut, s);
             let own_before = own_chars(
@@ -445,8 +452,20 @@ impl Env {
             (end - own_before, link, own == s.end - s.start)
         } else {
             let point = para.point(docx_model::View::Current, a)?;
+            let mut link = beside_direction(&para, a, e.cs, e.ce);
             reading.put(para);
-            (point, None, true)
+            if a == e.cs && a < e.ce {
+                // Added before the replaced text, text has the direction of
+                // that text, not of the text before it.
+                let first = reading.window(docx_model::View::Current, a, a + 1);
+                link = beside_direction(&first, a, e.cs, e.ce);
+                let own = typing_r_pr(&first, a, true);
+                if sets_rtl(own) != sets_rtl(like) {
+                    like = own;
+                }
+                reading.put(first);
+            }
+            (point, link, true)
         };
         if text.is_empty() {
             return Ok(());
@@ -587,9 +606,9 @@ impl Env {
     /// placement returns where new runs go for all-view point off of t's
     /// paragraph (isolated there): beside the text just before it (after), or
     /// else just after it, climbing out of every wrapper the point is at the
-    /// edge of, but never out of stay (a hyperlink the text must go into; nil
-    /// for none). The author's own pending insertion is entered (its text is
-    /// edited in place); another author's revision wrapper the point falls
+    /// edge of, but never out of stay (a hyperlink or direction wrapper the
+    /// text must go into; nil for none). The author's own pending insertion
+    /// is entered (its text is edited in place); another author's revision wrapper the point falls
     /// inside is split there, the second half taking a fresh id, so the new
     /// insertion never nests in it; mc:AlternateContent and unknown elements
     /// are kept whole. For t.beside the point at the edge of a complex
@@ -603,10 +622,20 @@ impl Env {
         stay: Option<Node>,
     ) -> std::result::Result<(Node, Option<Node>), gostd::Error> {
         let shown = || para.segs.iter().filter(|s| s.start != s.end);
-        let (seg, after) = match shown().rfind(|s| s.end <= off) {
-            Some(left) => (left, true),
-            None => match shown().find(|s| s.start >= off) {
-                Some(right) => (right, false),
+        let left = shown().rfind(|s| s.end <= off).map(|s| (s, true));
+        let right = || shown().find(|s| s.start >= off).map(|s| (s, false));
+        let (seg, after) = match stay.filter(|w| sets_direction(*w)) {
+            Some(w) => {
+                // Text before the point that is not the wrapper's: beside
+                // its text after the point, or alone in it emptied.
+                let held = |s: &(&docx_model::Segment, bool)| within(s.0.leaf, w);
+                match left.filter(held).or_else(|| right().filter(held)) {
+                    Some(at) => at,
+                    None => return Ok((w, None)),
+                }
+            }
+            None => match left.or_else(right) {
+                Some(at) => at,
                 None => return Ok((t.p, None)),
             },
         };

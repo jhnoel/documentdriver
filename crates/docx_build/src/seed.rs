@@ -60,10 +60,12 @@ pub(crate) const SEED_PROPS: [(&str, Only); 10] = [
 
 /// keptForNewText are the w:rPr properties read does not show that new
 /// text keeps from the run at its place: fonts (their other scripts'),
-/// complex-script bold, italic and size, language and proofing. Nothing
+/// complex-script bold, italic and size, right-to-left direction,
+/// language and proofing. Nothing
 /// that hides, moves or restyles text (w:vanish, w:caps, w:position, an
 /// effect) is among them.
-pub(crate) const KEPT_FOR_NEW_TEXT: [&str; 6] = ["rFonts", "bCs", "iCs", "szCs", "lang", "noProof"];
+pub(crate) const KEPT_FOR_NEW_TEXT: [&str; 7] =
+    ["rFonts", "bCs", "iCs", "szCs", "rtl", "lang", "noProof"];
 
 /// seedShown reports whether property local is one the HTML carries.
 pub(crate) fn seed_shown(local: &str) -> bool {
