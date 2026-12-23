@@ -230,6 +230,8 @@ pub type Arrow = pptx_derive::Arrow;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Text {
     pub html: String,
+    /// The plain text, as find gives it and text.replace searches it.
+    pub plain: String,
     /// Insets are lIns, tIns, rIns, bIns in EMU; nil where not derived.
     pub insets: [Option<f64>; 4],
     pub anchor: Cow<'static, str>,

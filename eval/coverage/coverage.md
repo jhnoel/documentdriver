@@ -355,7 +355,7 @@ This is the prioritised gap list: occurrences inside shapes, connectors, groups,
 | model.picture | read | read-modelled | 3 |  |
 | model.picture (derive.ReadPicFill, ReadPicLocks, SVGBlip: crop, fit, fillRect, locks, svg) | read | read-modelled | 28 | the SVG extension ({96DAC541-...}, asvg:svgBlip) is shown as svg; other blip extensions are carried unshown. A tiled fill shows as fit tile, its parameters are not shown |
 | model.text (HTML) | read | read-modelled | 54 |  |
-| model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | read | read-modelled | 72 | a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link |
+| model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | read | read-modelled | 72 | a tab stop shows only with its position; links show their target as href; one of another kind than a plan may write (an action, a file, a part) as href="#" with data-href |
 | model.text (body properties) | read | read-modelled | 25 |  |
 | model.levelProps (inherited text defaults) | read | read-modelled | 226 |  |
 | derive.ParseColor and Scheme.Resolve | read | read-modelled | 317 | every modifier is shown and applied (LibreOffice's arithmetic) for the displayed hex |

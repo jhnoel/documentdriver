@@ -22,6 +22,7 @@ impl Reader<'_> {
         let mut t = Text::default();
         let (html, levels) = self.html(o, body, &format!("{}/{}", self.s.name, o.id));
         t.html = html;
+        t.plain = pptx_ops_text::plain(body);
         t.levels = levels.into_iter().collect();
 
         // Body properties through the placeholder chain: the read half the

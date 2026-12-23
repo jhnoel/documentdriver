@@ -284,7 +284,7 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
                 RUN_PROPS + "/a:hlinkClick",
                 RUN_PROPS + "/a:hlinkClick/@{r:id,action,tooltip}",
             ],
-            note: "a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link",
+            note: "a tab stop shows only with its position; links show their target as href; one of another kind than a plan may write (an action, a file, a part) as href=\"#\" with data-href",
             ..Claim::default()
         },
         Claim {

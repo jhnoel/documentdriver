@@ -1096,7 +1096,8 @@ impl Builder {
     /// hyperlink want instead of old: removed, its tooltip changed in place
     /// when the target stays, or a new a:hlinkClick to an external hyperlink
     /// relationship of the part (reused when one with the same target exists,
-    /// else added with the next free id).
+    /// else added with the next free id). A link of another kind, such as an
+    /// action, is not made (check_new_link).
     pub(crate) fn link(
         &self,
         e: &mut ElemEdit,
@@ -1107,10 +1108,6 @@ impl Builder {
         let k = slot_index(r_pr_slots(), "hlinkClick");
         if want.zero() {
             return e.replace_slot(k, "");
-        }
-        if !want.other.is_empty() {
-            let e = err_inexpressible();
-            gostd::bail!(wrap e; "{e}: a link shown as data-link={} cannot be created from HTML; keep it where it was", q(&want.other));
         }
         if old.href == want.href
             && let Some(h) = rpr.and_then(|r| child(r, DML, "hlinkClick"))

@@ -10,6 +10,12 @@ pub const REFUSED_LINE_BREAK: &str = "line_break";
 pub const REFUSED_PARAGRAPH_BREAK: &str = "paragraph_break";
 pub const REFUSED_ALTERNATE_CONTENT: &str = "alternate_content";
 
+/// plain is a text body's plain text, as find gives it: a paragraph or line
+/// break a line feed, an equation U+FFFC, a field the text it shows.
+pub fn plain(body: Node) -> String {
+    find(body, "", None).map_or(String::new(), |(text, _)| text)
+}
+
 /// Find searches the text body for query, which the caller has passed
 /// through fold, as text.replace searches it. None when the body's text does
 /// not contain it; else the body's plain text (a paragraph or line break a

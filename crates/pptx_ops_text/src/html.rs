@@ -648,29 +648,15 @@ impl Parser {
                 f.strike = st.to_string();
             }
             "a" => {
-                only(&["href", "title", "data-link"])?;
+                only(&["href", "title", "data-href"])?;
                 let mut l = Link::default();
-                match (n.attr("href"), n.attr("data-link")) {
-                    (Some(_), Some(_)) => bad!(n.off, "<a> has both href and data-link"),
-                    (Some(href), None) => {
-                        if strings::trim_space(href).is_empty() {
-                            bad!(n.off, "<a> with an empty href");
-                        }
-                        l.href = href.to_string();
-                    }
-                    (None, Some(other)) => {
-                        if other.is_empty() {
-                            bad!(n.off, "<a> with an empty data-link");
-                        }
-                        l.other = other.to_string();
-                    }
-                    (None, None) => {
-                        bad!(
-                            n.off,
-                            "<a> needs href (an external link) or data-link (a link shown as read)"
-                        )
-                    }
+                let Some(href) = n.attr("href") else {
+                    bad!(n.off, "<a> needs href, the link's target");
+                };
+                if strings::trim_space(href).is_empty() {
+                    bad!(n.off, "<a> with an empty href");
                 }
+                l.href = linkurl::target_of(href, n.attr("data-href")).to_string();
                 l.title = n.attr("title").unwrap_or_default().to_string();
                 if !f.link.zero() && f.link != l {
                     bad!(n.off, "<a> inside another link");

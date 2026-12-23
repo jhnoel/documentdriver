@@ -223,7 +223,7 @@
 {"by":"model.picture","dim":"read","status":"read-modelled","items":3},
 {"by":"model.picture (derive.ReadPicFill, ReadPicLocks, SVGBlip: crop, fit, fillRect, locks, svg)","dim":"read","status":"read-modelled","items":28,"note":"the SVG extension ({96DAC541-...}, asvg:svgBlip) is shown as svg; other blip extensions are carried unshown. A tiled fill shows as fit tile, its parameters are not shown"},
 {"by":"model.text (HTML)","dim":"read","status":"read-modelled","items":54},
-{"by":"model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks)","dim":"read","status":"read-modelled","items":72,"note":"a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link"},
+{"by":"model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks)","dim":"read","status":"read-modelled","items":72,"note":"a tab stop shows only with its position; links show their target as href; one of another kind than a plan may write (an action, a file, a part) as href=\"#\" with data-href"},
 {"by":"model.text (body properties)","dim":"read","status":"read-modelled","items":25},
 {"by":"model.levelProps (inherited text defaults)","dim":"read","status":"read-modelled","items":226},
 {"by":"derive.ParseColor and Scheme.Resolve","dim":"read","status":"read-modelled","items":317,"note":"every modifier is shown and applied (LibreOffice's arithmetic) for the displayed hex"},

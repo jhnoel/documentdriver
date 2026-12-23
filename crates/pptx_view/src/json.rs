@@ -401,6 +401,9 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
     let text = get(&ob.text);
     if let Some(t) = &text {
         j.set("html", t.html.as_str());
+        if !t.plain.is_empty() {
+            j.set("text", t.plain.as_str());
+        }
     }
     if let Some(t) = get(&ob.table).as_deref() {
         json_table(&mut j, t, o);

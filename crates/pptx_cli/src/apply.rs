@@ -155,7 +155,7 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resul
 /// htmlHelp is `pptx help html`.
 pub(crate) fn html_help() -> String {
     format!(
-        r#"HTML in pptx results and plans (docs/contract.md, section 7).
+        r##"HTML in pptx results and plans (docs/contract.md, section 7).
 
 {read} writes an object's text body as HTML in html; a plan writes it
 in html (text.set, object.add, object.set). The input is HTML5: end tags
@@ -177,7 +177,11 @@ Elements:
                            For the bullet the layout gives a placeholder's
                            text, write <p>
   <b> <i> <u> <s>          bold, italic, underline, strike
-  <a href>                 a hyperlink
+  <a href title            a hyperlink: http, https, mailto or tel. A link
+   data-href>              of another kind that the file has (to a slide, an
+                           action, a file) shows as href="#" with its target
+                           in data-href; it stays when sent back where it is,
+                           and is refused anywhere else
   <span style lang>        run formatting
   <br>                     a line break (a line feed in the text is a
                            space)
@@ -200,7 +204,7 @@ style property the grammar does not have is refused by name.
 A value the file stores that the HTML does not show (east Asian and symbol
 fonts, kerning, proofing state) is kept from the paragraph or run the
 html replaces.
-"#,
+"##,
         read = cli::spell("pptx", "read")
     )
 }

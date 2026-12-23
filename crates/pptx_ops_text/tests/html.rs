@@ -205,8 +205,8 @@ fn normalises_formatting() {
             r##"<p><a href="mailto:a@b.test" title="Mail">x</a></p>"##,
         ),
         (
-            r##"<a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a>"##,
-            r##"<p><a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"##,
+            r##"<a href="#" data-href="ppaction://hlinkshowjump?jump=nextslide">x</a>"##,
+            r##"<p><a href="#" data-href="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"##,
         ),
     ]);
 }
@@ -444,7 +444,8 @@ fn refuses_formatting() {
         (r##"<span lang="en US">x</span>"##, "no spaces"),
         ("<a>x</a>", "needs href"),
         (r##"<a href="">x</a>"##, "empty href"),
-        (r##"<a href="https://a.test" data-link="x">x</a>"##, "both"),
+        (r##"<a data-href="file:///x">x</a>"##, "needs href"),
+        (r##"<a href="#" data-link="x">x</a>"##, "data-link"),
         (
             r##"<a href="https://a.test"><a href="https://b.test">x</a></a>"##,
             "<a> inside an open <a>",

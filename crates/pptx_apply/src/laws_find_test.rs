@@ -62,6 +62,13 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
         .into_iter()
         .partition(|m| m.not_replaceable == REFUSED_NOTES);
     c.add(format!("find {REFUSED_NOTES}"), noted.len());
+    // An object's text in read is the one find gives.
+    let found: BTreeMap<&str, &str> = texts.iter().map(|m| (&*m.at, &*m.text)).collect();
+    for o in read_raw(path).unwrap().iter().flat_map(|s| &s.objects) {
+        let at = text(o, "id");
+        let want = found.get(at.as_str()).copied().unwrap_or_default();
+        assert_eq!(text(o, "text"), want, "{path}: {at}");
+    }
     for m in texts.iter().take(40 * budget) {
         for q in probes(&m.text) {
             let hit = match_at(&find_deck(path, &q, false, 0), &m.at)

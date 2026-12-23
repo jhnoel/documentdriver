@@ -159,13 +159,11 @@ pub struct Fmt {
 /// Link is a run's click hyperlink (a:hlinkClick).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Link {
-    /// Href is the target of an external hyperlink relationship (a URL),
-    /// the link HTML can create.
+    /// Href is the target of an external hyperlink relationship (a URL); or,
+    /// for a link a plan keeps but cannot make, the action (ppaction://...),
+    /// "internal" for a link to a part of the package, and "unresolved" when
+    /// the relationship cannot be read.
     pub href: String,
-    /// Other is a link HTML shows but cannot create: the action
-    /// (ppaction://...) or "internal" for a link to a part of the package,
-    /// "unresolved" when the relationship cannot be read.
-    pub other: String,
     /// Title is @tooltip.
     pub title: String,
 }
@@ -489,14 +487,12 @@ pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: 
         closes.push(end);
     };
     let link = &f.link;
-    let a = if !link.href.is_empty() {
-        format!("<a href=\"{}\"", attr_esc(&link.href))
-    } else if !link.other.is_empty() {
-        format!("<a data-link=\"{}\"", attr_esc(&link.other))
-    } else {
-        String::new()
-    };
-    if !a.is_empty() {
+    if !link.href.is_empty() {
+        let (href, kept) = linkurl::shown_href(&link.href);
+        let mut a = format!("<a href=\"{}\"", attr_esc(href));
+        if let Some(kept) = kept {
+            a += &format!(" data-href=\"{}\"", attr_esc(kept));
+        }
         let title = if link.title.is_empty() {
             String::new()
         } else {
