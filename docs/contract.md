@@ -139,7 +139,7 @@ Flags with one meaning wherever they appear:
 | `--kind` | which list of things to print in place of the default |
 | `--view` | which reading of the same content (docx `markup`, `final`, `original`; xlsx `cells`, `values`, `formulas`) |
 | `--detail` | more keys per thing, never fewer |
-| `--limit n` | the most entries printed (5.2); `0` is no limit |
+| `--limit n` | the most entries printed (5.2); default 10,000 wherever it is taken; `0` is no limit |
 | `--units` | the unit of lengths in the result (3.5) |
 | `--pretty` | indent JSON, and the XML `xml` prints; not with `--format text` |
 | `--dry-run` | do everything but write (5.7) |
@@ -448,8 +448,9 @@ package's core properties, each key only when stored) and `hazards`;
 with a scope, `--kind`, `--view` or `--detail` it gives that part, as
 the format's chapter says. `read` is cheap to narrow: ask for less
 instead of filtering afterwards. A read cut by `--limit` or by a bound
-of the format has `"truncated":{"next": <the scope to read next>}` and a
-note. `read` never holds image bytes.
+of the format has `truncated` and a note: `{"next": <the scope to read
+next>}` where a scope can name the rest (xlsx), else `{"after": <the
+last id printed>}` (docx). `read` never holds image bytes.
 
 ### 5.3 find
 
@@ -592,8 +593,8 @@ data-ref="0A1B2C3D/opaque:2" data-kind="drawing"></opaque>`.
 
 - `id` is the element's address.
 - Standard HTML is used where HTML has the concept (`<b> <i> <u> <s>
-  <sup> <sub> <a href> <br> <ol start type> <ins> <del>`, `style`,
-  `lang`, `hidden`).
+  <sup> <sub> <a href> <br> <ol start type> <ins> <del>`, `style`);
+  each dialect takes those its format can store.
 - Everything else is `data-<name>`, lower case, words joined by `-`, no
   format prefix. The key `foo_bar` and the attribute `data-foo-bar` name
   the same fact, and the same name means the same in every dialect:
@@ -717,7 +718,9 @@ documentdriver docx xml      <file> [<part>|<address>]
 ### 8.4 What read shows
 
 `read` gives `{"base","kind","view","markup","tables","sections",
-"styles","properties","selections","id_repairs_needed","notes"}`:
+"styles","default_style","other_styles","equations","comments",
+"assets","properties","selections","id_repairs_needed","notes"}` (the
+full list is `help read`):
 `markup` is the document as HTML, each paragraph's address in its `id`;
 `tables` and `sections` carry the properties and layout the markup
 refers to (lengths in points). `--kind` lists comments, revisions,
