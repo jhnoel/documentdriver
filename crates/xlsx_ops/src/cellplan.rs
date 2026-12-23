@@ -23,8 +23,8 @@ pub struct CellFacts {
     /// Date1904 is the workbook's date system.
     pub date1904: bool,
     /// Anchors are the sheet's array and data-table anchors
-    /// (sheet.Index.Anchors); Tables its tables.
-    pub anchors: Vec<xlsx_sheet::Anchor>,
+    /// (edit.Sheet.Anchors); Tables its tables.
+    pub anchors: xlsx_edit::Anchors,
     pub tables: Vec<xlsx_edit::TableRef>,
 }
 
@@ -71,7 +71,7 @@ pub fn plan_cell(f: &CellFacts, v: &CellValue) -> std::result::Result<CellWrite,
             format!("cannot write inside {detail}"),
         )
     };
-    for a in &f.anchors {
+    for a in f.anchors.iter() {
         let (r1, c1, r2, c2) = a.ref_.bounds();
         if (r1 != r2 || c1 != c2) && a.ref_.contains(f.row, f.col) {
             let kind = if a.type_ == FormulaType::DataTable {
@@ -321,13 +321,14 @@ mod tests {
             (r.code, r.detail)
         };
         let anchor = |type_| {
-            vec![xlsx_sheet::Anchor {
+            let one = [xlsx_sheet::Anchor {
                 row: 1,
                 col: 2,
                 ref_: area(1, 2, 3, 2),
                 type_,
                 ..Default::default()
-            }]
+            }];
+            std::rc::Rc::new(one.into())
         };
         let table = |ref_| {
             vec![xlsx_edit::TableRef {

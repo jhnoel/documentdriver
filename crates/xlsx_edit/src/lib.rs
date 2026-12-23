@@ -95,6 +95,7 @@ mod workbook;
 mod workspace;
 mod xfrefs;
 
+pub use anchors::*;
 pub(crate) use borderkernel::*;
 pub use cell::*;
 pub use cellxml::*;

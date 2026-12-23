@@ -546,3 +546,46 @@ fn scaling_validations() {
         )
     });
 }
+
+/// Writing a column of cells after an array formula was overwritten, and
+/// overwriting a column of array formulas, are linear in the memory on a
+/// sheet of many array formulas (the live list of anchors is kept, never
+/// copied or rebuilt per cell).
+#[test]
+fn scaling_many_anchors() {
+    let test = "scaling_units_test::scaling_many_anchors";
+    let over = |to: &'static str| {
+        move |n: usize| -> Run {
+            let n = n * UNIT_ROWS;
+            let rows = move || {
+                each(n, |s, r| {
+                    write!(
+                        s,
+                        r#"<row r="{r}"><c r="A{r}"><f t="array" ref="A{r}">1+1</f><v>2</v></c></row>"#
+                    )
+                })
+            };
+            let values = (0..n).map(|i| vec![xlsx_ops::num(i as f64)]).collect();
+            dry_run(
+                move || Book {
+                    sheets: vec![sheet("S", rows())],
+                    ..Default::default()
+                },
+                vec![
+                    Box::new(xlsx_ops::CellSet {
+                        at: at_cell("S!A1"),
+                        value: xlsx_ops::num(-7.0),
+                    }),
+                    Box::new(xlsx_ops::RangeSet {
+                        at: at_range(to),
+                        values: xlsx_ops::Grid(values),
+                    }),
+                ],
+            )
+        }
+    };
+    let beside = "range.set beside many array formulas";
+    scales(test, beside, &over("S!B1"));
+    time_scales(test, beside, &over("S!B1"));
+    scales(test, "range.set over many array formulas", &over("S!A1"));
+}

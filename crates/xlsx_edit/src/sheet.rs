@@ -6,7 +6,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind, column_name};
-use xlsx_sheet::FormulaType;
 
 /// Sheet is one worksheet open for editing: its text, its index and the
 /// overlay of the plan's edits to it.
@@ -40,6 +39,8 @@ pub struct Sheet {
     pub(crate) added: bool,
     pub(crate) ix: RefCell<Option<Rc<xlsx_sheet::Index>>>,
     pub(crate) lay: RefCell<Option<Rc<Layout>>>,
+    /// live is the anchors as the edits leave them (Anchors).
+    pub(crate) live: RefCell<Anchors>,
     /// origStart and origEnd bound the original root's content. After the
     /// first SetText the original is not held (the part's cache is
     /// Forgotten): origHead and origTail keep the bytes before
@@ -82,9 +83,6 @@ pub(crate) struct PendingCell {
     /// fills is set for a cell that is not empty: the dimension grows
     /// to cover it (grownDimension).
     pub(crate) fills: bool,
-    /// anchor is set for a cell with an array or data-table formula
-    /// (anchors).
-    pub(crate) anchor: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -186,6 +184,7 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc
         elems: Default::default(),
         cache: Default::default(),
         held: Default::default(),
+        live: Default::default(),
         split: Default::default(),
     };
     s.index_(src)?;
@@ -281,6 +280,7 @@ impl Sheet {
         }
         let lay = locate_layout(&text, &ix).map_err(|e| unreadable(e.to_string()))?;
         self.base.replace(text);
+        self.live.replace(Rc::new(ix.anchors().into()));
         self.ix.replace(Some(ix));
         self.lay.replace(Some(Rc::new(lay)));
         self.cells.take();
@@ -667,7 +667,11 @@ impl Sheet {
             col: col as i32,
         };
         if xml.is_empty() {
-            if !old.exists || self.restores(k, "")? {
+            if !old.exists {
+                return Ok(());
+            }
+            if self.restores(k, "")? {
+                self.anchor_edited(k, &Default::default());
                 return Ok(());
             }
             self.edited();
@@ -679,6 +683,7 @@ impl Sheet {
                     ..Default::default()
                 },
             );
+            self.anchor_edited(k, &Default::default());
             if values {
                 self.mark(old.raw.f.present);
             }
@@ -697,11 +702,10 @@ impl Sheet {
                     xml: xml.into(),
                     del: false,
                     fills: !raw.empty(),
-                    anchor: raw.f.type_ == FormulaType::Array
-                        || raw.f.type_ == FormulaType::DataTable,
                 },
             );
         }
+        self.anchor_edited(k, &raw);
         if values {
             self.mark(old.raw.f.present || raw.f.present);
         }

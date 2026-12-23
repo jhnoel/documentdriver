@@ -89,6 +89,8 @@ impl Env {
             }
             _ => self.qualify(e, &s.name(), field),
         })?;
+        // The edit below changes the sheet's anchors: do not hold them.
+        drop(f);
         if w.unshare {
             self.unshare(s, row, col).map_err(edit)?;
         }
