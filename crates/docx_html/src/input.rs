@@ -268,6 +268,28 @@ pub(crate) static TABLE_FORMATTING_ATTRS: &[&str] = &[
     "background",
 ];
 
+/// is_cell_padding reports whether attribute attr of element tag is a
+/// table's default cell padding.
+pub(crate) fn is_cell_padding(tag: &str, attr: &str) -> bool {
+    tag == "table" && attr == "cellpadding"
+}
+
+/// cell_padding_css is table n's cellpadding, a number of CSS pixels, as the
+/// style that says the same, "" for none.
+fn cell_padding_css(n: &htmlx::Node) -> gostd::Result<String> {
+    let Some(v) = n.attr("cellpadding").filter(|_| &n.tag[..] == "table") else {
+        return Ok(String::new());
+    };
+    let v = v.trim();
+    if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(fault(
+            "@cellpadding",
+            format!("cellpadding is a number of CSS pixels, as in \"4\", not {v:?}"),
+        ));
+    }
+    Ok(format!("padding:{v}px;"))
+}
+
 /// checkAttrs refuses the attributes n may not carry. In document HTML
 /// (create) a table, row or cell may carry the style read writes for it,
 /// which the table lowering stores (build.TableCSS); elsewhere tables are
@@ -287,7 +309,10 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
         &["table", "tr", "td", "th", "tbody", "thead", "tfoot"],
     ) {
         for a in &names {
-            if one_of(a, TABLE_FORMATTING_ATTRS) && (a != "style" || !table_style) {
+            if one_of(a, TABLE_FORMATTING_ATTRS)
+                && (a != "style" || !table_style)
+                && !(document && is_cell_padding(&name, a))
+            {
                 if document {
                     return Err(table_attr_err(&name, a));
                 }
@@ -490,14 +515,15 @@ impl Lower<'_> {
                 if inline {
                     gostd::bail!("tables are not inline content");
                 }
-                let a = attrs(
-                    n,
-                    &[
-                        ("colspan", "colspan"),
-                        ("rowspan", "rowspan"),
-                        ("style", "style"),
-                    ],
+                let mut a = attrs(n, &[("colspan", "colspan"), ("rowspan", "rowspan")]);
+                let style = format!(
+                    "{}{}",
+                    cell_padding_css(n)?,
+                    n.attr("style").unwrap_or_default()
                 );
+                if !style.is_empty() {
+                    a.push(valued("style", style));
+                }
                 let cell = name == "td" || name == "th";
                 let body = if cell
                     && !has_child_named(

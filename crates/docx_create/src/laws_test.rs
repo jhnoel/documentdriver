@@ -166,6 +166,29 @@ fn table_css_forms() {
     );
 }
 
+/// A table's cellpadding is its default cell padding; its style's padding
+/// wins over it.
+#[test]
+fn table_cellpadding() {
+    let side = |v: &str| format!("padding-left:{v};");
+    let table = |attrs: &str| format!("<table {attrs}><tr><td>x</td></tr></table>");
+    round_trip(&table(r#"cellpadding="8""#), &[&side("6pt")]);
+    round_trip(
+        &table(r#"style="border:1px solid #000;padding:3pt" cellpadding="8""#),
+        &[&side("3pt")],
+    );
+    for (html, want) in [
+        (table(r#"cellpadding="a""#), "number of CSS pixels"),
+        (
+            "<table><tr><td cellpadding=\"3\">x</td></tr></table>".to_string(),
+            "write it on the <table>",
+        ),
+    ] {
+        let err = crate::build(&html).unwrap_err().to_string();
+        assert!(err.contains(want), "{html}: {err}");
+    }
+}
+
 #[test]
 fn every_refused_style_is_reported() {
     let err = crate::build(

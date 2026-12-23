@@ -121,6 +121,7 @@ pub static ATTRIBUTES: &[Attribute] = &[
     attribute("data-level-text", &["ol", "ul"], "the number's text, %n standing for level n's number (\"%1.%2.\")"),
     attribute("colspan", &["td", "th"], "how many grid columns the cell spans"),
     attribute("rowspan", &["td", "th"], "how many rows the cell spans"),
+    attribute("cellpadding", &["table"], "the padding of its cells, in CSS pixels, as padding in its style; in create only"),
     attribute("src", &["img", "image"], "the image's bytes: data:image/png;base64,... (or jpeg, gif)"),
     attribute("width", &["img", "image"], "in CSS pixels; with one of width and height the other keeps the aspect"),
     attribute("height", &["img", "image"], "in CSS pixels"),
