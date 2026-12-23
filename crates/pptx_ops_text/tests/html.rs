@@ -65,6 +65,10 @@ fn normalises() {
             r##"<p><span data-color="tx1 lumMod=50000 #?">r</span></p>"##,
         ),
         (
+            r##"<span style="color:ff0000">r</span><span style="color:#0a8">s</span>"##,
+            r##"<p><span style="color:#FF0000" data-color="#FF0000">r</span><span style="color:#00AA88" data-color="#00AA88">s</span></p>"##,
+        ),
+        (
             r##"<span style="color:transparent">r</span>"##,
             r##"<p><span style="color:transparent">r</span></p>"##,
         ),

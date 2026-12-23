@@ -915,10 +915,10 @@ impl Parser {
         if let Some(data) = data {
             let (c, mut disp, err) = parse_data_color(data);
             self.fault(n.off, wrap(&format!("{attr}={}: ", q(data)), err))?;
-            match css {
+            match css.map(|css| (css, cli::hex_color(css))) {
                 None => {}
-                Some(css) if re_hex(css) => {
-                    let got = css[1..].to_ascii_uppercase();
+                Some((css, Some(got))) => {
+                    let got = got[1..].to_string();
                     if disp == "?" {
                         bad!(
                             n.off,
@@ -935,7 +935,7 @@ impl Parser {
                     }
                     disp = got;
                 }
-                Some(css) => bad!(
+                Some((css, None)) => bad!(
                     n.off,
                     "{prop}:{css} with {attr}: {attr} goes with a #RRGGBB colour only"
                 ),
@@ -954,8 +954,8 @@ impl Parser {
                 ..Default::default()
             });
         }
-        if re_hex(css) {
-            let v = css[1..].to_ascii_uppercase();
+        if let Some(hex) = cli::hex_color(css) {
+            let v = hex[1..].to_string();
             return Ok(solid(written("srgb", &v), v));
         }
         let Some(name) = re_var(css) else {
