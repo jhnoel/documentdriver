@@ -363,6 +363,9 @@ object may already hold it, §10):
   than tab, line feed and carriage return). A line feed in `with` is a
   line break with the formatting of the text it stands in, which `read`
   shows as `<br/>`.
+- A line feed in the text of `html` is white space, as in HTML, and is
+  stored as a space (write `<br>` for a line break). A text body that
+  holds line feeds already shows them and keeps those sent back.
 - `data-bu-size` takes a percentage from 25% to 400% to 1000ths of a
   percent (`46.985%`), the form `read` shows.
 

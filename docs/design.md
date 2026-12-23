@@ -1539,7 +1539,10 @@ PowerPoint; each says what it rests on.
   (M2)), parsed strictly; anything else is an error naming the element,
   attribute or value, never dropped. Blocks are `<p>`, or `<ul>`/`<ol>`
   holding `<li>`; bare inline content is one paragraph (so `"Cache"`
-  works), and whitespace between blocks is ignored. Paragraphs take
+  works), and whitespace between blocks is ignored. A line feed in the
+  text is written as a space, as docx does, unless the body it replaces
+  holds line feeds itself (`spaced`): pandoc's code blocks do, and an
+  edit there must not join their lines. Paragraphs take
   `style="text-align:left|center|right|justify"`, `data-algn` (other
   `algn` values), `data-lvl` (1 to 9; levels are never nested lists),
   `data-bullet="none|picture"` on `<p>`, `data-char` on `<li>` in `<ul>`

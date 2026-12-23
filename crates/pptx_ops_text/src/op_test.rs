@@ -207,6 +207,39 @@ fn replaces() {
     assert!(f.html(0).contains("buLLet"), "{}", f.html(0));
 }
 
+/// A line feed in html is a space, in a text of any origin but one that
+/// holds line feeds itself: that one keeps those sent back, and an edit of
+/// one line does not join the others.
+#[test]
+fn set_writes_line_feeds_as_spaces() {
+    let body = |s: &str| {
+        sp(&format!(
+            "<p:txBody><a:bodyPr/><a:p><a:r><a:t>{s}</a:t></a:r></a:p></p:txBody>"
+        ))
+    };
+    for (old, html, want) in [
+        (
+            body("x"),
+            "<p>a\nb<br/>c</p>\n<p><b>\r\nd</b></p>",
+            "<p>a b<br/>c</p><p><b> d</b></p>",
+        ),
+        (body("a b"), "<p>a\nb</p>", "<p>a b</p>"),
+        (sp(""), "<p>a\nb</p>", "<p>a b</p>"),
+        (
+            body("one\ntwo\nthree"),
+            "<p>one\n2\nthree</p>",
+            "<p>one\n2\nthree</p>",
+        ),
+    ] {
+        let f = Fake::new(&[&old]);
+        set(&f, html).unwrap();
+        assert_eq!(f.html(0), want, "{html:?}");
+    }
+    let f = Fake::new(&[&body("one\ntwo")]);
+    set(&f, &f.html(0)).unwrap();
+    assert_eq!(f.replaces.get(), 0);
+}
+
 /// A line feed in the replacement is an a:br with the run's formatting; no
 /// empty run is left beside one, and a line feed the text already held
 /// keeps its bytes.

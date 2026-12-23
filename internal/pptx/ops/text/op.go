@@ -117,6 +117,8 @@ func SetWith(o Object, html string, rels Rels) error { return SetAt(o, html, rel
 // would leave the branch showing what the choice no longer holds, fails
 // with ErrUnsupported.
 //
+// A line feed in the html's text is written as a space (spaced).
+//
 // also are other names of the text (an alias, $d, of an object the plan
 // made), which data-refs and del entries may use in place of at.
 func SetAt(o Object, html string, rels Rels, at string, del []string, also ...string) error {
@@ -130,6 +132,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 	if err != nil {
 		return err
 	}
+	want = spaced(body0, want)
 	// Read shows the projected branch: html it already shows touches no
 	// branch, even one that shows something else (an equation's picture
 	// fallback, a choice with text of its own).

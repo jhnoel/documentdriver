@@ -159,6 +159,8 @@ pub fn set_with(
 /// would leave the branch showing what the choice no longer holds, fails
 /// with ErrUnsupported.
 ///
+/// A line feed in the html's text is written as a space (spaced).
+///
 /// also are other names of the text (an alias, $d, of an object the plan
 /// made), which data-refs and del entries may use in place of at.
 pub fn set_at(
@@ -178,7 +180,7 @@ pub fn set_at(
         .map(|s| s.to_string())
         .collect();
     let gone = resolve(&mut want, &ats, n0, del)?;
-    let want = want;
+    let want = spaced(body0, want);
     // Read shows the projected branch: html it already shows touches no
     // branch, even one that shows something else (an equation's picture
     // fallback, a choice with text of its own).

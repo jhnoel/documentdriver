@@ -249,6 +249,30 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+// TestSetLineFeeds: a line feed in html is a space, in a text of any
+// origin but one that holds line feeds itself: that one keeps those sent
+// back, and an edit of one line does not join the others.
+func TestSetLineFeeds(t *testing.T) {
+	body := func(s string) string {
+		return sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:t>` + s + `</a:t></a:r></a:p></p:txBody>`)
+	}
+	for _, c := range []struct{ old, html, want string }{
+		{body("x"), "<p>a\nb<br/>c</p>\n<p><b>\r\nd</b></p>", "<p>a b<br/>c</p><p><b> d</b></p>"},
+		{body("a b"), "<p>a\nb</p>", "<p>a b</p>"},
+		{sp(""), "<p>a\nb</p>", "<p>a b</p>"},
+		{body("one\ntwo\nthree"), "<p>one\n2\nthree</p>", "<p>one\n2\nthree</p>"},
+	} {
+		f := newFake(t, c.old)
+		if err := Set(f, c.html); err != nil || f.html(0) != c.want {
+			t.Errorf("%q: %v, %q, want %q", c.html, err, f.html(0), c.want)
+		}
+	}
+	f := newFake(t, body("one\ntwo"))
+	if err := Set(f, f.html(0)); err != nil || f.replaces != 0 {
+		t.Errorf("identity: %v, wrote %v", err, f.replaces != 0)
+	}
+}
+
 // TestReplaceLineBreaks: a line feed in the replacement is an a:br with the
 // run's formatting; no empty run is left beside one, and a line feed the
 // text already held keeps its bytes.

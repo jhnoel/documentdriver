@@ -171,7 +171,8 @@ Elements:
   <b> <i> <u> <s>          bold, italic, underline, strike
   <a href>                 a hyperlink
   <span style lang>        run formatting
-  <br>                     a line break
+  <br>                     a line break (a line feed in the text is a
+                           space)
   <opaque data-ref         an equation, a placeholder read writes (its
    data-kind>              content is not shown): data-ref is its address,
                            slide3/s17/equation:1; data-kind="equation" is
