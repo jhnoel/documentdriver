@@ -54,7 +54,7 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 	part := w.CustomPart()
 	if !w.pkg.Has(part) {
 		body := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
-			`<Properties xmlns="` + customNS + `" xmlns:vt="` + customVTNS + `">` + recalcProperty(2, "", false) + `</Properties>`
+			`<Properties xmlns="` + customNS + `" xmlns:vt="` + customVTNS + `">` + recalcProperty("", 2, "", false) + `</Properties>`
 		if err := w.AddPart(customPart, []byte(body), ctypes.CTCustomProperties); err != nil {
 			return false, err
 		}
@@ -159,10 +159,11 @@ func (w *Workspace) hasCustomRel(part string) (bool, error) {
 	return false, nil
 }
 
-// recalcProperty returns a RecalcDocument property element with pid
-// and the value element trueValue(vt, declare) gives.
-func recalcProperty(pid int, vt string, declare bool) string {
-	return `<property fmtid="` + customFMTID + `" pid="` + strconv.Itoa(pid) + `" name="RecalcDocument">` + trueValue(vt, declare) + `</property>`
+// recalcProperty returns a RecalcDocument property element, its name
+// under the qualifier ns ("" or a prefix and its colon), with pid and
+// the value element trueValue(vt, declare) gives.
+func recalcProperty(ns string, pid int, vt string, declare bool) string {
+	return `<` + ns + `property fmtid="` + customFMTID + `" pid="` + strconv.Itoa(pid) + `" name="RecalcDocument">` + trueValue(vt, declare) + `</` + ns + `property>`
 }
 
 // trueValue returns the value element <vt:bool>true</vt:bool> with the
@@ -192,7 +193,7 @@ func recalcEdit(src string) (string, bool, error) {
 		rootEnd            = -1
 		sawRoot            = false
 		valStart, valEnd   = -1, -1
-		valText            string
+		valText, ns        string
 		inValue, foundProp bool
 	)
 	for i := 0; i < len(src); {
@@ -208,6 +209,7 @@ func recalcEdit(src string) (string, bool, error) {
 					return "", false, errors.New("not a Properties part")
 				}
 				sawRoot = true
+				ns = strings.TrimSuffix(t.Name(src), local)
 			}
 			if depth == 1 && local == "property" {
 				if a, ok := xmlscan.FindAttr(src, t, "pid"); ok {
@@ -264,7 +266,7 @@ func recalcEdit(src string) (string, bool, error) {
 		out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: valStart, End: valEnd, Text: trueValue(prefix, !bound)}})
 		return out, err == nil, err
 	}
-	out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: rootEnd, End: rootEnd, Text: recalcProperty(maxPID+1, prefix, !bound)}})
+	out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: rootEnd, End: rootEnd, Text: recalcProperty(ns, maxPID+1, prefix, !bound)}})
 	return out, err == nil, err
 }
 

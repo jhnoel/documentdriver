@@ -47,7 +47,7 @@ func (w *Workspace) SetHyperlinks(shape string, rows []HyperlinkRow) error {
 		return nil
 	}
 	frag := hyperlinkSectionFragment(rows)
-	nodes, err := w.core.Parse(shapeNode, frag, nil)
+	nodes, err := w.Parse(shapeNode, frag)
 	if err != nil {
 		return fmt.Errorf("vsdx edit: Hyperlink section: %w", err)
 	}

@@ -2,7 +2,6 @@ use crate::*;
 use gostd::{Result, errorf};
 use ooxml_tree::Node;
 use ooxml_xmlscan::escape_attr;
-use std::collections::BTreeMap;
 use vsdx_vsd as vsd;
 
 impl Workspace {
@@ -45,8 +44,7 @@ impl Workspace {
         }
         b.push_str("</Row>");
         let nodes = self
-            .core
-            .parse(sec, b.as_bytes(), &BTreeMap::new())
+            .parse(sec, b.as_bytes())
             .map_err(|err| errorf!(wrap err; "vsdx edit: row {row}: {err}"))?;
         let Some(n) = single_elem(&nodes, vsd::ELEM_ROW) else {
             return Err(errorf!(
@@ -84,8 +82,7 @@ impl Workspace {
         let not_one =
             |err: &str| errorf!("vsdx edit: cell {}: not a single Cell element ({err})", c.n);
         let nodes = self
-            .core
-            .parse(row, cell_fragment(c).as_bytes(), &BTreeMap::new())
+            .parse(row, cell_fragment(c).as_bytes())
             .map_err(|err| not_one(&err.to_string()))?;
         let Some(n) = single_elem(&nodes, vsd::ELEM_CELL) else {
             return Err(not_one("<nil>"));

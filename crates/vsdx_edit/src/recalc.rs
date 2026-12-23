@@ -54,7 +54,7 @@ impl Workspace {
         if !self.pkg.has(&part) {
             let body = format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"{CUSTOM_NS}\" xmlns:vt=\"{CUSTOM_VTNS}\">{}</Properties>",
-                recalc_property(2, "", false)
+                recalc_property("", 2, "", false)
             );
             self.add_part(CUSTOM_PART, body.as_bytes(), ctypes::CT_CUSTOM_PROPERTIES)?;
             // A package relationship that already names the missing part
@@ -126,11 +126,12 @@ impl Workspace {
     }
 }
 
-/// recalcProperty returns a RecalcDocument property element with pid
-/// and the value element trueValue(vt, declare) gives.
-pub(crate) fn recalc_property(pid: i64, vt: &str, declare: bool) -> String {
+/// recalcProperty returns a RecalcDocument property element, its name
+/// under the qualifier ns ("" or a prefix and its colon), with pid and
+/// the value element trueValue(vt, declare) gives.
+pub(crate) fn recalc_property(ns: &str, pid: i64, vt: &str, declare: bool) -> String {
     format!(
-        "<property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</property>",
+        "<{ns}property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</{ns}property>",
         itoa(pid),
         true_value(vt, declare)
     )
@@ -176,6 +177,7 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
     let mut saw_root = false;
     let (mut val_start, mut val_end) = (-1, -1);
     let mut val_text = String::new();
+    let mut ns = "";
     let (mut in_value, mut found_prop) = (false, false);
     let mut i = 0;
     while i < src.len() as i64 {
@@ -188,6 +190,8 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
                         return Err(errorf!("not a Properties part"));
                     }
                     saw_root = true;
+                    let name = t.name(src);
+                    ns = &name[..name.len() - local.len()];
                 }
                 if depth == 1 && local == "property" {
                     if let Some(a) = xmlscan::find_attr(src, t, "pid")
@@ -253,7 +257,7 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
     let edit = xmlscan::Edit {
         start: root_end,
         end: root_end,
-        text: recalc_property(max_pid.wrapping_add(1), &prefix, !bound),
+        text: recalc_property(ns, max_pid.wrapping_add(1), &prefix, !bound),
     };
     Ok((xmlscan::apply(src, &mut [edit])?, true))
 }

@@ -2,7 +2,6 @@ use crate::*;
 use gostd::{Result, errorf};
 use ooxml_tree::Node;
 use ooxml_xmlscan::escape_attr;
-use std::collections::BTreeMap;
 use vsdx_vsd as vsd;
 
 /// propTypeNames is the Property Type code table: the Type cell holds
@@ -151,12 +150,7 @@ impl Workspace {
         if let Some(local) = local.filter(|l| l.attr("Del").as_deref() != Some("1")) {
             let Some(cell) = find_cell(local, "Value") else {
                 let nodes = self
-                    .core
-                    .parse(
-                        local,
-                        prop_cell_fragment("Value", v, u).as_bytes(),
-                        &BTreeMap::new(),
-                    )
+                    .parse(local, prop_cell_fragment("Value", v, u).as_bytes())
                     .map_err(|err| errorf!(wrap err; "vsdx edit: Value cell: {err}"))?;
                 let Some(n) = single_elem(&nodes, vsd::ELEM_CELL) else {
                     return Err(errorf!(
@@ -201,8 +195,7 @@ impl Workspace {
     /// what names the row in a parse error.
     fn insert_prop_row(&self, part: &str, section: Node, p: &PropAdd, what: &str) -> Result<()> {
         let nodes = self
-            .core
-            .parse(section, &prop_row_fragment(p), &BTreeMap::new())
+            .parse(section, &prop_row_fragment(p))
             .map_err(|err| errorf!(wrap err; "vsdx edit: {what}: {err}"))?;
         let Some(n) = single_elem(&nodes, vsd::ELEM_ROW) else {
             return Err(errorf!(

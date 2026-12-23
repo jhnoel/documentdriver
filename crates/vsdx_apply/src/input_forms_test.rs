@@ -143,3 +143,83 @@ fn custom_part_name() {
         "{shown}"
     );
 }
+
+/// unprefixed returns the offset of the first tag of body with no prefix.
+fn unprefixed(body: &str) -> Option<usize> {
+    body.match_indices('<').map(|(at, _)| at).find(|&at| {
+        let tag = body[at + 1..].trim_start_matches('/');
+        let name = tag.split([' ', '\n', '/', '>']).next().unwrap_or_default();
+        name.starts_with(|c: char| c.is_ascii_alphabetic()) && !name.contains(':')
+    })
+}
+
+/// prefixed returns the text of a part with the default namespace of its
+/// root bound to the prefix v, every element named with it, and other as
+/// the default namespace ("" for none).
+fn prefixed(body: &[u8], other: &str) -> Vec<u8> {
+    let mut body = String::from_utf8(body.to_vec()).unwrap();
+    while let Some(at) = unprefixed(&body) {
+        let at = at + 1 + usize::from(body[at + 1..].starts_with('/'));
+        body.insert_str(at, "v:");
+    }
+    let other = if other.is_empty() {
+        String::new()
+    } else {
+        format!(" xmlns='{other}'")
+    };
+    body.replacen(" xmlns=", &format!("{other} xmlns:v="), 1)
+        .into()
+}
+
+/// A drawing whose elements are named with a prefix takes every edit, and a
+/// new element gets that prefix, also where the default namespace is another
+/// vocabulary's.
+#[test]
+fn prefixed_names() {
+    const DOCUMENT: &str = "visio/document.xml";
+    const LIST: &str = "visio/pages/pages.xml";
+    const PAGE: &str = "visio/pages/page1.xml";
+    for (other, parts) in [
+        ("", &[PAGE][..]),
+        ("", &[LIST]),
+        ("", &[DOCUMENT, LIST, PAGE]),
+        ("urn:other", &[LIST, PAGE]),
+    ] {
+        let mut m = members_of("v5-glue");
+        for name in parts {
+            let body = m.get_mut(*name).unwrap();
+            *body = prefixed(body, other);
+        }
+        let d = write(&m);
+        same_edits(&d);
+        for plan in PLANS {
+            let (_, _, out) = apply_to(&d, plan);
+            let after = laws::parts(&out).unwrap();
+            for name in parts {
+                let body = String::from_utf8(after[&format!("/{name}")].clone()).unwrap();
+                if let Some(at) = unprefixed(&body) {
+                    panic!("{plan}: {name} has no prefix at {}", &body[at..]);
+                }
+            }
+        }
+    }
+}
+
+/// RecalcDocument goes into a custom properties part under the prefix the
+/// part uses.
+#[test]
+fn prefixed_custom_properties() {
+    let mut m = members_of("v5-glue");
+    m.insert(
+        "docProps/custom.xml".into(),
+        br#"<p:Properties xmlns:p="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"></p:Properties>"#.to_vec(),
+    );
+    let d = write(&m);
+    let (_, _, out) = apply_to(&d, PLANS[0]);
+    let custom = laws::parts(&out).unwrap()["/docProps/custom.xml"].clone();
+    let custom = String::from_utf8(custom).unwrap();
+    assert!(
+        custom.contains("<p:property ") && custom.contains("</p:property></p:Properties>"),
+        "{custom}"
+    );
+}

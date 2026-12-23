@@ -386,6 +386,15 @@ impl Workspace {
         self.core.clone()
     }
 
+    /// Parse parses frag, new elements in the Visio vocabulary written with
+    /// no prefix, to insert at or under element at. They are in at's Visio
+    /// namespace whatever the default namespace is there, and Insert gives
+    /// them the prefix the part uses for it.
+    pub fn parse(&self, at: Node, frag: &[u8]) -> std::result::Result<Vec<Node>, gostd::Error> {
+        let ns = [(String::new(), vsdx_vsd::NS_MAIN2012.to_string())];
+        self.core.parse(at, frag, &ns.into())
+    }
+
     /// Verify checks the working copy against the declared write set (the
     /// plan.Workspace interface). Chunk E1.
     pub fn verify(&self) -> std::result::Result<(), gostd::Error> {
@@ -848,8 +857,7 @@ impl Workspace {
             label = parent;
         }
         let nodes = self
-            .core
-            .parse(container, frag, &std::collections::BTreeMap::new())
+            .parse(container, frag)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment: {e}"))?;
         let u = match nodes[..] {
             [u] if is_elem(u, vsdx_vsd::ELEM_SHAPE) => u,
@@ -923,8 +931,7 @@ impl Workspace {
         let mut nodes = Vec::with_capacity(frags.len());
         for (i, f) in frags.iter().enumerate() {
             let parsed = self
-                .core
-                .parse(root, f, &std::collections::BTreeMap::new())
+                .parse(root, f)
                 .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment {i}: {e}"))?;
             match parsed[..] {
                 [n] if is_elem(n, vsdx_vsd::ELEM_CONNECT) => nodes.push(n),
@@ -981,8 +988,7 @@ impl Workspace {
         let mut section_nodes: Vec<Node> = Vec::new();
         if !gostd::strings::trim_space(&String::from_utf8_lossy(sections)).is_empty() {
             let parsed = self
-                .core
-                .parse(shape_node, sections, &std::collections::BTreeMap::new())
+                .parse(shape_node, sections)
                 .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: sections: {e}"))?;
             for n in parsed {
                 if !is_elem(n, vsdx_vsd::ELEM_SECTION) {

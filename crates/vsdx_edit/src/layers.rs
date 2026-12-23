@@ -3,7 +3,6 @@ use gostd::strconv::{atoi, itoa};
 use gostd::{Result, errorf};
 use ooxml_tree::{Kind, Node};
 use ooxml_xmlscan::escape_attr;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use vsdx_vsd as vsd;
 
@@ -174,8 +173,7 @@ impl Workspace {
     /// part and inserts it at the end of the section's rows.
     pub(crate) fn append_row(&self, part: &str, sec: Node, frag: &[u8]) -> Result<()> {
         let nodes = self
-            .core
-            .parse(sec, frag, &BTreeMap::new())
+            .parse(sec, frag)
             .map_err(|err| errorf!(wrap err; "vsdx edit: layer row: {err}"))?;
         let Some(n) = single_elem(&nodes, vsd::ELEM_ROW) else {
             return Err(errorf!(
@@ -211,8 +209,7 @@ impl Workspace {
         }
         let frag = format!("<Section N='{}'/>", escape_attr(name, b'\''));
         let nodes = self
-            .core
-            .parse(el, frag.as_bytes(), &BTreeMap::new())
+            .parse(el, frag.as_bytes())
             .map_err(|err| errorf!(wrap err; "vsdx edit: {name} section: {err}"))?;
         let Some(n) = single_elem(&nodes, vsd::ELEM_SECTION) else {
             return Err(errorf!(

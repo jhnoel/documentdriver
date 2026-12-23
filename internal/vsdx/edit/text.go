@@ -273,12 +273,15 @@ func (w *Workspace) textShape(shape string) (string, *tree.Node, error) {
 }
 
 // parseText parses text, in the scope of shapeNode, as the one Text
-// element it must be; empty text (after whitespace) is nil.
+// element it must be, new (Parse) or with the names of a stored one; empty text (after whitespace) is nil.
 func (w *Workspace) parseText(shapeNode *tree.Node, text []byte) (*tree.Node, error) {
 	if len(bytes.TrimSpace(text)) == 0 {
 		return nil, nil
 	}
 	parsed, err := w.core.Parse(shapeNode, text, nil)
+	if err == nil && len(parsed) == 1 && !isElem(parsed[0], vsd.ElemText) {
+		parsed, err = w.Parse(shapeNode, text) // a new element, not stored bytes
+	}
 	if err != nil {
 		return nil, fmt.Errorf("vsdx edit: text: %w", err)
 	}

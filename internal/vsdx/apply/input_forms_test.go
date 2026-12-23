@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -179,5 +180,72 @@ func TestCustomPartName(t *testing.T) {
 	res, _, _ := formResult(t, with("<Properties"), formPlans["move"])
 	if want := "RecalcDocument not set: " + part + " cannot be read"; !strings.Contains(res, want) {
 		t.Errorf("result %s, want %q in it", res, want)
+	}
+}
+
+// tagName matches the start of a start or end tag with no prefix.
+var tagName = regexp.MustCompile(`<(/?)([A-Za-z]+)([\s/>])`)
+
+// prefixed returns the text of a part with the default namespace of its
+// root bound to the prefix v, every element named with it, and other as
+// the default namespace ("" for none).
+func prefixed(body, other string) string {
+	body = tagName.ReplaceAllString(body, "<${1}v:$2$3")
+	if other != "" {
+		other = " xmlns='" + other + "'"
+	}
+	return strings.Replace(body, " xmlns=", other+" xmlns:v=", 1)
+}
+
+// TestPrefixedNames checks that a drawing whose elements are named with a
+// prefix takes every edit, and that a new element gets that prefix, also
+// where the default namespace is another vocabulary's.
+func TestPrefixedNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, other string
+		parts       []string
+	}{
+		{"page", "", []string{"visio/pages/page1.xml"}},
+		{"list", "", []string{"visio/pages/pages.xml"}},
+		{"every part", "", []string{"visio/document.xml", "visio/pages/pages.xml", "visio/pages/page1.xml"}},
+		{"other default", "urn:other", []string{"visio/pages/pages.xml", "visio/pages/page1.xml"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := vsdxtest.Rewritten(t, "v5-glue", func(m map[string]string) {
+				for _, n := range tc.parts {
+					m[n] = prefixed(m[n], tc.other)
+				}
+			})
+			sameEdits(t, path)
+			for name, plan := range formPlans {
+				_, _, out := formResult(t, path, plan)
+				parts, err := laws.Parts(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, n := range tc.parts {
+					if at := tagName.FindIndex(parts["/"+n]); at != nil {
+						t.Errorf("%s: %s has an element with no prefix: %.80s", name, n, parts["/"+n][at[0]:])
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestPrefixedCustomProperties checks that RecalcDocument goes into a
+// custom properties part under the prefix the part uses.
+func TestPrefixedCustomProperties(t *testing.T) {
+	path := vsdxtest.Rewritten(t, "v5-glue", func(m map[string]string) {
+		m["docProps/custom.xml"] = `<p:Properties xmlns:p="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"></p:Properties>`
+	})
+	_, _, out := formResult(t, path, formPlans["move"])
+	parts, err := laws.Parts(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := string(parts["/docProps/custom.xml"])
+	if !strings.Contains(b, "<p:property ") || !strings.Contains(b, "</p:property></p:Properties>") {
+		t.Errorf("custom.xml = %s, want a p:property", b)
 	}
 }

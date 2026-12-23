@@ -72,8 +72,7 @@ impl Workspace {
         nodes.sort_by_key(|n| pos.get(n).copied());
         let id = idx.next(&page_addr, 1)?;
         let parsed = self
-            .core
-            .parse(container, frag, &std::collections::BTreeMap::new())
+            .parse(container, frag)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: group fragment: {e}"))?;
         let g = match parsed[..] {
             [g] if is_elem(g, vsdx_vsd::ELEM_SHAPE) => g,
