@@ -87,7 +87,7 @@ pub struct ApplyResult {
     /// when the input did not already ask), the gate's findings on the
     /// changed parts (pre-existing, new false), ref_error (new: a delete
     /// made a #REF!; its id an address in the output, ruling C12) and
-    /// dangling_link (new: a reference left naming a sheet the plan
+    /// dead_reference (new: a reference left naming a sheet the plan
     /// deleted, ruling C10).
     pub hazards: Vec<plan::Hazard>,
     /// Parts are the changed parts, sorted.

@@ -95,21 +95,22 @@ export class Document extends Base {
    * causes and a "detail" to read, whose wording may change. at is an address, a
    * part name or "document"; new is true when the plan made the hazard, false when
    * the input had it. read lists those marked (read) too, without new.
-   *   stale_values   (read) at "document": stored results of formulas may be out
-   *                  of date until Office opens the file and recalculates
-   *   ref_error      at the cell or name: a delete turned a reference in its
-   *                  formula into #REF!
-   *   dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
-   *                  control: its link still names a sheet the plan deleted
-   *   defect         a fault the input already had in a part the plan touched; a
-   *                  plan that would add one is refused (invalid_output)
-   *                  schema     an element or value the format's schema does not
-   *                             allow there
-   *                  xml        a part that is not well-formed XML
-   *                  integrity  an id, name, count or reference that does not
-   *                             agree with the rest
-   *                  package    a part, content type or relationship that is
-   *                             missing or wrong
+   *   stale_values    (read) at "document": stored results of formulas may be out
+   *                   of date until Office opens the file and recalculates
+   *   dead_reference  a formula, a link or a form control still names a shape,
+   *                   page or sheet the plan deleted; at is the object or cell
+   *                   that names it, or the sheet of a drawing or form control
+   *   ref_error       at the cell or name: a delete turned a reference in its
+   *                   formula into #REF!
+   *   defect          a fault the input already had in a part the plan touched; a
+   *                   plan that would add one is refused (invalid_output)
+   *                   schema     an element or value the format's schema does not
+   *                              allow there
+   *                   xml        a part that is not well-formed XML
+   *                   integrity  an id, name, count or reference that does not
+   *                              agree with the rest
+   *                   package    a part, content type or relationship that is
+   *                              missing or wrong
    *
    * `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
    * value forms.
@@ -1088,7 +1089,7 @@ export interface SheetReorder {
 /**
  * sheet.delete
  *
- * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
+ * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards.
  *
  * example:
  *   {"op": "sheet.delete", "at": "sheet:Notes"}

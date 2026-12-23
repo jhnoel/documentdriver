@@ -751,7 +751,7 @@ class Plan(_Plan):
     def sheet_delete(self, *, at: str) -> "Plan":
         r"""sheet.delete
 
-        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
+        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards.
 
         example:
           plan.sheet_delete(at="sheet:Notes")

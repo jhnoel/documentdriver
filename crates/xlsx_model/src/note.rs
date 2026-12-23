@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 /// shape docx and pptx print, {"at","reason"} (approved for xlsx).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Note {
-    /// At is an address the agent can use: "package", "sheet:Budget", a
+    /// At is an address the agent can use: "document", "sheet:Budget", a
     /// sheet-qualified cell or range, "name:X", "table:T", or a part name
     /// ("/xl/styles.xml") when the note is about a part with no address.
     #[tag(json = "at")]
@@ -268,7 +268,7 @@ impl Notes {
             kinds.sort();
             let total: i64 = dropped.values().sum();
             out.push(Note {
-                at: "package".into(),
+                at: "document".into(),
                 kind: NOTE_MORE.into(),
                 reason: format!("{total} more notes left out ({})", kinds.join(", ")),
             });
@@ -334,7 +334,7 @@ mod tests {
         let last = l.last().unwrap();
         assert_eq!(
             (last.kind.as_str(), last.at.as_str()),
-            (NOTE_MORE, "package")
+            (NOTE_MORE, "document")
         );
         assert_eq!(last.reason, "5 more notes left out (part 3, value 2)");
     }
