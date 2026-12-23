@@ -1,0 +1,155 @@
+{
+  "format": "vsdx",
+  "base": "sha256:e9f4cf855b727b2623416de401ca458c7456592968d7705479d0b984e6dc88a4",
+  "page": "page0",
+  "name": "Page-1",
+  "units": "pt",
+  "size": [
+    612,
+    792
+  ],
+  "orientation": "portrait",
+  "print_orientation": "portrait",
+  "layers": [],
+  "objects": [
+    {
+      "id": "page0/s7",
+      "kind": "shape",
+      "box": [
+        108,
+        126,
+        72,
+        36
+      ],
+      "fill": "#5B9BD5",
+      "line": {
+        "width": 0.75,
+        "color": "#7F7F7F",
+        "dash": "1"
+      },
+      "html": "<p>First</p>",
+      "text": "First",
+      "z": 0,
+      "origins": {
+        "box": "local",
+        "fill": "style",
+        "html": "local",
+        "line": "style"
+      },
+      "cells": [
+        {
+          "n": "PinX",
+          "v": "2"
+        },
+        {
+          "n": "PinY",
+          "v": "9"
+        },
+        {
+          "n": "Width",
+          "v": "1"
+        },
+        {
+          "n": "Height",
+          "v": "0.5"
+        },
+        {
+          "n": "LocPinX",
+          "v": "0.5"
+        },
+        {
+          "n": "LocPinY",
+          "v": "0.25"
+        },
+        {
+          "n": "Angle",
+          "v": "0"
+        },
+        {
+          "n": "FlipX",
+          "v": "0"
+        },
+        {
+          "n": "FlipY",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.NoFill",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.NoLine",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.NoShow",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.NoSnap",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.NoQuickDrag",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.X1",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.Y1",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.X2",
+          "v": "1"
+        },
+        {
+          "n": "Geometry1.Y2",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.X3",
+          "v": "1"
+        },
+        {
+          "n": "Geometry1.Y3",
+          "v": "1"
+        },
+        {
+          "n": "Geometry1.X4",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.Y4",
+          "v": "1"
+        },
+        {
+          "n": "Geometry1.X5",
+          "v": "0"
+        },
+        {
+          "n": "Geometry1.Y5",
+          "v": "0"
+        }
+      ]
+    }
+  ],
+  "connections": [],
+  "hazards": [],
+  "notes": [
+    {
+      "at": "page4",
+      "reason": "no part"
+    },
+    {
+      "at": "page0",
+      "reason": "connect from sheet names no shape"
+    },
+    {
+      "at": "master99",
+      "reason": "no such master"
+    }
+  ]
+}
