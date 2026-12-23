@@ -12,7 +12,7 @@ const MAX_OUTPUT: usize = 4 << 20;
 /// The targets, by name.
 pub const NAMES: &[&str] = &[
     "xml", "scan", "lex", "codec", "zip", "inflate", "deflate", "image", "html", "strict",
-    "htmldoc", "xlsxfind", "utf16",
+    "htmldoc", "xlsxfind", "utf16", "link", "font", "names",
 ];
 
 /// A target that is not in NAMES: its cases 1 to 4 go wrong in the four ways
@@ -65,6 +65,9 @@ pub fn outcome(name: &str, b: &[u8]) -> Outcome {
             "strict" => run_html(b, &mut w, false, true),
             "utf16" => run_utf16(b, &mut w),
             "xlsxfind" => run_xlsx_find(b, &mut w),
+            "link" => run_link(b, &mut w),
+            "font" => run_font(b, &mut w),
+            "names" => run_names(b, &mut w),
             _ => run_html(b, &mut w, true, false),
         };
         Outcome {
@@ -105,6 +108,57 @@ fn put(w: &mut Out, a: std::fmt::Arguments) {
     let mut s = String::new();
     let _ = s.write_fmt(a); // a String takes any text
     w.text.extend_from_slice(s.as_bytes());
+}
+
+/// Checks a link target the rule lets through against what it promises: no
+/// control character, and one of the schemes in front.
+fn run_link(b: &[u8], w: &mut Out) -> Result<()> {
+    let s = String::from_utf8_lossy(b);
+    if !linkurl::allowed(&s) {
+        return Err(gostd::errorf!("refused"));
+    }
+    let low = s.trim_matches(' ').to_ascii_lowercase();
+    if !["http:", "https:", "mailto:", "tel:"]
+        .iter()
+        .any(|p| low.starts_with(p))
+    {
+        w.fault("a target with another scheme is allowed");
+    }
+    if s.chars().any(char::is_control) {
+        w.fault("a target with a control character is allowed");
+    }
+    Ok(())
+}
+
+/// Reads a font as the drawing of text does.
+fn run_font(b: &[u8], w: &mut Out) -> Result<()> {
+    let f = render_ttf::parse(b)?;
+    put(
+        w,
+        format_args!("{} {} {}", f.units_per_em(), f.ascent(), f.descent()),
+    );
+    let glyphs = "Ag\u{2192}\u{e9}\u{1F600}".chars().map(|r| f.index(r));
+    for g in glyphs.chain(-1..64).chain([65_535, i64::MAX]) {
+        put(w, format_args!(" {}", f.advance(g)));
+        if let Ok(contours) = f.outline(g) {
+            let points: usize = contours.iter().map(Vec::len).sum();
+            if points as i64 > render_ttf::MAX_POINTS {
+                w.fault(format!("glyph {g} has {points} points"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Checks that a name the tree takes for an element is one to `valid_q_name`.
+fn run_names(b: &[u8], w: &mut Out) -> Result<()> {
+    let name = String::from_utf8_lossy(b);
+    let valid = ooxml_xmlscan::valid_q_name(&name);
+    let doc = ooxml_tree::parse(format!("<{name}/>").as_bytes())?;
+    if doc.root().is_some_and(|r| r.name() == name) && !valid {
+        w.fault("the tree takes a name valid_q_name refuses");
+    }
+    Ok(())
 }
 
 fn run_xml(b: &[u8], w: &mut Out) -> Result<()> {

@@ -141,6 +141,10 @@ hang or exhaust memory.
 - Every parser of untrusted input is a target of `crates/fuzz`, or reached
   by its targets that run the program **[review]**; `make ci` runs each for
   a moment **[enforced: `rust-check.sh fuzz`]**, `make fuzz` for longer.
+  An answer with the code `internal` fails it too, for no input deserves
+  one, and so does a refusal that wrote or changed a file.
+  `crates/fuzz/src/known_faults.txt` lists those that wait for a fix; take
+  the line out with the fix, add none.
   Report a crash, hang or memory blow-up to the maintainer privately; it is
   not committed until they decide.
 - Nothing checks the crates for advisories: look `miniz_oxide` up at each

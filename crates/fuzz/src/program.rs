@@ -52,17 +52,56 @@ impl Outcome {
         None
     }
 
-    /// The refusal that blames the program (code internal) where the input
-    /// is at fault. Nothing is written, so it is shown and not counted.
+    /// An answer with the code internal, which is right for no input. One
+    /// the list of known ones holds is shown and not counted.
     fn blames_itself(&self) -> Option<String> {
-        String::from_utf8_lossy(&self.stderr)
-            .contains("\"code\":\"internal\"")
-            .then(|| format!("{NOT_COUNTED}{}", reason(&self.stderr)))
+        let text = String::from_utf8_lossy(&self.stderr);
+        if !text.contains("\"code\":\"internal\"") {
+            return None;
+        }
+        let start = if known(&self.stderr) { KNOWN } else { "" };
+        Some(format!("{start}code internal: {}", reason(&self.stderr)))
+    }
+
+    /// What is wrong with the exit code and the streams by the contract
+    /// (docs/contract.md, Output and exit codes).
+    /// `help` with several topics prints the ones it has, and the hidden
+    /// `pptx debug` is no part of the contract.
+    fn misanswers(&self, args: &[String]) -> Option<String> {
+        if args.iter().any(|a| a == "debug") {
+            return None;
+        }
+        if self.ok() {
+            return (!self.stderr.is_empty()).then(|| "exit 0 with text on stderr".into());
+        }
+        if !self.status.ends_with(": 1") && !self.status.ends_with(": 2") {
+            return Some(format!("ended with {}", self.status));
+        }
+        if !self.stdout.is_empty() && !args.iter().any(|a| a == "help") {
+            return Some("a refusal with text on stdout".into());
+        }
+        let text = String::from_utf8_lossy(&self.stderr);
+        match gostd::json::parse(text.as_bytes()) {
+            Ok(gostd::json::Value::Object(o)) if o.contains_key("errors") => None,
+            _ => Some("a refusal without an errors object".into()),
+        }
     }
 }
 
-/// What starts the name of a finding that is no fault.
-const NOT_COUNTED: &str = "not counted, code internal: ";
+/// The answers that wait for a fix, because they have the code internal or
+/// left a file behind: a line is text of the message. A fix takes its line
+/// out; the list only shrinks.
+const KNOWN_FAULTS: &str = include_str!("known_faults.txt");
+
+/// Reports whether an answer is one of KNOWN_FAULTS.
+fn known(stderr: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stderr);
+    let mut lines = KNOWN_FAULTS.lines();
+    lines.any(|l| !l.is_empty() && text.contains(l))
+}
+
+/// What starts the name of a finding that is known and no fault.
+const KNOWN: &str = "known, not counted: ";
 
 /// The status of a run that was ended at the deadline.
 const TOO_LONG: &str = "no end after the deadline";
@@ -82,6 +121,106 @@ fn seeds(store: &Store, filter: &str) -> io::Result<Vec<Case>> {
     }
     Ok(cases)
 }
+
+/// The recorded command lines that succeed, for the `cmdline` target.
+fn command_lines(store: &Store, filter: &str) -> io::Result<Vec<Case>> {
+    let mut cases = store.load().map_err(io::Error::other)?;
+    cases.retain(|c| c.exit == 0 && !c.soffice && c.command_line().contains(filter));
+    if cases.is_empty() {
+        return Err(io::Error::other(
+            "no recorded command line holds the filter",
+        ));
+    }
+    Ok(cases)
+}
+
+/// A recorded command line with one or two of its arguments changed, and
+/// its inputs as they are.
+fn arguments(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inputs)> {
+    let mut c = r.pick(cases).clone();
+    let mut inputs = BTreeMap::new();
+    for (name, h) in &c.inputs {
+        inputs.insert(name.clone(), store.blob(h)?);
+    }
+    let stdin = c.stdin.as_ref().map(|h| store.blob(h)).transpose()?;
+    for _ in 0..1 + r.below(3) / 2 {
+        let i = r.below(c.args.len() + 1);
+        let other = r.pick(cases);
+        let word = match r.below(3) {
+            0 => (*r.pick(WORDS)).to_string(),
+            _ if other.args.is_empty() => String::new(),
+            _ => r.pick(&other.args).clone(),
+        };
+        let Some(arg) = c.args.get_mut(i) else {
+            c.args.push(word);
+            continue;
+        };
+        match r.below(6) {
+            0 => drop(c.args.remove(i)),
+            1 => *arg = word,
+            2 => c.args.insert(i, word),
+            3 => {
+                let twice = arg.clone();
+                c.args.insert(i, twice);
+            }
+            4 => c.args.swap(i, r.below(i + 1)),
+            _ => {
+                let b = mutate::mutate(r, std::mem::take(arg).into_bytes(), &[], &[]);
+                *arg = String::from_utf8_lossy(&b).into_owned();
+            }
+        }
+    }
+    c.args.iter_mut().for_each(inside);
+    Ok((c, (inputs, stdin)))
+}
+
+/// Changes an argument that could name a path outside the working directory,
+/// and drops the NUL bytes no argument can hold.
+fn inside(arg: &mut String) {
+    *arg = arg.replace('\0', "");
+    while arg.contains("..") {
+        *arg = arg.replace("..", ".");
+    }
+    for start in ["/", "=/"] {
+        while let Some(at) = arg.find(start).filter(|at| start == "=/" || *at == 0) {
+            arg.remove(at + start.len() - 1);
+        }
+    }
+}
+
+/// Arguments that mean something to a command line, or nearly do.
+const WORDS: &[&str] = &[
+    "",
+    "-",
+    "--",
+    "-o",
+    "-h",
+    "--help",
+    "help",
+    "--version",
+    "--pretty",
+    "--out",
+    "--out=",
+    "--limit",
+    "--limit=-1",
+    "99999999999999999999",
+    "0",
+    "=",
+    "--=",
+    "-=x",
+    "--limit=1=2",
+    "docx",
+    "pptx",
+    "xlsx",
+    "vsdx",
+    "read",
+    "find",
+    "apply",
+    "create",
+    "ops",
+    "\u{1F600}",
+    "\n",
+];
 
 /// The format a case names, or has in the name of its document.
 fn format(c: &Case) -> &str {
@@ -447,8 +586,11 @@ pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
     };
     let made_up = target == crate::XLSX_APPLY;
     let bad_text = target == crate::BAD_TEXT;
+    let cmdline = target == crate::CMDLINE;
     let mut cases = if made_up {
         Vec::new()
+    } else if cmdline {
+        command_lines(&store, &o.filter)?
     } else {
         seeds(&store, &o.filter)?
     };
@@ -486,6 +628,8 @@ pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
                 (c, (inputs, None))
             } else if bad_text {
                 crate::badtext::case(&mut r, &cases, &store)?
+            } else if cmdline {
+                arguments(&mut r, &cases, &store)?
             } else {
                 recorded(&mut r, &cases, &store, headers)?
             };
@@ -504,9 +648,10 @@ pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
                     *reasons.entry(reason(&done.stderr)).or_insert(0) += 1;
                 }
             }
-            let mut fault = done.crash();
+            let mut fault = done.crash().or_else(|| done.misanswers(&c.args));
             if fault.is_none() && !done.ok() && done.files != inputs {
-                fault = Some("a refused command changed a file".into());
+                let start = if known(&done.stderr) { KNOWN } else { "" };
+                fault = Some(format!("{start}a refused command changed a file"));
             }
             if bad_text && fault.is_none() {
                 let mut n = 0;
@@ -526,10 +671,10 @@ pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
                     fault = fault.or(what);
                 }
             }
+            let group = c.group().to_string();
             let Some(what) = fault.or_else(|| done.blames_itself()) else {
                 continue;
             };
-            let group = c.group().to_string();
             let Ok(mut found) = found.lock() else {
                 return Ok(());
             };
@@ -579,7 +724,7 @@ pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
     }
     let faults = found
         .iter()
-        .filter(|(what, _)| !what.starts_with(NOT_COUNTED))
+        .filter(|(what, _)| !what.starts_with(KNOWN))
         .map(|(_, f)| f.0)
         .sum();
     println!(

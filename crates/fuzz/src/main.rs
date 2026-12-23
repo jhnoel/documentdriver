@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: fuzz [--root <repository>] [--seed N] [--from N] [--count N] [--jobs N] [--show N] [--save <dir>] [--deadline N] [target]...
-       fuzz --program <path> [--cases <dir>] [--filter text] [--headers] [--reasons] [--seed N]... [program|xlsxapply|badtext|headers]...
+       fuzz --program <path> [--cases <dir>] [--filter text] [--headers] [--reasons] [--seed N]... [program|xlsxapply|badtext|headers|cmdline]...
 
 --count   cases per target (default 2000), from number --from (default 0)
 --jobs    cases at once (default: every core)
@@ -36,13 +36,14 @@ const USAGE: &str = "usage: fuzz [--root <repository>] [--seed N] [--from N] [--
 ";
 
 /// The targets that run the program: over changed recorded cases, over
-/// made-up workbooks, over applies on text that is not UTF-8, and over
-/// packages whose zip headers are damaged.
+/// made-up workbooks, over applies on text that is not UTF-8, over packages
+/// whose zip headers are damaged, and over changed command lines.
 const PROGRAM: &str = "program";
 const XLSX_APPLY: &str = "xlsxapply";
 const BAD_TEXT: &str = "badtext";
 const HEADERS: &str = "headers";
-const PROGRAMS: [&str; 4] = [PROGRAM, XLSX_APPLY, BAD_TEXT, HEADERS];
+const CMDLINE: &str = "cmdline";
+const PROGRAMS: [&str; 5] = [PROGRAM, XLSX_APPLY, BAD_TEXT, HEADERS, CMDLINE];
 
 struct Options {
     root: PathBuf,

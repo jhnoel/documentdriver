@@ -1,0 +1,7 @@
+opc: /word/_rels/document.xml.rels: 
+bookmark.move: edit: element is outside the handle's own content
+apply: finish: opc: /[Content_Types].xml: 
+vsdx edit: opc: /[Content_Types].xml: 
+vsdx edit: /visio/validation.xml: edit: element is outside the handle's own content
+/docProps/own.xml: original is not well formed: xml: 
+the workbook part is not a SpreadsheetML workbook
