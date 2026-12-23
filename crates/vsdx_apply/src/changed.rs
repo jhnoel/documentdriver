@@ -198,9 +198,10 @@ pub(crate) fn in_order(
     addresses
 }
 
-/// text_overflows are the text_overflow hazards of the objects among
-/// addresses in the drawing input; one that is not there has none.
-pub(crate) fn text_overflows(
+/// changed_hazards are the hazards that are checked only on the objects a
+/// plan changed, among addresses in the drawing input; one that is not there
+/// has none.
+pub(crate) fn changed_hazards(
     input: vsdx_read::Input,
     addresses: &[String],
 ) -> Result<Vec<plan::Hazard>> {
@@ -218,9 +219,9 @@ pub(crate) fn text_overflows(
     }
     let mut pages = vsdx_read::open_pages(input)?;
     for (page, ids) in on_page {
-        for (at, reason, detail) in pages.text_overflows(&page, &ids)? {
+        for (kind, at, reason, detail) in pages.changed_hazards(&page, &ids)? {
             out.push(plan::Hazard {
-                kind: "text_overflow".into(),
+                kind: kind.into(),
                 at,
                 reason: reason.into(),
                 detail,

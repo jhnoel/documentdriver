@@ -965,3 +965,62 @@ fn text_replace_in_the_document() {
     let matches = err.with_as(|e: &cli::Error| (e.code.to_string(), e.matches));
     assert_eq!(matches, Some(("ambiguous".to_string(), 3)));
 }
+
+/// An object the plan moves over the page's edge is reported, and is not new
+/// when it was over it before; one the plan leaves alone is not.
+#[test]
+fn objects_that_cross_the_edge() {
+    let found = |ops: &str| {
+        let (res, _) = crate::refs_test::run_on(fixture("v5-glue"), ops)
+            .map_err(|err| err.to_string())
+            .unwrap();
+        let of = |h: &plan::Hazard| (h.at.clone(), h.reason.clone(), h.new);
+        let off = res.hazards.iter().filter(|h| h.kind == "off_page");
+        off.map(of).collect::<Vec<_>>()
+    };
+    let add =
+        |x: i32| format!(r#"{{"op":"object.add","at":"page0","geom":"rect","box":[{x},9,80,40]}}"#);
+    let hazard = |reason: &str| [("page0/s10".to_string(), reason.to_string(), true)];
+    assert_eq!(found(&add(0)), []);
+    assert_eq!(found(&add(-9)), hazard("crosses_edge"));
+    assert_eq!(found(&add(-90)), hazard("outside"));
+}
+
+/// Core properties that are not well formed stop no edit elsewhere and are
+/// kept as they are; an operation on them is refused.
+#[test]
+fn unreadable_properties() {
+    const PART: &str = "docProps/core.xml";
+    let run_on = |op: &str| {
+        let mut members = crate::testdrawing::members_of("v5-glue");
+        let mut put = |name: &str, end: &str, more: &str| {
+            let body = String::from_utf8(members[name].to_vec()).unwrap();
+            assert!(body.contains(end));
+            let body = body.replacen(end, &format!("{more}{end}"), 1);
+            members.insert(name.into(), body.into());
+        };
+        let core = "application/vnd.openxmlformats-package.core-properties+xml";
+        put(
+            "[Content_Types].xml",
+            "</Types>",
+            &format!(r#"<Override PartName="/{PART}" ContentType="{core}"/>"#),
+        );
+        let core =
+            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
+        put(
+            "_rels/.rels",
+            "</Relationships>",
+            &format!(r#"<Relationship Id="rIdCore" Type="{core}" Target="{PART}"/>"#),
+        );
+        members.insert(PART.into(), "<a><b".to_string().into());
+        crate::refs_test::run_on(crate::testdrawing::write(&members), op)
+    };
+    let (res, _) = run_on(r#"{"op":"object.move","at":"page0/s1","dx":9}"#)
+        .map_err(|err| err.to_string())
+        .unwrap();
+    assert!(res.parts.contains(&"/visio/pages/page1.xml".to_string()));
+    assert!(!res.parts.contains(&"/docprops/core.xml".to_string()));
+    let err = run_on(r#"{"op":"document.set_properties","title":"T"}"#).err();
+    let code = err.unwrap().with_as(|e: &cli::Error| e.code.to_string());
+    assert_eq!(code.as_deref(), Some(cli::CODE_UNREADABLE_TARGET));
+}

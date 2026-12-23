@@ -117,8 +117,14 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         kind: "off_page",
         formats: &["vsdx"],
         on_read: true,
-        doc: "an object lies wholly outside its page",
-        reasons: &[],
+        doc: "an object lies outside its slide or page",
+        reasons: &[
+            ("outside", "no part of it is on the slide or page"),
+            (
+                "crosses_edge",
+                "part of it is; only for an object the plan changed, so not in read",
+            ),
+        ],
     },
     HazardKind {
         kind: "text_overflow",

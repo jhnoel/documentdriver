@@ -745,8 +745,8 @@ pub(crate) fn finish_units(
     let changed = all_changed(changed, &pages, &out_parts, &in_parts, layers);
     let changed = in_order(changed, &summary.pages, &out_parts);
     let (had, has) = (
-        text_overflows(input, &changed)?,
-        text_overflows(sealed, &changed)?,
+        changed_hazards(input, &changed)?,
+        changed_hazards(sealed, &changed)?,
     );
     res.hazards.extend(plan::mark_new(&had, &has, made));
     for a in changed {

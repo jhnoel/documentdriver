@@ -1,45 +1,59 @@
 use crate::*;
 use geom::Pt;
 
-/// offPage adds an off_page hazard for every top-level object of a page
-/// whose box (or, for a 1-D shape, both ends) lies wholly outside the
-/// page's [0, 0, W, H] in view points (the contract draft's off_page
-/// hazard; page.set reports it when it moves the page edge past
-/// objects, read reports what the file already holds). Detail:
-/// "box [x,y,w,h] lies outside the page [0,0,W,H]" with geom.FormatNum
-/// numbers. Pages whose size is not derived, masters, and objects
-/// without a box or ends add nothing. Chunk OPF.
+/// How far, in points, an object may pass the page's edge and still be on
+/// the page: lengths are stored in inches, so a last digit is no crossing.
+const EDGE_TOLERANCE: f64 = 0.01;
+
+/// off_page adds an off_page hazard, outside, for every object of a page
+/// that lies wholly outside it ([`Page::beyond_edge`]).
 pub(crate) fn off_page(p: &Page) {
-    if !p.has_size.get() {
-        return;
-    }
-    if vsdx_vsd::parse(&p.id.borrow()).is_ok_and(|a| a.kind == vsdx_vsd::KIND_MASTER) {
-        return;
-    }
-    let page_w = p.w.get() * PPI;
-    let page_h = p.h.get() * PPI;
-    if !(page_w > 0.0 && page_h > 0.0) {
-        return;
-    }
     let mut hazards = p.hazards.borrow_mut();
     for o in p.objects.borrow().iter() {
-        if !o.parent.is_empty() {
-            continue;
+        if let Some(("outside", detail)) = p.beyond_edge(o) {
+            hazards.push(Hazard {
+                kind: "off_page".into(),
+                at: o.id.clone(),
+                reason: "outside".into(),
+                detail,
+            });
+        }
+    }
+}
+
+impl Page {
+    /// beyond_edge returns the reason and the detail of the off_page hazard
+    /// of the object o of the page: outside when its box (or, for a 1-D
+    /// shape, the box of both ends) lies wholly outside the page,
+    /// crosses_edge when part of it does. A member of a group has none, its
+    /// group stands for it; nor has an object without a box or ends, one of
+    /// a master, or one of a page whose size is not derived.
+    pub fn beyond_edge(&self, o: &Object) -> Option<(&'static str, String)> {
+        let (page_w, page_h) = (self.w.get() * PPI, self.h.get() * PPI);
+        if !self.has_size.get() || !(page_w > 0.0 && page_h > 0.0) || !o.parent.is_empty() {
+            return None;
+        }
+        if vsdx_vsd::parse(&self.id.borrow()).is_ok_and(|a| a.kind == vsdx_vsd::KIND_MASTER) {
+            return None;
         }
         let (from, to, box_) = (o.from.borrow(), o.to.borrow(), o.box_.borrow());
         let (x, y, w, h) = match (&*from, &*to, &*box_) {
             (Some(from), Some(to), _) => ends_box(from, to),
             (None, None, Some(b)) if o.kind != CONNECTOR => (b.x, b.y, b.w, b.h),
-            _ => continue,
+            _ => return None,
         };
-        if wholly_outside(x, y, w, h, page_w, page_h) {
-            hazards.push(Hazard {
-                kind: "off_page".into(),
-                at: o.id.clone(),
-                detail: off_page_detail(x, y, w, h, page_w, page_h),
-                ..Hazard::default()
-            });
-        }
+        let past =
+            |at: f64, len: f64, side: f64| at < -EDGE_TOLERANCE || at + len > side + EDGE_TOLERANCE;
+        let (reason, how) = if wholly_outside(x, y, w, h, page_w, page_h) {
+            ("outside", "lies outside")
+        } else if past(x, w, page_w) || past(y, h, page_h) {
+            ("crosses_edge", "extends past the edge of")
+        } else {
+            return None;
+        };
+        let [x, y, w, h, page_w, page_h] = [x, y, w, h, page_w, page_h].map(geom::format_num);
+        let detail = format!("box [{x},{y},{w},{h}] {how} the page [0,0,{page_w},{page_h}]");
+        Some((reason, detail))
     }
 }
 
@@ -67,12 +81,4 @@ pub(crate) fn ends_box(from: &Pt, to: &Pt) -> (f64, f64, f64, f64) {
 /// Chunk OPF.
 pub(crate) fn ends_box_w(a: f64, b: f64) -> f64 {
     if a < b { b - a } else { a - b }
-}
-
-/// offPageDetail returns the off_page hazard detail for the box
-/// [x,y,w,h] in view points on a page [0,0,pageW,pageH] in view points.
-/// Chunk OPF.
-pub(crate) fn off_page_detail(x: f64, y: f64, w: f64, h: f64, page_w: f64, page_h: f64) -> String {
-    let [x, y, w, h, page_w, page_h] = [x, y, w, h, page_w, page_h].map(geom::format_num);
-    format!("box [{x},{y},{w},{h}] lies outside the page [0,0,{page_w},{page_h}]")
 }
