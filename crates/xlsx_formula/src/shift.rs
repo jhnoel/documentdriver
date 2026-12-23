@@ -117,7 +117,8 @@ impl Sheets {
 ///     column edit.
 ///   - An area whose far end is the last row (column) keeps it there: it
 ///     reads "to the end of the sheet".
-///   - A coordinate that would pass row 1,048,576 or column XFD refuses.
+///   - A coordinate on e.Sheet that would pass row 1,048,576 or column
+///     XFD refuses.
 ///   - References into another workbook ("[1]Sheet1!A1") are never
 ///     changed, nor is one whose sheet is gone ("#REF!A1").
 ///   - A shift whose output would lex into other tokens than the ones
@@ -177,11 +178,8 @@ pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Co
         Some((r, false)) if !pre.has_book => r,
         _ => return unchanged,
     };
-    let (nr, gone, err) = shift_range(r, e);
-    if let Some(err) = err {
-        return Err(Error::of(Refusal { pos: t.pos, ..err }));
-    }
-    if !gone && nr == r {
+    let (nr, gone, past) = shift_range(r, e);
+    if past.is_none() && !gone && nr == r {
         return unchanged;
     }
     // The reference would change: is it on the edited sheet?
@@ -218,6 +216,9 @@ pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Co
         if !strings::equal_fold(&sh.own, &e.sheet) {
             return unchanged;
         }
+    }
+    if let Some(past) = past {
+        return Err(Error::of(Refusal { pos: t.pos, ..past }));
     }
     let mut out = pre.text;
     if gone {
@@ -500,6 +501,8 @@ mod tests {
             ("SUM(A2:A4)", ins(5, 3), "SUM(A2:A4)"),
             ("A:A+3:4", ins(1, 1), "A:A+4:5"),
             ("A1:A1048576", ins(2, 1), "A1:A1048576"),
+            ("Jan!A1048576+A5", ins(2, 1), "Jan!A1048576+A6"),
+            ("Mar:Other!A1048576+A5", ins(2, 1), "Mar:Other!A1048576+A6"),
             ("feb!A5+Jan!A5", ins(1, 1), "feb!A6+Jan!A5"),
             (
                 "'My Sheet'!A5",
