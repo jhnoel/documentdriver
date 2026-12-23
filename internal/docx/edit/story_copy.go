@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"bytes"
 	"errors"
 	"path"
 
@@ -21,11 +22,18 @@ type StoryCopy struct {
 	bookmarks map[string]bool
 }
 
-// StoryCopyLimit bounds the bytes of story parts one plan copies
-// (CopyStory). Each copy is a parsed part of its own until the plan is
+// StoryCopyLimit bounds what the story parts one plan copies (CopyStory)
+// take, as storyCost counts it. Each copy is a parsed part of its own until the plan is
 // done, and the sections that share a part can be many: without a bound a
 // small document and a short plan need any amount of memory.
 const StoryCopyLimit = 64 << 20
+
+// storyCost is what a copy of the story part data counts against
+// StoryCopyLimit: its bytes, and 256 for each tag, because a part of many
+// small elements takes far more memory parsed than its bytes say.
+func storyCost(data []byte) int {
+	return len(data) + 256*bytes.Count(data, []byte("<"))
+}
 
 // ErrStoryCopyLimit is CopyStory's error for a copy past StoryCopyLimit;
 // nothing is copied.
@@ -46,10 +54,11 @@ func (w *Workspace) CopyStory(h *core.Handle, ref *tree.Node, part, stem, rel, c
 		return nil, err
 	}
 	data := doc.Bytes()
-	if len(data) > StoryCopyLimit-w.copied {
+	cost := storyCost(data)
+	if cost > StoryCopyLimit-w.copied {
 		return nil, ErrStoryCopyLimit
 	}
-	w.copied += len(data)
+	w.copied += cost
 	var related []byte
 	if name := opc.RelsName(part); w.pkg.Has(name) {
 		pt, err := w.pkg.Part(name)

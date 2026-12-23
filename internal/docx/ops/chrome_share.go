@@ -61,7 +61,7 @@ func (env *Env) onOwnStory(c chrome, sect, ref *tree.Node, part string, edit fun
 	}
 	own, err := env.WS.CopyStory(h, ref, part, c.word, c.rel, c.ct)
 	if errors.Is(err, docxedit.ErrStoryCopyLimit) {
-		return reject("operation_failed", "at", "the plan would copy more than %d MB of headers and footers that sections share: split it into several plans", docxedit.StoryCopyLimit>>20)
+		return reject("operation_failed", "at", "the copies of headers and footers that sections share would take more than %d MB of memory: split the plan into several", docxedit.StoryCopyLimit>>20)
 	}
 	if err != nil {
 		return err

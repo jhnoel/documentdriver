@@ -36,7 +36,8 @@ type Workspace struct {
 	// splits are the paragraphs comment.add split runs in, by comment
 	// id (comment_splits.go).
 	splits map[string]CommentSplit
-	// copied is the size of the story parts CopyStory has copied.
+	// copied is the cost of the story parts CopyStory has copied
+	// (storyCost).
 	copied int
 }
 

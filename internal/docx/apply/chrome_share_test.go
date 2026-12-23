@@ -180,8 +180,8 @@ func TestSharedStoryMadeInPlan(t *testing.T) {
 	}
 }
 
-// TestSharedStoryCopiesBounded: one plan copies at most StoryCopyLimit
-// bytes of shared parts. The operation that would pass it is refused, the
+// TestSharedStoryCopiesBounded: one plan copies shared parts up to
+// StoryCopyLimit. The operation that would pass it is refused, the
 // two copies before it are not.
 func TestSharedStoryCopiesBounded(t *testing.T) {
 	var filler strings.Builder
