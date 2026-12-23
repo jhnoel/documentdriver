@@ -119,7 +119,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "master,omitempty",
         plan = "optional",
-        doc = "A master address (master2) or the master's name as read shows it."
+        doc = "A master address (master2), or the master's name or name_u as read shows it when no other master has it."
     )]
     pub master: String,
     #[tag(
@@ -955,6 +955,7 @@ pub(crate) static OBJECT_ADD_REFUSES: &[&str] = &[
     "masters and stencils: at names a master shape; masters are read only, and stencils cannot be edited",
     "containers/lists/callouts: at is a container, list or callout (User.msvStructureType)",
     "scaled-page geometry: geometry is not edited on a page with a drawing scale",
+    "a master name several masters have (ambiguous; the hint gives their addresses)",
     "a 1-D master given box or pin, or a 2-D master given from, to, from_glue or to_glue",
     "a connector whose ends coincide",
     "whole-shape glue on a connector without the dynamic glue cells",

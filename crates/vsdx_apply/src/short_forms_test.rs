@@ -331,3 +331,84 @@ fn site_objects() {
         assert!(page.contains(want), "{name}: {page}, want {want}");
     }
 }
+
+/// A name that several masters or layers have is ambiguous, with how many
+/// there are and what tells them apart; a layer list as read shows it is
+/// still no change.
+#[test]
+fn names_that_match_twice() {
+    let refuse = |d: &crate::testdrawing::Drawing, op: &str| {
+        let (plan, _) = vsdx_ops::parse_plan(format!("{{\"ops\":[{op}]}}").as_bytes());
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let res = run(&d.path, plan.as_ref(), &opt).map(|res| res.changed.len());
+        res.map_err(|err| {
+            let e = err.downcast_ref::<cli::Error>().unwrap().clone();
+            (e.code, e.path, e.matches, e.hint)
+        })
+    };
+    let d = patched(
+        "v2-master",
+        &[(
+            "visio/masters/masters.xml",
+            "NameU='Pair' IsCustomNameU='1' Name='Pair'",
+            "NameU='Process' IsCustomNameU='1' Name='Pair'",
+        )],
+    );
+    let add = r#"{"op":"object.add","at":"page0","master":"Process","box":[10,10,50,50]}"#;
+    assert_eq!(
+        refuse(&d, add),
+        Err((
+            cli::CODE_AMBIGUOUS.to_string(),
+            "ops[0].master".to_string(),
+            2,
+            "give the address of one: master2, master3".to_string()
+        ))
+    );
+    assert_eq!(refuse(&d, &add.replace("Process", "master3")), Ok(3));
+    assert_eq!(refuse(&d, &add.replace("Process", "Pair")), Ok(3));
+
+    // Two layers named Flowchart, and s1 in both, then in the second alone.
+    let two = (
+        "visio/pages/pages.xml",
+        "V='Connector'/><Cell N='Color'",
+        "V='Flowchart'/><Cell N='Color'",
+    );
+    let second = (
+        "visio/pages/page1.xml",
+        "N='LayerMember' V='0;1'",
+        "N='LayerMember' V='1'",
+    );
+    let (one, both) = (
+        r#"["page0/layer:Flowchart"]"#,
+        r#"["page0/layer:Flowchart","page0/layer:Flowchart"]"#,
+    );
+    for (edits, list, want) in [
+        (&[two][..], both, Ok(0)),
+        (&[two, second], one, Ok(0)),
+        (&[two, second], "[]", Ok(1)),
+        (
+            &[
+                two,
+                (
+                    "visio/pages/page1.xml",
+                    "N='LayerMember' V='0;1'",
+                    "N='LayerMember' V=''",
+                ),
+            ],
+            one,
+            Err((
+                cli::CODE_AMBIGUOUS.to_string(),
+                "ops[0].layers[0]".to_string(),
+                2,
+                "rename one with page.set, whose layers name each by its index (0, 1)".to_string(),
+            )),
+        ),
+    ] {
+        let d = patched("v8-pages", edits);
+        let set = format!(r#"{{"op":"object.set","at":"page0/s1","layers":{list}}}"#);
+        assert_eq!(refuse(&d, &set), want, "{list}");
+    }
+}

@@ -303,9 +303,10 @@ pub(crate) fn layer_name_ok(s: &str) -> bool {
 /// array (possibly empty) of layer addresses as read shows them
 /// (page0/layer:Connector, or $name/layer:Connector). A value of
 /// another form and an item that is not a string are invalid_plan
-/// faults; an item that is not a layer address and an address given
-/// twice, and one holding a character XML cannot store, are
-/// invalid_operation faults at the item.
+/// faults; an item that is not a layer address and one holding a character
+/// XML cannot store are invalid_operation faults at the item. An address
+/// given twice means what it means once, as read shows a shape in two
+/// layers of one name.
 pub(crate) fn decode_layer_members(
     v: Option<&cli::Value>,
     path: &str,
@@ -322,7 +323,6 @@ pub(crate) fn decode_layer_members(
         return None;
     }
     let mut out = vec![String::new(); v.items.len()];
-    let mut seen: HashSet<String> = HashSet::new();
     for (i, (item, addr)) in v.items.iter().zip(&mut out).enumerate() {
         let item = &**item;
         let ip = cli::index(path, i as i64);
@@ -354,16 +354,6 @@ pub(crate) fn decode_layer_members(
                 item,
             );
             continue;
-        }
-        if !seen.insert(addr.clone()) {
-            d.add(
-                cli::err!(
-                    cli::CODE_INVALID_OPERATION,
-                    ip,
-                    "layer {addr} is given twice"
-                ),
-                item,
-            );
         }
     }
     Some(out)
