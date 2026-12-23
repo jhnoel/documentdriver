@@ -1,0 +1,9 @@
+arg vsdx
+arg read
+arg in.vsdx
+arg --master
+arg master99
+in bfa0bd4116ca60641e218d6b34350d95b200ceb6eedb1044c8a580b40002d4d4 in.vsdx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 177f5333945237a4f27c741eccef1b5d7515c9177bbfc59b9d29181ff0252612

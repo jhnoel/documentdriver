@@ -96,9 +96,10 @@ pub(crate) fn check_deck(path: &str) -> gostd::Result<()> {
 
 /// readSlide resolves and reads one slide of an open deck.
 pub(crate) fn read_slide(d: &Deck, slide: &str, flag: &str) -> gostd::Result<Rc<Slide>> {
-    let part = d
-        .resolve_slide(slide)
-        .map_err(|err| cli::wrap(cli::CODE_NOT_FOUND, flag, err))?;
+    let part = d.resolve_slide(slide).map_err(|err| {
+        let names: Vec<String> = d.slides.iter().map(|s| pptx_model::short_name(s)).collect();
+        cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(cli::exist("slides", &names))
+    })?;
     d.read_slide(&part).map_err(|err| {
         cli::because(
             cli::CODE_UNREADABLE_TARGET,

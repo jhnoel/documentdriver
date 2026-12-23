@@ -3,6 +3,7 @@ package vsdxcli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"io"
 	"os"
 	"strings"
@@ -100,14 +101,17 @@ func placeFlag(arg string) string {
 }
 
 // checkPageValue reports a usage error at flag when value is not
-// an address of kind want, with the hint naming the form read
-// lists. A well-formed address of that kind that the drawing lacks
+// an address of kind want, with the pages or masters of file as the hint,
+// or the form read lists when file cannot be read. A well-formed address of that kind that the drawing lacks
 // stays not_found downstream.
-func checkPageValue(value, flag string, want vsd.Kind) error {
+func checkPageValue(file, value, flag string, want vsd.Kind) error {
 	if a, err := vsd.Parse(value); err != nil || a.Kind != want {
 		hint := "want page<id>, as read lists them"
 		if want == vsd.KindMaster {
 			hint = "want master<id>, as read lists them"
+		}
+		if input, err := readInput(file); err == nil {
+			hint = cmp.Or(read.Exist(input, want), hint)
 		}
 		return cli.Errorf(cli.CodeUsage, flag, "%q is not a %s address", value, strings.TrimPrefix(flag, "--")).WithHint(hint)
 	}
@@ -124,12 +128,12 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 		return cli.Errorf(cli.CodeUsage, "--master", "--page and --master are exclusive")
 	}
 	if p.Has("page") {
-		if err := checkPageValue(p.Get("page"), "--page", vsd.KindPage); err != nil {
+		if err := checkPageValue(p.Args[0], p.Get("page"), "--page", vsd.KindPage); err != nil {
 			return err
 		}
 	}
 	if p.Has("master") {
-		if err := checkPageValue(p.Get("master"), "--master", vsd.KindMaster); err != nil {
+		if err := checkPageValue(p.Args[0], p.Get("master"), "--master", vsd.KindMaster); err != nil {
 			return err
 		}
 	}

@@ -146,7 +146,9 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   written, as xlsx `--recalc` is at `--recalc`.
 - `--page` and `--master` take an address as `read` lists it; any
   other value is `usage` at the flag, exit 2; a page address the
-  drawing lacks is `not_found` at the flag.
+  drawing lacks is `not_found` at the flag. A number is never taken for
+  a place in the list, here or in pptx `--slide`: the `hint` lists the
+  pages, masters or slides the file has, the first 20 and how many.
 - `media` writes the bytes of one image to the file named by `-o`
   (required) and prints `{"base","saved","image","type","bytes","sha256","px"}`.
   `<address>` is a picture (`page0/s5`) or a media part as `read`

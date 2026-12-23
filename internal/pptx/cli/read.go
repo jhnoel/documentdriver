@@ -61,7 +61,11 @@ func slidePlace() *cli.Place {
 func readSlide(d *model.Deck, slide, flag string) (*model.Slide, error) {
 	part, err := d.ResolveSlide(slide)
 	if err != nil {
-		return nil, cli.Wrap(cli.CodeNotFound, flag, err)
+		names := make([]string, len(d.Slides))
+		for i, s := range d.Slides {
+			names[i] = model.ShortName(s)
+		}
+		return nil, cli.Errorf(cli.CodeNotFound, flag, "%v", err).WithHint(cli.Exist("slides", names))
 	}
 	s, err := d.ReadSlide(part)
 	if err != nil {

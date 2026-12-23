@@ -58,7 +58,7 @@ func runFind(p *cli.Parsed, stdout io.Writer) error {
 		return err
 	}
 	if p.Has("page") {
-		if err := checkPageValue(p.Get("page"), "--page", vsd.KindPage); err != nil {
+		if err := checkPageValue(p.Args[0], p.Get("page"), "--page", vsd.KindPage); err != nil {
 			return err
 		}
 	}
