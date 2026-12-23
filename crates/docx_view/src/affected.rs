@@ -39,7 +39,11 @@ pub fn affected_markup(
         return affected_markup_full(d, para_ids, opt);
     }
     let ids = &d.para_ids().ids;
-    let r = new_renderer(d, &d.xml, View::Markup, opt, Overlay::default(), true);
+    let once = &Options {
+        stories_once: true, // an address has the markup of its first rendering
+        ..opt.clone()
+    };
+    let r = new_renderer(d, &d.xml, View::Markup, once, Overlay::default(), true);
     let Some(f) = r.affected_filter(ids, para_ids) else {
         return affected_markup_full(d, para_ids, opt);
     };

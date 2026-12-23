@@ -627,6 +627,50 @@ fn story_keep() {
     );
 }
 
+/// header.set of one section where a section for every forty of n shares a
+/// header of n paragraphs: the header is rendered for the result once, not
+/// for each section, and marking its paragraphs deleted costs the same for
+/// each.
+#[test]
+fn shared_story() {
+    let docx = |n: usize| {
+        let sect = r#"<w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr>"#;
+        let r = r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+        let main = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", "");
+        let sections = format!("<w:p><w:pPr>{sect}</w:pPr></w:p>").repeat(n / 40 - 1);
+        package(&[
+            (
+                "[Content_Types].xml",
+                types(&[("header1", ctypes::CT_WORDPROCESSINGML_HEADER)]),
+            ),
+            ("_rels/.rels", rels(&main)),
+            (
+                "word/_rels/document.xml.rels",
+                rels(&rel("rId1", ctypes::REL_HEADER, "header1.xml", "")),
+            ),
+            (
+                "word/document.xml",
+                format!("<w:document{W}{r}><w:body>{sections}<w:p/>{sect}</w:body></w:document>"),
+            ),
+            (
+                "word/header1.xml",
+                format!("<w:hdr{W}>{}</w:hdr>", "<w:p/>".repeat(n)),
+            ),
+        ])
+    };
+    for mode in [DIRECT, TRACK] {
+        let name = format!("docx apply header.set (shared header), {mode}");
+        check("shared_story", &name, &|n| {
+            applying(
+                docx(n),
+                mode,
+                r#"{"op":"header.set","at":"section:1","html":"<p>Own</p>"}"#,
+                "",
+            )
+        });
+    }
+}
+
 /// header.set with the text of every linked paragraph of the header
 /// changed: each paragraph is replaced and keeps its link's relationship.
 #[test]

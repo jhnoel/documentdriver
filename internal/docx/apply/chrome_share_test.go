@@ -2,12 +2,14 @@ package apply
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
+	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
@@ -209,6 +211,47 @@ func TestSharedStoryCopiesBounded(t *testing.T) {
 		}
 		if d := r.Diagnostic; r.Outcome != Rejected || d.Code != "operation_failed" || d.Path != "ops[2].at" || !strings.Contains(d.Message, "more than 64 MB") {
 			t.Errorf("%s: three copies: %s %+v, want operation_failed at the third", mode, r.Outcome, d)
+		}
+	}
+}
+
+// TestSharedStoryReport applies plans to two sections that show one footer
+// whose paragraphs have no address: a change of the footer is one of each
+// section that names it, and a copy made for one section of that one only.
+func TestSharedStoryReport(t *testing.T) {
+	const foot = `<w:p><w:r><w:t>Foot</w:t></w:r><w:ins w:id="40" w:author="Bea" w:date="2020-01-01T00:00:00Z"><w:r><w:t> late</w:t></w:r></w:ins></w:p>`
+	const boxed = `<w:p><w:r><w:t>Foot</w:t></w:r><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` + foot +
+		`</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`
+	// A text box that is the second drawing of its footer until the first goes.
+	const second = `<w:p w14:paraId="1B000001"><w:ins w:id="41" w:author="Bea" w:date="2020-01-01T00:00:00Z"><w:r><w:pict/></w:r></w:ins>` +
+		`<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent><w:p w14:paraId="1B000002"/></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`
+	for _, tc := range []struct {
+		name, foot string
+		op         ops.Spec
+		want       []int // the sections whose stories changed
+	}{
+		{"the shared footer", foot, &ops.AcceptRevisions{All: true}, []int{1, 2}},
+		{"the shared footer's text box", boxed, &ops.AcceptRevisions{All: true}, []int{1, 2}},
+		{"the address of the shared footer's text box", second, &ops.RejectRevisions{All: true}, []int{1, 2}},
+		{"the first section's copy", foot, &ops.SetFooter{At: "section:1", HTML: "<p>Own</p>"}, []int{1}},
+		{"the last section's copy", foot, &ops.SetFooter{At: "section:final", HTML: "<p>Own</p>"}, []int{2}},
+	} {
+		in := sharedFooterDoc(t, tc.foot)
+		r := applyResult(t, in, filepath.Join(t.TempDir(), "out.docx"), laws.Direct, tc.op)
+		if r == nil {
+			t.Fatalf("%s: rejected", tc.name)
+		}
+		if len(r.storiesBefore) != 2 || r.storiesBefore[1] != r.storiesBefore[2] {
+			t.Errorf("%s: the sections do not show one story before: %x", tc.name, r.storiesBefore)
+		}
+		var got []int
+		for n := 1; n <= 2; n++ {
+			if r.storiesBefore[n] != r.storiesAfter[n] {
+				got = append(got, n)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: sections %v changed, want %v", tc.name, got, tc.want)
 		}
 	}
 }

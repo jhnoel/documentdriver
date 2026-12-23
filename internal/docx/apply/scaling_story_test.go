@@ -93,3 +93,41 @@ func TestScalingStoryKeep(t *testing.T) {
 		}, nil
 	})
 }
+
+// sharedStoryScalingDocx writes a document of a section for every forty of n
+// that all show one header of n paragraphs with no properties, and returns
+// its path.
+func sharedStoryScalingDocx(t *testing.T, n int) string {
+	t.Helper()
+	path := storyScalingDocx(t, 1)
+	const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr>`
+	header := partText(t, path, "word/header1.xml")
+	start, end := strings.Index(header, "<w:p>"), strings.Index(header, "</w:hdr>")
+	path = withPart(t, path, t.TempDir(), "word/header1.xml", header[:start]+strings.Repeat("<w:p/>", n)+header[end:])
+	body := strings.Replace(partText(t, path, "word/document.xml"), "<w:body>", "<w:body>"+strings.Repeat(`<w:p><w:pPr>`+sect+`</w:pPr></w:p>`, n/40-1), 1)
+	return withPart(t, path, t.TempDir(), "word/document.xml", body)
+}
+
+// TestScalingSharedStory is the scaling gate of replacing the header of one
+// section where the sections share it (laws.Scales): the header is rendered
+// for the result once, not for each section, and marking its paragraphs
+// deleted costs the same for each.
+func TestScalingSharedStory(t *testing.T) {
+	for _, mode := range []string{laws.Direct, laws.Track} {
+		laws.Scales(t, "docx apply header.set (shared header), "+mode, func(n int) (func() error, error) {
+			path := sharedStoryScalingDocx(t, n)
+			p, d := ops.ParsePlan(planOf(t, path, mode, &ops.SetHeader{At: "section:1", HTML: "<p>Own</p>"}))
+			if d != nil {
+				return nil, fmt.Errorf("%s", d)
+			}
+			opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+			return func() error {
+				r, err := Run(path, p, opt)
+				if err == nil && r.Outcome != Committed {
+					err = fmt.Errorf("%s: %+v", r.Outcome, r.Diagnostic)
+				}
+				return err
+			}, nil
+		})
+	}
+}

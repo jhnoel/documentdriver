@@ -159,7 +159,7 @@ func (env *Env) shownNotes() (map[keptNote]html.Note, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := view.RenderAgent(d, view.Markup, view.Options{Equation: math.OMMLToLaTeX})
+	r, err := view.RenderAgent(d, view.Markup, view.Options{Equation: math.OMMLToLaTeX, StoriesOnce: true})
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,7 @@ pub(crate) fn read_document(
     let view_opt = docx_view::Options {
         equation: opt.equation.clone(),
         section_inventory: true,
+        ..Default::default()
     };
     let rendered = docx_view::render_agent(st, v, &view_opt).map_err(math_err)?;
     note_measure_faults(st);

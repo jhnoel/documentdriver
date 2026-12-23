@@ -40,6 +40,7 @@ func AffectedMarkup(d *model.Document, paraIDs []string, opt Options) (map[strin
 		return AffectedMarkupFull(d, paraIDs, opt)
 	}
 	ids := d.ParaIDs().IDs
+	opt.StoriesOnce = true // an address has the markup of its first rendering
 	r := newRenderer(d, d.XML, Markup, opt, nil, true)
 	f, ok := r.affectedFilter(ids, paraIDs)
 	if !ok {

@@ -316,6 +316,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_edit",
  "ooxml_tree",
+ "opc",
 ]
 
 [[package]]
