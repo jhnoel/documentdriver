@@ -329,7 +329,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			return nil, fmt.Errorf("define paragraph styles: %w", err)
 		}
 	}
-	seed := sha256.Sum256([]byte(p.CanonicalJSON()))
+	seed := sha256.Sum256([]byte(p.SeedJSON()))
 	mode := revise.Track
 	if p.ChangeMode == "direct" {
 		mode = revise.Direct
@@ -345,7 +345,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	oplog := integrity.NewOpLog()
 	for i, op := range p.Ops {
 		env := &ops.Env{
-			Author: p.Author, Mode: p.ChangeMode, Index: i, Now: now, Source: source, PlanSeed: seed,
+			Author: p.Author, Mode: p.ChangeMode, Redline: p.Redline, Index: i, Now: now, Source: source, PlanSeed: seed,
 			WS: ws, Rev: revise.New(p.Author, now, mode),
 		}
 		if mode == revise.Track {

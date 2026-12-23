@@ -273,6 +273,7 @@ A plan is one JSON object: plan-wide settings, then ordered operations.
 | `units` | vsdx | no | `pt` (default) or `in` for lengths |
 | `change_mode` | docx | yes | `track` (record revisions) or `direct` |
 | `author` | docx | when `change_mode` is `track` or the plan has a `comment.*` op | name on tracked changes and comments; not empty |
+| `redline` | docx | no | how a tracked replacement is marked: `auto` (default) or `exact` (below) |
 | (none) | xlsx | – | xlsx plans have only `ops`, `base` and `contract` |
 
 Rules for both tools:
@@ -289,6 +290,26 @@ Rules for both tools:
 - A plan that changes nothing writes nothing.
 - Values take the form `read` shows them in.
 - Ops apply in order, each to the document as the ops before it left it.
+- **`redline`** (docx) is how `text.replace`, `text.revise`,
+  `paragraph.replace`, `header.set` and `footer.set` mark a replacement
+  in track mode; each of them takes the field too, which overrides the
+  plan's. `auto` compares old and new and marks only the words that
+  differ: `4.5` replaced by `5` strikes `4.` and leaves `5`. `exact`
+  strikes the whole old text and inserts the whole new text: `4.5`
+  struck, `5` inserted. The old text is the selection, or the content of
+  each paragraph whose content the html changes; an edit that changes
+  nothing writes nothing in both. Accepted, `exact` gives what `auto`
+  gives, formatting and links included; rejected, the input. What
+  striking and inserting again would lose stays where it is, unmarked,
+  and the text on each side of it is struck and inserted by itself: an
+  equation or placeholder sent back (a field, a drawing, a note), a
+  bookmark or other range marker, the edge of a link or of another
+  wrapper around text, and the author's own pending insertion, which is
+  edited as in `auto`. Text in another author's insertion is struck
+  inside it and inserted again as the plan author's, and another author's
+  pending format change stands on the inserted text too. `exact` refuses
+  what `auto` refuses and nothing else. In direct mode the two write the
+  same.
 - **Characters XML cannot store.** XML 1.0 has no control characters
   other than tab, line feed and carriage return (U+0000 to U+0008,
   U+000B, U+000C, U+000E to U+001F), and no U+FFFE or U+FFFF. A field

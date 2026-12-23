@@ -23,6 +23,9 @@ type Env struct {
 	Author string
 	// Mode is the plan's change mode.
 	Mode ChangeMode
+	// Redline is how the operation marks its replacements in track mode:
+	// the plan's, or its own once it runs (useRedline).
+	Redline Redline
 	// Index is the operation's position in the plan.
 	Index int
 	// Now is the time revisions are stamped with.

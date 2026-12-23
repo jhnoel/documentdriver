@@ -272,6 +272,9 @@
           },
           "type": "array"
         },
+        "redline": {
+          "$ref": "#/$defs/Redline"
+        },
         "styles": {
           "items": {
             "$ref": "#/$defs/StyleDefinition"
@@ -291,6 +294,13 @@
       "minimum": 0,
       "multipleOf": 0.05,
       "type": "number"
+    },
+    "Redline": {
+      "enum": [
+        "auto",
+        "exact"
+      ],
+      "type": "string"
     },
     "RevisionAuthor": {
       "minLength": 1,
@@ -574,6 +584,10 @@
               ],
               "type": "string"
             },
+            "redline": {
+              "$ref": "#/$defs/Redline",
+              "description": "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+            },
             "select": {
               "type": "string"
             },
@@ -615,6 +629,10 @@
                 "text.revise"
               ],
               "type": "string"
+            },
+            "redline": {
+              "$ref": "#/$defs/Redline",
+              "description": "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
             },
             "within": {
               "type": "string"
@@ -791,6 +809,10 @@
                 "paragraph.replace"
               ],
               "type": "string"
+            },
+            "redline": {
+              "$ref": "#/$defs/Redline",
+              "description": "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
             }
           },
           "required": [
@@ -1523,6 +1545,10 @@
                 "header.set"
               ],
               "type": "string"
+            },
+            "redline": {
+              "$ref": "#/$defs/Redline",
+              "description": "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
             }
           },
           "required": [
@@ -1581,6 +1607,10 @@
                 "footer.set"
               ],
               "type": "string"
+            },
+            "redline": {
+              "$ref": "#/$defs/Redline",
+              "description": "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
             }
           },
           "required": [

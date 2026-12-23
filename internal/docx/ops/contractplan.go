@@ -22,7 +22,7 @@ import (
 // A plan without a base has an empty Base: the caller fills in the
 // document's hash, which is what "the file as it is" means.
 func ParsePlan(text []byte) (*Plan, cli.Errors) {
-	env, d := cli.ParsePlan(text, "author", "change_mode", "styles")
+	env, d := cli.ParsePlan(text, "author", "change_mode", "redline", "styles")
 	if env == nil {
 		return nil, d.Errs()
 	}
@@ -48,6 +48,9 @@ func ParsePlan(text []byte) (*Plan, cli.Errors) {
 			d.Fail(cli.CodeInvalidPlan, "author", author, "author must not be empty")
 		}
 		d.XMLText(author, "author", "author")
+	}
+	if v := env.Settings["redline"]; v != nil {
+		d.Value(v, "redline", &p.Redline)
 	}
 	if v := env.Settings["styles"]; v != nil {
 		n := len(d.Errs())

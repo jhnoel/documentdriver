@@ -237,6 +237,11 @@ func (m *ChangeMode) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 }
 
 // DecodePlan implements cli.PlanDecoder.
+func (r *Redline) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
+	cli.DecodeEnum(d, v, path, unitEnums["Redline"], r)
+}
+
+// DecodePlan implements cli.PlanDecoder.
 func (p *InsertPosition) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	cli.DecodeEnum(d, v, path, unitEnums["InsertPosition"], p)
 }
