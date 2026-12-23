@@ -141,6 +141,7 @@ dependencies = [
  "docx_view",
  "godrive",
  "gostd",
+ "laws",
  "ooxml_tree",
  "opc",
 ]
@@ -311,6 +312,7 @@ name = "docx_view"
 version = "0.0.0"
 dependencies = [
  "ascii",
+ "cli",
  "docx_edit",
  "docx_math",
  "docx_model",
@@ -320,6 +322,7 @@ dependencies = [
  "linkurl",
  "ooxml_ctypes",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "opc",
 ]

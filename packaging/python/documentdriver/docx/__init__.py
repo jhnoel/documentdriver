@@ -74,9 +74,11 @@ class Document(_Document):
                                     continue; logical, false for a cell merged into the
                                     one above; properties
           properties (of a table, row or cell)
-                                    the stored properties by their OOXML names with
-                                    their attributes:
-                                    {"tblBorders":{"top":{"val":"single","sz":"4"}}};
+                                    the stored properties by their OOXML names in
+                                    snake_case, with their attributes as stored (sz in
+                                    eighths of a point), enumerated values in
+                                    snake_case and colours as #RRGGBB:
+                                    {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
                                     of a cell also an index from 0 into cell_properties
           cell_properties[]         properties several cells share
           sections[]                id; index, from 1; final; implicit, when the file
@@ -87,10 +89,12 @@ class Document(_Document):
           sections[].page_size      w and h in points; orient
           sections[].margins        top, right, bottom, left, header, footer, gutter,
                                     in points
-          sections[].columns        num; space, in points; sep; equalWidth;
+          sections[].columns        num; space, in points; sep; equal_width;
                                     definitions[]: width and spacing of each column, in
                                     points
-          sections[]                break_type; first_page; page_numbering: fmt, start
+          sections[]                break_type (next_page, continuous, even_page,
+                                    odd_page, next_column); first_page; page_numbering:
+                                    fmt, start
           sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
                                     (default, first, even), part, and explicit, false
                                     for one inherited
