@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -119,7 +118,7 @@ func TestHeaderOnlyEditStoresParaIDs(t *testing.T) {
 
 // TestHeaderParagraphChanged: a changed header paragraph with a stored
 // paraId is in the result's changed paragraphs under that address, with
-// its header's markup, where read shows it as the paragraph's id.
+// its own markup, where read shows it as the paragraph's id.
 func TestHeaderParagraphChanged(t *testing.T) {
 	path := headerDocx(t)
 	p, d := ops.ParsePlan(planOf(t, path, "direct", settle("all", "accept")))
@@ -133,7 +132,7 @@ func TestHeaderParagraphChanged(t *testing.T) {
 	if !slices.Contains(r.Changed, "00000010") {
 		t.Fatalf("changed %v, want the header paragraph 00000010", r.Changed)
 	}
-	if m := r.Markup["00000010"]; !strings.Contains(m, `<header>`) || !strings.Contains(m, `<p id="00000010">head</p>`) {
-		t.Errorf("markup %q, want the header with the paragraph's id", m)
+	if m := r.Markup["00000010"]; m != `<p id="00000010">head</p>` {
+		t.Errorf("markup %q, want the paragraph with its id", m)
 	}
 }

@@ -12,14 +12,14 @@ import (
 type InsertRows struct {
 	At       string         `json:"at"`
 	Position InsertPosition `json:"position"`
-	Count    Whole          `json:"count"`
+	Count    Whole          `json:"count" default:"1"`
 	Cells    *[]string      `json:"cells" default:"null" chars:"xml"`
 	Alias    *string        `json:"as" default:"null"`
 }
 
 // opRowInsert is row.insert's entry in the operation table.
 var opRowInsert = OpDef{
-	Name: "row.insert", New: func() Spec { return &InsertRows{} },
+	Name: "row.insert", New: func() Spec { return &InsertRows{Count: 1} },
 	Rules: insertRowsRules,
 }
 

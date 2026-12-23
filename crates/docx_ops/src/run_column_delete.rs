@@ -9,7 +9,7 @@ pub struct DeleteColumns {
         doc = "The column, table:1/column:2 (counting from 1), or $name/column:2."
     )]
     pub at: String,
-    #[tag(json = "count", doc = "1 to 100, at included.")]
+    #[tag(json = "count", default_ = "1", doc = "1 to 100, at included.")]
     pub count: Whole,
 }
 
@@ -23,7 +23,12 @@ impl Spec for DeleteColumns {
 pub(crate) fn op_column_delete() -> OpDef {
     OpDef {
         name: "column.delete".into(),
-        new: Some(Rc::new(|| Box::new(DeleteColumns::default()))),
+        new: Some(Rc::new(|| {
+            Box::new(DeleteColumns {
+                count: Whole(1),
+                ..Default::default()
+            })
+        })),
         rules: delete_columns_rules(),
         track: Track::DirectOnly,
         direct: Direct::OnlyDirect,
