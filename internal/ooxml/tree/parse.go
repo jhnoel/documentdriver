@@ -21,7 +21,7 @@ func (e *SyntaxError) Error() string {
 	return fmt.Sprintf("xml: line %d (offset %d): %s", e.Line, e.Offset, e.Msg)
 }
 
-const bom = "\xEF\xBB\xBF"
+const bom = xmlscan.BOM
 
 // MaxDepth is the deepest element nesting Parse and ParseFragment accept;
 // the document element is at depth 1. Deeper input is a SyntaxError. The

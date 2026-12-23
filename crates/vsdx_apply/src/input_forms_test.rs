@@ -223,3 +223,50 @@ fn prefixed_custom_properties() {
         "{custom}"
     );
 }
+
+/// every_member returns the fixture name with every member rewritten by
+/// form.
+fn every_member(name: &str, form: impl Fn(&[u8]) -> Vec<u8>) -> Drawing {
+    let mut m = members_of(name);
+    for body in m.values_mut() {
+        *body = form(body);
+    }
+    write(&m)
+}
+
+/// same_find checks that find shows on the fixture v2-master with every
+/// member rewritten by form what it shows on the fixture.
+fn same_find(form: impl Fn(&[u8]) -> Vec<u8>) {
+    let find = |d: &Drawing| {
+        let input = std::fs::read(&d.path).unwrap();
+        let req = vsdx_read::FindRequest {
+            query: "e".into(),
+            ..Default::default()
+        };
+        let res = vsdx_read::find(&input, "", &req).unwrap();
+        let matches: Vec<_> = res
+            .matches
+            .iter()
+            .map(|m| (m.at.clone(), m.text.clone()))
+            .collect();
+        let notes: Vec<_> = res
+            .notes
+            .iter()
+            .map(|n| (n.at.clone(), n.reason.clone()))
+            .collect();
+        (matches, notes)
+    };
+    let want = find(&fixture("v2-master"));
+    assert!(!want.0.is_empty());
+    assert_eq!(find(&every_member("v2-master", form)), want);
+}
+
+/// A drawing whose parts start with a UTF-8 byte order mark is searched and
+/// edited like one without.
+#[test]
+fn byte_order_mark() {
+    const BOM: &[u8] = "\u{feff}".as_bytes();
+    let form = |b: &[u8]| [BOM, b.strip_prefix(BOM).unwrap_or(b)].concat();
+    same_find(form);
+    same_edits(&every_member("v5-glue", form));
+}

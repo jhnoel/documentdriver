@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -248,4 +249,47 @@ func TestPrefixedCustomProperties(t *testing.T) {
 	if !strings.Contains(b, "<p:property ") || !strings.Contains(b, "</p:property></p:Properties>") {
 		t.Errorf("custom.xml = %s, want a p:property", b)
 	}
+}
+
+// sameFind checks that find shows on the fixture v2-master with every
+// member rewritten by form what it shows on the fixture.
+func sameFind(t *testing.T, form func(string) string) {
+	t.Helper()
+	find := func(path string) *read.FindResult {
+		input, err := os.ReadFile(path) //nolint:gosec // G304: a path of the test's own directory
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := read.Find(input, "", read.FindRequest{Query: "e"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	want := find(vsdxtest.Fixture(t, "v2-master"))
+	if len(want.Matches) == 0 {
+		t.Fatal("no matches in the fixture")
+	}
+	if got := find(everyMember(t, "v2-master", form)); !reflect.DeepEqual(got, want) {
+		t.Errorf("find shows %+v, want %+v", got, want)
+	}
+}
+
+// everyMember returns the path of the fixture name with every member
+// rewritten by form.
+func everyMember(t *testing.T, name string, form func(string) string) string {
+	t.Helper()
+	return vsdxtest.Rewritten(t, name, func(m map[string]string) {
+		for n := range m {
+			m[n] = form(m[n])
+		}
+	})
+}
+
+// TestByteOrderMark checks that a drawing whose parts start with a UTF-8
+// byte order mark is searched and edited like one without.
+func TestByteOrderMark(t *testing.T) {
+	form := func(b string) string { return "\uFEFF" + strings.TrimPrefix(b, "\uFEFF") }
+	sameFind(t, form)
+	sameEdits(t, everyMember(t, "v5-glue", form))
 }
