@@ -168,7 +168,7 @@ pub(crate) fn decode_layers(
                 "color" => l.color = decode_layer_color(Some(value), &fp, d),
                 _ => d.add(
                     cli::err!(cli::CODE_INVALID_PLAN, fp, "unknown field {}", q(&m.key))
-                        .with_hint(d.fields_hint(&m.key, &LAYER_FIELDS)),
+                        .with_hint(d.fields_hint(&m.key, LAYER_FIELDS)),
                     value,
                 ),
             }

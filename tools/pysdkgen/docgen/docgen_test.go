@@ -212,6 +212,7 @@ func TestBaseNames(t *testing.T) {
 	if !ok {
 		t.Fatal("_document.py has no class Document")
 	}
+	class, _, _ = strings.Cut(class, "\ndef ")
 	names := map[string]bool{}
 	for _, m := range regexp.MustCompile(`(?m)^    (?:def )?([a-z]\w*)[:(]`).FindAllStringSubmatch(class, -1) {
 		names[m[1]] = true
