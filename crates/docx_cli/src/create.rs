@@ -231,12 +231,14 @@ fn apply_new(
 ) -> gostd::Result<docx_apply::ApplyResult> {
     let input = docx_apply::Known::shared(doc.clone());
     plan.base.0 = input.hash();
-    let units = Rc::new(RefCell::new(docx_read::Object::new()));
+    let units = Rc::new(RefCell::new(docx_apply::Things::default()));
     let before = units.clone();
     let mut opt = docx_apply::Options::default();
     (opt.now, opt.preview_clock) = (clock.into(), true);
     opt.view.equation = ropt.equation.clone();
-    opt.input = Some(Rc::new(move |d| *units.borrow_mut() = docx_read::units(d)));
+    opt.input = Some(Rc::new(move |d| {
+        *units.borrow_mut() = docx_apply::things(d)
+    }));
     let mut res = docx_apply::run_new(&input, plan, &opt)?;
     if let Some(d) = res.diagnostic.take() {
         return Err(refusal(d));

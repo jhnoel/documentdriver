@@ -219,8 +219,7 @@ impl FormatTable {
                 ));
             }
             if pending_record(grid, "tblGridChange") {
-                return Err(reject(
-                    "operation_failed",
+                return Err(reject_pending(
                     "at",
                     format!(
                         "the grid of {} has a pending change (w:tblGridChange); accept or reject it first",
@@ -231,8 +230,7 @@ impl FormatTable {
         }
         let tbl_pr = docx_model::child_w(tbl, "tblPr");
         if pending_record(tbl_pr, "tblPrChange") {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{} has a pending property change (w:tblPrChange); accept or reject it first",

@@ -29,7 +29,7 @@ pub struct ReplaceParagraph {
     #[tag(
         json = "redline",
         default_ = "null",
-        doc = "How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode."
+        doc = "How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode."
     )]
     pub redline: Option<Redline>,
 }
@@ -161,6 +161,19 @@ pub(crate) struct ReplaceTarget {
     pub(crate) reads: Option<Rc<PartReads>>,
 }
 
+impl ReplaceTarget {
+    /// region is the handle that edits paragraph p, made when there is none.
+    fn region(&mut self, env: &Env, p: Node) -> gostd::Result<Rc<ooxml_edit::Handle>> {
+        if let Some(h) = &self.h {
+            return Ok(h.clone());
+        }
+        let label = format!("paragraph.replace at {}", self.id);
+        let h = env.work().core().range(&self.part, &label, p, p)?;
+        self.h = Some(h.clone());
+        Ok(h)
+    }
+}
+
 impl ReplaceParagraph {
     /// unchanged reports whether paragraph.replace leaves paragraph p of part
     /// as it is: made directly on a private copy of p (inside a copy of its
@@ -182,6 +195,13 @@ impl ReplaceParagraph {
         let Some(cp_p) = cp_root.first_element() else {
             return false;
         };
+        let h = ooxml_edit::private(&docx_edit::format(), cp_root);
+        let orig = match env.mode.0 == MODE_TRACK || docx_revise::settle_content(&h, cp_p).is_err()
+        {
+            true => orig,
+            // Its tracked changes alone are not what the html changes.
+            false => cp_p.bytes(),
+        };
         let rev = docx_revise::new(&env.author, env.now, docx_revise::Mode::Direct);
         let private = Rc::new(Env {
             mode: ChangeMode(MODE_DIRECT.into()),
@@ -195,7 +215,7 @@ impl ReplaceParagraph {
             part: part.into(),
             p: Some(cp_p),
             id: id.into(),
-            h: Some(ooxml_edit::private(&docx_edit::format(), cp_root)),
+            h: Some(h),
             link: Some(env.existing_link(part)),
             note: Some(refuse_note("a new note is never unchanged")),
             read_note: Some(read_note_writer(
@@ -222,15 +242,28 @@ impl ReplaceParagraph {
         };
         let (part, id) = (t.part.clone(), t.id.clone());
         let reads = t.reads.get_or_insert_with(|| env.part_reads(&part)).clone();
-        if let Some(r) = replace_blocker(p, &env.author) {
-            return Err(reject(
-                &r.code,
-                &r.path,
-                format!(
-                    "the paragraph contains {} — paragraph.replace requires unambiguous content; accept, resolve, or remove it first",
-                    r.gist
-                ),
-            ));
+        let mut blocker = replace_blocker(p, &env.author);
+        if env.mode.0 != MODE_TRACK && blocker == Some(refuse_revision()) {
+            // The whole content is replaced, so its tracked changes go with
+            // it; a comment beside them still stops it.
+            blocker = holds_comment(p).then(refuse_comment);
+            if blocker.is_none() {
+                if t.h.is_none() && self.unchanged(env, &part, p, &id) {
+                    return Ok(());
+                }
+                docx_revise::settle_content(&t.region(env, p)?, p)?;
+            }
+        }
+        if let Some(r) = blocker {
+            let msg = format!(
+                "the paragraph contains {} — paragraph.replace requires unambiguous content; accept, resolve, or remove it first",
+                r.gist
+            );
+            return Err(if r == refuse_revision() {
+                reject_pending(&r.path, msg)
+            } else {
+                reject(&r.code, &r.path, msg)
+            });
         }
         let (list, blocked) = docx_model::placeholders(p);
         if !blocked.is_empty() {
@@ -455,13 +488,7 @@ impl ReplaceParagraph {
             return Err(refuse_direction("html", &id));
         }
 
-        let h = match &t.h {
-            Some(h) => h.clone(),
-            None => env
-                .work()
-                .core()
-                .range(&part, &format!("paragraph.replace at {id}"), p, p)?,
-        };
+        let h = t.region(env, p)?;
         if !ru.cuts.is_empty() {
             cut_runs(&h, p, &ru.cuts)?;
             ru = reuse_content(&reads, p, &atoms, &pieces, ordered, track);
@@ -888,6 +915,14 @@ pub(crate) fn replace_blocker(p: Node, author: &str) -> Option<Refusal> {
         None
     }
     walk(p, author, 0)
+}
+
+/// holds_comment reports whether paragraph p's content holds the range or the
+/// reference of a comment.
+fn holds_comment(p: Node) -> bool {
+    let comment = ["commentRangeStart", "commentRangeEnd", "commentReference"];
+    let held = docx_model::descendants(p, &mut |n| comment.iter().any(|c| is_w(n, c)));
+    !held.is_empty()
 }
 
 /// inDocumentOrder reports whether sent lists its addresses in the order

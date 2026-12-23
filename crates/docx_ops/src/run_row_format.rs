@@ -92,8 +92,7 @@ impl FormatRow {
         };
         let tr_pr = docx_model::child_w(tr, "trPr");
         if pending_record(tr_pr, "trPrChange") {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{} has a pending property change (w:trPrChange); accept or reject it first",
@@ -104,8 +103,7 @@ impl FormatRow {
         if let Some(m) = docx_model::row_revision(tr)
             && docx_model::attr_or(m, "author") != env.author
         {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{} has another author's pending row {}; accept or reject it first",

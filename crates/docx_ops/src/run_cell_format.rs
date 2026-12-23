@@ -189,8 +189,7 @@ impl FormatCell {
         }
         for &c in &cells {
             if pending_record(docx_model::child_w(c, "tcPr"), "tcPrChange") {
-                return Err(reject(
-                    "operation_failed",
+                return Err(reject_pending(
                     "at",
                     format!(
                         "{} has a pending property change (w:tcPrChange); accept or reject it first",

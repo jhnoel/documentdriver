@@ -208,8 +208,7 @@ pub(crate) fn direct_guard(
 ) -> std::result::Result<(), gostd::Error> {
     for g in &para.segs {
         if g.start < s.end && g.end > s.start && g.wrap != docx_model::RevWrap::WrapNone {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 field,
                 format!(
                     "blocked in paragraph {id}: the selection overlaps existing tracked changes — untracked replacement requires accepting or rejecting them first"

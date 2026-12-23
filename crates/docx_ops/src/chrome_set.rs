@@ -194,6 +194,15 @@ impl Env {
                 ));
             }
         }
+        if !track
+            && let Some(part) = &part
+            && del.is_empty()
+            && (kind != "first" || title_page_on(sect))
+            && self.story_revised(part)
+            && self.story_unchanged(part, &paras, &opt, &shown, &tables)
+        {
+            return Ok(());
+        }
         // The op names this section's story: a part another reference names
         // too is copied for it before anything in it changes.
         if let (Some(ref_), Some(part)) = (ref_, &part)
@@ -256,7 +265,11 @@ impl Env {
         shown: &BTreeMap<String, String>,
         tables: &StoryTables,
     ) -> gostd::Result<()> {
-        if self.keep_story(h, part, root, paras, lists, link, shown, Some(tables))? {
+        // Directly, the story's tracked changes go with it, as it is replaced
+        // whole. It is then written anew where track mode, which leaves them,
+        // has to: a paragraph that held one is not edited in place.
+        let anew = !track && settle_story(h, root)? && trackable(&root.elements(), paras);
+        if !anew && self.keep_story(h, part, root, paras, lists, link, shown, Some(tables))? {
             return Ok(());
         }
         // A story that pairs keeps its placeholders where they are, in either
@@ -311,6 +324,16 @@ impl Env {
         self.track_story(h, &olds, paras, Some(&mut make))
     }
 
+    /// story_revised reports whether the content of story part holds a tracked
+    /// change.
+    fn story_revised(&self, part: &str) -> bool {
+        self.story_root(part).is_ok_and(|root| {
+            root.elements()
+                .into_iter()
+                .any(|p| !docx_revise::content_revisions(p).is_empty())
+        })
+    }
+
     /// storyUnchanged reports whether setting story part's content to paras
     /// directly leaves the story's bytes as they are: it makes the
     /// replacement on a private copy of the part's root (core.Private, a
@@ -333,6 +356,12 @@ impl Env {
         let orig = root.bytes();
         let Some(copy) = ooxml_tree::parse(&orig).ok().and_then(|doc| doc.root()) else {
             return false;
+        };
+        let h = ooxml_edit::private(&docx_edit::format(), copy);
+        let orig = match self.mode.0 == MODE_TRACK || settle_story(&h, copy).is_err() {
+            true => orig,
+            // Its tracked changes alone are not what the html changes.
+            false => copy.bytes(),
         };
         let Ok(mut lists) = self.story_lists(
             paras,
@@ -361,7 +390,6 @@ impl Env {
             link_anchor: Some(build::link_splitter(self.work(), part)),
             ..opt.clone()
         };
-        let h = ooxml_edit::private(&docx_edit::format(), copy);
         private
             .fill_story(
                 &h,
@@ -406,6 +434,7 @@ impl Env {
                 }
                 return Err(err);
             }
+            self.reviser().settle_mark(h, o)?;
             if i + 1 < old_ps.len() && model::paragraph_mark_del(o).is_none() {
                 self.reviser().mark_paragraph(h, o, "del")?;
             }
@@ -428,8 +457,7 @@ impl Env {
                     }
                 }
                 if !self.reviser().adopt_properties(h, last, p)? {
-                    return Err(reject(
-                        "operation_failed",
+                    return Err(reject_pending(
                         "html",
                         "the last paragraph of the current story has another author's pending property change (w:pPrChange); accept or reject it first",
                     ));
@@ -482,6 +510,16 @@ impl Env {
         self.reviser().property(h, sect, &mut || h.remove_node(t))?;
         Ok(())
     }
+}
+
+/// settle_story settles the tracked changes in the content of the paragraphs
+/// of story root, as what read shows of it. It reports whether there was one.
+fn settle_story(h: &Rc<ooxml_edit::Handle>, root: Node) -> gostd::Result<bool> {
+    let mut any = false;
+    for p in root.elements() {
+        any |= docx_revise::settle_content(h, p)?;
+    }
+    Ok(any)
 }
 
 /// emptySettings is a settings part without settings.

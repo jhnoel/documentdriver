@@ -224,8 +224,7 @@ impl SectionTarget {
         };
         if self.env.mode.0 == MODE_DIRECT {
             if any_change {
-                return Err(reject(
-                    "operation_failed",
+                return Err(reject_pending(
                     "at",
                     format!(
                         "blocked in {}: the section already has a pending property change (w:sectPrChange); accept or reject it first",
@@ -236,8 +235,7 @@ impl SectionTarget {
             return Ok(());
         }
         if model::attr_or(c, "author") != self.env.author {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "blocked in {}: the section already has a pending property change by another author; accept or reject it first",

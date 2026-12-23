@@ -22,7 +22,7 @@ pub struct SetSectionBoundary {
         default_ = "null",
         enum_ = "next_page=nextPage,continuous,odd_page=oddPage,even_page=evenPage,next_column=nextColumn",
         schema = "w:ST_SectionMark",
-        doc = "Where the section that ends here starts."
+        doc = "Where the section that ends with this paragraph starts, on a new page or not; not where the one after it does. That is section.set_layout's break_type, with at the section after (section:final for the last)."
     )]
     pub break_type: Option<SectionBreak>,
 }
@@ -80,8 +80,7 @@ impl SetSectionBoundary {
         };
         let ppr = docx_model::child_w(p, "pPr");
         if ppr.is_some_and(|n| docx_model::child_w(n, "pPrChange").is_some()) {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "paragraph {id} has a pending paragraph property change; settle it before editing a section boundary"
@@ -121,8 +120,7 @@ impl SetSectionBoundary {
         };
         let following = nodes[next];
         if docx_model::child_w(following, "sectPrChange").is_some() {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "the section holding {id} has a pending section property change; settle it first"
@@ -153,8 +151,7 @@ impl SetSectionBoundary {
             }
             carry_stories(&h, existing, after)?;
             h.remove_node(existing)?;
-            env.drop_made_empty(&part, &h, ppr)?;
-            env.deleted.borrow_mut().push(format!("section:{id}"));
+            env.drop_emptied(&h, ppr)?;
             return Ok(());
         }
         if existing.is_some() {

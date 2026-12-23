@@ -105,8 +105,7 @@ impl Env {
             ));
         }
         if let Some(foreign) = foreign {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{at} holds another author's pending {}: accept or reject it before a structural edit",

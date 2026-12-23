@@ -953,12 +953,19 @@ pub(crate) mod tests {
     /// accepted, and rejecting everything in the tracked output equals
     /// rejecting everything in the input.
     fn check(a: &Authoring) {
+        // Ann's revisions dated by the clock are the authored ones.
+        check_accepting(a, |n| {
+            docx_model::attr_or(n, "date") == "2026-01-02T03:04:05Z"
+        });
+    }
+
+    /// check_accepting is check with direct mode equal to the tracked output
+    /// with the revisions select picks accepted.
+    fn check_accepting(a: &Authoring, select: fn(Node) -> bool) {
         let track = author(a, Mode::Track);
         assert_eq!(track, a.track, "{}", a.name);
         let direct = author(a, Mode::Direct);
-        // Ann's revisions dated by the clock are the authored ones.
         let x = parse(&track);
-        let select = |n: Node| docx_model::attr_or(n, "date") == "2026-01-02T03:04:05Z";
         let accept = Options {
             accept: true,
             drop_emptied_links: true,
@@ -1184,6 +1191,32 @@ pub(crate) mod tests {
         });
     }
 
+    /// In direct mode a deleted paragraph takes the revisions others made in
+    /// it along.
+    #[test]
+    fn deleted_paragraphs_take_their_revisions() {
+        check_accepting(
+            &Authoring {
+                name: "hyperlink, foreign insertion, own insertion, markers and an existing deletion",
+                body: r#"<w:p><w:hyperlink><w:r><w:t>h</w:t></w:r></w:hyperlink><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="5" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins><w:ins w:id="6" w:author="Ann"><w:r><w:t>y</w:t></w:r></w:ins><w:del w:id="7" w:author="Bob"><w:r><w:delText>z</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:p><w:p/>"#,
+                rejected: r#"<w:p><w:hyperlink><w:r><w:t>h</w:t></w:r></w:hyperlink><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="5" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins><w:ins w:id="6" w:author="Ann"><w:r><w:t>y</w:t></w:r></w:ins><w:del w:id="7" w:author="Bob"><w:r><w:delText>z</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:p><w:p/>"#,
+                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:hyperlink><w:del w:id="9" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>h</w:delText></w:r></w:del></w:hyperlink><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="5" w:author="Bob"><w:del w:id="10" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>x</w:delText></w:r></w:del></w:ins><w:del w:id="7" w:author="Bob"><w:r><w:delText>z</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:p><w:p/>"#,
+                run: |r, h, x| r.delete_paragraphs(h, &[paras(x)[0]]).map(drop),
+            },
+            |_| true,
+        );
+        check_accepting(
+            &Authoring {
+                name: "a comment on the author's own insertion stays",
+                body: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                rejected: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>a</w:delText></w:r></w:del><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                run: |r, h, x| r.delete_paragraphs(h, &paras(x)[..1]).map(|_| ()),
+            },
+            |_| true,
+        );
+    }
+
     #[test]
     fn deleted_paragraphs_keep_the_change_mode_laws() {
         [
@@ -1192,13 +1225,6 @@ pub(crate) mod tests {
                 body: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>",
                 rejected: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>",
                 track: r#"<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:del w:id="2" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>a</w:delText></w:r></w:del></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>"#,
-                run: |r, h, x| r.delete_paragraphs(h, &[paras(x)[0]]).map(drop),
-            },
-            Authoring {
-                name: "hyperlink, foreign insertion, own insertion, markers and an existing deletion",
-                body: r#"<w:p><w:hyperlink><w:r><w:t>h</w:t></w:r></w:hyperlink><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="5" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins><w:ins w:id="6" w:author="Ann"><w:r><w:t>y</w:t></w:r></w:ins><w:del w:id="7" w:author="Bob"><w:r><w:delText>z</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:p><w:p/>"#,
-                rejected: r#"<w:p><w:hyperlink><w:r><w:t>h</w:t></w:r></w:hyperlink><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="5" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins><w:ins w:id="6" w:author="Ann"><w:r><w:t>y</w:t></w:r></w:ins><w:del w:id="7" w:author="Bob"><w:r><w:delText>z</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:p><w:p/>"#,
-                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:hyperlink><w:del w:id="9" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>h</w:delText></w:r></w:del></w:hyperlink><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="5" w:author="Bob"><w:del w:id="10" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>x</w:delText></w:r></w:del></w:ins><w:del w:id="7" w:author="Bob"><w:r><w:delText>z</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:p><w:p/>"#,
                 run: |r, h, x| r.delete_paragraphs(h, &[paras(x)[0]]).map(drop),
             },
             Authoring {
@@ -1221,13 +1247,6 @@ pub(crate) mod tests {
                 rejected: r#"<w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr><w:ins w:id="4" w:author="Ann"><w:r><w:t>a</w:t></w:r></w:ins></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>"#,
                 track: "<w:p><w:r><w:t>b</w:t></w:r></w:p>",
                 run: |r, h, x| r.delete_paragraphs(h, &[paras(x)[0]]).map(drop),
-            },
-            Authoring {
-                name: "a comment on the author's own insertion stays",
-                body: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
-                rejected: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
-                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>a</w:delText></w:r></w:del><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
-                run: |r, h, x| r.delete_paragraphs(h, &paras(x)[..1]).map(|_| ()),
             },
             Authoring {
                 name: "the author's own last paragraph after a table stays, emptied",

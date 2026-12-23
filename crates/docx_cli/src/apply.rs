@@ -40,11 +40,13 @@ pub(crate) fn apply_command() -> cli::Command {
         help: [
             "Applies a plan (a JSON file, or - for stdin) to the document and prints
 the edit result: base and new_base (the file's hash before and after), the
-addresses given to aliases, every changed unit as ",
+addresses given to aliases, every thing that is new or changed, once, as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
-paragraph as its id and html, a table, a section, a comment thread),
-deleted addresses, hazards, the parts changed and unchanged (how many
+paragraph as its id and html, a table, section, comment or bookmark, and
+id document with the properties that changed; was is the old address of a
+renamed bookmark), the addresses that are gone (a row, column or table
+stands for what it held), hazards, the parts changed and unchanged (how many
 paragraphs, tables, sections, comments and parts are as they were).
 Without -o the document is replaced in place, atomically; --dry-run prints
 the result and writes nothing. A plan that fails changes no file.
@@ -201,27 +203,26 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
-    /// of is what the run res did to a document whose units were before, with
-    /// what changed by address alone when ids_only.
+    /// of is what the run res did to a document that was before, with what
+    /// changed by address alone when ids_only.
     pub fn of(
         res: &docx_apply::ApplyResult,
-        before: &docx_read::Object,
+        before: &docx_apply::Things,
         ids_only: bool,
     ) -> Changes {
-        let after = res.output.as_ref().map(|d| docx_read::units(d));
+        let after = res.output.as_ref().map(docx_apply::things);
         let mut kept = docx_apply::Kept::default();
         let same_section =
             |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
-        let (changed, deleted) = docx_apply::unit_changes(
-            before,
-            after.as_ref(),
-            &res.changed,
-            &res.deleted,
-            &res.markup,
+        let changes = docx_apply::Changes {
+            changed: &res.changed,
+            gone: &res.deleted,
+            markup: Some(&res.markup),
+            renamed: Some(&res.renamed),
+            same_section: Some(&same_section),
             ids_only,
-            Some(&same_section),
-            &mut kept,
-        );
+        };
+        let (changed, deleted) = changes.lists(before, after.as_ref(), &mut kept);
         Changes {
             changed,
             deleted,
@@ -273,6 +274,7 @@ pub(crate) fn refusal(d: docx_apply::Diagnostic) -> gostd::Error {
     };
     cli::Error {
         detail: d.detail,
+        hint: d.hint.into(),
         matches: d.matches,
         ..cli::Error::new(code, path, d.message)
     }
@@ -299,7 +301,7 @@ pub(crate) fn run_apply(
     }
     plan.base.0 = base.clone(); // no base means the file as it is
     let dry_run = p.has("dry-run");
-    let units_before = Rc::new(RefCell::new(docx_read::Object::new()));
+    let units_before = Rc::new(RefCell::new(docx_apply::Things::default()));
     let units = units_before.clone();
     let mut opt = docx_apply::Options::default();
     // One run commits: a refusal, at an operation or at the gate,
@@ -311,8 +313,7 @@ pub(crate) fn run_apply(
     opt.view.equation = ropt.equation.clone();
     opt.known = Some(input.clone());
     opt.input = Some(Rc::new(move |d| {
-        let read = docx_read::units(d);
-        *units.borrow_mut() = read;
+        *units.borrow_mut() = docx_apply::things(d);
     }));
     let mut out = ApplyResult {
         base,

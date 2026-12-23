@@ -33,6 +33,9 @@ pub struct Env {
     /// operation deleted because its delete field listed them
     /// (docs/contract.md, section 7), for the result's deleted.
     pub deleted: RefCell<Vec<String>>,
+    /// Renamed are the addresses of the bookmarks the operation renamed, the
+    /// old one and the new one.
+    pub renamed: RefCell<Vec<(String, String)>>,
     /// Hazards are what the operation lost of the document that read does
     /// not show and its plan did not ask for, for the edit result.
     pub hazards: RefCell<Vec<Hazard>>,
@@ -70,6 +73,9 @@ pub struct Rejection {
     /// Missing lists the units an html field left out, for an
     /// operation_failed refusal that names them.
     pub missing: Vec<String>,
+    /// Hint, when set, names what gets past the refusal (the errors
+    /// object's hint).
+    pub hint: &'static str,
 }
 
 impl gostd::ErrorValue for Rejection {
@@ -95,6 +101,17 @@ pub(crate) fn reject(code: &str, field: &str, msg: impl Into<String>) -> gostd::
         ..Default::default()
     }
     .into()
+}
+
+/// PENDING_HINT names the operations that settle a tracked change.
+const PENDING_HINT: &str = "settle the tracked change first: revision.accept keeps what it did and revision.reject undoes it, each with the change's address (revision:N, listed by read with --kind revisions)";
+
+/// reject_pending is the operation_failed refusal of field over a tracked
+/// change that is already in the document, with the hint that settles it.
+pub(crate) fn reject_pending(field: &str, msg: impl Into<String>) -> gostd::Error {
+    amend_rejection(reject("operation_failed", field, msg), |r| {
+        r.hint = PENDING_HINT;
+    })
 }
 
 /// rejection is the Rejection in err's chain (Go's

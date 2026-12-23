@@ -66,8 +66,8 @@ pub(crate) const FIND: Keys = &[
 #[rustfmt::skip]
 pub(crate) const DIFF: Keys = &[
     ("base, other", "the two files' hashes"),
-    ("changed[]", "every unit of other that is new or not as in the first, as read shows it: a paragraph id and html, tables, sections and comments as in read"),
-    ("deleted[]", "the paragraphs and comment threads other lacks"),
+    ("changed[]", "every thing with an address that is new or not as in the first, once, as read shows it: a paragraph's id and html; tables, sections, comments and bookmarks as in read; id document, with what changed of the properties; was, the old address of a renamed bookmark"),
+    ("deleted[]", "the addresses only the first has; a row, column or table stands for what it held"),
     ("parts[]", "the parts that differ, and those only one file has"),
     ("unchanged", "how many paragraphs, tables, sections, comments and parts are the same"),
 ];

@@ -6,7 +6,7 @@ use std::rc::Rc;
 pub struct BookmarkRename {
     #[tag(
         json = "at",
-        doc = "The bookmark, bookmark:Name as read --kind bookmarks shows it."
+        doc = "The bookmark, bookmark:Name as read --kind bookmarks shows it; upper and lower case are not told apart, as in Word."
     )]
     pub at: BookmarkAddress,
     #[tag(json = "name", doc = "The new name.")]
@@ -47,6 +47,8 @@ impl BookmarkRename {
         for n in b.starts() {
             h.set_node_attr(n, &qualified(n, "name"), &self.name)?;
         }
+        let names = [&b.name, &self.name].map(|name| format!("bookmark:{name}"));
+        env.renamed.borrow_mut().push(names.into());
         Ok(())
     }
 }

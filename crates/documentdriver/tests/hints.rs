@@ -14,7 +14,7 @@ impl Files {
         std::fs::write(dir.join("in.html"), "<p>One</p>").unwrap();
         let files = Files(dir);
         for args in [
-            "docx create in.html",
+            "docx create --html in.html",
             "pptx create",
             "vsdx create",
             "xlsx create",

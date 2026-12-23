@@ -73,7 +73,7 @@ pub struct Options {
     /// Input, when set, is called with the read model of the input before
     /// the operations run, for a caller that reads it too (the CLI's
     /// changed units), so the run need not keep it.
-    pub input: Option<Rc<dyn Fn(&docx_model::Document)>>,
+    pub input: Option<Rc<dyn Fn(&Rc<docx_model::Document>)>>,
     /// Checkpoint, when set, is called where the run holds the most (the
     /// input's read model; the working copy after the operations; each
     /// side of the gate's check; the output's read model), for the memory
@@ -130,6 +130,7 @@ pub struct Diagnostic {
     pub message: String,
     pub path: String,
     pub detail: String,
+    pub hint: &'static str,
     pub matches: i64,
 }
 
@@ -180,6 +181,9 @@ pub struct ApplyResult {
     /// read side.
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
+    /// Renamed are the bookmarks the operations renamed, by their new
+    /// address, each with the first one.
+    pub renamed: BTreeMap<String, String>,
     /// Hazards are the integrity findings on the parts the plan changed:
     /// pre-existing, since a plan that adds one is refused. Then what its
     /// operations lost there (ops.Env.Hazards), in operation order.
@@ -284,6 +288,7 @@ fn run_on(
         aliases: f.aliases,
         changed: f.paras,
         deleted: f.deleted,
+        renamed: f.renamed,
         hazards: f.hazards,
         snapshot: f.snapshot,
         output: f.output,
@@ -331,6 +336,7 @@ pub(crate) struct Folded {
     pub(crate) changed: Vec<String>,
     pub(crate) paras: Vec<String>,
     pub(crate) deleted: Vec<String>,
+    pub(crate) renamed: BTreeMap<String, String>,
     pub(crate) hazards: Vec<Hazard>,
     pub(crate) snapshot: Option<Rc<Vec<u8>>>,
     pub(crate) aliases: BTreeMap<String, String>,
@@ -390,8 +396,6 @@ fn refused_by(err: &Error) -> Option<Rejection> {
 struct InputFacts<'a> {
     known: &'a Known,
     facts: DocFacts,
-    /// sections are the input's section boundaries (input_sections).
-    sections: HashSet<String>,
 }
 
 /// fold runs the plan's operations on a transaction over the package.
@@ -415,7 +419,6 @@ pub(crate) fn fold(
     let before = InputFacts {
         known: input,
         facts: read_facts(&in_doc),
-        sections: input_sections(&in_doc),
     };
     if let Some(f) = &opt.input {
         f(&in_doc);
@@ -496,6 +499,7 @@ fn fold_operations(
                     path: r.field,
                     message: r.msg,
                     detail: r.detail,
+                    hint: r.hint,
                     matches: 0,
                 },
             )),
@@ -509,12 +513,12 @@ fn fold_operations(
         docx_revise::Mode::Track
     };
     // removed are the addresses the operations deleted through their
-    // delete fields (equations, placeholders) and the section
-    // boundaries they removed, in operation order; inputRemoved keeps
-    // those deleted lists.
+    // delete fields (equations, placeholders), in operation order.
     let mut removed = Vec::new();
     // lost are the losses the operations reported, in operation order.
     let mut lost = Vec::new();
+    // renamed are the names bookmarks were given, each with the first one.
+    let mut renamed = BTreeMap::new();
     let mut changed_by: BTreeMap<String, i64> = BTreeMap::new();
     let oplog = docx_integrity::new_op_log();
     for (i, op) in p.ops.iter_mut().enumerate() {
@@ -583,6 +587,7 @@ fn fold_operations(
                     message: r.msg,
                     path,
                     detail: r.detail,
+                    hint: r.hint,
                     matches: r.matches,
                 },
             ));
@@ -591,6 +596,10 @@ fn fold_operations(
         rep.ops.push(entry);
         rep.completed = i + 1;
         removed.append(&mut env.deleted.borrow_mut());
+        for (old, new) in env.renamed.borrow_mut().drain(..) {
+            let first = renamed.remove(&old).unwrap_or(old);
+            renamed.insert(new, first);
+        }
         lost.append(&mut env.hazards.borrow_mut());
         // The first operation to change each part, to name the operation
         // that introduced a nonconformity in it. The parts an earlier
@@ -637,6 +646,7 @@ fn fold_operations(
     let mut gate_err = None;
     let mut f = Folded {
         aliases: alias_addresses(ws.registry()),
+        renamed,
         ..Default::default()
     };
     // The working copy is sealed into memory once; the gate checks those
@@ -715,10 +725,7 @@ fn fold_operations(
     f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
-    f.deleted.extend(input_removed(
-        &input_content(&removed, &input.facts.has),
-        &input.sections,
-    ));
+    f.deleted.extend(input_content(&removed, &input.facts.has));
     opt.mark("output read");
     Ok(f)
 }
