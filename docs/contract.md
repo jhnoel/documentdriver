@@ -135,7 +135,7 @@ Flags with one meaning wherever they appear:
 
 | Flag | Meaning |
 | --- | --- |
-| `--format json\|text\|svg` | the output's form. `text`: docx `read` (the markup alone) and every `find` (one match per line: its `at`, a tab, its `text` with `\\`, `\t`, `\n`, `\r` escaped). `svg`: pptx and vsdx `read` of one slide or page |
+| `--format json\|text\|svg` | the output's form. `text`: docx `read` (the markup alone) and every `find` (one match per line: its `at`, a tab, its `text` with `\\`, `\t`, `\n`, `\r` escaped; a cut search ends with one line that has no tab, saying after which `at`). `svg`: pptx and vsdx `read` of one slide or page |
 | `--kind` | which list of things to print in place of the default |
 | `--view` | which reading of the same content (docx `markup`, `final`, `original`; xlsx `cells`, `values`, `formulas`) |
 | `--detail` | more keys per thing, never fewer |
