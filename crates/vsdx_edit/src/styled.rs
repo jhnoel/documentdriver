@@ -17,7 +17,6 @@ impl Workspace {
             return Ok(Cow::Borrowed(frag));
         }
         let edits: Vec<AttrEdit> = attrs(text, tag)
-            .into_iter()
             .filter(|a| ["LineStyle", "FillStyle", "TextStyle"].contains(&a.name(text)))
             .filter(|a| (a.value(text).parse()).is_ok_and(|id: u32| !styles.contains_key(&id)))
             .map(|a| AttrEdit {
