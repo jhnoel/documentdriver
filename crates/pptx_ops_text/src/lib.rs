@@ -29,10 +29,12 @@ mod build;
 mod empty;
 mod equation;
 mod html;
+mod linefeed;
 mod linktarget;
 mod moves;
 mod op;
 mod original;
+mod picture;
 mod ranges;
 mod read;
 mod replace;
@@ -45,6 +47,8 @@ mod equation_test;
 #[cfg(test)]
 mod fake_test;
 #[cfg(test)]
+mod field_test;
+#[cfg(test)]
 mod op_test;
 
 pub use body::*;
@@ -52,9 +56,11 @@ pub use build::*;
 pub use empty::*;
 pub use equation::*;
 pub use html::*;
+pub(crate) use linefeed::*;
 pub use moves::*;
 pub use op::*;
 pub(crate) use original::*;
+pub use picture::*;
 pub use ranges::*;
 pub use read::*;
 pub use replace::*;

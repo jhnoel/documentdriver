@@ -38,7 +38,9 @@ const fillChoice = "{p:sp/p:spPr,p:grpSp/p:grpSpPr}/{a:noFill,a:solidFill,a:grad
 var rewrites = []rewrite{
 	{by: "text.Set", scope: "p:sp/p:txBody/a:p/**", op: func(obj map[string]any) map[string]any {
 		// An agent-like edit: text added to the first paragraph's run.
+		// obj names things without their slide, a data-ref needs it.
 		h, _ := obj["html"].(string)
+		h = strings.ReplaceAll(h, `data-ref="s2/`, `data-ref="slide1/s2/`)
 		return map[string]any{"op": "text.set", "at": "s2", "html": strings.Replace(h, "Level 1", "Level 1 edited", 1)}
 	}},
 	{by: "prop.Body", scope: "p:sp/p:txBody/a:bodyPr/**", except: "p:sp/p:txBody/a:bodyPr/@anchor", op: func(obj map[string]any) map[string]any {

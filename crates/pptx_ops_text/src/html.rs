@@ -505,7 +505,7 @@ impl Parser {
                     br: true,
                     ..Default::default()
                 }),
-                "opaque" => out.push(placeholder(k, top)?),
+                "opaque" => out.push(placeholder(k, ctx, top)?),
                 _ => {
                     let f = self.apply(k, ctx)?;
                     if k.kids.is_empty() && !f.zero() {
@@ -523,15 +523,19 @@ impl Parser {
     }
 }
 
-/// reEqRef matches an equation's data-ref, `^(?:.+/)?equation:[1-9][0-9]{0,8}$`: an address ending in equation:n
-/// (n from 1, no leading zero).
-pub(crate) fn re_eq_ref(v: &str) -> bool {
+/// rePlaceholder matches a placeholder's data-ref,
+/// `^(?:.+/)?(?:equation|field):[1-9][0-9]{0,8}$`: an address ending in
+/// equation:n or field:n (n from 1, no leading zero).
+pub(crate) fn re_placeholder(v: &str) -> bool {
     let head = v.trim_end_matches(|c: char| c.is_ascii_digit());
     let digits = &v[head.len()..];
     if digits.is_empty() || digits.len() > 9 || digits.starts_with('0') {
         return false;
     }
-    match head.strip_suffix("equation:") {
+    match head
+        .strip_suffix("equation:")
+        .or_else(|| head.strip_suffix("field:"))
+    {
         None => false,
         Some("") => true,
         Some(at) => at.len() > 1 && at.ends_with('/') && !at.contains('\n'),
@@ -539,35 +543,47 @@ pub(crate) fn re_eq_ref(v: &str) -> bool {
 }
 
 /// placeholder reads an <opaque> element, the placeholder read shows for
-/// an equation, as an equation run carrying its data-ref. data-kind is
-/// derived and ignored. The placeholder is empty and stands directly in
-/// its paragraph (top): formatting around it would say nothing about
-/// the equation, and is refused rather than dropped.
-pub(crate) fn placeholder(n: &Hnode, top: bool) -> std::result::Result<Run, gostd::Error> {
-    if let Some(a) = n
-        .attrs
-        .iter()
-        .find(|a| a.name != "data-ref" && a.name != "data-kind")
-    {
+/// an equation or a field, as a run carrying its data-ref. data-kind and a
+/// field's data-text are derived and ignored. The placeholder is empty. An
+/// equation stands directly in its paragraph (top): formatting around it
+/// would say nothing about the equation, and is refused rather than
+/// dropped. A field has formatting of its own, ctx.
+pub(crate) fn placeholder(
+    n: &Hnode,
+    ctx: &Fmt,
+    top: bool,
+) -> std::result::Result<Run, gostd::Error> {
+    let field = n.attr("data-ref").is_some_and(is_field_ref);
+    if let Some(a) = n.attrs.iter().find(|a| {
+        a.name != "data-ref" && a.name != "data-kind" && (a.name != "data-text" || !field)
+    }) {
         bad!(n.off, "attribute {} on <opaque> not allowed", a.name);
     }
     let Some(ref_) = n.attr("data-ref") else {
         bad!(n.off, "<opaque> needs data-ref, the address read shows");
     };
-    if !re_eq_ref(ref_) {
+    if !re_placeholder(ref_) {
         bad!(
             n.off,
-            "data-ref={} on <opaque>: want an equation address as read shows it (slide3/s17/equation:1)",
+            "data-ref={} on <opaque>: want an equation or field address as read shows it (slide3/s17/equation:1, slide3/s17/field:1)",
             short(ref_)
         );
     }
     if !n.kids.is_empty() {
         bad!(n.off, "<opaque> is an empty placeholder; it holds nothing");
     }
+    if field {
+        return Ok(Run {
+            text: n.attr("data-text").unwrap_or_default().to_string(),
+            fmt: ctx.clone(),
+            ref_: ref_.to_string(),
+            ..Default::default()
+        });
+    }
     if !top {
         bad!(
             n.off,
-            "<opaque> inside formatting; it stands directly in its paragraph"
+            "<opaque> of an equation inside formatting; it stands directly in its paragraph"
         );
     }
     Ok(Run {
@@ -1250,8 +1266,10 @@ mod tests {
             "equation:1",
             "slide3/s17/equation:123456789",
             "//equation:2",
+            "field:1",
+            "slide3/s17/field:12",
         ] {
-            assert!(re_eq_ref(v), "{v}");
+            assert!(re_placeholder(v), "{v}");
         }
         for v in [
             "equation:",
@@ -1260,10 +1278,12 @@ mod tests {
             "equation:1234567890",
             "/equation:1",
             "xequation:1",
+            "field:0",
+            "xfield:1",
             "a\nb/equation:1",
             "equation:1 ",
         ] {
-            assert!(!re_eq_ref(v), "{v}");
+            assert!(!re_placeholder(v), "{v}");
         }
     }
 

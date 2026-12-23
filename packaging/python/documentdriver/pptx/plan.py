@@ -667,12 +667,12 @@ class Plan(_Plan):
                  delete: Optional[Union[List[str], Tuple[str, ...]]] = None) -> "Plan":
         r"""text.set
 
-        Make the object's text body show html ("" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque>: sent back it keeps the equation, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names no equation of the text, or one twice, is not_found. A shape whose picture fallback shows its equations (as PowerPoint writes them) follows text edits but refuses (operation_failed) an equation's deletion or reordering, which its picture could not show.
+        Make the object's text body show html ("" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque> and a field (a slide number, a date) as <opaque data-ref="slide3/s17/field:1" data-kind="field" data-text="3"></opaque>: sent back it stays what it is, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names none of the text, or one twice, is not_found. A shape PowerPoint keeps a picture of, for programs that cannot show its equations, takes text edits and keeps the picture as it was (hazard stale-picture), but refuses (operation_failed) an equation's deletion or reordering.
 
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
           html               string, required. The whole text, as read shows html (see help html).
-          delete             list of string, optional. Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused.
+          delete             list of string, optional. Addresses of equations and fields (slide3/s17/equation:1, slide3/s17/field:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. One html leaves out and delete does not list is refused.
         """
         return self._op("text.set", ("at", at), ("html", html), ("delete", delete))
 
@@ -685,7 +685,7 @@ class Plan(_Plan):
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
           select             string, required. Exact text, not empty.
-          with               string, required. Plain text; "" deletes.
+          with               string, required. Plain text; "" deletes, \n is a line break.
           all                boolean, optional. Replace every match. Not with occurrence.
           occurrence         integer, optional. Which match, counting from 1.
         """

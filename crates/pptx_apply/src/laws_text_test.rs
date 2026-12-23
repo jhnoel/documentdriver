@@ -44,7 +44,15 @@ pub(crate) fn agent_edit(b: &Body) -> Body {
         let mut q = p.clone();
         let runs: Vec<usize> = (0..q.runs.len()).filter(|&k| !q.runs[k].br).collect();
         if let (Some(&first), Some(&last)) = (runs.first(), runs.last()) {
-            q.runs[last].text += " x";
+            if q.runs[last].fld == 0 {
+                q.runs[last].text += " x";
+            } else {
+                // A field's text is derived.
+                q.runs.push(Run {
+                    text: " x".into(),
+                    ..Run::default()
+                });
+            }
             let f = &mut q.runs[first].fmt;
             f.b = if f.b == "on" { "" } else { "on" }.into();
             // Letter spacing on the first run, a strike on the last.

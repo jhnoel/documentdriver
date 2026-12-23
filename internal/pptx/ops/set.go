@@ -53,13 +53,14 @@ func (o *Set) apply(t *Tx) error {
 		if err := holdsText(h); err != nil {
 			return refuseAt("html", "", err)
 		}
-		if err := followAnimations(h, func() error { return text.SetWith(h, s.HTML.V, h.Rels()) }); err != nil {
+		write := func() error { return text.SetWith(h, s.HTML.V, h.Rels()) }
+		if err := t.noteStalePicture(h, who, func() error { return followAnimations(h, write) }); err != nil {
 			return refuseAt("html", who, err)
 		}
 		if !t.isMade(h.Ref()) {
-			// html may send the equations back in another order
-			// (data-ref equation:n): later deletions follow them.
-			if err := t.followEquations(who, s.HTML.V, []string{""}, nil); err != nil {
+			// html may send the equations and fields back in another
+			// order (data-ref equation:n): later deletions follow them.
+			if err := t.followHeld(who, s.HTML.V, []string{""}, nil); err != nil {
 				return refuseAt("html", who, err)
 			}
 		}

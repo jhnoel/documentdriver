@@ -171,13 +171,18 @@ Elements:
   <b> <i> <u> <s>          bold, italic, underline, strike
   <a href>                 a hyperlink
   <span style lang>        run formatting
-  <br>                     a line break
-  <opaque data-ref         an equation, a placeholder read writes (its
-   data-kind>              content is not shown): data-ref is its address,
-                           slide3/s17/equation:1; data-kind="equation" is
-                           derived. Sent back it keeps the equation, where
-                           it stands in the html; leaving one out is
-                           refused unless text.set's delete lists it
+  <br>                     a line break (a line feed in the text is a
+                           space)
+  <opaque data-ref         an equation (its content is not shown) or a
+   data-kind data-text>    field (a slide number, a date), a placeholder
+                           read writes: data-ref is its address,
+                           slide3/s17/equation:1 or slide3/s17/field:1;
+                           data-kind and a field's data-text, the text
+                           shown last, are derived. Sent back it stays an
+                           equation or field, where it stands in the html;
+                           leaving one out is refused unless text.set's
+                           delete lists it. A field takes the formatting
+                           around it
 
 Attributes: the ones {read} writes on these elements (style with the
 properties it shows, lang, dir, href and data-* such as data-level, the

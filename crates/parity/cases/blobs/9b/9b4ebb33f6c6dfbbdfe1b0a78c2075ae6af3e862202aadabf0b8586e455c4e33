@@ -1,0 +1,1 @@
+{"ops":[{"op":"text.set","at":"slide1/s12","html":"<p>Slide <i><opaque data-ref=\"slide1/s12/field:1\" data-kind=\"field\" data-text=\"3\"></opaque></i> of 9</p>"},{"op":"text.replace","at":"slide1/s12","select":"of 9","with":"of ten"}]}

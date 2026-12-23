@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::{U, q};
 use gostd::{bail, strings};
 use ooxml_tree::Node;
-use pptx_derive::{DML, is};
+use pptx_derive::{DML, child, is};
 use std::collections::HashMap;
 
 gostd::sentinel! {
@@ -62,7 +62,9 @@ pub(crate) struct Match {
 /// match (all unset), and the number of matches. The text replacing a
 /// match goes in the run where the match starts, keeping that run's
 /// formatting; runs a match spans into are merged into it, keeping what
-/// follows the match in the last one. Everything else keeps its bytes.
+/// follows the match in the last one. A line feed in with (or a carriage
+/// return and line feed) is a line break, a:br, which splits that run.
+/// Everything else keeps its bytes.
 ///
 /// It fails when find is empty, is not found, is found more than once
 /// without all or occurrence (which picks one match, counting from 1), or a match crosses a paragraph break, a line break, an
@@ -86,7 +88,7 @@ pub fn replace(
     let mut s = String::new();
     let mut segs: Vec<Seg> = Vec::new();
     let mut its: Vec<Vec<Item>> = Vec::with_capacity(paras.len());
-    let eqs = equations(body);
+    let eqs = placeholders(body);
     for (pi, &p) in paras.iter().enumerate() {
         let para = pi as i64;
         if pi > 0 {
@@ -267,7 +269,7 @@ pub(crate) fn locate(
         }
         if is(it.el, DML, "fld") {
             let typ = it.el.attr("type").unwrap_or_default();
-            bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates", q(&typ));
+            bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates; select only text beside it", q(&typ));
         }
         if m.para < 0 {
             (m.para, m.ks, m.os) = (sg.para, sg.item, a - sg.start);
@@ -280,28 +282,35 @@ pub(crate) fn locate(
 /// replacePara writes paragraph p with the matches ms, in document order,
 /// replaced.
 pub(crate) fn replace_para(out: &mut Vec<u8>, p: Node, its: &[Item], ms: &[Match], with: &str) {
-    let mut texts: Vec<String> = its
+    let texts: Vec<_> = its
         .iter()
         .map(|it| it.text.map(|t| t.text().into_owned()).unwrap_or_default())
         .collect();
-    let mut changed = vec![false; its.len()];
+    let with = with.replace("\r\n", "\n");
+    let mut changed = vec![None; its.len()]; // the lines of a run rewritten
     let mut removed = vec![false; its.len()];
     // The run a match starts in takes the text up to the next match that
     // starts in another run than this one ends in.
     for ms in ms.chunk_by(|m, next| m.ke == next.ks) {
         let run = ms[0].ks as usize;
+        let mut lines = Vec::new();
         let mut text = texts[run][..ms[0].os as usize].to_string();
         for (j, m) in ms.iter().enumerate() {
             let (ke, oe) = (m.ke as usize, m.oe as usize);
-            text += with;
+            for (i, line) in with.split('\n').enumerate() {
+                if i > 0 {
+                    lines.push(std::mem::take(&mut text));
+                }
+                text += line;
+            }
             text += match ms.get(j + 1) {
                 Some(next) => &texts[ke][oe..next.os as usize],
                 None => &texts[ke][oe..],
             };
             removed[m.ks as usize + 1..=ke].fill(true);
         }
-        texts[run] = text;
-        changed[run] = true;
+        lines.push(text);
+        changed[run] = Some(lines);
     }
     let idx: HashMap<Node, usize> = its.iter().enumerate().map(|(i, it)| (it.el, i)).collect();
     out.extend_from_slice(&p.start_tag());
@@ -309,11 +318,37 @@ pub(crate) fn replace_para(out: &mut Vec<u8>, p: Node, its: &[Item], ms: &[Match
         match idx.get(&c) {
             None => out.extend_from_slice(&c.raw()),
             Some(&i) if removed[i] => {}
-            Some(&i) if changed[i] => write_run_text(out, c, its[i].text, &texts[i]),
-            Some(_) => out.extend_from_slice(&c.bytes()),
+            Some(&i) => match &changed[i] {
+                Some(lines) => write_run_lines(out, c, its[i].text, lines),
+                None => out.extend_from_slice(&c.bytes()),
+            },
         }
     }
     out.extend_from_slice(&p.end_tag());
+}
+
+/// writeRunLines writes run r, whose a:t is t, once for each of lines, with
+/// that line as its text, and a line break with the run's a:rPr (a:br)
+/// between two lines. An empty line of several needs no run.
+fn write_run_lines(out: &mut Vec<u8>, r: Node, t: Option<Node>, lines: &[String]) {
+    for (i, s) in lines.iter().enumerate() {
+        if i > 0 {
+            write_break(out, r);
+        }
+        if !s.is_empty() || lines.len() == 1 {
+            write_run_text(out, r, t, s);
+        }
+    }
+}
+
+/// writeBreak writes a line break with the formatting of run r: its a:rPr,
+/// and the namespaces r declares, which that may use.
+fn write_break(out: &mut Vec<u8>, r: Node) {
+    let mut ns = r.attrs();
+    ns.retain(|a| a.name == "xmlns" || a.name.starts_with("xmlns:"));
+    let rpr = child(r, DML, "rPr").map(|n| n.raw().to_vec());
+    let name = r.name().strip_suffix('r').unwrap_or_default().to_string() + "br";
+    write_elem(out, &name, &ns, &rpr.unwrap_or_default());
 }
 
 /// writeRunText writes run r with the text of its a:t t replaced.

@@ -23,8 +23,8 @@
 "non-goal":{"items":466,"weight":73780,"object_weight":17206},
 "omitted-with-reason":{"items":10,"weight":428,"object_weight":428},
 "preserved-raw":{"items":231,"weight":95512,"object_weight":8161},
-"read-modelled":{"items":1414,"weight":1768947,"object_weight":1075145},
-"unknown":{"items":5092,"weight":959613,"object_weight":124636}
+"read-modelled":{"items":1415,"weight":1769238,"object_weight":1075436},
+"unknown":{"items":5091,"weight":959322,"object_weight":124345}
 },
 "write":{
 "non-goal":{"items":694,"weight":191608,"object_weight":44845},
@@ -35,8 +35,8 @@
 "overall":{
 "non-goal":{"items":466,"weight":72655,"object_weight":16081},
 "omitted-with-reason":{"items":9,"weight":6,"object_weight":6},
-"preserved-raw":{"items":1806,"weight":192884,"object_weight":105533},
-"read-modelled":{"items":717,"weight":604112,"object_weight":170252},
+"preserved-raw":{"items":1805,"weight":192593,"object_weight":105242},
+"read-modelled":{"items":718,"weight":604403,"object_weight":170543},
 "round-trip-law":{"items":698,"weight":1164923,"object_weight":904981},
 "unknown":{"items":3517,"weight":863700,"object_weight":28723}
 },
@@ -45,7 +45,7 @@
 "group":{"omitted-with-reason":{"items":1,"weight":1,"object_weight":1},"preserved-raw":{"items":62,"weight":542,"object_weight":542},"read-modelled":{"items":24,"weight":6458,"object_weight":6458},"round-trip-law":{"items":21,"weight":4848,"object_weight":4848},"unknown":{"items":79,"weight":737,"object_weight":737}},
 "other":{"non-goal":{"items":13,"weight":1288,"object_weight":1288},"preserved-raw":{"items":102,"weight":4196,"object_weight":4196},"read-modelled":{"items":24,"weight":11289,"object_weight":11289}},
 "picture":{"non-goal":{"items":16,"weight":167,"object_weight":167},"omitted-with-reason":{"items":2,"weight":0,"object_weight":0},"preserved-raw":{"items":46,"weight":1015,"object_weight":1015},"read-modelled":{"items":47,"weight":3509,"object_weight":3509},"round-trip-law":{"items":105,"weight":12066,"object_weight":12066},"unknown":{"items":133,"weight":1044,"object_weight":1044}},
-"shape":{"non-goal":{"items":8,"weight":4833,"object_weight":4833},"omitted-with-reason":{"items":3,"weight":5,"object_weight":5},"preserved-raw":{"items":1448,"weight":96136,"object_weight":96136},"read-modelled":{"items":107,"weight":128569,"object_weight":128569},"round-trip-law":{"items":198,"weight":837245,"object_weight":837245},"unknown":{"items":117,"weight":11754,"object_weight":11754}},
+"shape":{"non-goal":{"items":8,"weight":4833,"object_weight":4833},"omitted-with-reason":{"items":3,"weight":5,"object_weight":5},"preserved-raw":{"items":1447,"weight":95845,"object_weight":95845},"read-modelled":{"items":108,"weight":128860,"object_weight":128860},"round-trip-law":{"items":198,"weight":837245,"object_weight":837245},"unknown":{"items":117,"weight":11754,"object_weight":11754}},
 "shared":{"non-goal":{"items":402,"weight":51743,"object_weight":9042},"preserved-raw":{"items":43,"weight":90634,"object_weight":3348},"read-modelled":{"items":226,"weight":300696,"object_weight":17647},"round-trip-law":{"items":323,"weight":300170,"object_weight":45926},"unknown":{"items":2785,"weight":473755,"object_weight":13701}},
 "slide":{"non-goal":{"items":11,"weight":13873,"object_weight":0},"preserved-raw":{"items":22,"weight":65,"object_weight":0},"read-modelled":{"items":194,"weight":150811,"object_weight":0},"round-trip-law":{"items":3,"weight":5698,"object_weight":0},"unknown":{"items":317,"weight":374923,"object_weight":0}}
 },
@@ -223,7 +223,7 @@
 {"by":"model.picture","dim":"read","status":"read-modelled","items":3},
 {"by":"model.picture (derive.ReadPicFill, ReadPicLocks, SVGBlip: crop, fit, fillRect, locks, svg)","dim":"read","status":"read-modelled","items":28,"note":"the SVG extension ({96DAC541-...}, asvg:svgBlip) is shown as svg; other blip extensions are carried unshown. A tiled fill shows as fit tile, its parameters are not shown"},
 {"by":"model.text (HTML)","dim":"read","status":"read-modelled","items":54},
-{"by":"model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks)","dim":"read","status":"read-modelled","items":71,"note":"a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link"},
+{"by":"model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks)","dim":"read","status":"read-modelled","items":72,"note":"a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link"},
 {"by":"model.text (body properties)","dim":"read","status":"read-modelled","items":25},
 {"by":"model.levelProps (inherited text defaults)","dim":"read","status":"read-modelled","items":226},
 {"by":"derive.ParseColor and Scheme.Resolve","dim":"read","status":"read-modelled","items":317,"note":"every modifier is shown and applied (LibreOffice's arithmetic) for the displayed hex"},
@@ -1399,7 +1399,7 @@
 {"path":"p:sp/p:txBody/a:p/a:fld/@type","kind":"shape","read":"unknown","write":"preserved-raw","status":"preserved-raw","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":292,"object_count":292},
 {"path":"p:sp/p:txBody/a:p/a:fld/a:rPr","kind":"shape","read":"read-modelled","write":"preserved-raw","status":"read-modelled","read_by":"model.text (HTML)","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":292,"object_count":292},
 {"path":"p:sp/p:txBody/a:p/a:fld/a:rPr/@kumimoji","kind":"shape","read":"unknown","write":"preserved-raw","status":"preserved-raw","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":1,"object_count":1},
-{"path":"p:sp/p:txBody/a:p/a:fld/a:rPr/@lang","kind":"shape","read":"unknown","write":"preserved-raw","status":"preserved-raw","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":291,"object_count":291},
+{"path":"p:sp/p:txBody/a:p/a:fld/a:rPr/@lang","kind":"shape","read":"read-modelled","write":"preserved-raw","status":"read-modelled","read_by":"model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks)","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":291,"object_count":291},
 {"path":"p:sp/p:txBody/a:p/a:fld/a:rPr/@altLang","kind":"shape","read":"unknown","write":"preserved-raw","status":"preserved-raw","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":24,"object_count":24},
 {"path":"p:sp/p:txBody/a:p/a:fld/a:rPr/@sz","kind":"shape","read":"read-modelled","write":"preserved-raw","status":"read-modelled","read_by":"model.text (HTML)","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":44,"object_count":44},
 {"path":"p:sp/p:txBody/a:p/a:fld/a:rPr/@b","kind":"shape","read":"read-modelled","write":"preserved-raw","status":"read-modelled","read_by":"model.text (HTML)","write_by":"text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph)","count":1,"object_count":1},

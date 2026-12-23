@@ -62,8 +62,9 @@ pub struct PFmt {
     pub bu_clr: Fill,
 }
 
-/// Run is one text run (a:r or a:fld), or, when Br is set, a line break
-/// (a:br), or, when Eq is not 0, an equation (a14:m). Runs are kept
+/// Run is one text run (a:r), or, when Br is set, a line break (a:br), or,
+/// when Eq is not 0, an equation (a14:m), or, when Fld is not 0, a field
+/// (a:fld). Runs are kept
 /// canonical: adjacent runs that differ in nothing HTML shows but their
 /// language are merged when their language agrees, and empty ones that
 /// show nothing are dropped, because HTML cannot show their boundaries.
@@ -78,16 +79,48 @@ pub struct Run {
     /// <opaque data-ref="<at>/equation:<Eq>" data-kind="equation">; its
     /// Text and Fmt are empty.
     pub eq: i64,
-    /// Ref is the placeholder's data-ref as Parse read it, for an
-    /// equation sent back; SetAt resolves it to Eq against the body
-    /// written. "" otherwise.
+    /// Fld is, for a field (a slide number, a date), its 1-based number
+    /// among the fields of the text body, as Eq is for an equation. A field
+    /// shows as a placeholder, <opaque data-ref="<at>/field:<Fld>"
+    /// data-kind="field" data-text="<Text>">, inside its formatting: Text
+    /// is what the file stores for it, derived, and Fmt its own.
+    pub fld: i64,
+    /// Ref is the placeholder's data-ref as Parse read it, for an equation
+    /// or a field sent back; SetAt resolves it to Eq or Fld against the
+    /// body written. "" otherwise.
     pub ref_: String,
 }
 
 impl Run {
     /// eq reports whether the run is an equation placeholder.
     pub(crate) fn eq(&self) -> bool {
-        self.eq != 0 || !self.ref_.is_empty()
+        self.eq != 0 || !self.ref_.is_empty() && !is_field_ref(&self.ref_)
+    }
+
+    /// fld reports whether the run is a field placeholder.
+    pub(crate) fn fld(&self) -> bool {
+        self.fld != 0 || is_field_ref(&self.ref_)
+    }
+
+    /// held reports whether the run is a placeholder, of either kind.
+    pub(crate) fn held(&self) -> bool {
+        self.eq != 0 || self.fld != 0 || !self.ref_.is_empty()
+    }
+
+    /// mark returns which placeholder the run is; its n is 0 for one Parse
+    /// read and SetAt has not resolved.
+    pub(crate) fn mark(&self) -> Mark {
+        let field = self.fld();
+        Mark {
+            field,
+            n: if field { self.fld } else { self.eq },
+        }
+    }
+
+    /// resolve makes the placeholder run the one m names.
+    pub(crate) fn resolve(&mut self, m: Mark) {
+        (self.eq, self.fld) = if m.field { (0, m.n) } else { (m.n, 0) };
+        self.ref_.clear();
     }
 }
 
@@ -399,7 +432,7 @@ pub(crate) fn render_para(w: &mut String, p: &Para, tag: &str, hex: bool, at: &s
             ));
             continue;
         }
-        render_run(w, r, hex, lang);
+        render_run(w, r, hex, lang, at);
     }
     w.push_str(&format!("</{tag}>"));
 }
@@ -426,17 +459,29 @@ pub(crate) fn color_css(
 }
 
 /// renderRun writes a run; plang is the language its paragraph's tag
-/// shows, which the run does not repeat.
-pub(crate) fn render_run(w: &mut String, r: &Run, hex: bool, plang: &str) {
+/// shows, which the run does not repeat. A field's data-ref is under the
+/// address at; its data-text, a displayed value, is written with hex.
+pub(crate) fn render_run(w: &mut String, r: &Run, hex: bool, plang: &str, at: &str) {
     if r.br {
         w.push_str("<br/>");
         return;
     }
-    render_fmt(w, &r.text, &r.fmt, hex, plang);
+    if !r.fld() {
+        render_fmt(w, &xml_text(&r.text), &r.fmt, hex, plang);
+        return;
+    }
+    let mut placeholder = format!(
+        "<opaque data-ref=\"{}\" data-kind=\"field\"",
+        attr_esc(&eq_ref(at, r))
+    );
+    if hex {
+        placeholder += &format!(" data-text=\"{}\"", attr_esc(&r.text));
+    }
+    placeholder += "></opaque>";
+    render_fmt(w, &placeholder, &r.fmt, hex, plang);
 }
 
-/// render_fmt writes a text run's text with its formatting, as render_run
-/// does.
+/// render_fmt writes txt, a run's content as HTML, inside the formatting f.
 pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: &str) {
     let mut closes: Vec<&str> = Vec::new();
     let mut open = |tag: &str, end: &'static str| {
@@ -532,7 +577,6 @@ pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: 
     if f.lang != plang {
         attrs.push(format!("lang=\"{}\"", attr_esc(&f.lang)));
     }
-    let txt = xml_text(text);
     if !styles.is_empty() || !attrs.is_empty() {
         w.push_str("<span");
         if !styles.is_empty() {
@@ -543,27 +587,23 @@ pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: 
             w.push_str(a);
         }
         w.push('>');
-        w.push_str(&txt);
+        w.push_str(text);
         w.push_str("</span>");
     } else {
-        w.push_str(&txt);
+        w.push_str(text);
     }
     for c in closes.iter().rev() {
         w.push_str(c);
     }
 }
 
-/// eqRef is the data-ref of equation run r under the address at:
-/// at/equation:n, or equation:n when at is "". A run Parse read and SetAt
-/// has not resolved keeps the data-ref it was given.
+/// eqRef is the data-ref of placeholder run r under the address at:
+/// at/equation:n or at/field:n, without at/ when at is "". A run Parse read
+/// and SetAt has not resolved keeps the data-ref it was given.
 pub(crate) fn eq_ref(at: &str, r: &Run) -> String {
-    if r.eq == 0 {
-        return r.ref_.clone();
-    }
-    if at.is_empty() {
-        format!("equation:{}", r.eq)
-    } else {
-        format!("{at}/equation:{}", r.eq)
+    match r.mark() {
+        Mark { n: 0, .. } => r.ref_.clone(),
+        m => m.address(at),
     }
 }
 
@@ -582,13 +622,13 @@ pub(crate) fn font_css(tf: &str) -> String {
 pub(crate) fn canonical(runs: &[Run]) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::with_capacity(runs.len());
     for r in runs {
-        if !r.br && !r.eq() && r.fmt.bare() {
+        if !r.br && !r.held() && r.fmt.bare() {
             if r.text.is_empty() {
                 continue;
             }
             if let Some(l) = out.last_mut()
                 && !l.br
-                && !Run::eq(l)
+                && !l.held()
                 && l.fmt.bare()
                 && l.fmt.lang == r.fmt.lang
             {

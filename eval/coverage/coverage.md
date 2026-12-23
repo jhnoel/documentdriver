@@ -20,11 +20,11 @@ Corpus: PowerPoint-native decks of the corpus manifest: 1024 decks (7 missing, 2
 
 | status | items | % items | weight | % weight | object weight | % object weight |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| read-modelled | 1414 | 19.6% | 1768947 | 61.0% | 1075145 | 87.7% |
+| read-modelled | 1415 | 19.6% | 1769238 | 61.0% | 1075436 | 87.7% |
 | preserved-raw | 231 | 3.2% | 95512 | 3.3% | 8161 | 0.7% |
 | omitted-with-reason | 10 | 0.1% | 428 | 0.0% | 428 | 0.0% |
 | non-goal | 466 | 6.5% | 73780 | 2.5% | 17206 | 1.4% |
-| unknown | 5092 | 70.6% | 959613 | 33.1% | 124636 | 10.2% |
+| unknown | 5091 | 70.6% | 959322 | 33.1% | 124345 | 10.1% |
 
 ## Write status
 
@@ -42,8 +42,8 @@ Corpus: PowerPoint-native decks of the corpus manifest: 1024 decks (7 missing, 2
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | round-trip-law | 698 | 9.7% | 1164923 | 40.2% | 904981 | 73.8% |
 | write-codec | 0 | 0.0% | 0 | 0.0% | 0 | 0.0% |
-| read-modelled | 717 | 9.9% | 604112 | 20.8% | 170252 | 13.9% |
-| preserved-raw | 1806 | 25.0% | 192884 | 6.7% | 105533 | 8.6% |
+| read-modelled | 718 | 10.0% | 604403 | 20.9% | 170543 | 13.9% |
+| preserved-raw | 1805 | 25.0% | 192593 | 6.6% | 105242 | 8.6% |
 | omitted-with-reason | 9 | 0.1% | 6 | 0.0% | 6 | 0.0% |
 | non-goal | 466 | 6.5% | 72655 | 2.5% | 16081 | 1.3% |
 | unknown | 3517 | 48.8% | 863700 | 29.8% | 28723 | 2.3% |
@@ -133,7 +133,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 
 | kind | items | round-trip-law | write-codec | read-modelled | preserved-raw | omitted-with-reason | non-goal | unknown | weight | % weight settable | % weight shown or settable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| shape | 1881 | 198 | 0 | 107 | 1448 | 3 | 8 | 117 | 1078542 | 77.6% | 89.5% |
+| shape | 1881 | 198 | 0 | 108 | 1447 | 3 | 8 | 117 | 1078542 | 77.6% | 89.6% |
 | connector | 331 | 48 | 0 | 95 | 83 | 3 | 16 | 86 | 10210 | 48.0% | 75.2% |
 | group | 187 | 21 | 0 | 24 | 62 | 1 | 0 | 79 | 12586 | 38.5% | 89.8% |
 | picture | 349 | 105 | 0 | 47 | 46 | 2 | 16 | 133 | 17801 | 67.8% | 87.5% |
@@ -355,7 +355,7 @@ This is the prioritised gap list: occurrences inside shapes, connectors, groups,
 | model.picture | read | read-modelled | 3 |  |
 | model.picture (derive.ReadPicFill, ReadPicLocks, SVGBlip: crop, fit, fillRect, locks, svg) | read | read-modelled | 28 | the SVG extension ({96DAC541-...}, asvg:svgBlip) is shown as svg; other blip extensions are carried unshown. A tiled fill shows as fit tile, its parameters are not shown |
 | model.text (HTML) | read | read-modelled | 54 |  |
-| model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | read | read-modelled | 71 | a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link |
+| model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | read | read-modelled | 72 | a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link |
 | model.text (body properties) | read | read-modelled | 25 |  |
 | model.levelProps (inherited text defaults) | read | read-modelled | 226 |  |
 | derive.ParseColor and Scheme.Resolve | read | read-modelled | 317 | every modifier is shown and applied (LibreOffice's arithmetic) for the displayed hex |

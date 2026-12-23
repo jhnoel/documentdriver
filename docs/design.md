@@ -1539,7 +1539,10 @@ PowerPoint; each says what it rests on.
   (M2)), parsed strictly; anything else is an error naming the element,
   attribute or value, never dropped. Blocks are `<p>`, or `<ul>`/`<ol>`
   holding `<li>`; bare inline content is one paragraph (so `"Cache"`
-  works), and whitespace between blocks is ignored. Paragraphs take
+  works), and whitespace between blocks is ignored. A line feed in the
+  text is written as a space, as docx does, unless the body it replaces
+  holds line feeds itself (`spaced`): pandoc's code blocks do, and an
+  edit there must not join their lines. Paragraphs take
   `style="text-align:left|center|right|justify"`, `data-algn` (other
   `algn` values), `data-lvl` (1 to 9; levels are never nested lists),
   `data-bullet="none|picture"` on `<p>`, `data-char` on `<li>` in `<ul>`
@@ -1629,8 +1632,14 @@ PowerPoint; each says what it rests on.
   unformatted runs and the boundary between adjacent unformatted runs
   (the merged run takes the first run's `a:rPr`), whitespace and comments
   between runs, and whitespace between paragraphs of a changed body. A
-  new line break is a bare `a:br`. Editing a field's text makes it a
-  plain run, as typing over a field does.
+  new line break is a bare `a:br`.
+- A field (`a:fld`) is a placeholder, `field:n`, as in vsdx: its text is
+  PowerPoint's to write, and text that looks the same (`Page 3`) would
+  make it plain without a word. `Run.Fld` numbers it beside `Run.Eq`;
+  unlike an equation it has formatting, so it stands inside `<b>` or a
+  span and only its `a:rPr` is written when that changes. `data-text` is
+  left out of every comparison. In another branch with as many fields
+  each keeps its own; one with none shows the text.
 - New elements reuse the DrawingML prefix (transitional or strict) in
   scope at the `p:txBody`; with none, each new `a:p` declares `a`.
   Children go in schema order (the CT_TextParagraphProperties and
@@ -1659,10 +1668,13 @@ PowerPoint; each says what it rests on.
   equation as the body's own `a14:m` bytes, so a move (within or across
   paragraphs) keeps it exactly, and leaves out the ones deleted. A
   paragraph holding one is no longer "hidden content". Another branch
-  with byte-identical equations follows every edit; one without them
-  (PowerPoint's picture fallback) is written with the html's text
-  alone when the equations stay, in order, and a delete or reorder is
-  `ErrUnsupported`. The read-back check renumbers the wanted body's
+  with byte-identical equations follows every edit. PowerPoint's
+  fallback is a picture of the whole text (a picture fill, and one
+  transparent space as text; all five in the corpus): it is left alone
+  (`PictureFallback`), since text written there showed on top of the
+  picture, and the plan reports `stale-picture`. A branch without the
+  equations and no picture is written with the html's text alone. A
+  delete or reorder is `ErrUnsupported` with either. The read-back check renumbers the wanted body's
   equations where they stand. The content is not shown: LaTeX needs
   `internal/docx/math`, which pptx may not import (a move to a shared
   package is proposed).
@@ -1677,10 +1689,14 @@ PowerPoint; each says what it rests on.
   PowerPoint) or content in `mc:AlternateContent` are `ErrCrossing`.
 - The replacement goes in the run where the match starts, keeping its
   `a:rPr`; runs the match spans into are merged into it (removed, with
-  what follows the match in the last kept). Every other run, paragraph
+  what follows the match in the last kept). A line feed in the
+  replacement (`\r\n` counts as one) splits that run around an `a:br`
+  that carries the same `a:rPr`, so the line keeps its height; a line
+  feed the run already held stays as it is. Every other run, paragraph
   and byte keeps its bytes. Replacing a text with itself checks the
   matches and touches nothing. Every branch must hold the same number of
-  matches.
+  matches, but a picture fallback, which holds no text to match, is left
+  alone and reported (`stale-picture`), as `text.set` does.
 
 ### Wiring
 
