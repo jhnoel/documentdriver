@@ -1,6 +1,7 @@
 use crate::*;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
@@ -76,6 +77,11 @@ pub(crate) fn wrap<T>(
 #[derive(Clone)]
 pub(crate) struct Settler {
     pub(crate) h: Rc<ooxml_edit::Handle>,
+    pub(crate) scope: Node,
+    /// unedited are the branches of mc:AlternateContent settled in scope
+    /// that no operation changes (docx_model::unedited_branches), found when
+    /// first asked for: before the first change.
+    unedited: OnceCell<HashSet<Node>>,
     pub(crate) accept: bool,
     pub(crate) sel: Option<Rc<dyn Fn(Node) -> bool>>,
     /// among is Options.among.
@@ -108,10 +114,12 @@ pub(crate) struct Settler {
 }
 
 impl Settler {
-    /// new returns a settler of o's revisions through h.
-    pub(crate) fn new(h: &Rc<ooxml_edit::Handle>, o: &Options) -> Settler {
+    /// new returns a settler of o's revisions under scope through h.
+    pub(crate) fn new(h: &Rc<ooxml_edit::Handle>, scope: Node, o: &Options) -> Settler {
         Settler {
             h: h.clone(),
+            scope,
+            unedited: OnceCell::new(),
             accept: o.accept,
             sel: o.select.clone(),
             among: o.among.clone(),
@@ -131,7 +139,18 @@ impl Settler {
 
     /// picked reports whether this settler selects node n.
     pub(crate) fn picked(&self, n: Node) -> bool {
-        self.sel.as_ref().is_none_or(|sel| sel(n))
+        self.sel.as_ref().is_none_or(|sel| sel(n)) && !self.left(n)
+    }
+
+    /// left reports whether n lies in a branch no operation changes.
+    fn left(&self, n: Node) -> bool {
+        let branches = self
+            .unedited
+            .get_or_init(|| docx_model::unedited_branches(&self.regions(self.scope)));
+        !branches.is_empty()
+            && std::iter::successors(Some(n), |a| a.parent())
+                .take_while(|&a| a != self.scope)
+                .any(|a| branches.contains(&a))
     }
 
     /// regions are the subtrees of scope a pass visits, in document order:
@@ -207,7 +226,7 @@ pub fn settle(
     let Some(scope) = scope.into() else {
         return Ok(0);
     };
-    let mut s = Settler::new(h, o);
+    let mut s = Settler::new(h, scope, o);
     s.rows(scope)?;
     s.content(scope)?;
     s.emptied_math()?;
@@ -727,6 +746,7 @@ impl Settler {
                 && (self.sel.is_none()
                     || docx_model::attr(n, "id")
                         .is_some_and(|id| self.moves.contains::<str>(id.as_ref())))
+                && !self.left(n)
         });
         markers.into_iter().try_for_each(|m| self.remove(m))
     }

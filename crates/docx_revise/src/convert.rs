@@ -63,7 +63,15 @@ pub fn convert(
     let Some(scope) = scope.into() else {
         return Ok(done);
     };
-    let picked = |n: Node| o.select.as_ref().is_none_or(|sel| sel(n));
+    let mut s = Settler::new(
+        h,
+        scope,
+        &Options {
+            accept: true,
+            select: o.select.clone(),
+            ..Options::default()
+        },
+    );
     let in_scope = |e: &ConvEntry| {
         let Some(paragraphs) = &o.paragraphs else {
             return true;
@@ -78,10 +86,12 @@ pub fn convert(
     };
     let mut entries: Vec<ConvEntry> = Vec::new();
     let mut add = |e: ConvEntry| {
-        if picked(e.node) && in_scope(&e) {
+        if s.picked(e.node) && in_scope(&e) {
             entries.push(e);
         }
     };
+    // Stored copies are converted too, but for the unedited.
+    let boxes = docx_model::TextBoxes::default();
     for p in every_paragraph(scope) {
         let entry = |node| ConvEntry {
             node,
@@ -91,7 +101,7 @@ pub fn convert(
             content: false,
             ins: false,
         };
-        for w in content_wrappers(p) {
+        for w in content_wrappers(p, &boxes) {
             add(ConvEntry {
                 content: true,
                 ins: docx_model::is_rev_ins(w),
@@ -110,8 +120,11 @@ pub fn convert(
                 ..entry(m)
             });
         }
-        for r in own(p, &mut is_record) {
+        for r in own(p, &boxes, &mut is_record) {
             add(entry(r));
+        }
+        if let Some(m) = numbering_mark(p) {
+            add(entry(m));
         }
     }
     for row in docx_model::descendants(scope, &mut |n| docx_model::is_w(n, "tr")) {
@@ -137,13 +150,6 @@ pub fn convert(
         })
         .collect();
     let gaps = replacement_gaps(&entries, &doubly_new);
-    let mut s = Settler::new(
-        h,
-        &Options {
-            accept: true,
-            ..Options::default()
-        },
-    );
     let note =
         |n: Node, done: &mut Converted| done.ids.extend(docx_model::attr(n, "id").map(Into::into));
     let note_move = |n: Node, s: &mut Settler| {
@@ -201,7 +207,7 @@ pub fn convert(
         // One scan: accepting a record removes it with its snapshot,
         // which never brings another into view.
         let records = docx_model::descendants(scope, &mut |n| {
-            (settled_snapshot(n).is_some() || is_cell_mark(n)) && picked(n)
+            (settled_snapshot(n).is_some() || is_cell_mark(n)) && s.picked(n)
         });
         for r in records {
             if root_of(r).is_none() {

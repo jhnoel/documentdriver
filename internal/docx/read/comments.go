@@ -71,7 +71,12 @@ func rootChildren(x *model.XML, local string) []*tree.Node {
 // commentRecords returns one record per stored comment in x.
 func commentRecords(x *model.XML) []commentRecord {
 	var out []commentRecord
-	for _, n := range rootChildren(x, "comment") {
+	comments := rootChildren(x, "comment")
+	if len(comments) == 0 {
+		return nil
+	}
+	boxes := model.FindTextBoxes(x.Root()) // a text box stored twice counts once
+	for _, n := range comments {
 		r := commentRecord{
 			id:     model.AttrOr(n, "id"),
 			author: model.AttrOr(n, "author"),
@@ -82,6 +87,9 @@ func commentRecords(x *model.XML) []commentRecord {
 		n.Walk(func(d *tree.Node) bool {
 			if d == n {
 				return true
+			}
+			if boxes.IsCopy(d) {
+				return false
 			}
 			if para == nil && model.IsLocal(d, "p") {
 				para = d

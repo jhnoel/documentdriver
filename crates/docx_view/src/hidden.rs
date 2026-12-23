@@ -164,14 +164,14 @@ impl Visibility {
     /// in the view, and what it renders there. For a main-document paragraph
     /// of a settled view, the settled copy decides (ForDocument). Otherwise p
     /// is not shown when it lies, at any depth, inside a cell hiddenCells
-    /// leaves out of its table or in a stored copy of a text box (Copy), or, outside markup, when its block list joins
+    /// leaves out of its table or in a branch read leaves out (LeftOut), or, outside markup, when its block list joins
     /// it into the next paragraph or drops it (blockStep); a shown paragraph
     /// renders as its group, the paragraphs joined into it and itself.
     pub fn rendered(&self, p: Node) -> Option<Rendering> {
         if self.in_main(p) {
             return self.kept.get(&p).cloned();
         }
-        if self.copy(p) {
+        if self.left_out(p) {
             return None;
         }
         for n in std::iter::successors(p.parent(), |n| n.parent()) {
@@ -248,6 +248,27 @@ impl Visibility {
                 if shown.is_some_and(|b| b != c) {
                     return true;
                 }
+            }
+            c = n;
+        }
+        false
+    }
+
+    /// LeftOut reports whether paragraph p is in a branch of an
+    /// mc:AlternateContent read leaves out: a stored copy of a text box
+    /// (Copy), or, outside a run, a branch other than the effective one.
+    pub fn left_out(&self, p: Node) -> bool {
+        if self.copy(p) {
+            return true;
+        }
+        let branches = self.branches.borrow();
+        let mut c = p;
+        while let Some(n) = c.parent() {
+            if docx_model::is_local(n, "AlternateContent")
+                && branches[&n].is_none()
+                && docx_model::alternate_content_branch(n) != Some(c)
+            {
+                return true;
             }
             c = n;
         }

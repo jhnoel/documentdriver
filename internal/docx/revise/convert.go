@@ -51,7 +51,8 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 	if scope == nil {
 		return done, nil
 	}
-	picked := func(n *tree.Node) bool { return o.Select == nil || o.Select(n) }
+	s := &settler{h: h, unedited: unedited{scope: scope}, accept: true, sel: o.Select, moves: map[string]bool{}}
+	picked := s.picked
 	inScope := func(e convEntry) bool {
 		switch {
 		case o.Paragraphs == nil:
@@ -73,8 +74,9 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 			entries = append(entries, e)
 		}
 	}
+	boxes := &model.TextBoxes{} // stored copies are converted too, but for the unedited
 	for _, p := range everyParagraph(scope) {
-		for _, w := range Own(p, func(n *tree.Node) bool {
+		for _, w := range Own(p, boxes, func(n *tree.Node) bool {
 			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p)
 		}) {
 			add(convEntry{node: w, para: p, content: true, ins: model.IsRevIns(w)})
@@ -84,8 +86,11 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 				add(convEntry{node: m, para: p, mark: true})
 			}
 		}
-		for _, r := range Own(p, isRecord) {
+		for _, r := range Own(p, boxes, isRecord) {
 			add(convEntry{node: r, para: p})
+		}
+		if m := NumberingMark(p); m != nil {
+			add(convEntry{node: m, para: p})
 		}
 	}
 	for _, row := range model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "tr") }) {
@@ -122,7 +127,6 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 			moves[model.AttrOr(n, "id")] = true
 		}
 	}
-	s := &settler{h: h, accept: true, moves: map[string]bool{}}
 	for _, e := range entries {
 		if !e.content || !e.ins {
 			continue

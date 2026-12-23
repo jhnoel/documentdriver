@@ -67,7 +67,7 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 		loc := func(a, b int) string {
 			return "p" + strconv.Itoa(p.Index) + ":" + strconv.Itoa(a) + "-" + strconv.Itoa(b)
 		}
-		wrappers := revise.Own(p.Node, func(n *tree.Node) bool {
+		wrappers := revise.Own(p.Node, boxes, func(n *tree.Node) bool {
 			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p.Node)
 		})
 		for _, w := range wrappers {
@@ -105,13 +105,16 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 			n := utf8.RuneCountInString(model.AllText(segs))
 			out = append(out, entryFor(m, p.Node, kind, p.Index, loc(n, n), ""))
 		}
-		props := revise.Own(p.Node, func(n *tree.Node) bool {
+		props := revise.Own(p.Node, boxes, func(n *tree.Node) bool {
 			k, ok := revisionKind(n)
 			return ok && strings.HasSuffix(k, "Change") && k != "tblPrExChange"
 		})
 		for _, n := range props {
 			kind, _ := revisionKind(n)
 			out = append(out, entryFor(n, p.Node, kind, p.Index, loc(0, 0), ""))
+		}
+		if m := revise.NumberingMark(p.Node); m != nil {
+			out = append(out, entryFor(m, p.Node, m.Local(), p.Index, "numbering", ""))
 		}
 	}
 	rows := revise.Shown(container, boxes, func(n *tree.Node) bool { return model.IsW(n, "tr") })

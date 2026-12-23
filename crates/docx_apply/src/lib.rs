@@ -87,6 +87,10 @@ mod laws_text_test;
 #[cfg(test)]
 mod made_content_test;
 #[cfg(test)]
+mod numbering_revision_test;
+#[cfg(test)]
+mod other_forms_test;
+#[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod section_header_test;

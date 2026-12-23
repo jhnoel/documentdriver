@@ -2099,7 +2099,9 @@ from the same table.
   and shows `""`; an `author` selection takes it with that author's
   changes in the table. A change inside a text box (§7) has the address
   of its paragraph there in `paragraph`. Accepting a `cellMerge` gives the cell the merge
-  it records, rejecting it the one before. The tool
+  it records, rejecting it the one before. Numbering a paragraph was given
+  is an `ins` with the `locator` `numbering`: accepting it, or converting
+  it, keeps the numbering, rejecting it removes it. The tool
   writes revision ids unique across the package, as Word does; when an
   input gives one id to several revisions, `revision:n` names none of
   them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`
@@ -2722,7 +2724,13 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   `read` shows the first; an edit is written to both, and the second has
   no address (`not_found`). When the two read differently, `read` notes it
   and an edit changes only the one shown and gives the hazard
-  `text-box-copy`.
+  `text-box-copy`. The words of a text box in a comment are in the
+  comment's `text`, with a note; no operation changes them.
+- **Other stored forms** (docx). Paragraphs, or part of one, can be stored
+  in several forms for different programs (`mc:AlternateContent`).
+  `read` shows the one for older programs and notes each other form that
+  holds text; no operation changes that one, and its paragraphs have no
+  address (`not_found`).
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or

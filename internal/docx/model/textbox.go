@@ -26,6 +26,7 @@ type TextBox struct {
 type BoxCopy struct {
 	Host         *tree.Node
 	Shown, Other []*tree.Node
+	branch       *tree.Node // Other's
 }
 
 // TextBoxes are the text boxes under one element.
@@ -36,8 +37,18 @@ type TextBoxes struct {
 	// Copies pairs shown boxes with their stored copies, in document
 	// order, those inside a shown box included.
 	Copies []BoxCopy
-	// hidden are the branches holding stored copies.
+	// Left are the branches with content that read leaves out of an
+	// mc:AlternateContent outside a run, where its effective branch is
+	// content of the story (AlternateContentBranch).
+	Left []LeftBranch
+	// hidden are the branches holding stored copies, and those of Left.
 	hidden map[*tree.Node]bool
+}
+
+// LeftBranch is a branch read leaves out and the paragraph around it (nil
+// for one between paragraphs).
+type LeftBranch struct {
+	Branch, Host *tree.Node
 }
 
 // FindTextBoxes returns the text boxes under root, in one walk. The
@@ -65,6 +76,17 @@ func (b *TextBoxes) collect(n, host *tree.Node, inRun bool) {
 			b.collect(c, nil, false)
 		case inRun && IsLocal(c, "AlternateContent"):
 			b.alternate(c, host)
+		case IsLocal(c, "AlternateContent"):
+			shown := AlternateContentBranch(c)
+			for br := range c.ChildrenSeq() {
+				switch {
+				case br == shown:
+					b.collect(br, host, false)
+				case isBranch(br) && holds(br, "p", "r"):
+					b.Left = append(b.Left, LeftBranch{Branch: br, Host: host})
+					b.hide(br)
+				}
+			}
 		default:
 			b.collect(c, host, inRun)
 		}
@@ -101,19 +123,24 @@ func (b *TextBoxes) alternate(ac, host *tree.Node) {
 		if len(other) == 0 {
 			continue
 		}
-		if b.hidden == nil {
-			b.hidden = map[*tree.Node]bool{}
-		}
-		b.hidden[br] = true
+		b.hide(br)
 		if b.Copies[at].Shown == nil {
-			b.Copies[at] = BoxCopy{Host: host, Shown: shown, Other: other}
+			b.Copies[at] = BoxCopy{Host: host, Shown: shown, Other: other, branch: br}
 		} else {
-			b.Copies = append(b.Copies, BoxCopy{Host: host, Shown: shown, Other: other})
+			b.Copies = append(b.Copies, BoxCopy{Host: host, Shown: shown, Other: other, branch: br})
 		}
 	}
 	if at >= 0 && b.Copies[at].Shown == nil { // no other branch holds a copy
 		b.Copies = append(b.Copies[:at], b.Copies[at+1:]...)
 	}
+}
+
+// hide records br as a branch read does not show.
+func (b *TextBoxes) hide(br *tree.Node) {
+	if b.hidden == nil {
+		b.hidden = map[*tree.Node]bool{}
+	}
+	b.hidden[br] = true
 }
 
 // isBranch reports whether n is a branch of an mc:AlternateContent.
@@ -134,9 +161,25 @@ func outerBoxes(n *tree.Node) []*tree.Node {
 	return out
 }
 
-// IsCopy reports whether n is a branch of an mc:AlternateContent whose
-// text boxes are stored copies of those read shows.
+// IsCopy reports whether n is a branch of an mc:AlternateContent that
+// read does not show: its text boxes are stored copies of those read
+// shows, or it is one of Left.
 func (b *TextBoxes) IsCopy(n *tree.Node) bool { return b.hidden[n] }
+
+// Unedited returns the branches no operation changes: Left, and those
+// whose stored copies read differently from the boxes shown.
+func (b *TextBoxes) Unedited() map[*tree.Node]bool {
+	out := map[*tree.Node]bool{}
+	for _, l := range b.Left {
+		out[l.Branch] = true
+	}
+	for _, c := range b.Copies {
+		if !c.Same() {
+			out[c.branch] = true
+		}
+	}
+	return out
+}
 
 // ByHost maps each paragraph to the text boxes it holds, in order.
 func (b *TextBoxes) ByHost() map[*tree.Node][]*tree.Node {
@@ -160,8 +203,8 @@ func (b *TextBoxes) Paragraphs() []Paragraph {
 }
 
 // ShownParagraphs returns every w:p of the part in document order, nested
-// ones included, but for those of the stored copies of text boxes
-// (TextBoxes), which have no address.
+// ones included, but for those of the branches read does not show
+// (IsCopy).
 func (x *XML) ShownParagraphs() []*tree.Node {
 	r := x.Root()
 	if r == nil {
@@ -203,18 +246,19 @@ func ShownBoxBranch(ac *tree.Node) *tree.Node {
 		return nil
 	}
 	for br := range ac.ChildrenSeq() {
-		if isBranch(br) && holdsBox(br) {
+		if isBranch(br) && holds(br, "txbxContent") {
 			return br
 		}
 	}
 	return nil
 }
 
-// holdsBox reports whether a w:txbxContent lies under n.
-func holdsBox(n *tree.Node) bool {
+// holds reports whether an element of the w namespace named one of locals
+// lies under n.
+func holds(n *tree.Node, locals ...string) bool {
 	found := false
 	n.Walk(func(c *tree.Node) bool {
-		found = found || IsW(c, "txbxContent")
+		found = found || slices.ContainsFunc(locals, func(l string) bool { return IsW(c, l) })
 		return !found
 	})
 	return found

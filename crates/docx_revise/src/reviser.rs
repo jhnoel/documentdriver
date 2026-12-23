@@ -416,7 +416,7 @@ impl Reviser {
             };
             if docx_model::is_local(own, "ins") {
                 // The one mark alone: no walk over the story around it.
-                Settler::new(h, &o).resolve_mark(p, own)?;
+                Settler::new(h, p, &o).resolve_mark(p, own)?;
             } else {
                 settle(h, p.parent(), &o)?;
             }
@@ -445,7 +445,7 @@ impl Reviser {
             && docx_model::is_w(m, "ins")
             && docx_model::attr_or(m, "author") == self.author
         {
-            Settler::new(h, &Options::default()).resolve_row(tr, m)?;
+            Settler::new(h, tr, &Options::default()).resolve_row(tr, m)?;
             return Ok(None);
         }
         let trpr = self.container(h, tr, "trPr")?;

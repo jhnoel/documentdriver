@@ -11,9 +11,11 @@ pub(crate) fn is_property_record(n: Node) -> bool {
 /// Revisions lists the revisions under scope in the order docxdriver's
 /// listing gives them (revisions.rs collect_revisions_in): per paragraph
 /// (Paragraphs) its content wrappers, its paragraph-mark insertion and
-/// deletion, and the property records inside it; then the table rows'
+/// deletion, the property records inside it, and the mark of its inserted
+/// numbering; then the table rows'
 /// insertions and deletions; then the changes docxdriver leaves out
-/// (StructureRevisions). The stored copies of text boxes are left out.
+/// (StructureRevisions). The branches read does not show
+/// (TextBoxes.is_copy) are left out.
 pub fn revisions(scope: impl Into<Option<Node>>) -> Vec<Node> {
     let mut out = Vec::new();
     let Some(scope) = scope.into() else {
@@ -21,10 +23,11 @@ pub fn revisions(scope: impl Into<Option<Node>>) -> Vec<Node> {
     };
     let boxes = docx_model::find_text_boxes(scope);
     for p in paragraphs(scope, &boxes) {
-        out.extend(content_wrappers(p.node));
+        out.extend(content_wrappers(p.node, &boxes));
         out.extend(docx_model::paragraph_mark_ins(p.node));
         out.extend(docx_model::paragraph_mark_del(p.node));
-        out.extend(own(p.node, &mut is_property_record));
+        out.extend(own(p.node, &boxes, &mut is_property_record));
+        out.extend(numbering_mark(p.node));
     }
     for row in shown(scope, &boxes, &mut |n| docx_model::is_w(n, "tr")) {
         out.extend(docx_model::row_revisions(row));
@@ -65,12 +68,21 @@ pub fn paragraphs(scope: Node, boxes: &TextBoxes) -> Vec<Paragraph> {
     out
 }
 
+/// NumberingMark returns the w:ins of paragraph p's w:numPr, which records
+/// that its numbering was inserted, or None.
+pub fn numbering_mark(p: Node) -> Option<Node> {
+    ["pPr", "numPr", "ins"]
+        .into_iter()
+        .try_fold(p, docx_model::child_w)
+}
+
 /// Own returns the descendants of paragraph p that keep picks, those
 /// inside a text box left out: they belong to its paragraphs and tables.
-pub fn own(p: Node, keep: &mut dyn FnMut(Node) -> bool) -> Vec<Node> {
+/// So are those of the branches read does not show (boxes).
+pub fn own(p: Node, boxes: &TextBoxes, keep: &mut dyn FnMut(Node) -> bool) -> Vec<Node> {
     let mut out = Vec::new();
     p.walk(&mut |n| {
-        if docx_model::is_w(n, "txbxContent") {
+        if docx_model::is_w(n, "txbxContent") || boxes.is_copy(n) {
             return false;
         }
         if n != p && keep(n) {
@@ -82,7 +94,7 @@ pub fn own(p: Node, keep: &mut dyn FnMut(Node) -> bool) -> Vec<Node> {
 }
 
 /// Shown returns the descendants of scope that keep picks, but for those
-/// in the stored copies of its text boxes.
+/// in the branches read does not show.
 pub fn shown(scope: Node, boxes: &TextBoxes, keep: &mut dyn FnMut(Node) -> bool) -> Vec<Node> {
     let mut out = Vec::new();
     scope.walk(&mut |n| {
@@ -144,8 +156,8 @@ pub fn structure_revisions(scope: Node, boxes: &TextBoxes) -> Vec<Node> {
 /// content_wrappers returns the content wrappers (w:ins, w:del, w:moveTo,
 /// w:moveFrom) of paragraph p, its mark's revisions and its text boxes left
 /// out, in document order.
-pub(crate) fn content_wrappers(p: Node) -> Vec<Node> {
-    own(p, &mut |n| {
+pub(crate) fn content_wrappers(p: Node, boxes: &TextBoxes) -> Vec<Node> {
+    own(p, boxes, &mut |n| {
         (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n)) && !docx_model::inside_p_pr(n, p)
     })
 }
