@@ -12,13 +12,18 @@ one surface. It is told that the surface is installed, and nothing about it.
 ```sh
 go build -o bin/agentbench ./eval/cmd/agentbench
 python3 eval/surfaces/trials.py <out> -bench bin/agentbench -program bin/documentdriver \
-    -surfaces <dir> -arms cli-before,cli-after -model sonnet -reps 3 [-tasks a,b | -tasks held-out]
+    -surfaces <dir> -arms cli-before,cli-after -model sonnet -reps 3 [-tasks a,b,held-out]
 ```
 
 It prints the number of trials; `-start` starts them, which costs money.
+`-limit` starts no more trials once so many dollars are spent (those running
+then still end), and `-first` takes only the start of the shuffled order.
 `<dir>/<arm>` holds a surface, and an arm's name starts with its kind:
 `cli*/bin/documentdriver`, `py*/site/` (the installed package) or
 `js*/node_modules/`.
+
+`python3 eval/surfaces/report.py <out>` prints the tables: pass rate, cost,
+tokens, turns and errors by kind for each arm, with intervals.
 
 ## The pilot
 
