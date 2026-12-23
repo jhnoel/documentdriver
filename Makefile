@@ -1,7 +1,7 @@
 # The program is Rust (crates/). The Go program (cmd/, internal/) is
 # deprecated and frozen; docs/switch.md says how to build and test it. The
 # tool that packs a release and the evaluation harness are Go too.
-.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
+.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus freeze go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Go builds use no cgo.
 export CGO_ENABLED := 0
@@ -77,6 +77,11 @@ go-fmt:
 # Standard library only: go.mod must not require any module.
 norequire:
 	@if grep -Eq '^[[:space:]]*require([[:space:](]|$$)' go.mod; then echo "go.mod has a require line; the module is stdlib only"; exit 1; fi
+
+# freeze records the staged cmd/ and internal/ as the state the Go program is
+# frozen in. docs/switch.md says when that may move.
+freeze:
+	for d in cmd internal; do t="$$(git write-tree --prefix=$$d/)" && echo "$$d $$t" || exit 1; done > tools/frozen-go.txt
 
 # recipes syntax-checks the shell of these targets: make -n prints each
 # recipe after make's own $ expansion, and bash -n parses it without

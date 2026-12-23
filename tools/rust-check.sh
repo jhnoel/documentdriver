@@ -73,15 +73,16 @@ step_fuzz() {
     "$target/release/fuzz" --seed "$seed" --count "$((count / 2))" --program "$target/release/documentdriver"
 }
 
-# The Go program is deprecated: the names, modes and contents of its files
-# in the index have the hash below, or the files are gone.
-frozen=7e4e3a31930ef64456d053d36439e4eb78ddfb377361d7e9bd69cd51bc695f3d
+# The Go program is deprecated: the git trees of cmd/ and internal/ in the
+# index are those tools/frozen-go.txt holds (make freeze writes it), or are
+# gone.
 step_frozen() {
-  local files now
-  files="$(git ls-files -s -- cmd internal ":!cmd/DEPRECATED.md" ":!internal/DEPRECATED.md")" || return 1
-  [ -n "$files" ] || return 0
-  now="$(shasum -a 256 <<<"$files" | cut -d' ' -f1)"
-  [ "$now" = "$frozen" ] || { echo "cmd/ or internal/ changed (now $now). The Go program is deprecated and stays as it is (docs/switch.md); change crates/."; return 1; }
+  local dir want now
+  while read -r dir want; do
+    [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || continue
+    now="$(git write-tree --prefix="$dir/")" || return 1
+    [ "$now" = "$want" ] || { echo "$dir/ changed: its tree is $now, not $want (tools/frozen-go.txt). The Go program is deprecated and stays as it is (docs/switch.md); change crates/."; return 1; }
+  done < tools/frozen-go.txt
 }
 
 step_sdkgen() { cargo run --locked -p sdkgen -- --check; }

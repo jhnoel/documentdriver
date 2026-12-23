@@ -2,12 +2,16 @@
 
 The program is the Rust one (`crates/`): it alone is built, tested, released
 and changed. The Go program it was ported from (`cmd/`, `internal/`) is
-deprecated and frozen at commit `b317c589`, the last one that changed
-it. It gets no fixes and no features, and nothing compares the two any more.
+deprecated and frozen. `tools/frozen-go.txt` holds the state it is frozen
+in, as the git trees of both directories. It gets no fixes and no features,
+and nothing compares the two any more.
 
 - A change of behaviour goes into `crates/` only.
 - `tools/rust-check.sh frozen`, in `make ci` and the pre-commit hook, fails
-  when a file of the Go program changes. Removing both trees passes.
+  when a file of the Go program changes. Removing the trees passes.
+- Only a merge of work that was finished in both programs before the freeze
+  moves it: `git add` the merged trees, run `make freeze` and commit
+  `tools/frozen-go.txt` with the merge.
 - The expected results of the recorded cases are the Rust program's own
   (`crates/parity/README.md`).
 
@@ -63,9 +67,13 @@ edited by hand until there is a generator for them.
 
 ## The Go program itself
 
-To build, test or compare with it, check out the commit it was frozen at,
-whose Makefile has its targets (`make go-check`, `make go-corpus`):
+To build, test or compare with it, check out the commit that froze it. Its
+make targets (`make go-check`, `make go-corpus`) are in the Makefile of
+`b317c589`, the last commit before the gate was Rust only:
 
 ```sh
-git worktree add ../documentdriver-go b317c589
+git worktree add ../documentdriver-go "$(git log -1 --format=%h -- tools/frozen-go.txt)"
+cd ../documentdriver-go
+git restore --source=b317c589 -- Makefile .golangci.yml eval/coverage
+make tools go-check
 ```
