@@ -4,9 +4,8 @@ use gostd::errors::path_error;
 use std::io::{Read, Write};
 use std::rc::Rc;
 
-/// kinds are the --kind values of the draft contract; A1 implements only
-/// workbook and refuses the others as not yet supported (A2).
-pub(crate) const KINDS: &[&str] = &["workbook", "names", "tables", "styles", "comments"];
+/// kinds are the --kind values.
+pub(crate) const KINDS: &[&str] = &["workbook", "comments"];
 
 /// readCommand is the grammar and help of xlsx read.
 pub(crate) fn read_command() -> cli::Command {
@@ -51,12 +50,15 @@ pub(crate) fn read_command() -> cli::Command {
                 &[],
                 "at most n cells, cut at a whole row (default 10000; 0 is no limit)",
             ),
-            flag(
-                "kind",
-                "kind",
-                KINDS,
-                "what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)",
-            ),
+            cli::Flag {
+                hint: "without --kind, read lists the workbook's sheets, names and tables; --detail styles shows the formats of cells".into(),
+                ..flag(
+                    "kind",
+                    "kind",
+                    KINDS,
+                    "what to list (default workbook, with its names and tables; comments: every cell comment, with --sheet one sheet's)",
+                )
+            },
             flag(
                 "detail",
                 "detail",
@@ -144,10 +146,7 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 ///     passed to internal/xlsx/read.
 ///   - --limit: absent is read.DefaultLimit; a decimal integer >= 0
 ///     (0 is no limit); anything else is usage, path --limit.
-///   - --kind is checked first. Other than workbook: invalid_operation
-///     "not yet supported" (path --kind), listing the kinds A1 has
-///     (workbook), whatever else is given. --kind workbook with --sheet or
-///     --range: usage, path --kind.
+///   - --kind workbook with --sheet or --range: usage, path --kind.
 ///   - --detail styles without --sheet or --range: usage, path --detail.
 ///   - --group without --view formulas: usage, path --group. --view or
 ///     --limit without --sheet or --range: usage, path --view or --limit
@@ -159,19 +158,8 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 ///   - The result is encoded with cli.Marshal and printed with
 ///     cli.WriteJSON (honouring --pretty); a write error is cli.CodeIO.
 pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    // --kind is checked first: a kind other than workbook is
-    // invalid_operation whatever else is given.
     if p.has("kind") && p.get("kind") == "comments" {
         return run_read_comments(p, stdout);
-    }
-    if p.has("kind") && p.get("kind") != "workbook" {
-        let msg = format!(
-            "not yet supported: --kind {} (workbook and comments are)",
-            p.get("kind")
-        );
-        return Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--kind", msg)
-            .with_hint("without --kind, read lists the workbook's sheets, names and tables")
-            .into());
     }
     let cells = p.has("sheet") || p.has("range");
     if p.has("kind") && cells {

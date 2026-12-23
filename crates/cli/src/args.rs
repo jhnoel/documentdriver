@@ -12,6 +12,9 @@ pub struct Flag {
     pub value: String,
     /// The allowed values, when they are enumerated (else empty).
     pub enum_: Vec<String>,
+    /// The hint for a value that is none of them; "" is where the command's
+    /// help is.
+    pub hint: String,
     /// One line for the help text.
     pub help: String,
     /// A hidden flag is not listed.
@@ -198,11 +201,13 @@ impl Command {
                 return bad(format!("--{name} needs a value ({})", f.value));
             };
             if !f.enum_.is_empty() && !f.enum_.contains(&val) {
-                return bad(format!(
-                    "--{name} is {}, not {}",
-                    f.enum_.join(" or "),
-                    q(&val)
-                ));
+                let known = f.enum_.join(" or ");
+                let message = format!("--{name} is {known}, not {}", q(&val));
+                let err = self.usage_err(tool, &format!("--{name}"), message);
+                return Err(match f.hint.as_str() {
+                    "" => err,
+                    hint => err.with_hint(hint),
+                });
             }
             p.values.insert(f.name, val);
         }

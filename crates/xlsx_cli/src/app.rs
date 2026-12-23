@@ -203,8 +203,8 @@ mod tests {
         }
         refused(
             &["read", "b.xlsx", "--kind", "names", "--limit", "x"],
-            cli::EXIT_FAILED,
-            cli::CODE_INVALID_OPERATION,
+            cli::EXIT_USAGE,
+            cli::CODE_USAGE,
             "--kind",
         );
     }

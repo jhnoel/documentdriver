@@ -31,6 +31,7 @@ func TestHintsSayWhatThereIs(t *testing.T) {
 		"xlsx read FILE --sheet Budget:Cost": "sheets of the file: sheet:Sheet1",
 		"xlsx read FILE --range A1:D4":       "sheets of the file: sheet:Sheet1",
 		"xlsx read none.xlsx --limit 3":      "",
+		"xlsx read FILE --kind names":        "without --kind, read lists the workbook's sheets, names and tables; --detail styles shows the formats of cells",
 	} {
 		args := strings.Fields(line)
 		for i := range args {

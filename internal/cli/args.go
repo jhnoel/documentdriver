@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,6 +16,9 @@ type Flag struct {
 	Value string
 	// Enum lists the allowed values, when they are enumerated.
 	Enum []string
+	// Hint is the hint for a value that is none of them; "" is where the
+	// command's help is.
+	Hint string
 	// Help is one line for the help text. A hidden flag is not listed.
 	Help   string
 	Hidden bool
@@ -177,7 +181,9 @@ func (c *Command) Parse(tool string, args []string) (*Parsed, *Error) {
 			val = args[i] //nolint:gosec // G602: i+1 < len(args) is checked just above
 		}
 		if f.Enum != nil && !slices.Contains(f.Enum, val) {
-			return nil, c.usageErr(tool, "--"+name, "--%s is %s, not %q", name, strings.Join(f.Enum, " or "), val)
+			err := c.usageErr(tool, "--"+name, "--%s is %s, not %q", name, strings.Join(f.Enum, " or "), val)
+			err.Hint = cmp.Or(f.Hint, err.Hint)
+			return nil, err
 		}
 		p.values[f.Name] = val
 	}
