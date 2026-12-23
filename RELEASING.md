@@ -1,7 +1,7 @@
 # Releasing documentdriver
 
-A release is built locally by `make release` (the Go tool
-`tools/release`) and published by the owner: the wheels with
+A release is built locally by `make release` (the tool
+`crates/release`) and published by the owner: the wheels with
 `make publish`, which uploads to PyPI with a token the owner gives it.
 Nothing uploads, tags remotely or pushes on its own: there is no hosted
 CI.
@@ -19,7 +19,7 @@ CI.
 
 Every wheel and npm package carries the licence of this repository, those
 of the fonts and the notices of what a Rust build contains
-(`packaging/licenses`). `tools/release` refuses to build or check a release
+(`packaging/licenses`). `crates/release` refuses to build or check a release
 when a crate in `Cargo.lock` or the pinned compiler has none:
 `tools/licenses.sh` writes them.
 
@@ -93,11 +93,11 @@ programs are built by the compiler `rust-toolchain.toml` pins, with this
 machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
 
-A release needs `rustup`, Go for the tool that packs it, and a Mac: only Apple's linker makes the macOS program. Elsewhere
+A release needs `rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
 `make release` stops at once. To put a release together from programs built
 on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
 each, collect the files in one directory, and run
-`go run ./tools/release -version VERSION -out dist -programs DIR`.
+`cargo run --release -p release -- -version VERSION -out dist -programs DIR`.
 
 ### On the owner's Mac
 
@@ -150,7 +150,7 @@ The steps one by one:
    nothing but Python files), the `WHEEL` tag, the recorded digests, and `--version` and every
    format's `help` of the program for this machine, raw and unpacked from
    its wheel.
-   `go run ./tools/release -version 0.1.0 -check` repeats the check alone.
+   `cargo run --release -p release -- -version 0.1.0 -check` repeats the check alone.
 3. Tag the commit locally: `git tag -a v0.1.0 -m "documentdriver 0.1.0"`.
 4. Publish (the owner's call; nothing runs it automatically):
    - the wheels to PyPI with `make publish` (below);
@@ -158,8 +158,7 @@ The steps one by one:
      from, at a URL per version (for example `<base>/v0.1.0/<file>`).
 
    Publish the files exactly as built: a rebuild of the same commit gives
-   the same bytes only with the same Rust toolchain (`rust-toolchain.toml`)
-   and the same Go version, whose compressor packs the wheels and tarballs.
+   the same bytes only with the same Rust toolchain (`rust-toolchain.toml`).
 5. Push the tag: `git push origin v0.1.0`.
 
 ## Publishing to npm

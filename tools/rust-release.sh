@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Rust program for release, one file for each target:
-# OUT/documentdriver-VERSION-OS-ARCH, as `go run ./tools/release -programs OUT`
+# OUT/documentdriver-VERSION-OS-ARCH, as `cargo run -p release -- -programs OUT`
 # takes them. It publishes nothing.
 #
 # Usage: tools/rust-release.sh VERSION OUT [target...]

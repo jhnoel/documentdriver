@@ -27,8 +27,7 @@ rustup target add wasm32-wasip1 x86_64-unknown-linux-musl aarch64-unknown-linux-
 make hooks                 # the git hooks, once per clone
 ```
 
-Go, Node 20 or later and `uv` are needed too: the tool that packs a release
-is still Go. `cargo run -p sdkgen` generates the SDKs' modules and the skills.
+Go, for the tools below, Node 20 or later and `uv` are needed too. `cargo run -p sdkgen` generates the SDKs' modules and the skills.
 
 | Command | What |
 | --- | --- |
@@ -45,7 +44,6 @@ None of it is in the program, and none needs what was removed.
 
 | Tool | For |
 | --- | --- |
-| `tools/release` | packs the wheels, npm packages and `SHA256SUMS` |
 | `tools/word-smoke`, `tools/excel-smoke`, `tools/pptoracle` | open outputs in Office, by hand |
 | `tools/unicodegen` | writes the Unicode tables of `gostd` |
 | `eval/cmd/agentbench`, `eval/corpus/cmd/survey` | office tasks for agents; the manifest of the pptx corpus |

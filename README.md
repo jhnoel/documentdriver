@@ -184,7 +184,7 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 | `tools` | Dev-only: the gate's scripts, the conformance gate, the Office smoke tools |
 | `packaging/js` | The JavaScript SDK ([docs/js-sdk-design.md](docs/js-sdk-design.md)) |
 | `crates/sdkgen`, `skills` | Generates the per-format modules of both SDKs from the command and operation tables ([docs/python-sdk-design.md](docs/python-sdk-design.md)), and a skill per format: `<format> help` with a name and a description |
-| `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
+| `crates/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
 
 ## Build and check
 

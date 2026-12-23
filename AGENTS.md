@@ -92,7 +92,7 @@ still a rule; when you automate one, change its mark.
   only place that makes the WebAssembly that ships, `tools/rust-release.sh`
   the native programs.
 - A crate that ships has its licence in `packaging/licenses`
-  (`tools/licenses.sh`) **[enforced: `tools/release`]**.
+  (`tools/licenses.sh`) **[enforced: `crates/release`]**.
 - What is still Go (`docs/switch.md` lists it): standard library only, no
   `require` in `go.mod`, gofmt, `go vet` and its tests **[enforced:
   `make go-tools`]**. Write no new Go: a new tool

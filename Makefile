@@ -181,7 +181,7 @@ jssdk-smoke:
 		"$$out/documentdriver-$$platform-$(VERSION).tgz" "$$out/documentdriver-wasm-$(VERSION).tgz" "$$out/documentdriver-$(VERSION).tgz"; \
 	node smoke.js "$(VERSION)"
 
-# release builds a release into dist/ (gitignored) with tools/release:
+# release builds a release into dist/ (gitignored) with crates/release:
 # the program for linux/amd64, linux/arm64 (each for glibc and musl) and
 # darwin/arm64 as documentdriver-<VERSION>-<platform>, built from Rust by
 # tools/rust-release.sh (VERSION stamped into --version; the macOS one
@@ -191,10 +191,11 @@ jssdk-smoke:
 # It publishes nothing; RELEASING.md has the procedure.
 # Usage: make release VERSION=0.1.0
 VERSION ?=
+RELEASE = cargo run --quiet --release --locked -p release --
 
 release:
 	@if [ -z "$(VERSION)" ]; then echo "usage: make release VERSION=x.y.z[-devN|-aN|-bN|-rcN]"; exit 2; fi
-	go run ./tools/release -version $(VERSION) -out dist
+	$(RELEASE) -version $(VERSION) -out dist
 
 # release-check is the release's reproducibility check: it runs the
 # release twice from `git archive HEAD` in two clean directories (fresh
@@ -208,7 +209,7 @@ release-check:
 	for d in "$$a" "$$b"; do \
 		mkdir "$$d/src"; \
 		git archive HEAD | tar -x -C "$$d/src"; \
-		(cd "$$d/src" && GOCACHE="$$d/cache" go run ./tools/release -version "$$v" -out "$$d/dist"); \
+		(cd "$$d/src" && $(RELEASE) -version "$$v" -out "$$d/dist"); \
 	done; \
 	cat "$$a/dist/SHA256SUMS"; \
 	if ! cmp -s "$$a/dist/SHA256SUMS" "$$b/dist/SHA256SUMS"; then diff "$$a/dist/SHA256SUMS" "$$b/dist/SHA256SUMS"; echo "release-check: the two releases differ: not reproducible"; exit 1; fi; \
@@ -232,7 +233,7 @@ release-smoke:
 	@if [ -z "$(VERSION)" ]; then echo "usage: make release-smoke VERSION=x.y.z [SMOKE_DIR=<empty dir>]"; exit 2; fi
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@set -e; \
-	whl="$$(go run ./tools/release -version $(VERSION) -out dist -host-wheel)"; \
+	whl="$$($(RELEASE) -version $(VERSION) -out dist -host-wheel)"; \
 	[ -f "$$whl" ] || { echo "release-smoke: no $$whl; run make release VERSION=$(VERSION) first"; exit 1; }; \
 	d="$(SMOKE_DIR)"; \
 	if [ -z "$$d" ]; then d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; fi; \
@@ -250,8 +251,8 @@ release-smoke:
 # publish. It is the owner's step (RELEASING.md); nothing runs it
 # automatically. The token comes from UV_PUBLISH_TOKEN in the environment
 # (a PyPI API token scoped to the documentdriver project), never from a
-# file in the repository. Before uploading it re-checks dist/ (go run
-# ./tools/release -check: SHA256SUMS, every wheel's RECORD and tags), and
+# file in the repository. Before uploading it re-checks dist/
+# (crates/release -check: SHA256SUMS, every wheel's RECORD and tags), and
 # for PyPI it also wants a clean tree with HEAD tagged vVERSION. Only the
 # wheels go up: the raw binaries and SHA256SUMS belong to the download
 # host. --check-url makes a rerun skip files already uploaded with the
@@ -274,8 +275,8 @@ publish:
 		git tag --points-at HEAD | grep -qx 'v$(VERSION)' || { echo "publish: HEAD is not tagged v$(VERSION) (git tag -a v$(VERSION) -m 'documentdriver $(VERSION)')"; exit 1; }; \
 	fi; \
 	[ -n "$(PUBLISH_DRY_RUN)" ] || [ -n "$$UV_PUBLISH_TOKEN" ] || { echo "publish: set UV_PUBLISH_TOKEN to a $(PYPI) API token for documentdriver"; exit 1; }; \
-	go run ./tools/release -version $(VERSION) -out dist -check; \
-	py="$$(basename "$$(go run ./tools/release -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
+	$(RELEASE) -version $(VERSION) -out dist -check; \
+	py="$$(basename "$$($(RELEASE) -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
 	set -- dist/documentdriver-$$py-py3-none-*.whl; \
 	{ [ "$$#" = 5 ] && [ -f "$$1" ]; } || { echo "publish: want 5 wheels for $$py in dist/, found: $$*"; exit 1; }; \
 	echo "publish: $$* -> $(PYPI)"; \

@@ -2,7 +2,7 @@
 
 Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
 two programs per processor for Linux, one for glibc and a static one for
-musl. `tools/release` packages the Rust program now. The Go generators
+musl. `crates/release` packages the Rust program now. The Go generators
 are no longer used. The WebAssembly side of the JavaScript SDK is in `docs/rust-sdk-wasm.md`.
 
 ## Recommendation
@@ -152,7 +152,7 @@ separate glibc and musl builds, for Python and for Node. Not worth it.
 ## 5. Shipping
 
 `tools/rust-release.sh VERSION OUT` builds the programs, and
-`go run ./tools/release -version VERSION -programs OUT` puts them in the wheels
+`cargo run --release -p release -- -version VERSION -programs OUT` puts them in the wheels
 and npm packages. Neither publishes anything. `make release` does both on a
 Mac; `-programs` is for programs built on several machines.
 
@@ -209,7 +209,7 @@ JavaScript). LibreOffice itself was not tried.
 
 **What a Windows release would still take**, beside those fixes:
 
-- `targets` in `tools/release`: `win_amd64` for the wheel, and `win32` with
+- `TARGETS` in `crates/release`: `win_amd64` for the wheel, and `win32` with
   `x64` for npm, as a new optional dependency of `documentdriver`.
 - `documentdriver.exe` as the file's name in both packages, and in Python's
   `binary()` and JavaScript's `findBinary()`, which look for `documentdriver`.
@@ -314,10 +314,10 @@ Time against the Go program, x86-64, median of 15 runs (below 1 is faster):
 
 ### At switch-over
 
-- Done: `tools/release` compiles the Rust program. A release needs a Mac, or
+- Done: `crates/release` compiles the Rust program. A release needs a Mac, or
   the file from one.
 - Done: no program names a directory of its builder. The builds replace such
-  paths, also ones with a space, `tools/release` refuses a program that has one,
+  paths, also ones with a space, `crates/release` refuses a program that has one,
   and `rust-check.sh repro` builds with two cargo homes.
 - Done: it has the format and command names itself, and a test compares them
   and the generated files it requires with what `sdkgen` wrote.

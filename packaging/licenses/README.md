@@ -17,7 +17,7 @@ its start-up code, whose sources permit linking it without conditions.
   contains, its compiler support and the C libraries linked with it, so
   their licences are here as files of their own.
 
-`tools/licenses.sh` writes `rust/`; do not edit it. `tools/release` and its
+`tools/licenses.sh` writes `rust/`; do not edit it. `crates/release` and its
 tests fail when a crate or the compiler has no notice here.
 
 | Source | From | SHA-256 |

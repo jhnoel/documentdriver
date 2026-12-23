@@ -2,7 +2,7 @@
 # Writes packaging/licenses, the notices of what a Rust build of the
 # program contains besides this repository's code. Run it when Cargo.lock
 # gets another crate or version, or rust-toolchain.toml another compiler;
-# tools/release refuses a release until then. packaging/licenses/README.md
+# crates/release refuses a release until then. packaging/licenses/README.md
 # says where the sources come from.
 #
 #   tools/licenses.sh RUST-SRC MUSL WASI-LIBC
