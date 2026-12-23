@@ -1,8 +1,8 @@
 //! The generated Python files, and each format's __init__.py.
 use crate::py_methods::{Method, Param, methods};
 use crate::pytext::{doc, quote};
+use crate::speech::Lang;
 use crate::tables::Format;
-use crate::words::Lang;
 use crate::*;
 use std::collections::HashSet;
 
@@ -47,7 +47,7 @@ const IMPORTS: [(&str, &[&str]); 7] = [
 /// Returns the generated files, by repository-relative path.
 pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
     let codes = tables::error_codes();
-    let own = words::translate(Lang::Python, formats)?;
+    let own = speech::translate(Lang::Python, formats)?;
     let mut files = vec![
         (format!("{DIR}errors.py"), py_spec::errors_module(&codes)?),
         (
@@ -69,7 +69,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
         help.push((
             f.name,
             py_help::overview(f)?,
-            words::pairs(Lang::Python, program)?,
+            speech::pairs(Lang::Python, program)?,
         ));
         files.push((
             format!("{DIR}{}/plan.py", f.name),
@@ -154,7 +154,7 @@ fn docstring(m: &Method, see: &str) -> Result<String> {
         .collect();
     let end = if see.is_empty() {
         let given = m.keywords.iter().filter(|p| !p.flag.is_empty());
-        let options = words::options(given.map(|p| (p.name.as_str(), shown(p), p.doc.as_str())));
+        let options = speech::options(given.map(|p| (p.name.as_str(), shown(p), p.doc.as_str())));
         let list = if options.is_empty() {
             String::new()
         } else {

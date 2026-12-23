@@ -126,11 +126,13 @@ class SurfaceTest(unittest.TestCase):
         box = {"op": "object.add", "at": "page0", "geom": "rect", "box": [60, 60, 100, 50], "name": "Web"}
         deck = documentdriver.pptx.open(DECK)
         shape = next(o["id"] for o in deck.read(slide="slide1")["objects"] if o["kind"] == "shape" and o.get("html"))
+        rename = {"op": "sheet.rename", "at": "sheet:Sheet1", "name": "Budget"}
+        plans = {"vsdx": {"ops": [box]}, "xlsx": {"ops": [rename]}}
         inputs = {
             "docx": documentdriver.docx.create("<p>Mend teh roof.</p>"),
             "pptx": deck.apply({"ops": [{"op": "object.set", "at": shape, "name": "API"}]}),
-            "vsdx": documentdriver.vsdx.create({"ops": [box]}),
-            "xlsx": documentdriver.xlsx.create({"ops": [{"op": "sheet.rename", "at": "sheet:Sheet1", "name": "Budget"}]}),
+            "vsdx": documentdriver.vsdx.create(plans["vsdx"]),
+            "xlsx": documentdriver.xlsx.create(plans["xlsx"]),
         }
         for name, made in inputs.items():
             with self.subTest(format=name), tempfile.TemporaryDirectory() as folder:
@@ -140,10 +142,17 @@ class SurfaceTest(unittest.TestCase):
                 made.document.save(os.path.join(folder, source))
                 for file in (source, "out." + name):
                     example = example.replace('"%s"' % file, repr(os.path.join(folder, file)))
-                scope = {name: module(name)}
-                exec(example, scope)
-                self.assertTrue(scope["r"].written)
-                self.assertEqual(module(name).open(os.path.join(folder, "out." + name)).base, scope["r"].new_base)
+                # What the comment on the first line gives as the other way to a document runs too.
+                other = re.search(r"# or (.*)", example.split("\n")[0])
+                self.assertEqual(other is not None, name in plans)
+                starts = [example]
+                if other:
+                    starts.append("doc = %s\n%s" % (other.group(1), example.split("\n", 1)[1]))
+                for start in starts:
+                    scope = {name: module(name), "plan": plans.get(name)}
+                    exec(start, scope)
+                    self.assertTrue(scope["r"].written)
+                    self.assertEqual(module(name).open(os.path.join(folder, "out." + name)).base, scope["r"].new_base)
                 named = re.findall(r"\b[a-z]+\.[a-z_]+\b", text.split("Common operations:")[1])
                 named = [op for op in named if not op.startswith(name)]
                 self.assertGreater(len(named), 5)

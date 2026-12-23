@@ -1162,7 +1162,7 @@ options:
 Work in this order: open, read or find to get addresses, apply one plan with every
 edit, look at hazards, save.
 
-const doc = await vsdx.open("drawing.vsdx");         // or await vsdx.create(plan)
+const doc = await vsdx.open("drawing.vsdx");         // or (await vsdx.create(plan)).document
 const { objects } = await doc.read({ page: "page0" });
 const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
 const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
@@ -1350,7 +1350,7 @@ Checks what create would do and makes no document. See help("create").
 Work in this order: open, read or find to get addresses, apply one plan with every
 edit, look at hazards, save.
 
-const doc = await xlsx.open("book.xlsx");             // or await xlsx.create(plan)
+const doc = await xlsx.open("book.xlsx");             // or (await xlsx.create(plan)).document
 const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
 const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
 const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });

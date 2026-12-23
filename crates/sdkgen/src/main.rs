@@ -19,11 +19,11 @@ mod py_module;
 mod py_plan;
 mod py_spec;
 mod pytext;
+mod speech;
 mod tables;
 #[cfg(test)]
 mod tables_test;
 mod tree;
-mod words;
 
 /// What a generator gives: a file, or the fact it cannot write faithfully.
 type Result<T> = std::result::Result<T, String>;

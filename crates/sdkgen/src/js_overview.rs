@@ -34,7 +34,7 @@ pub fn method_help(format: &str, m: &Method) -> String {
     let options = (m.flags.iter())
         .map(|f| (f.name.as_str(), f.typ.clone(), f.doc.as_str()))
         .chain(files.then(|| ("files", "{ [name]: source }".into(), js_types::FILES_DOC)));
-    let options = words::options(options);
+    let options = speech::options(options);
     if !options.is_empty() {
         b += &format!("\noptions:\n{options}");
     }

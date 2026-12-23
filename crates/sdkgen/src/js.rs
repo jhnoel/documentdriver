@@ -1,8 +1,8 @@
 //! The generated JavaScript files, and each format's table of methods.
 use crate::py_methods::{has_flag, operands, views};
 use crate::pytext::title;
+use crate::speech::Lang;
 use crate::tables::Format;
-use crate::words::Lang;
 use crate::*;
 use gostd::fmt::q;
 
@@ -59,13 +59,13 @@ const RESERVED: [&str; 9] = [
 
 /// Returns the generated files, by repository-relative path.
 pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
-    let own = words::translate(Lang::Js, formats)?;
+    let own = speech::translate(Lang::Js, formats)?;
     let mut files = Vec::new();
     let mut all = Vec::new();
     for (f, program) in own.iter().zip(formats) {
         let named = |e| format!("{}: {e}", f.name);
         let ms = methods(f).map_err(named)?;
-        let made = definition(f.name, &ms, &words::pairs(Lang::Js, program)?).map_err(named)?;
+        let made = definition(f.name, &ms, &speech::pairs(Lang::Js, program)?).map_err(named)?;
         files.push((
             format!("{DIR}{}.js", f.name),
             MARKER.to_string() + &module(&ms, &made),

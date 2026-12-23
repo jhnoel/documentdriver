@@ -3,7 +3,7 @@ vsdx reads, edits and creates Visio drawings. What an edit does not target stays
 Work in this order: open, read or find to get addresses, apply one plan with every
 edit, look at hazards, save.
 
-const doc = await vsdx.open("drawing.vsdx");         // or await vsdx.create(plan)
+const doc = await vsdx.open("drawing.vsdx");         // or (await vsdx.create(plan)).document
 const { objects } = await doc.read({ page: "page0" });
 const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
 const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
