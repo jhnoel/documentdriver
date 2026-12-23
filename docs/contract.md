@@ -787,6 +787,10 @@ documentdriver docx xml      <file> [<part>|<address>]
   the same file shows the same ids, and any `apply` that writes the file
   stores them (P1's exception). `read` reports how many are not yet
   stored (`id_repairs_needed`). Storing an id is not a change.
+- Paragraphs that share a stored id are counted for `~n` (4.1) with the
+  body first, then the headers and footers the sections name, the
+  notes, the headers and footers no section names, and comments; inside
+  one part, in the order they stand.
 - A cell address is taken where a paragraph is taken when the cell holds
   exactly one paragraph, and is `ambiguous` otherwise. The members of a
   list `paragraph.insert` makes are `$p/paragraph:2`.
