@@ -52,7 +52,7 @@ pub static ELEMENTS: &[Element] = &[
     element(&["equation"], Place::Text, "an equation: its LaTeX, as text"),
     element(&["footnote", "endnote"], Place::Text, "a new note of one paragraph: its reference stands here, its content is the note's text"),
     element(&["ul", "ol"], Place::Blocks, "a list"),
-    element(&["li"], Place::Blocks, "a list's item: text, or paragraphs and lists"),
+    element(&["li"], Place::Blocks, "a list's item: text, without the white space at its edges, or paragraphs and lists"),
     element(&["blockquote"], Place::Blocks, "paragraphs, or one paragraph in the style Quote"),
     element(&["div"], Place::Blocks, "paragraphs, or one paragraph"),
     element(&["html", "body", "main", "article"], Place::Blocks, "their content; nothing is stored of them"),

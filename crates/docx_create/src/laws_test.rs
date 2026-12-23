@@ -237,6 +237,10 @@ fn lists() {
         ],
     );
     assert_eq!(m.matches("<li ").count(), 10, "{m}");
+    round_trip(
+        "<ol>\n<li>a b\n  <ul>\n<li>\tc <b>d</b>\n</li></ul>\n</li></ol>",
+        &[">a b</p>", ">c <b>d</b></p>"],
+    );
     assert!(
         build("<ol><li><p>a</p><p>b</p></li></ol>").is_err(),
         "a list item of two paragraphs was accepted"

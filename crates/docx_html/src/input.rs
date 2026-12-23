@@ -791,10 +791,16 @@ impl Lower<'_> {
             Some(li) if !inline => li,
             _ => gostd::bail!("<li> requires an enclosing list"),
         };
-        // listParagraph wraps text as a paragraph carrying the list's attributes.
+        // listParagraph wraps text as a paragraph carrying the list's
+        // attributes, without the white space at its edges: the line breaks
+        // and indents of the HTML around the text.
         let id = li.id.to_string();
         let list = list_attrs(li);
-        let list_paragraph = |text: Vec<Ev>| wrap("p", list.clone(), text);
+        let list_paragraph = |mut text: Vec<Ev>| {
+            let edge = |c: char| c.is_ascii_whitespace();
+            let text = trim_events(trim_events(&mut text, &edge, false), &edge, true);
+            wrap("p", list.clone(), text.to_vec())
+        };
         let mut out = Vec::new();
         let mut pending = Vec::new();
         for c in kids(n) {
