@@ -33,6 +33,8 @@ pub struct Alias {
     /// field that holds the object (`line`), or `plan`; for a value its
     /// field or flag (`--kind`); for a flag its command. Empty is anywhere.
     pub within: &'static str,
+    /// The only operation a value's row holds in; empty is every one.
+    pub op: &'static str,
     pub name: &'static str,
     pub standard: &'static str,
     /// Where the name comes from: `0.4.1`, the release that had it; another
@@ -63,6 +65,21 @@ pub const fn value_alias(
     from: &'static str,
 ) -> Alias {
     row(Of::Value, within, name, standard, from)
+}
+
+/// A row for an enumerated value of the field within of the operation op
+/// alone: for a name that would mean something else in another.
+pub const fn value_alias_in(
+    op: &'static str,
+    within: &'static str,
+    name: &'static str,
+    standard: &'static str,
+    from: &'static str,
+) -> Alias {
+    Alias {
+        op,
+        ..row(Of::Value, within, name, standard, from)
+    }
 }
 
 /// A row for a flag of the command within.
@@ -106,19 +123,27 @@ const fn row(
     Alias {
         of,
         within,
+        op: "",
         name,
         standard,
         from,
     }
 }
 
-/// The standard name that the table gives for name within.
-pub(crate) fn alias(table: &[Alias], of: Of, within: &str, name: &str) -> Option<&'static str> {
+/// The standard name that the table gives for name within; for a value, in
+/// the operation op.
+pub(crate) fn alias(
+    table: &[Alias],
+    of: Of,
+    (op, within): (&str, &str),
+    name: &str,
+) -> Option<&'static str> {
     let spelt = spelling(name);
     let rows = table
         .iter()
         .filter(|a| a.of == of && (a.name == name || a.name == spelt));
-    let mut rows = rows.filter(|a| a.within.is_empty() || a.within == within);
+    let mut rows = rows
+        .filter(|a| (a.within.is_empty() || a.within == within) && (a.op.is_empty() || a.op == op));
     rows.next().map(|a| a.standard)
 }
 
@@ -129,18 +154,18 @@ pub(crate) fn spelling(name: &str) -> String {
 }
 
 /// The one of names that name is: itself, the one the table gives, or the
-/// only one of the same spelling.
+/// only one of the same spelling. place is as for [`alias`].
 pub(crate) fn standard<'a>(
     table: &[Alias],
     of: Of,
-    within: &str,
+    place: (&str, &str),
     name: &str,
     names: impl Iterator<Item = &'a str> + Clone,
 ) -> Option<&'a str> {
     if let Some(n) = names.clone().find(|n| *n == name) {
         return Some(n);
     }
-    if let Some(s) = alias(table, of, within, name)
+    if let Some(s) = alias(table, of, place, name)
         && let Some(n) = names.clone().find(|n| *n == s)
     {
         return Some(n);
@@ -152,7 +177,7 @@ pub(crate) fn standard<'a>(
 
 /// The name of an operation, as the table or its spelling gives it.
 pub(crate) fn standard_op(table: &[Alias], name: &str) -> String {
-    match alias(table, Of::Operation, "", name) {
+    match alias(table, Of::Operation, ("", ""), name) {
         Some(standard) => standard.into(),
         None => spelling(name),
     }
@@ -182,6 +207,8 @@ pub(crate) struct Standards<'a> {
 }
 
 impl<'a> Standards<'a> {
+    /// The replacing of aliases in a plan of grammar, whose lengths are in
+    /// points until it says otherwise.
     pub(crate) fn new(grammar: Grammar<'a>) -> Self {
         let fields = HashMap::new();
         let unit = unit_emu("pt");
@@ -205,25 +232,25 @@ impl<'a> Standards<'a> {
             self.fields.insert(name.to_string(), made.clone());
             made
         });
-        let object = made.and_then(|fields| self.object(d, v, path, name, &fields));
+        let object = made.and_then(|fields| self.object(d, v, path, (name, name), &fields));
         object.map_or_else(|| v.clone(), Rc::new)
     }
 
     /// The object v, whose fields are fields, with standard names; None when
-    /// it has no others.
+    /// it has no others. place is the operation, and what holds the fields.
     fn object(
         &self,
         d: &mut Decoder,
         v: &Value,
         path: &str,
-        within: &str,
+        place: (&str, &str),
         fields: &[FieldDoc],
     ) -> Option<Value> {
         let table = self.grammar.aliases;
         let mut made: Option<Value> = None;
         for (i, m) in v.members.iter().enumerate() {
             let names = fields.iter().map(own_name);
-            let Some(name) = standard(table, Of::Field, within, &m.key, names) else {
+            let Some(name) = standard(table, Of::Field, place, &m.key, names) else {
                 continue;
             };
             let at = join(path, name);
@@ -247,7 +274,7 @@ impl<'a> Standards<'a> {
                 continue;
             }
             let field = fields.iter().find(|f| own_name(f) == name);
-            let value = field.and_then(|f| self.value(d, &m.value, &at, name, f));
+            let value = field.and_then(|f| self.value(d, &m.value, &at, (place.0, name), f));
             if m.key != name || value.is_some() {
                 let m = &mut made.get_or_insert_with(|| v.clone()).members[i];
                 m.key = name.to_string();
@@ -258,13 +285,13 @@ impl<'a> Standards<'a> {
     }
 
     /// The value v of the field f with standard names; None when it has no
-    /// others.
+    /// others. place is the operation and the field.
     fn value(
         &self,
         d: &mut Decoder,
         v: &Value,
         path: &str,
-        name: &str,
+        place: (&str, &str),
         f: &FieldDoc,
     ) -> Option<Value> {
         match v.kind {
@@ -273,13 +300,13 @@ impl<'a> Standards<'a> {
                     return Some(n);
                 }
                 let values = f.enum_.iter().map(String::as_str);
-                let s = standard(self.grammar.aliases, Of::Value, name, &v.str, values)?;
+                let s = standard(self.grammar.aliases, Of::Value, place, &v.str, values)?;
                 (s != v.str).then(|| Value {
                     str: s.to_string(),
                     ..v.clone()
                 })
             }
-            Kind::Object if !f.fields.is_empty() => self.object(d, v, path, name, &f.fields),
+            Kind::Object if !f.fields.is_empty() => self.object(d, v, path, place, &f.fields),
             // Only a list of objects, enumerated values or lengths is walked: a
             // list of anything else can be long.
             Kind::Array
@@ -288,7 +315,7 @@ impl<'a> Standards<'a> {
                 let mut made: Option<Value> = None;
                 for (i, item) in v.items.iter().enumerate() {
                     let at = index(path, i as i64);
-                    if let Some(item) = self.value(d, item, &at, name, f) {
+                    if let Some(item) = self.value(d, item, &at, place, f) {
                         made.get_or_insert_with(|| v.clone()).items[i] = Rc::new(item);
                     }
                 }
@@ -302,7 +329,7 @@ impl<'a> Standards<'a> {
     pub(crate) fn setting(&self, key: &str) -> Option<&str> {
         let names = ["ops", "base"].into_iter();
         let names = names.chain(self.grammar.settings.iter().map(|s| s.0));
-        standard(self.grammar.aliases, Of::Field, "plan", key, names)
+        standard(self.grammar.aliases, Of::Field, ("", "plan"), key, names)
     }
 
     /// The value v of the plan's field name with the standard name of an
@@ -310,7 +337,7 @@ impl<'a> Standards<'a> {
     pub(crate) fn setting_value(&self, name: &str, v: &Rc<Value>) -> Rc<Value> {
         let values = self.grammar.settings.iter().find(|s| s.0 == name);
         let values = values.map_or(&[][..], |s| s.1).iter().copied();
-        match standard(self.grammar.aliases, Of::Value, name, &v.str, values) {
+        match standard(self.grammar.aliases, Of::Value, ("", name), &v.str, values) {
             Some(s) if v.kind == Kind::String && s != v.str => Rc::new(Value {
                 str: s.to_string(),
                 ..(**v).clone()
@@ -349,7 +376,8 @@ flag with _ for -. Results show the standard names only.\n"
             let dashes = if of == Of::Flag { "--" } else { "" };
             let place = match (of, a.within) {
                 (_, "") => String::new(),
-                (Of::Value | Of::Address, field) => format!(" ({field})"),
+                (Of::Value | Of::Address, field) if a.op.is_empty() => format!(" ({field})"),
+                (Of::Value | Of::Address, field) => format!(" ({} {field})", a.op),
                 (Of::Flag, command) => format!(" (of {command})"),
                 (_, holder) => format!(" (in {holder})"),
             };
@@ -370,6 +398,9 @@ mod tests {
         field_alias("line", "w", "width", "0.4.1"),
         field_alias("plan", "mode", "units", "trials"),
         value_alias("valign", "ctr", "middle", "pptx"),
+        value_alias_in("object.add", "valign", "start", "top", "trials"),
+        value_alias_in("object.set", "valign", "end", "top", "trials"),
+        value_alias_in("object.add", "dash", "dots", "dot", "trials"),
     ];
 
     /// The fields of the only operation.
@@ -431,6 +462,14 @@ mod tests {
     }
 
     #[test]
+    fn a_row_of_one_operation_names_it() {
+        let help = aliases_help("docx", TABLE);
+        for want in ["  ctr (valign) ", "  start (object.add valign) "] {
+            assert!(help.contains(want), "{help}");
+        }
+    }
+
+    #[test]
     fn aliases_become_standard() {
         for (ops, want) in [
             (r#"{"op":"object.add","w":1}"#, "object.add op w"),
@@ -450,6 +489,18 @@ mod tests {
             (
                 r#"{"op":"object.add","valign":"ctr"}"#,
                 "object.add op valign=middle",
+            ),
+            (
+                r#"{"op":"object.add","valign":"start"}"#,
+                "object.add op valign=top",
+            ),
+            (
+                r#"{"op":"object.add","valign":"end"}"#,
+                "object.add op valign=end",
+            ),
+            (
+                r#"{"op":"object.add","lines":[{"dash":"dots"}]}"#,
+                "object.add op lines dash=dot",
             ),
             (
                 r#"{"op":"object.add","valign":"TOP"}"#,

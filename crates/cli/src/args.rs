@@ -223,12 +223,12 @@ impl Command {
             };
             let (mut name, mut given) = (written, None);
             if let Some((flag, value)) =
-                alias(aliases, Of::Flag, &self.name, written).and_then(|s| s.split_once('='))
+                alias(aliases, Of::Flag, ("", &self.name), written).and_then(|s| s.split_once('='))
             {
                 (name, given) = (flag, Some(value.to_string()));
             }
             let names = flags.iter().map(|f| f.name.as_str());
-            let Some(f) = standard(aliases, Of::Flag, &self.name, name, names)
+            let Some(f) = standard(aliases, Of::Flag, ("", &self.name), name, names)
                 .and_then(|name| flags.iter().find(|f| f.name == name))
                 .cloned()
             else {
@@ -257,8 +257,8 @@ impl Command {
                 return bad(format!("--{name} needs a value ({})", f.value));
             };
             let values = f.enum_.iter().map(String::as_str);
-            let val =
-                standard(aliases, Of::Value, &at, &val, values).map_or(val.clone(), Into::into);
+            let val = standard(aliases, Of::Value, ("", &at), &val, values)
+                .map_or(val.clone(), Into::into);
             if !f.enum_.is_empty() && !f.enum_.contains(&val) {
                 let known = f.enum_.join(" or ");
                 let message = format!("--{name} is {known}, not {}", q(&val));
