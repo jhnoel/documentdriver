@@ -659,6 +659,7 @@ dependencies = [
  "htmlx",
  "linkurl",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
  "pptx_derive",

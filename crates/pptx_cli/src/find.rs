@@ -37,7 +37,13 @@ as text shows it, as select. After "Q3 plan" is found at slide3/s17:
 A match with not_replaceable is one text.replace refuses, and why: it touches a
 field, an equation, a line_break, a paragraph_break or alternate_content, or is
 in speaker_notes, at the slide (slide.set_speaker_notes writes those). A cut
-search has truncated.after, the last match returned."#
+search has truncated.after, the last match returned.
+
+Matches are in the order of the slides, on each in paint order, then its
+speaker notes. text is the whole text there: a paragraph or line break is a
+line feed, a field the text it shows, an equation U+FFFC, whose content is
+not searched. The empty query matches every text that is not empty. What
+cannot be read is left out, with a note."#
             .into(),
         ..Default::default()
     }

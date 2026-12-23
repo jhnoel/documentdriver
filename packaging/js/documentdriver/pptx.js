@@ -17,6 +17,23 @@ in paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list, beside
 the slides). Read never writes.
 
+The list: base, slides (id, index, part, title, objects, speaker_notes),
+layouts (id, part, name, type, master, placeholders), properties (the core
+properties the deck stores: title, subject, creator, keywords, description,
+category, content_status, last_modified_by, revision, created, modified) and
+notes. A slide or layout that cannot be read is left out, with a note, and the
+others keep their index.
+
+A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
+object has id, kind (shape, connector, picture, group, other), name and what
+applies of parent, ph, box, rot, flip_h, flip_v, geom, fill, line, html, text,
+from, to, from_glue, to_glue, from_side, to_side, image, crop, hidden. html is
+what text.set takes; text is the plain text text.replace searches. A table is
+kind other with cols, rows and cells: {"html"}, with column_span and row_span,
+{"merged": true} for a cell another covers, {} for one without text. A value
+the file stores outside its range is shown as stored. An object whose id is
+empty or holds /, #, : or ~ has no address and is left out, with a note.
+
 options:
   slide: string - show this slide's objects (a part name such as slide3)
   detail: "sites" | "full" - add connection sites, or every modelled
@@ -46,6 +63,12 @@ a field, an equation, a line_break, a paragraph_break or alternate_content, or
 is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
 cut search has truncated.after, the last match returned.
 
+Matches are in the order of the slides, on each in paint order, then its
+speaker notes. text is the whole text there: a paragraph or line break is a
+line feed, a field the text it shows, an equation U+FFFC, whose content is not
+searched. The empty query matches every text that is not empty. What cannot be
+read is left out, with a note.
+
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
       folding)
@@ -69,7 +92,24 @@ nothing.
 
 plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
 optional plan fields: base (the hash \`read()\` shows: the plan is refused if
-the deck has changed), units (pt, the default, or emu).
+the deck has changed), units (pt, the default, or emu), contract (the contract
+version the plan is written to). ops holds at least one operation; an unknown
+or repeated key and null are errors.
+
+A plan that changes nothing leaves the document as it is: parts is empty and
+new_base is base.
+
+result: format, base, units, new_base (not on a dry run), dry_run, aliases (of
+what still exists), changed (objects; slides added, copied or moved, or whose
+notes or tables changed), deleted (objects, then slides), hazards and parts. A
+hazard is {kind, id, detail, new}:
+  stale-connector  a glued end that is not at its site
+  dangling-glue    a connector glued to an object that is gone
+  group-frame      a group whose frame does not fit its children
+  inset-overflow   insets that leave no room for text, on objects the plan
+                   changed; only apply reports it
+  stale-picture    a text change in an object whose picture, kept for other
+                   programs, still shows the old text; only apply reports it
 
 \`pptx.help("ops")\` lists the operations; \`pptx.help(op)\` gives one.
 
@@ -95,7 +135,9 @@ Makes a new deck and applies the plan to it when one is given. The deck starts
 with no slides: each slide.add of the plan makes one, in order. Without a plan
 it has one empty title slide. Returns new_base and dry_run, and with a plan
 its units, aliases, changed, deleted, hazards and parts. The plan must not
-have base.
+have base. Accent colours not given keep their defaults; accent1 also colours
+the bullets. Fonts are neither checked nor embedded. The deck has one slide
+master and a notes master, so slide.set_speaker_notes works on every slide.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
   slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -221,7 +263,7 @@ look at hazards, save.
 
 const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
 const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
-const { objects } = await doc.read(slides[0].slide);
+const { objects } = await doc.read(slides[0].id);
 const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
 const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
 await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong

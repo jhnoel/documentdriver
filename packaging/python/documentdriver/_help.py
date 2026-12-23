@@ -60,7 +60,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "doc = pptx.open(\"deck.pptx\")                          # or pptx.create(plan).document\n"
         "slides = doc.read()[\"slides\"]                         # [{\"slide\": \"slide1\", \"title\": \"...\"}]\n"
-        "objects = doc.read(slides[0][\"slide\"])[\"objects\"]\n"
+        "objects = doc.read(slides[0][\"id\"])[\"objects\"]\n"
         "box = next(o for o in objects if o.get(\"name\") == \"API\")  # {\"id\": \"slide1/s10\", \"box\": [x, y, w, h], \"html\", \"fill\"}\n"
         "r = doc.apply({\"ops\": [{\"op\": \"object.set\", \"at\": box[\"id\"], \"fill\": {\"hex\": \"#FFC000\"}, \"html\": \"<p>API v2</p>\"}]})\n"
         "r.document.save(\"out.pptx\")                           # r[\"hazards\"] lists what the edit left wrong\n"

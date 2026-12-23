@@ -72,3 +72,9 @@
 + Returns new_base and dry_run, and with a plan
 - A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes as it is:
 + A complete plan:
+- dry_run, saved (when a file was written), aliases
++ dry_run, aliases
+- A plan that changes nothing writes no file, not even the one named: parts
++ A plan that changes nothing leaves the document as it is: parts
+- The plan must not have base. A file that exists is replaced.
++ The plan must not have base.

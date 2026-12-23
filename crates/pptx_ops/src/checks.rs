@@ -71,30 +71,7 @@ pub(crate) fn check_number(ctype: &str, attr: &str, v: &str, path: &str) -> Resu
 /// bounds returns the least and the greatest whole number attribute attr of
 /// ctype holds, None for an attribute that holds no whole number.
 fn bounds(ctype: &str, attr: &str) -> Option<[i64; 2]> {
-    let typ = pptx_ops_edit::attr_type(ctype, attr)?;
-    type_bounds(&typ)
-}
-
-/// type_bounds is bounds of a simple type: of the first member of a union
-/// that has some.
-fn type_bounds(typ: &str) -> Option<[i64; 2]> {
-    if let Some(range) = ooxml_schema::int_range(typ) {
-        return Some(range);
-    }
-    let st = ooxml_schema::simple_type(typ)?;
-    let mut members = st.union.iter();
-    if let Some(range) = members.find_map(|m| type_bounds(m)) {
-        return Some(range);
-    }
-    let base = type_bounds(st.base);
-    let [low, high] = base.unwrap_or([i64::MIN, i64::MAX]);
-    if base.is_none() && !(st.has_min && st.has_max) {
-        return None;
-    }
-    Some([
-        if st.has_min { st.min } else { low },
-        if st.has_max { st.max } else { high },
-    ])
+    ooxml_schema::type_bounds(&pptx_ops_edit::attr_type(ctype, attr)?)
 }
 
 /// checkLength checks a length in the plan's units, rounded to whole EMU as

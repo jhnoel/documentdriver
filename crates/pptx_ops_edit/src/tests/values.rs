@@ -8,14 +8,14 @@ fn attributes() {
             "a:CT_PresetGeometry2D",
             "prst",
             "notAShape",
-            Some("a:ST_ShapeType (want one of line, lineInv"),
+            Some("want one of line, lineInv"),
         ),
         ("a:CT_PresetLineDashProperties", "val", "sysDash", None),
         (
             "a:CT_PresetLineDashProperties",
             "val",
             "foo",
-            Some("a:ST_PresetLineDashVal"),
+            Some("want one of solid"),
         ),
         ("a:CT_LineProperties", "cap", "rnd", None),
         (
@@ -36,7 +36,7 @@ fn attributes() {
             "a:CT_LineEndProperties",
             "type",
             "foo",
-            Some("a:ST_LineEndType"),
+            Some("want one of none"),
         ),
         (
             "a:CT_LineEndProperties",
@@ -49,14 +49,14 @@ fn attributes() {
             "a:CT_SchemeColor",
             "val",
             "accent7",
-            Some("a:ST_SchemeColorVal"),
+            Some("want one of bg1"),
         ),
         ("a:CT_SystemColor", "val", "windowText", None),
         (
             "a:CT_SystemColor",
             "val",
             "notASystemColour",
-            Some("a:ST_SystemColorVal"),
+            Some("want one of scrollBar"),
         ),
         ("a:CT_SystemColor", "lastClr", "00FF00", None),
         ("a:CT_SystemColor", "lastClr", "00FF0", Some("hex")),
@@ -65,7 +65,7 @@ fn attributes() {
             "a:CT_PresetColor",
             "val",
             "reddish",
-            Some("a:ST_PresetColorVal"),
+            Some("want one of aliceBlue"),
         ),
         ("a:CT_SRgbColor", "val", "4472C4", None),
         ("a:CT_SRgbColor", "val", "4472C", Some("6 hex digits")),
@@ -98,7 +98,7 @@ fn attributes() {
             "a:CT_TextBodyProperties",
             "lIns",
             "2147483648",
-            Some("a:ST_Coordinate32"),
+            Some("to 2147483647"),
         ),
         (
             "a:CT_TextCharacterProperties",
@@ -106,7 +106,7 @@ fn attributes() {
             "99",
             Some("from 100 to 400000"),
         ),
-        ("a:CT_Connection", "idx", "-1", Some("xsd:unsignedInt")),
+        ("a:CT_Connection", "idx", "-1", Some("from 0 to 4294967295")),
     ] {
         match why {
             None => check_attr(ctype, attr, v).unwrap(),
@@ -161,15 +161,15 @@ fn colours() {
     for (c, want) in [
         (
             colour("paint", "x", vec![]),
-            "value outside the schema: colour kind \"paint\"",
+            "unknown colour kind \"paint\"",
         ),
         (
             colour("srgb", "00FF00", vec![modifier("lumMod", "")]),
-            "value outside the schema: modifier lumMod needs a value",
+            "modifier lumMod needs a value",
         ),
         (
             colour("srgb", "00FF00", vec![modifier("inv", "1")]),
-            "value outside the schema: modifier inv takes no value",
+            "modifier inv takes no value",
         ),
         (
             colour("scheme", "phClr", vec![]),
@@ -186,7 +186,7 @@ fn colours() {
     want_err(
         check_color(&colour("srgb", "00FF00", vec![modifier("bogus", "1")])),
         err_schema(),
-        "\"bogus\" is not a colour modifier (want one of tint, shade",
+        "\"bogus\" is not a colour modifier: want one of tint, shade",
     );
 }
 

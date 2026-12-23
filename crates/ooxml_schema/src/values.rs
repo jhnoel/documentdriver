@@ -20,12 +20,11 @@ pub fn check_attr(ctype: &str, attr: &str, v: &str) -> std::result::Result<(), g
 
 /// CheckValue checks v against simple type typ (or an xsd: built-in). The
 /// error wraps ErrSchema and says what the type allows: a few of its
-/// values, or its bounds.
+/// values, or its bounds. It does not name the type, which an agent does
+/// not know.
 pub fn check_value(typ: &str, v: &str) -> std::result::Result<(), gostd::Error> {
     match check(typ, v) {
-        Some(why) => Err(
-            gostd::errorf!(wrap err_schema(); "{}: {} is not {typ} ({why})", err_schema(), Q(v)),
-        ),
+        Some(why) => Err(gostd::errorf!(wrap err_schema(); "{}: {why}", Q(v))),
         None => Ok(()),
     }
 }
@@ -116,6 +115,29 @@ pub(crate) static INT_RANGES: &[(&str, [i64; 2])] = &[
 /// built-in, None for any other type.
 pub fn int_range(typ: &str) -> Option<[i64; 2]> {
     lookup(INT_RANGES, typ).copied()
+}
+
+/// type_bounds returns the least and the greatest whole number simple type typ
+/// holds: of the first member of a union that has some; None for a type that
+/// holds no whole number.
+pub fn type_bounds(typ: &str) -> Option<[i64; 2]> {
+    if let Some(range) = int_range(typ) {
+        return Some(range);
+    }
+    let st = simple_type(typ)?;
+    let mut members = st.union.iter();
+    if let Some(range) = members.find_map(|m| type_bounds(m)) {
+        return Some(range);
+    }
+    let base = type_bounds(st.base);
+    let [low, high] = base.unwrap_or([i64::MIN, i64::MAX]);
+    if base.is_none() && !(st.has_min && st.has_max) {
+        return None;
+    }
+    Some([
+        if st.has_min { st.min } else { low },
+        if st.has_max { st.max } else { high },
+    ])
 }
 
 /// checkBuiltin checks the lexical form of an XSD built-in; types without

@@ -73,7 +73,10 @@ fn create_help() -> String {
 starts with no slides: each slide.add of the plan makes one, in order.
 Without a plan it has one empty title slide. Prints new_base, dry_run and
 saved, and with a plan its units, aliases, changed, deleted, hazards and
-parts. The plan must not have base.
+parts. The plan must not have base. A file that exists is replaced.
+Accent colours not given keep their defaults; accent1 also colours the
+bullets. Fonts are neither checked nor embedded. The deck has one slide master and a notes
+master, so slide.set_speaker_notes works on every slide.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
 {layouts}

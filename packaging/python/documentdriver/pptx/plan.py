@@ -524,6 +524,12 @@ class Plan(_Plan):
           title              string, optional. The title of the alternative text; "" removes it.
           hidden             boolean, optional. The object is not shown.
           tx_box             boolean, optional. The shape is a text box.
+
+        rules:
+          text (descr, title, name) holds no control character other than tab, line feed and carriage return
+          a length is at most 2147483647 EMU (about 169093 points); with units emu lengths are whole numbers
+          insets, crop and fill_rect give at least one side; a side of crop or fill_rect may be negative, which leaves room beside the image or draws it past the picture's sides
+          a value in html outside its range is refused: all the text is new
         """
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("name", name),
                         ("geom", geom), ("path", path), ("box", box), ("rot", rot),
@@ -645,6 +651,11 @@ class Plan(_Plan):
           title              string, optional. The title of the alternative text; "" removes it.
           hidden             boolean, optional. The object is not shown.
           tx_box             boolean, optional. The shape is a text box.
+
+        rules:
+          text (descr, title, name) holds no control character other than tab, line feed and carriage return
+          insets, crop and fill_rect give at least one side
+          first and elbows are an elbow connector's, tx_box a shape's, image, svg, crop, fit, fill_rect and locks a picture's
         """
         return self._op("object.set", ("at", at), ("name", name), ("box", box), ("rot", rot),
                         ("flip_h", flip_h), ("flip_v", flip_v), ("geom", geom), ("adj", adj),
@@ -666,7 +677,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
-          dx                 number, optional. In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate).
+          dx                 number, optional. In the plan's units; with units emu a whole number. At most 2147483647 EMU either way.
           dy                 number, optional. As dx.
         """
         return self._op("object.move", ("at", at), ("dx", dx), ("dy", dy))
@@ -748,6 +759,9 @@ class Plan(_Plan):
           with               string, required. Plain text; "" deletes, \n is a line break.
           all                boolean, optional. Replace every match. Not with occurrence.
           occurrence         integer, optional. Which match, counting from 1.
+
+        rules:
+          with holds no control character other than tab, line feed and carriage return; a line break takes the formatting around it
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("all", all), ("occurrence", occurrence))
@@ -765,6 +779,9 @@ class Plan(_Plan):
           at                 list of string, required. The objects to group, all of one slide or one group.
           as                 string, optional. A name for the new group; later operations write $name for it.
           name               string, optional. The group's name; left out, the one PowerPoint gives: "Group 5", its id less one.
+
+        rules:
+          at names each object once
         """
         return self._op("object.group", ("at", at), ("as", as_), ("name", name))
 
@@ -807,6 +824,9 @@ class Plan(_Plan):
           at                 string, required. A table row, such as slide3/s17/row:2 (1-based, as read lists the table's cells).
           position           before|after, required. Before or after at.
           count              integer, optional. How many rows, 1 to 1000; default 1.
+
+        rules:
+          count is from 1 to 1000
         """
         return self._op("row.insert", ("at", at), ("position", position), ("count", count))
 
@@ -821,6 +841,9 @@ class Plan(_Plan):
         fields:
           at                 string, required. A table row, such as slide3/s17/row:2: the first row deleted.
           count              integer, optional. How many rows, 1 to 1000; default 1.
+
+        rules:
+          count is from 1 to 1000
         """
         return self._op("row.delete", ("at", at), ("count", count))
 
@@ -837,6 +860,9 @@ class Plan(_Plan):
           at                 string, required. A table's grid column, such as slide3/s17/column:2 (1-based; cell:C of a row is column C).
           position           before|after, required. Before or after at.
           count              integer, optional. How many columns, 1 to 1000; default 1.
+
+        rules:
+          count is from 1 to 1000
         """
         return self._op("column.insert", ("at", at), ("position", position), ("count", count))
 
@@ -851,6 +877,9 @@ class Plan(_Plan):
         fields:
           at                 string, required. A table's grid column, such as slide3/s17/column:2: the first column deleted.
           count              integer, optional. How many columns, 1 to 1000; default 1.
+
+        rules:
+          count is from 1 to 1000
         """
         return self._op("column.delete", ("at", at), ("count", count))
 
@@ -868,6 +897,9 @@ class Plan(_Plan):
           as                 string, optional. An alias for the new slide: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2).
           to                 string, optional. A slide to place the new slide beside, such as slide1; with position.
           position           before|after, optional. before or after to; only with to.
+
+        rules:
+          to and position go together
         """
         return self._op("slide.add", ("layout", layout), ("as", as_), ("to", to),
                         ("position", position))
@@ -914,6 +946,9 @@ class Plan(_Plan):
           as                 string, optional. An alias for the copy: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2).
           to                 string, optional. Another slide to place the copy beside, such as slide1; with position.
           position           before|after, optional. before or after to; only with to.
+
+        rules:
+          to and position go together; to may be at
         """
         return self._op("slide.duplicate", ("at", at), ("as", as_), ("to", to),
                         ("position", position))
@@ -951,6 +986,9 @@ class Plan(_Plan):
           description        string, optional. The description, PowerPoint's Comments (dc:description).
           category           string, optional. The category (cp:category).
           content_status     string, optional. The content status (cp:contentStatus).
+
+        rules:
+          at least one field
         """
         return self._op("document.set_properties", ("title", title), ("subject", subject),
                         ("creator", creator), ("keywords", keywords), ("description", description),

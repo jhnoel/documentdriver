@@ -19,7 +19,11 @@ fn line(more: &str) -> String {
 fn last(ops: &[&str]) -> Result<(RawObj, String), String> {
     let path = slides();
     let ops: Vec<String> = ops.iter().map(|op| op.to_string()).collect();
-    apply_fixed(&path, &path, &ops).map_err(|e| e.to_string())?;
+    apply_fixed(&path, &path, &ops).map_err(|e| {
+        let found = e.find::<cli::Error>();
+        let c = found.as_ref().and_then(|e| e.downcast_ref::<cli::Error>());
+        format!("{e} (hint: {})", c.map_or("", |c| c.hint.as_str()))
+    })?;
     let slide = read_raw(&path).unwrap().swap_remove(0);
     let o = slide.objects.last().unwrap().clone();
     let (_p, d) = open_read(&path).unwrap();
@@ -121,11 +125,11 @@ fn missing_sites() {
     refused(
         "rect",
         &format!(r#""from_glue":"$a:7"{to}"#),
-        "has no connection site 7: it has 0 top, 1 left, 2 bottom, 3 right",
+        "has no connection site 7 (hint: it has 0 top, 1 left, 2 bottom, 3 right)",
     );
     let path = r#"{"op":"object.add","at":"slide1","as":"a","kind":"shape","name":"A","path":"M 0 0 L 9 9","box":[0,0,9,9]}"#;
     let err = last(&[path, &line(&format!(r#""from_glue":"$a:top"{to}"#))]).unwrap_err();
-    let want = "has no connection site on its top: it has no connection sites";
+    let want = "has no connection site on its top (hint: it has no connection sites)";
     assert!(err.contains(want), "{err}");
 }
 

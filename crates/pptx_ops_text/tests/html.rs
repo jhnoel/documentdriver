@@ -257,25 +257,25 @@ fn refuses() {
         ("<ol><li data-char=\"•\">x</li></ol>", "attribute data-char"),
         (
             "<ol><li data-type=\"bogus\">x</li></ol>",
-            "a:ST_TextAutonumberScheme",
+            "want one of alphaLcParenBoth",
         ),
-        (r##"<p data-algn="middle">x</p>"##, "a:ST_TextAlignType"),
-        (r##"<u data-u="squiggle">x</u>"##, "a:ST_TextUnderlineType"),
+        (r##"<p data-algn="middle">x</p>"##, "want one of l, ctr"),
+        (r##"<u data-u="squiggle">x</u>"##, "want one of none"),
         (
             r##"<span data-color="sys:notAColour">x</span>"##,
-            "a:ST_SystemColorVal",
+            "want one of scrollBar",
         ),
         (
             r##"<span data-color="prst:reddish">x</span>"##,
-            "a:ST_PresetColorVal",
+            "want one of aliceBlue",
         ),
         (
             r##"<span data-color="hsl:21600000,0,0">x</span>"##,
-            "a:ST_PositiveFixedAngle",
+            "want an integer from 0",
         ),
         (
             r##"<span data-color="accent1 alpha=100001">x</span>"##,
-            "a:ST_PositiveFixedPercentage",
+            "want an integer from 0 to 100000",
         ),
         (
             r##"<span data-color="accent1 inv=1">x</span>"##,
@@ -310,7 +310,7 @@ fn refuses() {
         (r##"<span style="color:red">x</span>"##, "color:red"),
         (
             r##"<span style="color:var(--accent9)">x</span>"##,
-            "a:ST_SchemeColorVal",
+            "want one of bg1",
         ),
         (
             r##"<span style="color:#FF0000" data-color="accent1 lumMod=50000 #00FF00">x</span>"##,
@@ -382,36 +382,30 @@ fn refuses_formatting() {
         ),
         (
             r##"<p style="margin-top:20000pt">x</p>"##,
-            "a:ST_TextSpacingPoint",
+            "want 0pt to 1584pt",
         ),
         (r##"<p style="margin-left:-1pt">x</p>"##, "margin-left"),
         (
             r##"<p style="text-indent:5000pt">x</p>"##,
-            "a:ST_TextIndent",
+            "want -4032pt to 4032pt",
         ),
         (r##"<p style="color:red">x</p>"##, "paragraphs take"),
         (r##"<p data-start="2">x</p>"##, "data-start"),
         (
             r##"<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>"##,
-            "a:ST_TextBulletStartAtNum",
+            "want an integer from 1 to 32767",
         ),
         (r##"<p data-bu-size="10%">x</p>"##, "25%"),
         (r##"<p data-bu-size="75.0005%">x</p>"##, "25%"),
         (r##"<p data-bu-font="Arial">x</p>"##, "data-bu-font"),
-        (
-            r##"<p data-bu-color="accent9">x</p>"##,
-            "a:ST_SchemeColorVal",
-        ),
-        (
-            r##"<p data-tabs="36pt:left">x</p>"##,
-            "a:ST_TextTabAlignType",
-        ),
+        (r##"<p data-bu-color="accent9">x</p>"##, "want one of bg1"),
+        (r##"<p data-tabs="36pt:left">x</p>"##, "want one of l, ctr"),
         (r##"<p data-tabs="">x</p>"##, "empty data-tabs"),
         (r##"<p dir="auto">x</p>"##, "dir"),
         (r##"<s data-strike="noStrike">x</s>"##, "span data-strike"),
         (
             r##"<s data-strike="tripleStrike">x</s>"##,
-            "a:ST_TextStrikeType",
+            "want one of noStrike",
         ),
         (
             r##"<s><s data-strike="dblStrike">x</s></s>"##,

@@ -441,7 +441,7 @@ pub struct MoveSpec {
     pub target: String,
     #[tag(
         json = "dx",
-        doc = "In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate)."
+        doc = "In the plan's units; with units emu a whole number. At most 2147483647 EMU either way."
     )]
     pub dx: Opt<f64>,
     #[tag(json = "dy", doc = "As dx.")]

@@ -43,7 +43,25 @@ nothing. A plan that fails changes no file.
 
 plan: {{"ops": [{{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}}]}}
 optional plan fields: base (the hash {} shows: the plan is refused
-if the deck has changed), units (pt, the default, or emu).
+if the deck has changed), units (pt, the default, or emu), contract (the
+contract version the plan is written to). ops holds at least one operation;
+an unknown or repeated key and null are errors.
+
+A plan that changes nothing writes no file, not even the one named: parts is
+empty and new_base is base.
+
+result: format, base, units, new_base (not on a dry run), dry_run, saved
+(when a file was written), aliases (of what still exists), changed (objects;
+slides added, copied or moved, or whose notes or tables changed), deleted
+(objects, then slides), hazards and parts. A hazard is {{kind, id, detail,
+new}}:
+  stale-connector  a glued end that is not at its site
+  dangling-glue    a connector glued to an object that is gone
+  group-frame      a group whose frame does not fit its children
+  inset-overflow   insets that leave no room for text, on objects the plan
+                   changed; only apply reports it
+  stale-picture    a text change in an object whose picture, kept for other
+                   programs, still shows the old text; only apply reports it
 
 `{}` lists the operations; `{}` gives one."#,
         cli::spell("pptx", "read"),
@@ -62,7 +80,18 @@ for what an earlier operation's as created; the slide operations take a
 slide, slide3. A slide's address is its part name and never changes when
 slides are moved or deleted; only the index {read} lists does. Values
 take the form {read} shows them in; lengths are points unless the plan
-sets units."#,
+sets units.
+
+as is letters, digits, _ and -, and each is given once. An address of
+another form (slide3/zz, slide3/s2~0, row:01) is invalid_operation at the
+field that holds it, before the deck is read; one that names nothing is
+not_found there. Rows, columns, cells, equations and fields are counted as
+the deck stands when the operation runs: after a row is inserted before row
+2, the old row 2 is row:3. What an earlier operation deleted is not_found.
+An object of kind other (a table, a chart, SmartArt) is read only; a table's
+cells take text.set and text.replace, its rows and columns the row and
+column operations. Resizing a table, merging or splitting cells and
+formatting them are not supported."#,
         read = cli::spell("pptx", "read")
     )
 }
@@ -122,7 +151,11 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
         name: d.name.into(),
         summary: d.summary.to_string(),
         fields: cli::field_docs(&*(d.new)(), None),
-        rules: Vec::new(),
+        rules: pptx_ops::op_notes(d.name)
+            .rules
+            .iter()
+            .map(|l| l.to_string())
+            .collect(),
         example: cli::example(docs::PPTX_EXAMPLES, d.name),
     };
     OPS.iter().filter(|d| !d.pending).map(doc).collect()
@@ -135,7 +168,15 @@ pub(crate) fn ops_help() -> String {
 
 /// opHelp returns the help text for one named operation and whether it exists.
 pub(crate) fn op_help(name: &str) -> Option<String> {
-    cli::find_op_help(&op_docs(), name)
+    let mut text = cli::find_op_help(&op_docs(), name)?;
+    let refuses = pptx_ops::op_notes(name).refuses;
+    if !refuses.is_empty() {
+        text += "\nrefuses, and leaves:\n";
+        for line in refuses {
+            text += &format!("  {line}\n");
+        }
+    }
+    Some(text)
 }
 
 /// runApply applies the parsed plan to the deck and writes its JSON result.
@@ -199,7 +240,17 @@ Elements:
 Attributes: the ones {read} writes on these elements (style with the
 properties it shows, lang, dir, href and data-* such as data-level, the
 level of a paragraph, 1 to 9). Send them back as read; an attribute or
-style property the grammar does not have is refused by name.
+style property the grammar does not have is refused by name. data-bu-size
+is 25% to 400% of the text (at most three decimals), points or text; a
+font-size 1pt to 4000pt.
+
+A value outside what its attribute takes (an unknown colour, alignment,
+underline or numbering, an empty data-char, a negative size, a language
+with a space) is invalid_operation in new text, and kept where the text
+already holds it. Scripts, event handlers, stylesheets,
+comments, other elements and wrongly nested tags are refused; <br/> and
+<opaque .../> may be written closed. A theme font no CSS variable can name
+is shown in quotes ('+mj lt').
 
 A value the file stores that the HTML does not show (east Asian and symbol
 fonts, kerning, proofing state) is kept from the paragraph or run the

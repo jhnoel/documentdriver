@@ -16,7 +16,7 @@ pub(crate) fn render_command() -> cli::Command {
                 required: true,
                 ..flag("slide", "slideN", &[], "the slide (required)")
             },
-            cli::out_flag(),
+            cli::required_out_flag(),
             flag("overlay", "ids,sites,glue", &[], "marks to draw"),
             flag(
                 "ids",

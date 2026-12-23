@@ -8,7 +8,7 @@ use pptx_ops_edit::{Ref, check_attr};
 use pptx_ops_prop as prop;
 
 /// How many sites an error lists.
-const SITE_LIST_MAX: usize = 24;
+const SITE_LIST_MAX: usize = 20;
 
 /// How much nearer the middle of a side, in EMU, a site must be than one
 /// with a lower number to be the one the side names.
@@ -186,8 +186,8 @@ impl Tx {
                 .ok_or(()),
         };
         let lacks = |what: String| {
-            let msg = format!("{short} has no {what}: {}", sites.shown());
-            gostd::Error::from(cli::Error::new(cli::CODE_NOT_FOUND, field, msg))
+            let e = cli::Error::new(cli::CODE_NOT_FOUND, field, format!("{short} has no {what}"));
+            gostd::Error::from(e.with_hint(sites.shown()))
         };
         let (site, found) = match (found, end.site) {
             (Ok(found), _) => (found.index, Ok(found)),
