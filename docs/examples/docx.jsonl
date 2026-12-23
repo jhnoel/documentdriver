@@ -22,7 +22,7 @@
 {"op": "cell.format", "at": "table:1/row:1/cell:1", "fill": "#DDEBF7", "vertical_alignment": "center"}
 {"op": "section.set_margins", "at": "section:1", "top": 72, "bottom": 72}
 {"op": "section.set_layout", "at": "section:1", "page_size": "a4", "orientation": "landscape"}
-{"op": "section.set_boundary", "at": "0A1B2C3D", "break_type": "nextPage"}
+{"op": "section.set_boundary", "at": "0A1B2C3D", "break_type": "next_page"}
 {"op": "section.set_first_page", "at": "section:1", "enabled": true}
 {"op": "document.set_even_odd_headers", "even_and_odd": true}
 {"op": "document.set_properties", "title": "Supply agreement", "creator": "Legal"}

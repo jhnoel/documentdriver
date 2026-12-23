@@ -23,12 +23,12 @@ pub struct FormatCell {
         doc = "The sides given are set, the others stay."
     )]
     pub borders: Option<TableBorders>,
-    #[tag(json = "fill", default_ = "null", doc = "#RRGGBB.")]
-    pub fill: Option<String>,
+    #[tag(json = "fill", default_ = "null", doc = "#RRGGBB, RRGGBB or #RGB.")]
+    pub fill: Option<cli::Rgb>,
     #[tag(
         json = "padding",
         default_ = "null",
-        doc = "The space inside the cell; the sides given are set."
+        doc = "The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set."
     )]
     pub padding: Option<CellPadding>,
     #[tag(
@@ -60,7 +60,6 @@ pub(crate) fn op_cell_format() -> OpDef {
         name: "cell.format".into(),
         new: Some(Rc::new(|| Box::new(FormatCell::default()))),
         rules: format_cell_rules(),
-        normalize: Some(Rc::new(normalize_format_cell)),
         ..Default::default()
     }
 }
@@ -236,7 +235,7 @@ impl FormatCell {
             if docx_model::attr(n, "val").is_none() {
                 w.set(n, "val", "clear")?;
             }
-            w.set(n, "fill", fill.strip_prefix('#').unwrap_or(fill))?;
+            w.set(n, "fill", fill.digits())?;
             for a in ["themeFill", "themeFillTint", "themeFillShade"] {
                 w.unset(n, a)?;
             }

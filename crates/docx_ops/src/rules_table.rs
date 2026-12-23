@@ -74,21 +74,6 @@ pub(crate) fn address_rule_as<T: 'static>(
 pub(crate) const DIMENSION_MSG: &str =
     "table, row and cell lengths must be between 0 and 1584 points";
 
-/// borderStyles are the border styles format_table and format_cell write.
-pub(crate) static BORDER_STYLES: &[&str] = &[
-    "nil",
-    "none",
-    "single",
-    "double",
-    "dotted",
-    "dashed",
-    "dotDash",
-    "dotDotDash",
-    "triple",
-    "wave",
-    "doubleWave",
-];
-
 /// BorderSide is a side's plan name and its border.
 type BorderSide = (&'static str, fn(&TableBorders) -> Option<TableBorder>);
 
@@ -179,31 +164,9 @@ pub(crate) fn border_rules<T: 'static>(
             let borders = borders.clone();
             move |t: &T| borders(t).and_then(|b| side(&b))
         };
-        let (style, color, width) = (get(), get(), get());
+        let width = get();
         let base = format!("borders.{name}");
         let key = quote(name);
-        out.push(rule(
-            "unsupported table border style",
-            &format!("{base}.style"),
-            move |t: &T| style(t).is_some_and(|b| !BORDER_STYLES.contains(&b.style.as_str())),
-            &format!(
-                r#"{{"op":{},"at":{},"borders":{{{}:{{"style":"groove"}}}}}}"#,
-                op, at, key
-            ),
-        ));
-        out.push(rule(
-            "border color must be #RRGGBB",
-            &format!("{base}.color"),
-            move |t: &T| {
-                color(t)
-                    .and_then(|b| b.color)
-                    .is_some_and(|c| !is_color(&c))
-            },
-            &format!(
-                r#"{{"op":{},"at":{},"borders":{{{}:{{"style":"single","color":"red"}}}}}}"#,
-                op, at, key
-            ),
-        ));
         out.push(rule(
             "border width must be 0.25..12 points in quarter-point increments",
             &format!("{base}.width"),
@@ -366,12 +329,6 @@ pub(crate) fn format_cell_rules() -> Vec<Rule> {
             r#"{"op":"cell.format","at":"table:1/row:1/cell:1","clear":["shading"]}"#,
         ),
         rule(
-            "cell fill must be #RRGGBB",
-            "fill",
-            |f: &FormatCell| f.fill.as_ref().is_some_and(|c| !is_color(c)),
-            r##"{"op":"cell.format","at":"table:1/row:1/cell:1","fill":"#fff"}"##,
-        ),
-        rule(
             "vertical_alignment must be top, center or bottom",
             "vertical_alignment",
             |f: &FormatCell| not_one_of(&f.vertical_alignment, &["top", "center", "bottom"]),
@@ -411,12 +368,6 @@ pub(crate) fn format_row_rules() -> Vec<Rule> {
             |f: &FormatRow| f.clear.clone(),
             &["height", "height_rule", "repeating_header", "allow_split"],
             r#"{"op":"row.format","at":"table:1/row:1","clear":["width"]}"#,
-        ),
-        rule(
-            "height_rule must be auto, at_least or exact",
-            "height_rule",
-            |f: &FormatRow| not_one_of(&f.height_rule, &["auto", "at_least", "exact"]),
-            r#"{"op":"row.format","at":"table:1/row:1","height_rule":"atLeast"}"#,
         ),
         rule(
             "row.format requires a property",

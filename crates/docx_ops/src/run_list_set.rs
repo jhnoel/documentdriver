@@ -26,11 +26,11 @@ pub struct SetList {
     #[tag(
         json = "format",
         default_ = "null",
-        enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman",
+        enum_ = "bullet,decimal,lower_letter=lowerLetter,upper_letter=upperLetter,lower_roman=lowerRoman,upper_roman=upperRoman",
         schema = "w:ST_NumberFormat",
         doc = "A new list: bullets, or numbers of this kind."
     )]
-    pub format: Option<String>,
+    pub format: Option<ListFormat>,
     #[tag(
         json = "level",
         default_ = "0",
@@ -63,7 +63,6 @@ pub(crate) fn op_list_set() -> OpDef {
         name: "list.set".into(),
         new: Some(Rc::new(|| Box::new(SetList::default()))),
         rules: set_list_rules(),
-        normalize: Some(Rc::new(normalize_set_list)),
         ..Default::default()
     }
 }
@@ -299,7 +298,7 @@ impl SetList {
                 .enumerate()
                 .map(|(i, l)| {
                     let mut b = docx_build::ListLevel {
-                        format: l.format.clone(),
+                        format: l.format.0.clone(),
                         label: l.label.clone(),
                         restart_after: l.restart_after.map_or(-1, Whole::int),
                         indent_left: l.indent_left.map(|v| v.0),
@@ -308,7 +307,7 @@ impl SetList {
                         marker_bold: l.marker_bold,
                         marker_italic: l.marker_italic,
                         marker_font: l.marker_font.clone().unwrap_or_default(),
-                        marker_color: l.marker_color.clone().unwrap_or_default(),
+                        marker_color: l.marker_color.as_ref().map_or("", cli::Rgb::digits).into(),
                         ..Default::default()
                     };
                     if let Some(start) = l.start.or_else(|| selected(i)) {
@@ -318,7 +317,7 @@ impl SetList {
                 })
                 .collect();
         }
-        let format = self.format.as_deref().unwrap_or("decimal");
+        let format = self.format.as_ref().map_or("decimal", |f| &f.0);
         (0..9)
             .map(|i| {
                 let label = if format == "bullet" {

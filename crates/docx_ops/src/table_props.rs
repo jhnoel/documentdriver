@@ -249,9 +249,9 @@ impl PropWriter {
         ] {
             let Some(v) = v else { continue };
             let e = self.ensure(n, model::side(self.container(), side))?;
-            self.set(e, "val", &v.style)?;
+            self.set(e, "val", &v.style.0)?;
             if let Some(color) = &v.color {
-                self.set(e, "color", color.strip_prefix('#').unwrap_or(color))?;
+                self.set(e, "color", color.digits())?;
                 for a in ["themeColor", "themeTint", "themeShade"] {
                     self.unset(e, a)?;
                 }

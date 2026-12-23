@@ -67,19 +67,19 @@ pub struct SetSectionLayout {
     #[tag(
         json = "break_type",
         default_ = "null",
-        enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
+        enum_ = "next_page=nextPage,continuous,odd_page=oddPage,even_page=evenPage,next_column=nextColumn",
         schema = "w:ST_SectionMark",
         doc = "Where the section starts."
     )]
-    pub break_type: Option<String>,
+    pub break_type: Option<SectionBreak>,
     #[tag(
         json = "page_number_format",
         default_ = "null",
-        enum_ = "decimal,upperRoman,lowerRoman,upperLetter,lowerLetter",
+        enum_ = "decimal,upper_roman=upperRoman,lower_roman=lowerRoman,upper_letter=upperLetter,lower_letter=lowerLetter",
         schema = "w:ST_NumberFormat",
         doc = "How page numbers are written."
     )]
-    pub page_number_format: Option<String>,
+    pub page_number_format: Option<PageNumberFormat>,
     #[tag(
         json = "page_number_start",
         default_ = "null",
@@ -368,13 +368,13 @@ impl SetSectionLayout {
         }
         if let Some(v) = &self.break_type {
             let n = child("type")?;
-            set_w(h, n, "val", v)?;
+            set_w(h, n, "val", &v.0)?;
         }
         let continues = is_true(self.page_number_continue.as_ref());
         if self.page_number_format.is_some() || self.page_number_start.is_some() || continues {
             let n = child("pgNumType")?;
             if let Some(v) = &self.page_number_format {
-                set_w(h, n, "fmt", v)?;
+                set_w(h, n, "fmt", &v.0)?;
             }
             if let Some(v) = self.page_number_start {
                 set_w(h, n, "start", &v.0.to_string())?;

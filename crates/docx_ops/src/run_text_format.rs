@@ -60,13 +60,13 @@ pub struct FormatText {
         doc = "true sets it, false turns it off, also where the style has it."
     )]
     pub subscript: Option<bool>,
-    #[tag(json = "color", default_ = "null", doc = "#RRGGBB.")]
-    pub color: Option<String>,
+    #[tag(json = "color", default_ = "null", doc = "#RRGGBB, RRGGBB or #RGB.")]
+    pub color: Option<cli::Rgb>,
     #[tag(
         json = "highlight",
         default_ = "null",
         doc = "Word's highlight colours; none turns it off, also where the style has one.",
-        enum_ = "black,blue,cyan,green,magenta,red,yellow,white,darkBlue,darkCyan,darkGreen,darkMagenta,darkRed,darkYellow,darkGray,lightGray,none"
+        enum_ = "black,blue,cyan,green,magenta,red,yellow,white,dark_blue=darkBlue,dark_cyan=darkCyan,dark_green=darkGreen,dark_magenta=darkMagenta,dark_red=darkRed,dark_yellow=darkYellow,dark_gray=darkGray,light_gray=lightGray,none"
     )]
     pub highlight: Option<HighlightColor>,
     #[tag(
@@ -96,7 +96,6 @@ pub(crate) fn op_text_format() -> OpDef {
         name: "text.format".into(),
         new: Some(Rc::new(|| Box::new(FormatText::default()))),
         rules: format_text_rules(),
-        normalize: Some(Rc::new(normalize_format_text)),
         ..Default::default()
     }
 }
@@ -144,12 +143,7 @@ impl FormatText {
             put(&mut out, "highlight", highlight.0.clone(), false);
         }
         if let Some(color) = &self.color {
-            put(
-                &mut out,
-                "color",
-                gostd::strings::to_upper(gostd::strings::trim_prefix(color, "#")),
-                false,
-            );
+            put(&mut out, "color", color.digits().to_string(), false);
         }
         if let Some(size) = self.font_size {
             let half_points = (size.float() * 2.0).round().max(1.0);

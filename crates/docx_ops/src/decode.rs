@@ -282,10 +282,27 @@ impl ChromeKind {
     }
 }
 
-impl HighlightColor {
-    /// DecodePlan implements cli.PlanDecoder.
+impl CellPadding {
+    /// Reads one number for all four sides, or an object of the sides.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        cli::decode_enum(d, v, path, unit_enum("HighlightColor"), self);
+        match v.kind {
+            cli::Kind::Number => {
+                let mut points = Points::default();
+                points.decode_plan(v, path, d);
+                let side = Some(points);
+                *self = CellPadding {
+                    top: side,
+                    right: side,
+                    bottom: side,
+                    left: side,
+                };
+            }
+            cli::Kind::Object if v.members.is_empty() => {
+                let msg = format!("give at least one of {}", cli::SIDES.join(", "));
+                bad(d, v, path, msg);
+            }
+            _ => d.struct_(v, path, self, &[]),
+        }
     }
 }
 
@@ -336,15 +353,9 @@ impl LineSpacing {
         for m in &v.members {
             match m.key.as_str() {
                 "mode" => {
-                    let mut mode = String::new();
-                    if cli::decode_enum(
-                        d,
-                        &m.value,
-                        &cli::join(path, "mode"),
-                        &["multiple", "exact", "at_least"],
-                        &mut mode,
-                    ) {
-                        self.mode = mode;
+                    let modes = ["multiple", "exact", "atLeast"];
+                    if let Some(mode) = d.token(&m.value, &cli::join(path, "mode"), &modes) {
+                        self.mode = cli::snake(mode);
                     }
                 }
                 "value" => content = Some(&m.value),

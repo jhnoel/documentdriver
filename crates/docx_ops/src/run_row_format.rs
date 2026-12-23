@@ -23,7 +23,7 @@ pub struct FormatRow {
         schema = "w:ST_HeightRule",
         doc = "auto: as high as the content; at_least: height or more; exact: height, whatever the content."
     )]
-    pub height_rule: Option<String>,
+    pub height_rule: Option<HeightRule>,
     #[tag(
         json = "repeating_header",
         default_ = "null",
@@ -140,11 +140,7 @@ impl FormatRow {
                 if docx_model::attr(n, "val").is_none() {
                     w.set(n, "val", "0")?;
                 }
-                w.set(
-                    n,
-                    "hRule",
-                    if rule == "at_least" { "atLeast" } else { rule },
-                )?;
+                w.set(n, "hRule", &rule.0)?;
             }
             if let Some(on) = f.repeating_header {
                 w.on_off("tblHeader", on)?;

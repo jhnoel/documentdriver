@@ -1,3 +1,4 @@
+use crate::{BorderStyle, ListFormat};
 use cli::Encoded;
 use std::sync::LazyLock;
 
@@ -155,28 +156,6 @@ pub(crate) static UNIT_ENUMS: LazyLock<
         ("Redline", &["diff", "exact"][..]),
         ("ChromeKind", &["default", "first", "even"][..]),
         ("CommentStatus", &["open", "resolved"][..]),
-        (
-            "HighlightColor",
-            &[
-                "black",
-                "blue",
-                "cyan",
-                "green",
-                "magenta",
-                "red",
-                "yellow",
-                "white",
-                "darkBlue",
-                "darkCyan",
-                "darkGreen",
-                "darkMagenta",
-                "darkRed",
-                "darkYellow",
-                "darkGray",
-                "lightGray",
-                "none",
-            ][..],
-        ),
         ("InsertPosition", &["before", "after"][..]),
     ])
 });
@@ -186,11 +165,6 @@ pub(crate) static UNIT_ENUMS: LazyLock<
 pub fn unit_enum(name: &str) -> &'static [&'static str] {
     UNIT_ENUMS.get(name).copied().unwrap_or_default()
 }
-
-/// HighlightColor is an ST_HighlightColor palette entry; none is an
-/// explicit off override.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
-pub struct HighlightColor(pub String);
 
 /// A table or cell width.
 #[derive(Clone, Debug, PartialEq)]
@@ -275,13 +249,13 @@ impl LineSpacing {
 pub struct TableBorder {
     #[tag(
         json = "style",
-        enum_ = "nil,none,single,double,dotted,dashed,dotDash,dotDotDash,triple,wave,doubleWave",
+        enum_ = "nil,none,single,double,dotted,dashed,dot_dash=dotDash,dot_dot_dash=dotDotDash,triple,wave,double_wave=doubleWave",
         schema = "w:ST_Border",
         doc = "nil and none draw no line."
     )]
-    pub style: String,
-    #[tag(json = "color", default_ = "null", doc = "#RRGGBB.")]
-    pub color: Option<String>,
+    pub style: BorderStyle,
+    #[tag(json = "color", default_ = "null", doc = "#RRGGBB, RRGGBB or #RGB.")]
+    pub color: Option<cli::Rgb>,
     #[tag(
         json = "width",
         default_ = "null",
@@ -328,17 +302,35 @@ pub struct CellPadding {
     pub left: Option<Points>,
 }
 
+impl CellPadding {
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        "points or object".into()
+    }
+
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Padding",
+            fields: cli::SIDES
+                .map(|side| cli::field_doc(side, "points", "0 to 1584."))
+                .to_vec(),
+            forms: &[],
+        }
+    }
+}
+
 /// ListLevel is one level of a new multilevel list; its array position is
 /// the level (0..8).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ListLevel {
     #[tag(
         json = "format",
-        enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman",
+        enum_ = "bullet,decimal,lower_letter=lowerLetter,upper_letter=upperLetter,lower_roman=lowerRoman,upper_roman=upperRoman",
         schema = "w:ST_NumberFormat",
         doc = "Bullets, or numbers of this kind."
     )]
-    pub format: String,
+    pub format: ListFormat,
     #[tag(
         json = "label",
         doc = "The marker's text: \"%1.\" is the level's own number at level 0, \"%1.%2\" with the one above at level 1; for a bullet the character."
@@ -380,8 +372,12 @@ pub struct ListLevel {
     pub marker_italic: Option<bool>,
     #[tag(json = "marker_font", default_ = "null", doc = "The marker's font.")]
     pub marker_font: Option<String>,
-    #[tag(json = "marker_color", default_ = "null", doc = "RRGGBB, without #.")]
-    pub marker_color: Option<String>,
+    #[tag(
+        json = "marker_color",
+        default_ = "null",
+        doc = "#RRGGBB, RRGGBB or #RGB."
+    )]
+    pub marker_color: Option<cli::Rgb>,
 }
 
 /// TextEdit is one replacement inside a revise_text scope.

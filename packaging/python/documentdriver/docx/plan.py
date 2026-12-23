@@ -8,10 +8,10 @@ from .._plan import Plan as _Plan
 __all__ = ["Plan", "PlanStyles", "TextReviseEdits", "LineSpacing", "ListSetLevels",
            "TableFormatBordersTop", "TableFormatBordersLeft", "TableFormatBordersBottom",
            "TableFormatBordersRight", "TableFormatBordersInsideHorizontal",
-           "TableFormatBordersInsideVertical", "TableFormatBorders", "TableFormatPadding",
+           "TableFormatBordersInsideVertical", "TableFormatBorders", "Padding",
            "CellFormatBordersTop", "CellFormatBordersLeft", "CellFormatBordersBottom",
            "CellFormatBordersRight", "CellFormatBordersInsideHorizontal",
-           "CellFormatBordersInsideVertical", "CellFormatBorders", "CellFormatPadding"]
+           "CellFormatBordersInsideVertical", "CellFormatBorders"]
 
 
 _PlanStylesRequired = TypedDict("_PlanStylesRequired", {
@@ -66,7 +66,7 @@ LineSpacing = TypedDict("LineSpacing", {
 
 
 _ListSetLevelsRequired = TypedDict("_ListSetLevelsRequired", {
-    "format": Literal["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"],
+    "format": Literal["bullet", "decimal", "lower_letter", "upper_letter", "lower_roman", "upper_roman"],
     "label": str,
 })
 
@@ -77,7 +77,7 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
     A new list with a format of its own for each level, the first item for level 0; in place of format.
 
     fields:
-      format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
+      format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
       label              string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
       start              integer, optional. The level's first number.
       restart_after      integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
@@ -87,7 +87,7 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
       marker_bold        boolean, optional. The marker is bold.
       marker_italic      boolean, optional. The marker is italic.
       marker_font        string, optional. The marker's font.
-      marker_color       string, optional. RRGGBB, without #.
+      marker_color       string, optional. #RRGGBB, RRGGBB or #RGB.
     """
 
     start: int
@@ -102,7 +102,7 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
 
 
 _TableFormatBordersTopRequired = TypedDict("_TableFormatBordersTopRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -112,8 +112,8 @@ class TableFormatBordersTop(_TableFormatBordersTopRequired, total=False):
     The top edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -122,7 +122,7 @@ class TableFormatBordersTop(_TableFormatBordersTopRequired, total=False):
 
 
 _TableFormatBordersLeftRequired = TypedDict("_TableFormatBordersLeftRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -132,8 +132,8 @@ class TableFormatBordersLeft(_TableFormatBordersLeftRequired, total=False):
     The left edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -142,7 +142,7 @@ class TableFormatBordersLeft(_TableFormatBordersLeftRequired, total=False):
 
 
 _TableFormatBordersBottomRequired = TypedDict("_TableFormatBordersBottomRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -152,8 +152,8 @@ class TableFormatBordersBottom(_TableFormatBordersBottomRequired, total=False):
     The bottom edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -162,7 +162,7 @@ class TableFormatBordersBottom(_TableFormatBordersBottomRequired, total=False):
 
 
 _TableFormatBordersRightRequired = TypedDict("_TableFormatBordersRightRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -172,8 +172,8 @@ class TableFormatBordersRight(_TableFormatBordersRightRequired, total=False):
     The right edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -182,7 +182,7 @@ class TableFormatBordersRight(_TableFormatBordersRightRequired, total=False):
 
 
 _TableFormatBordersInsideHorizontalRequired = TypedDict("_TableFormatBordersInsideHorizontalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -192,8 +192,8 @@ class TableFormatBordersInsideHorizontal(_TableFormatBordersInsideHorizontalRequ
     The lines between rows.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -202,7 +202,7 @@ class TableFormatBordersInsideHorizontal(_TableFormatBordersInsideHorizontalRequ
 
 
 _TableFormatBordersInsideVerticalRequired = TypedDict("_TableFormatBordersInsideVerticalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -212,8 +212,8 @@ class TableFormatBordersInsideVertical(_TableFormatBordersInsideVerticalRequired
     The lines between columns.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -228,8 +228,8 @@ class TableFormatBorders(TypedDict, total=False):
 
     fields:
       top                object, optional. The top edge.
-        top.style        nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        top.color        string, optional. #RRGGBB.
+        top.style        nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+        top.color        string, optional. #RRGGBB, RRGGBB or #RGB.
         top.width        points, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge. Its fields are those of top.
       bottom             object, optional. The bottom edge. Its fields are those of top.
@@ -246,26 +246,24 @@ class TableFormatBorders(TypedDict, total=False):
     inside_vertical: TableFormatBordersInsideVertical
 
 
-class TableFormatPadding(TypedDict, total=False):
-    r"""The object padding in table.format
-
-    The space inside every cell; the sides given are set.
+class Padding(TypedDict, total=False):
+    r"""Padding
 
     fields:
+      left               points, optional. 0 to 1584.
       top                points, optional. 0 to 1584.
       right              points, optional. 0 to 1584.
       bottom             points, optional. 0 to 1584.
-      left               points, optional. 0 to 1584.
     """
 
+    left: float
     top: float
     right: float
     bottom: float
-    left: float
 
 
 _CellFormatBordersTopRequired = TypedDict("_CellFormatBordersTopRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -275,8 +273,8 @@ class CellFormatBordersTop(_CellFormatBordersTopRequired, total=False):
     The top edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -285,7 +283,7 @@ class CellFormatBordersTop(_CellFormatBordersTopRequired, total=False):
 
 
 _CellFormatBordersLeftRequired = TypedDict("_CellFormatBordersLeftRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -295,8 +293,8 @@ class CellFormatBordersLeft(_CellFormatBordersLeftRequired, total=False):
     The left edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -305,7 +303,7 @@ class CellFormatBordersLeft(_CellFormatBordersLeftRequired, total=False):
 
 
 _CellFormatBordersBottomRequired = TypedDict("_CellFormatBordersBottomRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -315,8 +313,8 @@ class CellFormatBordersBottom(_CellFormatBordersBottomRequired, total=False):
     The bottom edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -325,7 +323,7 @@ class CellFormatBordersBottom(_CellFormatBordersBottomRequired, total=False):
 
 
 _CellFormatBordersRightRequired = TypedDict("_CellFormatBordersRightRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -335,8 +333,8 @@ class CellFormatBordersRight(_CellFormatBordersRightRequired, total=False):
     The right edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -345,7 +343,7 @@ class CellFormatBordersRight(_CellFormatBordersRightRequired, total=False):
 
 
 _CellFormatBordersInsideHorizontalRequired = TypedDict("_CellFormatBordersInsideHorizontalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -355,8 +353,8 @@ class CellFormatBordersInsideHorizontal(_CellFormatBordersInsideHorizontalRequir
     The lines between rows.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -365,7 +363,7 @@ class CellFormatBordersInsideHorizontal(_CellFormatBordersInsideHorizontalRequir
 
 
 _CellFormatBordersInsideVerticalRequired = TypedDict("_CellFormatBordersInsideVerticalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
@@ -375,8 +373,8 @@ class CellFormatBordersInsideVertical(_CellFormatBordersInsideVerticalRequired, 
     The lines between columns.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -391,8 +389,8 @@ class CellFormatBorders(TypedDict, total=False):
 
     fields:
       top                object, optional. The top edge.
-        top.style        nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        top.color        string, optional. #RRGGBB.
+        top.style        nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+        top.color        string, optional. #RRGGBB, RRGGBB or #RGB.
         top.width        points, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge. Its fields are those of top.
       bottom             object, optional. The bottom edge. Its fields are those of top.
@@ -407,24 +405,6 @@ class CellFormatBorders(TypedDict, total=False):
     right: CellFormatBordersRight
     inside_horizontal: CellFormatBordersInsideHorizontal
     inside_vertical: CellFormatBordersInsideVertical
-
-
-class CellFormatPadding(TypedDict, total=False):
-    r"""The object padding in cell.format
-
-    The space inside the cell; the sides given are set.
-
-    fields:
-      top                points, optional. 0 to 1584.
-      right              points, optional. 0 to 1584.
-      bottom             points, optional. 0 to 1584.
-      left               points, optional. 0 to 1584.
-    """
-
-    top: float
-    right: float
-    bottom: float
-    left: float
 
 
 class Plan(_Plan):
@@ -548,7 +528,7 @@ class Plan(_Plan):
                     italic: Optional[bool] = None, underline: Optional[bool] = None,
                     strike: Optional[bool] = None, superscript: Optional[bool] = None,
                     subscript: Optional[bool] = None, color: Optional[str] = None,
-                    highlight: Optional[Literal["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "darkBlue", "darkCyan", "darkGreen", "darkMagenta", "darkRed", "darkYellow", "darkGray", "lightGray", "none"]] = None,
+                    highlight: Optional[Literal["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "dark_blue", "dark_cyan", "dark_green", "dark_magenta", "dark_red", "dark_yellow", "dark_gray", "light_gray", "none"]] = None,
                     font_size: Optional[float] = None,
                     clear: Optional[Sequence[Literal["bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"]]] = None) -> "Plan":
         r"""text.format
@@ -569,8 +549,8 @@ class Plan(_Plan):
           strike             boolean, optional. true sets it, false turns it off, also where the style has it.
           superscript        boolean, optional. true sets it, false turns it off, also where the style has it.
           subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
-          color              string, optional. #RRGGBB.
-          highlight          black|blue|cyan|green|magenta|red|yellow|white|darkBlue|darkCyan|darkGreen|darkMagenta|darkRed|darkYellow|darkGray|lightGray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
+          color              string, optional. #RRGGBB, RRGGBB or #RGB.
+          highlight          black|blue|cyan|green|magenta|red|yellow|white|dark_blue|dark_cyan|dark_green|dark_magenta|dark_red|dark_yellow|dark_gray|light_gray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
           font_size          points, optional. 1 to 1638, in steps of 0.5.
           clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
 
@@ -579,7 +559,6 @@ class Plan(_Plan):
           select must be non-empty
           occurrence must be positive
           superscript and subscript cannot both be enabled
-          color must be #RRGGBB
           text.format requires a property
           text.format clear contains an unknown property
         """
@@ -700,7 +679,7 @@ class Plan(_Plan):
 
     def list_set(self, *, at: Union[List[str], Tuple[str, ...]],
                  levels: Optional[Sequence[ListSetLevels]] = None, num_id: Optional[int] = None,
-                 format: Optional[Literal["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"]] = None,
+                 format: Optional[Literal["bullet", "decimal", "lower_letter", "upper_letter", "lower_roman", "upper_roman"]] = None,
                  level: Optional[int] = None, start: Optional[int] = None,
                  remove: Optional[bool] = None) -> "Plan":
         r"""list.set
@@ -712,7 +691,7 @@ class Plan(_Plan):
 
         fields:
           levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
-            levels[].format  bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
+            levels[].format  bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
             levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
             levels[].start   integer, optional. The level's first number.
             levels[].restart_after integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
@@ -722,20 +701,19 @@ class Plan(_Plan):
             levels[].marker_bold boolean, optional. The marker is bold.
             levels[].marker_italic boolean, optional. The marker is italic.
             levels[].marker_font string, optional. The marker's font.
-            levels[].marker_color string, optional. RRGGBB, without #.
+            levels[].marker_color string, optional. #RRGGBB, RRGGBB or #RGB.
           at                 list of address, required. The body paragraphs that become list items, in order.
           num_id             integer, optional. An existing list to join: the number in read's data-list.
-          format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, optional. A new list: bullets, or numbers of this kind.
+          format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, optional. A new list: bullets, or numbers of this kind.
           level              integer, default 0. The level of the items, counting from 0 (0 to 8).
           start              integer, optional. The number the list starts at.
           remove             boolean, default false. Take the paragraphs out of their list; with at alone.
 
         rules:
           levels requires a new list with 1..9 definitions covering the selected level
-          each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color
+          each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty
           list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
           list.set remove cannot be combined with list settings
-          unsupported list.set format
           format cannot restyle an existing list; create a new list
         """
         return self._op("list.set", ("levels", levels), ("at", at), ("num_id", num_id),
@@ -826,7 +804,7 @@ class Plan(_Plan):
                      alignment: Optional[Literal["left", "center", "right"]] = None,
                      borders: Optional[TableFormatBorders] = None,
                      cell_spacing: Optional[float] = None,
-                     padding: Optional[TableFormatPadding] = None, style: Optional[str] = None,
+                     padding: Optional[Union[float, Padding]] = None, style: Optional[str] = None,
                      clear: Optional[Sequence[Literal["width", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]] = None) -> "Plan":
         r"""table.format
 
@@ -843,8 +821,8 @@ class Plan(_Plan):
           alignment          left|center|right, optional. Where the table stands between the margins.
           borders            object, optional. The sides given are set, the others stay.
             borders.top      object, optional. The top edge.
-              borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-              borders.top.color string, optional. #RRGGBB.
+              borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+              borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
               borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
             borders.left     object, optional. The left edge. Its fields are those of borders.top.
             borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
@@ -852,11 +830,11 @@ class Plan(_Plan):
             borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
             borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
           cell_spacing       points, optional. The space between cells, 0 to 1584.
-          padding            object, optional. The space inside every cell; the sides given are set.
+          padding            points or object, optional. The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+            padding.left     points, optional. 0 to 1584.
             padding.top      points, optional. 0 to 1584.
             padding.right    points, optional. 0 to 1584.
             padding.bottom   points, optional. 0 to 1584.
-            padding.left     points, optional. 0 to 1584.
           style              string, optional. The id of a table style of the document.
           clear              list of width|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's; the column widths cannot be removed.
 
@@ -864,8 +842,6 @@ class Plan(_Plan):
           at is a table:N address (N from 1), or $name with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
           table percentage width must be > 0 and <= 100
-          unsupported table border style
-          border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
           clear lists only width, layout, alignment, borders, cell_spacing, padding, style
           layout must be autofit or fixed
@@ -947,7 +923,6 @@ class Plan(_Plan):
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
           clear lists only height, height_rule, repeating_header, allow_split
-          height_rule must be auto, at_least or exact
           row.format requires a property
         """
         return self._op("row.format", ("at", at), ("height", height), ("height_rule", height_rule),
@@ -1037,7 +1012,7 @@ class Plan(_Plan):
 
     def cell_format(self, *, at: str, width: Optional[Union[float, str]] = None,
                     borders: Optional[CellFormatBorders] = None, fill: Optional[str] = None,
-                    padding: Optional[CellFormatPadding] = None,
+                    padding: Optional[Union[float, Padding]] = None,
                     vertical_alignment: Optional[Literal["top", "center", "bottom"]] = None,
                     clear: Optional[Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]] = None) -> "Plan":
         r"""cell.format
@@ -1052,20 +1027,20 @@ class Plan(_Plan):
           width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
           borders            object, optional. The sides given are set, the others stay.
             borders.top      object, optional. The top edge.
-              borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-              borders.top.color string, optional. #RRGGBB.
+              borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+              borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
               borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
             borders.left     object, optional. The left edge. Its fields are those of borders.top.
             borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
             borders.right    object, optional. The right edge. Its fields are those of borders.top.
             borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
             borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
-          fill               string, optional. #RRGGBB.
-          padding            object, optional. The space inside the cell; the sides given are set.
+          fill               string, optional. #RRGGBB, RRGGBB or #RGB.
+          padding            points or object, optional. The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+            padding.left     points, optional. 0 to 1584.
             padding.top      points, optional. 0 to 1584.
             padding.right    points, optional. 0 to 1584.
             padding.bottom   points, optional. 0 to 1584.
-            padding.left     points, optional. 0 to 1584.
           vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
           clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
 
@@ -1073,11 +1048,8 @@ class Plan(_Plan):
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
           table percentage width must be > 0 and <= 100
-          unsupported table border style
-          border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
           clear lists only width, borders, fill, padding, vertical_alignment
-          cell fill must be #RRGGBB
           vertical_alignment must be top, center or bottom
           cell.format requires a property
         """
@@ -1123,8 +1095,8 @@ class Plan(_Plan):
                            columns: Optional[int] = None, column_spacing: Optional[float] = None,
                            column_widths: Optional[Sequence[float]] = None,
                            column_separator: Optional[bool] = None,
-                           break_type: Optional[Literal["nextPage", "continuous", "oddPage", "evenPage", "nextColumn"]] = None,
-                           page_number_format: Optional[Literal["decimal", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter"]] = None,
+                           break_type: Optional[Literal["next_page", "continuous", "odd_page", "even_page", "next_column"]] = None,
+                           page_number_format: Optional[Literal["decimal", "upper_roman", "lower_roman", "upper_letter", "lower_letter"]] = None,
                            page_number_start: Optional[int] = None,
                            page_number_continue: Optional[bool] = None) -> "Plan":
         r"""section.set_layout
@@ -1144,8 +1116,8 @@ class Plan(_Plan):
           column_spacing     points, optional. The space between columns.
           column_widths      list of points, optional. A width for each column, when they differ.
           column_separator   boolean, optional. A line between the columns.
-          break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional. Where the section starts.
-          page_number_format decimal|upperRoman|lowerRoman|upperLetter|lowerLetter, optional. How page numbers are written.
+          break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section starts.
+          page_number_format decimal|upper_roman|lower_roman|upper_letter|lower_letter, optional. How page numbers are written.
           page_number_start  integer, optional. The section's first page number.
           page_number_continue boolean, optional. Only true: numbering goes on from the section before.
 
@@ -1160,8 +1132,6 @@ class Plan(_Plan):
           column_spacing must be between 0 and 1584 points
           column_widths requires 1..45 positive widths of at most 1584 points
           columns must match column_widths length
-          unsupported section break_type
-          unsupported page_number_format
           page_number_continue only accepts true; use page_number_start to restart
           page_number_start must be between 1 and 2147483647
           page_number_start conflicts with page_number_continue
@@ -1176,22 +1146,21 @@ class Plan(_Plan):
                         ("page_number_continue", page_number_continue))
 
     def section_set_boundary(self, *, at: str, remove: Optional[bool] = None,
-                             break_type: Optional[Literal["nextPage", "continuous", "oddPage", "evenPage", "nextColumn"]] = None) -> "Plan":
+                             break_type: Optional[Literal["next_page", "continuous", "odd_page", "even_page", "next_column"]] = None) -> "Plan":
         r"""section.set_boundary
 
         Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.
 
         example:
-          plan.section_set_boundary(at="0A1B2C3D", break_type="nextPage")
+          plan.section_set_boundary(at="0A1B2C3D", break_type="next_page")
 
         fields:
           at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
           remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
-          break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional. Where the next page or column of text starts.
+          break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the next page or column of text starts.
 
         rules:
           removing a boundary cannot set break_type
-          unsupported section break_type
         """
         return self._op("section.set_boundary", ("at", at), ("remove", remove),
                         ("break_type", break_type))

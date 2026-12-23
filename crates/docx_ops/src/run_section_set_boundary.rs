@@ -20,11 +20,11 @@ pub struct SetSectionBoundary {
     #[tag(
         json = "break_type",
         default_ = "null",
-        enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
+        enum_ = "next_page=nextPage,continuous,odd_page=oddPage,even_page=evenPage,next_column=nextColumn",
         schema = "w:ST_SectionMark",
         doc = "Where the next page or column of text starts."
     )]
-    pub break_type: Option<String>,
+    pub break_type: Option<SectionBreak>,
 }
 
 impl Spec for SetSectionBoundary {
@@ -169,7 +169,7 @@ impl SetSectionBoundary {
         let pp = h.ensure_in(p, &docx_edit::w("pPr"))?;
         h.place_new(pp, clone)?;
         if let Some(break_type) = &self.break_type {
-            set_val(&h, clone, "type", break_type)?;
+            set_val(&h, clone, "type", &break_type.0)?;
         }
         Ok(())
     }

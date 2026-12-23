@@ -230,12 +230,6 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
             r#"{"op":"text.format","at":"0000000A","select":"x","superscript":true,"subscript":true}"#,
         ),
         rule(
-            "color must be #RRGGBB",
-            "color",
-            |f: &FormatText| f.color.as_ref().is_some_and(|c| !is_color(c)),
-            r##"{"op":"text.format","at":"0000000A","select":"x","color":"red"}"##,
-        ),
-        rule(
             "text.format requires a property",
             "",
             |f: &FormatText| {
@@ -404,16 +398,6 @@ pub(crate) fn delete_paragraphs_rules() -> Vec<Rule> {
     )]
 }
 
-/// listFormats are the numbering formats set_list writes.
-pub(crate) static LIST_FORMATS: &[&str] = &[
-    "bullet",
-    "decimal",
-    "lowerLetter",
-    "upperLetter",
-    "lowerRoman",
-    "upperRoman",
-];
-
 pub(crate) const MAX_I32: u64 = 2147483647;
 
 /// badID reports whether an optional id is zero or above signed 32-bit max.
@@ -442,9 +426,6 @@ pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
             format!("{at}.{field}"),
         ))
     };
-    if !LIST_FORMATS.contains(&l.format.as_str()) {
-        return level("format");
-    }
     if bad_start(l.start.as_ref()) {
         return level("start");
     }
@@ -470,15 +451,7 @@ pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
     if l.marker_font.as_deref() == Some("") {
         return marker("marker_font");
     }
-    if l.marker_color.as_ref().is_some_and(|c| !is_color(c)) {
-        return marker("marker_color");
-    }
     None
-}
-
-/// hexDigits reports whether s is exactly n hexadecimal digits.
-pub(crate) fn hex_digits(s: &str, n: usize) -> bool {
-    s.len() == n && s.bytes().all(is_hex_digit)
 }
 
 pub(crate) fn set_list_rules() -> Vec<Rule> {
@@ -501,7 +474,7 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
             r#"{"op":"list.set","at":["0000000A"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}"#,
         ),
         rule_x(
-            "each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color",
+            "each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty",
             |l: &SetList| {
                 l.levels
                     .as_ref()?
@@ -509,7 +482,7 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
                     .zip(0..)
                     .find_map(|(lv, i)| level_problem(i, lv))
             },
-            r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_color":"red"},{"format":"roman","label":"%2"}]}"#,
+            r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_font":""},{"format":"decimal","label":"%3"}]}"#,
         ),
         rule_x(
             "list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647",
@@ -539,12 +512,6 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
                         || l.level.0 != 0)
             },
             r#"{"op":"list.set","at":["0000000A"],"remove":true,"level":1}"#,
-        ),
-        rule(
-            "unsupported list.set format",
-            "format",
-            |l: &SetList| not_one_of(&l.format, LIST_FORMATS),
-            r#"{"op":"list.set","at":["0000000A"],"format":"roman"}"#,
         ),
         rule(
             "format cannot restyle an existing list; create a new list",

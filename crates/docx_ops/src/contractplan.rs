@@ -869,44 +869,105 @@ mod tests {
         }
     }
 
-    /// A colour in lower case or without its # is taken; anything else is
-    /// refused with the form.
+    /// Every form that can only mean one colour is taken; anything else is
+    /// refused with the forms.
     #[test]
     fn colors() {
         let op = |op: &str, color: &str| {
             let plan = format!(r#"{{"change_mode":"direct","ops":[{{{op}{color}}}]}}"#);
             parse_plan(plan.as_bytes()).1
         };
-        for (what, member, end) in [
+        for (member, end) in [
             (
-                "color",
                 r#""op":"text.format","at":"0000000A","select":"x","color":"#,
                 "",
             ),
             (
-                "border color",
                 r#""op":"table.format","at":"table:1","borders":{"top":{"style":"single","color":"#,
                 "}}",
             ),
             (
-                "cell fill",
                 r#""op":"cell.format","at":"table:1/row:1/cell:1","fill":"#,
                 "",
             ),
         ] {
-            for c in ["red", "#F00", "##FF0000", "FF00000"] {
+            for c in ["red", "F00", "##FF0000", "FF00000"] {
                 let errs = op(member, &format!(r#""{c}"{end}"#));
 
                 assert_eq!(
                     errs.iter().map(|e| &e.message[..]).collect::<Vec<_>>(),
-                    [format!("{what} must be #RRGGBB")]
+                    [format!(
+                        "\"{c}\" is not a colour: want {}",
+                        cli::COLOR_FORMS
+                    )]
                 );
             }
-            for c in ["#FF0000", "#ff0000", "ff0000"] {
+            for c in ["#FF0000", "#ff0000", "ff0000", "#F00"] {
                 let errs = op(member, &format!(r#""{c}"{end}"#));
-                assert!(errs.is_empty(), "{what} {c}");
+                assert!(errs.is_empty(), "{member} {c}");
             }
         }
+    }
+
+    /// An enumerated value is given as shown, in snake_case, or as OOXML
+    /// spells it, and is one plan either way.
+    #[test]
+    fn enumerated_values() {
+        let canonical = |op: &str| {
+            let plan = format!(r#"{{"change_mode":"direct","ops":[{{{op}}}]}}"#);
+            let (plan, errs) = parse_plan(plan.as_bytes());
+            plan.map(|p| p.canonical_json()).ok_or(errs)
+        };
+        for (op, shown, stored) in [
+            (
+                r#""op":"list.set","at":["0000000A"],"format":"#,
+                "lower_letter",
+                "lowerLetter",
+            ),
+            (
+                r#""op":"section.set_boundary","at":"0000000A","break_type":"#,
+                "next_page",
+                "nextPage",
+            ),
+            (
+                r#""op":"section.set_layout","page_number_format":"#,
+                "upper_roman",
+                "upperRoman",
+            ),
+            (
+                r#""op":"row.format","at":"table:1/row:1","height":9,"height_rule":"#,
+                "at_least",
+                "atLeast",
+            ),
+            (
+                r#""op":"text.format","at":"0000000A","select":"x","highlight":"#,
+                "dark_blue",
+                "darkBlue",
+            ),
+        ] {
+            let plan = |value: &str| canonical(&format!(r#"{op}"{value}""#));
+            let got = plan(shown).expect(shown);
+            assert!(got.contains(&format!(r#""{shown}""#)), "{got}");
+            assert_eq!(plan(stored).expect(stored), got);
+            let errs = plan("Next").expect_err("no such value");
+            assert_eq!(errs[0].code, cli::CODE_INVALID_OPERATION);
+            assert!(errs[0].message.contains(shown), "{}", errs[0].message);
+        }
+    }
+
+    /// One number is the padding of all four sides.
+    #[test]
+    fn padding() {
+        let canonical = |padding: &str| {
+            let plan = format!(
+                r#"{{"change_mode":"direct","ops":[{{"op":"table.format","at":"table:1","padding":{padding}}}]}}"#
+            );
+            parse_plan(plan.as_bytes()).0.map(|p| p.canonical_json())
+        };
+        let all = canonical(r#"{"top":4,"right":4,"bottom":4,"left":4}"#);
+        assert!(all.is_some());
+        assert_eq!(canonical("4"), all);
+        assert_eq!(canonical("{}"), None);
     }
 
     /// Equivalent LaTeX spellings are one plan, held in canonical form.
