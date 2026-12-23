@@ -135,7 +135,7 @@ pub const REFUSED: &str =
 #[derive(Clone, Debug, Default)]
 pub struct UnreadableError {
     /// At is where the fault is, as read shows parts: the core
-    /// properties part, or _rels/.rels when the package relationships
+    /// properties part, or /_rels/.rels when the package relationships
     /// do not locate one.
     pub at: String,
     /// Detail says what is wrong.
@@ -157,7 +157,7 @@ impl gostd::ErrorValue for UnreadableError {
 }
 
 /// relsName is the package relationships part as read shows parts.
-pub(crate) const RELS_NAME: &str = "_rels/.rels";
+pub(crate) const RELS_NAME: &str = "/_rels/.rels";
 
 /// relsFault returns the UnreadableError at the package relationships
 /// saying detail, caused by err.
@@ -220,7 +220,7 @@ pub fn locate(pkg: &Rc<opc::Package>) -> Result<String> {
     if !pkg.has(&name) {
         let detail = format!(
             "the package relationship to the core properties names {}, which is not in the package",
-            trim_slash(&name)
+            name
         );
         return Err(fault(&detail, None));
     }
@@ -270,7 +270,7 @@ pub(crate) fn read_(pkg: &Rc<opc::Package>) -> Result<(Props, String, Vec<String
     }
     let doc = part_tree(pkg, &name).map_err(|e| part_fault(&name, &e))?;
     let (p, bad) = from_doc(doc, &name)?;
-    Ok((p, trim_slash(&name).to_string(), bad))
+    Ok((p, name, bad))
 }
 
 /// partTree returns the parsed core properties part name of pkg.
@@ -292,7 +292,7 @@ pub(crate) fn part_fault(name: &str, err: &gostd::Error) -> gostd::Error {
         e.explain().unwrap_or_default()
     });
     gostd::Error::of(UnreadableError {
-        at: trim_slash(name).to_string(),
+        at: name.to_string(),
         detail,
         err: Some(err.clone()),
     })
@@ -333,10 +333,9 @@ pub(crate) fn root_of(doc: Document, name: &str) -> Result<Node> {
         Some(root) => format!("its root is <{}>", root.name()),
         None => "it has none".to_string(),
     };
-    let at = trim_slash(name);
     Err(gostd::Error::of(UnreadableError {
-        at: at.to_string(),
-        detail: format!("{at} has no cp:coreProperties root ({found})"),
+        at: name.to_string(),
+        detail: format!("{name} has no cp:coreProperties root ({found})"),
         err: None,
     }))
 }
@@ -351,12 +350,7 @@ pub(crate) fn find(root: Node, f: &Field, name: &str) -> Result<Option<Node>> {
             continue;
         }
         if found.is_some() {
-            gostd::bail!(
-                "{} holds more than one {}:{}",
-                trim_slash(name),
-                f.prefix,
-                f.local
-            );
+            gostd::bail!("{} holds more than one {}:{}", name, f.prefix, f.local);
         }
         found = Some(e);
     }
@@ -365,15 +359,10 @@ pub(crate) fn find(root: Node, f: &Field, name: &str) -> Result<Option<Node>> {
             "{}:{} in {} holds elements, not only text",
             f.prefix,
             f.local,
-            trim_slash(name)
+            name
         );
     }
     Ok(found)
-}
-
-/// trimSlash returns a part name without its leading slash.
-pub(crate) fn trim_slash(name: &str) -> &str {
-    name.strip_prefix('/').unwrap_or(name)
 }
 
 /// unreadableOf returns the *UnreadableError in err's chain; every

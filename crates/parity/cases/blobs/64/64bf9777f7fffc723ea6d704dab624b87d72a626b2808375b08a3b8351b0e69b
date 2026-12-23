@@ -1,1 +1,0 @@
-{"format":"pptx","errors":[{"code":"unreadable_target","path":"--slide","message":"the slide cannot be read","detail":"ppt/slides/slide4.xml is not well-formed XML (line 1: element <p:sld> not closed)"}]}

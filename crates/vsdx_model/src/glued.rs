@@ -5,7 +5,7 @@ use std::collections::HashMap;
 /// gluedOf handles one Connect row whose FromCell is not BeginX or EndX
 /// (a control handle such as Controls.Row_1, 48 in the corpus): it adds
 /// a Glued entry to the from-shape's object (read only) and a
-/// dangling-glue hazard when ToSheet names no shape. It reports false for
+/// dangling_glue hazard when ToSheet names no shape. It reports false for
 /// an end Connect (BeginX, EndX), which linkConnects handles. Chunk M4b.
 pub(crate) fn glued_of(p: &Page, c: Node, by_id: &HashMap<u32, Placed>) -> bool {
     let cr = read_connect(c);
@@ -26,12 +26,13 @@ pub(crate) fn glued_of(p: &Page, c: Node, by_id: &HashMap<u32, Placed>) -> bool 
     let to = vsdx_vsd::glue(cr.to_id, &cr.to_cell, resolved);
     if !resolved {
         p.hazards.borrow_mut().push(Hazard {
-            kind: "dangling-glue".into(),
-            id: from.obj.id.clone(),
+            kind: "dangling_glue".into(),
+            at: from.obj.id.clone(),
             detail: format!(
                 "{} names shape {}, which is not on the page",
                 cr.from_cell, cr.to_id
             ),
+            ..Hazard::default()
         });
     }
     from.obj.glued.borrow_mut().push(Glued {

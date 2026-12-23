@@ -48,13 +48,29 @@ export class Document extends Base {
    * Applies a plan to the deck and returns the edit result: base and new_base (the
    * deck's hash before and after), the addresses given to aliases, every changed
    * object as `read()` shows it, deleted addresses, the hazards on the slides
-   * after the plan (new marks those the plan introduced) and the parts touched.
-   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
-   * nothing.
+   * after the plan (new marks those the plan introduced), the parts touched and
+   * unchanged ({"parts": n}, the parts that are as they were). `applyDryRun()`
+   * checks a plan and makes no document. A plan that fails changes nothing.
    *
    * plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
    * the deck has changed), units (pt, the default, or emu).
+   *
+   * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+   * causes and a "detail" to read, whose wording may change. at is an address, a
+   * part name or "document"; new is true when the plan made the hazard, false when
+   * the input had it. read lists those marked (read) too, without new.
+   *   stale_connector  (read) a connector's end is glued to an object but is not
+   *                    at the place it is glued to
+   *                    off_site          the end is away from its connection site
+   *                    site_not_derived  it is glued to a site the object does not
+   *                                      have
+   *   dangling_glue    (read) a connector is glued to an object that is not there
+   *   group_frame      (read) an object extends outside the frame of its group
+   *   inset_overflow   the text insets of an object the plan changed leave no room
+   *                    for its text
+   *   stale_picture    the picture that programs without equation support show
+   *                    instead of the text still shows the old text
    *
    * `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
    */
@@ -969,7 +985,7 @@ export interface ObjectReorder {
 /**
  * text.set
  *
- * Make the object's text body show html ("" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque> and a field (a slide number, a date) as <opaque data-ref="slide3/s17/field:1" data-kind="field" data-text="3"></opaque>: sent back it stays what it is, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names none of the text, or one twice, is not_found. A shape PowerPoint keeps a picture of, for programs that cannot show its equations, takes text edits and keeps the picture as it was (hazard stale-picture), but refuses (operation_failed) an equation's deletion or reordering.
+ * Make the object's text body show html ("" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque> and a field (a slide number, a date) as <opaque data-ref="slide3/s17/field:1" data-kind="field" data-text="3"></opaque>: sent back it stays what it is, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names none of the text, or one twice, is not_found. A shape PowerPoint keeps a picture of, for programs that cannot show its equations, takes text edits and keeps the picture as it was (hazard stale_picture), but refuses (operation_failed) an equation's deletion or reordering.
  *
  * example:
  *   {"op": "text.set", "at": "slide3/s17", "html": "<p><b>Next steps</b></p><p>Hire two people</p>"}
@@ -1276,13 +1292,13 @@ export interface SlideSetSpeakerNotes {
 /**
  * document.set_properties
  *
- * Set the deck's core properties (docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed is empty; parts lists what was written. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
+ * Set the deck's core properties (/docProps/core.xml) as read's properties show them; there is no at. Each field given is set ("" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed is empty; parts lists what was written. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"}
  *
  * fields:
- *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+ *   title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
  *   subject            string, optional. The subject (dc:subject).
  *   creator            string, optional. The author (dc:creator).
  *   keywords           string, optional. The keywords (cp:keywords), one string as read shows it.
@@ -1292,7 +1308,7 @@ export interface SlideSetSpeakerNotes {
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";
-  /** The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one. */
+  /** The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one. */
   title?: string;
   /** The subject (dc:subject). */
   subject?: string;

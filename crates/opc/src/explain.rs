@@ -96,7 +96,7 @@ impl ErrorValue for PartError {
         vec![self.err.clone()]
     }
     fn explain(&self) -> Option<String> {
-        let name = self.name.strip_prefix('/').unwrap_or(&self.name);
+        let name = &self.name;
         let syntax = self.err.with_as(|se: &SyntaxError| {
             format!(
                 "{name} is not well-formed XML (line {}: {})",
@@ -166,7 +166,7 @@ impl ErrorValue for MainPartError {
         self.err.iter().cloned().collect()
     }
     fn explain(&self) -> Option<String> {
-        let name = self.name.strip_prefix('/').unwrap_or(&self.name);
+        let name = &self.name;
         let none = format!("the package has no {} part", self.kind);
         if let Some(why) = self
             .err

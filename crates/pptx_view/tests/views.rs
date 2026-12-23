@@ -157,8 +157,9 @@ fn sample(font_scale: &str) -> Slide {
     ]));
     s.fonts = RefCell::new(map(&[("+mj-lt", "O'Neil & <Co>"), ("+mn-lt", "Calibri")]));
     s.hazards = RefCell::new(vec![Hazard {
-        kind: "stale-connector".into(),
-        id: "s5".into(),
+        kind: "stale_connector".into(),
+        at: "s5".into(),
+        reason: "off_site".into(),
         detail: "start \"is\" <2> pt".into(),
     }]);
     s.omitted = RefCell::new(vec![Omission {

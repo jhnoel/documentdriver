@@ -36,7 +36,7 @@ pub struct Report {
     pub adjusted: std::collections::BTreeMap<String, i64>,
     /// RefErrors are the cells ("Budget!B2"), conditional formatting and
     /// validation blocks (their first area, "Budget!A1:C3") and names
-    /// ("name:Tax") a delete turned into #REF! (the ref-error hazard).
+    /// ("name:Tax") a delete turned into #REF! (the ref_error hazard).
     pub ref_errors: Vec<String>,
     /// Tables are the tables of the edited sheet whose part the edit
     /// rewrote, by name, in the sheet's order (Workspace.Tables, read's

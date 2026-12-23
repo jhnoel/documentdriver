@@ -473,23 +473,23 @@ fn test_result_json() {
         &BTreeMap::new(),
     );
     r.parts = vec!["/p".into()];
-    let want = "{\n \"dry_run\": true,\n \"saved\": \"a<b>.pptx\",\n \"aliases\": {\"x\":\"s7\"},\n \"changed\": [\n  {\"id\":\"s7\"},\n  {\"id\":\"s8\"}\n ],\n \"deleted\": [],\n \"hazards\": [\n  {\"kind\":\"k\",\"id\":\"s1\",\"detail\":\"\",\"new\":false},\n  {\"kind\":\"k\",\"id\":\"s2\",\"detail\":\"d\",\"new\":true}\n ],\n \"parts\": [\"/p\"]\n}\n";
+    let want = "{\n \"dry_run\": true,\n \"saved\": \"a<b>.pptx\",\n \"aliases\": {\"x\":\"s7\"},\n \"changed\": [\n  {\"id\":\"s7\"},\n  {\"id\":\"s8\"}\n ],\n \"deleted\": [],\n \"hazards\": [\n  {\"kind\":\"k\",\"at\":\"s1\",\"new\":false},\n  {\"kind\":\"k\",\"at\":\"s2\",\"new\":true,\"detail\":\"d\"}\n ],\n \"parts\": [\"/p\"]\n}\n";
     assert_eq!(String::from_utf8(r.json(&[]).unwrap()).unwrap(), want);
     (r.base, r.new_base) = ("sha256:1".into(), "sha256:2".into());
     let got = String::from_utf8(r.json(&[Field::new("n", 1_i64)]).unwrap()).unwrap();
     assert!(got.starts_with("{\n \"base\": \"sha256:1\",\n \"n\": 1,\n \"new_base\": \"sha256:2\",\n \"dry_run\": true,"), "{got}");
 }
 
-fn hazard(kind: &str, id: &str, detail: &str) -> Hazard {
+fn hazard(kind: &str, at: &str, detail: &str) -> Hazard {
     Hazard {
         kind: kind.into(),
-        id: id.into(),
+        at: at.into(),
         detail: detail.into(),
-        new: false,
+        ..Hazard::default()
     }
 }
 
-/// A hazard is new when the input lacks its kind and id, or when it is on a
+/// A hazard is new when the input lacks its kind and at, or when it is on a
 /// unit the plan created, even at an address whose unit in the input (one
 /// the plan deleted) had that kind (ruling C21).
 #[test]
@@ -505,5 +505,34 @@ fn test_mark_new() {
     assert_eq!(
         got.iter().map(|h| h.new).collect::<Vec<_>>(),
         [false, true, true, true]
+    );
+}
+
+/// A hazard writes kind, at and new, then a reason and a detail it has; the
+/// result of a plan on a document ends with what it left unchanged, and that
+/// of a new document has no such key.
+#[test]
+fn test_result_json_reason_and_unchanged() {
+    let mut r = new_result();
+    r.hazards = vec![Hazard {
+        kind: DEFECT.into(),
+        at: "/word/document.xml".into(),
+        reason: "schema".into(),
+        ..Hazard::default()
+    }];
+    let text = |r: &PlanResult| String::from_utf8(r.json(&[]).unwrap()).unwrap();
+    let got = text(&r);
+    assert!(
+        got.contains(
+            r#"{"kind":"defect","at":"/word/document.xml","new":false,"reason":"schema"}"#
+        ),
+        "{got}"
+    );
+    assert!(!got.contains("unchanged"), "{got}");
+    r.unchanged = Some(Unchanged { parts: 7 });
+    let got = text(&r);
+    assert!(
+        got.ends_with(" \"parts\": [],\n \"unchanged\": {\"parts\":7}\n}\n"),
+        "{got}"
     );
 }

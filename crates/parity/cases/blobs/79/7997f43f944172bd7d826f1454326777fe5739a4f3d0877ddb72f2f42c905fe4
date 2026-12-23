@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:e25b4b08c21c37f95f68b3c416c9fccee7c434b8ae7c5f8a64d73e9d0a8ac273","dry_run":true,"aliases":{},"changed":[{"id":"sheet:Copy","formulas_adjusted":0}],"deleted":[],"hazards":[],"parts":["/[Content_Types].xml","/_rels/workbook.xml.rels","/workbook.xml","/worksheets/sheet1.xml"],"unchanged":{"parts":2}}

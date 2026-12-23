@@ -10,10 +10,11 @@ pub struct ShapeRef {
     pub id: u32,
 }
 
-/// Carried is a finding of the output on a shape the plan made as a copy
-/// that the copy's source held in the input: the input's defect carried
-/// into the copy (contract §10), not one the tool introduced. Source is
-/// the source's address as the input's finding gives it.
+/// Carried is a finding of the output that is the input's defect (contract
+/// §10), not one the tool introduced: one the input has too, with no
+/// source, or one on a shape the plan made as a copy that the copy's source
+/// held in the input, whose address as the input's finding gives it is
+/// source.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Carried {
     pub finding: Finding,
@@ -27,7 +28,7 @@ pub struct Carried {
 /// kind no more often than its source held it in the input; otherwise
 /// every finding of that kind on the copy is introduced. Any other
 /// finding is introduced unless input has it exactly (kind, part,
-/// address and detail). Findings on parts the plan did not change are
+/// address and detail): then it is carried, with no source. Findings on parts the plan did not change are
 /// neither.
 pub fn gate(
     input: &[Finding],
@@ -77,7 +78,12 @@ pub fn gate(
     let (mut introduced, mut carried) = (Vec::new(), Vec::new());
     for (f, copy) in judged {
         let Some((k, sk)) = copy else {
-            if !known.contains(f) {
+            if known.contains(f) {
+                carried.push(Carried {
+                    finding: f.clone(),
+                    source: String::new(),
+                });
+            } else {
                 introduced.push(f.clone());
             }
             continue;

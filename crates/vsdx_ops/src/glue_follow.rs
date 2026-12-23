@@ -7,7 +7,7 @@ use vsdx_edit::{GlueEnd, MovedEnd};
 use vsdx_formula::GlueKind;
 
 // The reasons followGlue leaves an end where it was, as the stale
-// detail names them after "stale-connector: ".
+// detail names them after "stale_connector: ".
 pub(crate) const FOLLOW_WHOLE: &str = "whole-shape glue";
 pub(crate) const FOLLOW_OTHER_CELL: &str = "glue to a cell other than a connection point";
 pub(crate) const FOLLOW_ROUTE: &str = "route geometry";
@@ -103,7 +103,7 @@ pub(crate) fn follow_glue(
     let mut left = Vec::new();
     let mut leave = |e: &MovedEnd, reason: &str| {
         left.push(format!(
-            "{} left stale (stale-connector: {reason})",
+            "{} left stale (stale_connector: {reason})",
             e.string()
         ))
     };
@@ -175,7 +175,7 @@ pub(crate) fn follow_glue(
                 }
                 if targets.contains(&c.id) {
                     stale_parts.push(format!(
-                        "{} moved: ends glued to it left stale (stale-connector)",
+                        "{} moved: ends glued to it left stale (stale_connector)",
                         c.addr
                     ));
                 }

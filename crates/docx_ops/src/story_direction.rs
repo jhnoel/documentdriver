@@ -2,10 +2,10 @@ use crate::*;
 use docx_model::{child_w, is_rev_del, is_w};
 use ooxml_tree::Node;
 
-/// maxLostDirections is how many paragraphs a lost-direction hazard names.
+/// maxLostDirections is how many paragraphs a lost_direction hazard names.
 const MAX_LOST_DIRECTIONS: usize = 10;
 
-/// lostDirection is the lost-direction hazard of op writing the story
+/// lostDirection is the lost_direction hazard of op writing the story
 /// root of part anew: the paragraphs of root whose current content sets a
 /// text direction (paragraphDirection), which the new ones do not have.
 /// None when none does.
@@ -31,8 +31,8 @@ pub(crate) fn lost_direction(op: &str, part: &str, root: Node) -> Option<Hazard>
         lost.push(format!("{more} more"));
     }
     Some(Hazard {
-        kind: "lost-direction".into(),
-        id: part.into(),
+        kind: "lost_direction".into(),
+        at: part.into(),
         detail: format!(
             "{op} wrote the story anew, since the html does not pair with its paragraphs one by one; the text direction of these is not kept: {}",
             lost.join(", ")

@@ -69,7 +69,8 @@ export class Document extends Base {
    *
    * Applies a plan to the workbook and returns the edit result: base and new_base
    * (the file's hash before and after), dry_run, aliases, changed, deleted,
-   * hazards and parts.
+   * hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
+   * parts that are as they were).
    *
    * plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
    * The plan envelope has ops, and optionally base (the hash read shows) and
@@ -80,12 +81,27 @@ export class Document extends Base {
    * default) returns each unit as read shows it. `recalc` computes formula values
    * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
    * a call with `recalc` is refused (operation_failed), and fullCalcOnLoad and the
-   * stale-values hazard still apply.
+   * stale_values hazard still apply.
    *
-   * Hazards are stale-values (the save asks Excel to recalculate), ref-error (a
-   * delete turned a reference into #REF!), and the findings of the integrity check
-   * on the parts the plan touched. Parts are package part names, as docx and pptx
-   * list them (/xl/worksheets/sheet1.xml).
+   * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+   * causes and a "detail" to read, whose wording may change. at is an address, a
+   * part name or "document"; new is true when the plan made the hazard, false when
+   * the input had it.
+   *   stale_values   at "document": stored results of formulas may be out of date
+   *                  until Office opens the file and recalculates
+   *   ref_error      at the cell or name: a delete turned a reference in its
+   *                  formula into #REF!
+   *   dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
+   *                  control: its link still names a sheet the plan deleted
+   *   defect         a fault the input already had in a part the plan touched; a
+   *                  plan that would add one is refused (invalid_output)
+   *                  schema     an element or value the format's schema does not
+   *                             allow there
+   *                  xml        a part that is not well-formed XML
+   *                  integrity  an id, name, count or reference that does not
+   *                             agree with the rest
+   *                  package    a part, content type or relationship that is
+   *                             missing or wrong
    *
    * `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
    * value forms.
@@ -1057,7 +1073,7 @@ export interface SheetReorder {
 /**
  * sheet.delete
  *
- * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.
+ * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
  *
  * example:
  *   {"op": "sheet.delete", "at": "sheet:Notes"}
@@ -1253,13 +1269,13 @@ export interface TableDelete {
 /**
  * document.set_properties
  *
- * Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+ * Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Budget 2025", "creator": "Finance"}
  *
  * fields:
- *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+ *   title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
  *   subject            string, optional. The subject (dc:subject).
  *   creator            string, optional. The author (dc:creator).
  *   keywords           string, optional. The keywords (cp:keywords), one string as read shows it.
@@ -1279,7 +1295,7 @@ export interface TableDelete {
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";
-  /** The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one. */
+  /** The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one. */
   title?: string;
   /** The subject (dc:subject). */
   subject?: string;

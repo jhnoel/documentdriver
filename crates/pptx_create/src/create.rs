@@ -86,6 +86,7 @@ fn run_from(
     };
     let mut res = pptx_apply::run(temp, text, &options)?;
     res.result.base.clear();
+    res.result.unchanged = None;
     if opt.dry_run || !res.result.saved.is_empty() {
         return Ok(res);
     }

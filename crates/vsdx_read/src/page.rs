@@ -54,8 +54,9 @@ pub(crate) struct LayerColorJSON {
 /// connectionJSON is one connector's glue as read shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct ConnectionJSON {
-    #[tag(json = "connector")]
-    pub connector: String,
+    /// The connector.
+    #[tag(json = "id")]
+    pub id: String,
     #[tag(json = "from,omitempty")]
     pub from: String,
     #[tag(json = "to,omitempty")]
@@ -71,8 +72,10 @@ pub(crate) struct ConnectionJSON {
 pub(crate) struct HazardJSON {
     #[tag(json = "kind")]
     pub kind: String,
-    #[tag(json = "id")]
-    pub id: String,
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "reason,omitempty")]
+    pub reason: String,
     #[tag(json = "detail")]
     pub detail: String,
 }
