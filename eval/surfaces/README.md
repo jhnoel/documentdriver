@@ -87,8 +87,9 @@ alone (two repeats, 132 trials, the first of them also in the table above):
   of 22 on the held-out tasks. What is left is mostly guessed help topics.
 - Pass rates say nothing about the arms. All 12 trials of `vsdx-landscape`
   fail, for a fault of the task: its text has the shapes stay where they are
-  from the top left corner, its check wants them off the page. The check is as
-  it was. The other failure (py-before, `xlsx-discount-column`) gave the new
+  from the top left corner, its check wanted them off the page. The check has
+  been corrected since: with it all 12 pass, and no other of the 216 verdicts
+  changes. The table and `opus-low.jsonl` are as graded then. The other failure (py-before, `xlsx-discount-column`) gave the new
   column the number format of its neighbour.
 - Not measured: other models and efforts, longer tasks, code that is kept and
   run again, the skills, and whether Office opens the results.
