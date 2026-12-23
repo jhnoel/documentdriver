@@ -78,6 +78,24 @@ func TestTextFollowsAnimations(t *testing.T) {
 			}
 		}
 	}
+	// Equations are numbered anew after a write: which paragraph with one is
+	// which is not certain, so an animation of it stays; one of another
+	// paragraph follows.
+	sum := func(x string) string {
+		return `<a:p><a14:m xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>` + x + `</m:t></m:r></m:oMath></a14:m></a:p>`
+	}
+	const plan = `{"ops":[{"op":"text.set","at":"slide1/s2","delete":["slide1/s2/equation:1"],"html":"<p lang=\"en-US\">m</p><p lang=\"en-US\">n</p><p><opaque data-ref=\"slide1/s2/equation:2\" data-kind=\"equation\"></opaque></p><p lang=\"en-US\">c</p>"}]}`
+	for _, c := range []struct{ was, want string }{{"0 0", "0 0"}, {"1 1", "1 1"}, {"2 2", "3 3"}} {
+		slide := string(timedSlide([]string{"c"}, []string{c.was}))
+		slide = strings.Replace(slide, "<a:p>", sum("X")+sum("Y")+"<a:p>", 1)
+		path := pptxtest.Deck(t, []byte(slide))
+		if _, err := Run(path, []byte(plan), Options{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := deckParts(t, path)["/ppt/slides/slide1.xml"]; !strings.Contains(got, timing([]string{c.want})) {
+			t.Errorf("equations, %s: want %s in\n%s", c.was, c.want, got)
+		}
+	}
 	// A text sent back to what it was, and one sent as it is, write nothing.
 	back := setLetters("text.set", "abc")
 	for _, plan := range []string{back, setLetters("text.set", "nabc") + "," + back} {
