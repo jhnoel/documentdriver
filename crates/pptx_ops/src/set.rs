@@ -171,6 +171,16 @@ pub(crate) struct Fields {
     pub(crate) kept: BTreeMap<String, gostd::Error>,
 }
 
+/// Leaves the name of the slide out of the glue of a connector on it:
+/// slide1/s4:2 is s4:2 on slide1. Another slide's name stays, and is refused.
+pub(crate) fn own_glue(slide: &str, glue: &mut Opt<String>) {
+    if let Some((of, own)) = glue.v.split_once('/')
+        && of == slide
+    {
+        glue.v = own.to_string();
+    }
+}
+
 impl SetSpec {
     /// fields returns the properties object.set writes, each only when set.
     pub(crate) fn fields(&self) -> Fields {

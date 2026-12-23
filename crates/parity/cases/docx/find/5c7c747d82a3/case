@@ -2,9 +2,10 @@ arg docx
 arg find
 arg in.docx
 arg one
-arg --plain
+arg --format
+arg text
 arg --pretty
 in 2d1355589d7485e769a373d3e1df9164837dde9f9afb616786f54fd7c64e29b6 in.docx
 exit 2
 stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-stderr 9f7a5f9a3f602da9904cb0c0a575b7d195c925f8b77a1ce475127b348a4122cb
+stderr 8e3cc87eb75baeee82278ed2d0145cab6c1f438024e6d3b89bdae4b2bcf84474

@@ -42,14 +42,6 @@ pub(crate) const fn may(name: &str) -> MemberSpec<'_> {
 /// The decode of a present member: its name, its value and its path.
 pub(crate) type FieldDecode<'a> = dyn FnMut(&str, &cli::Value, &str, &mut cli::Decoder) + 'a;
 
-/// Records the unknown member m at path, hinting at the fields; the span
-/// is the value's.
-fn unknown_field(m: &cli::Member, path: &str, fields: &[&str], d: &mut cli::Decoder) {
-    let e = cli::err!(cli::CODE_INVALID_PLAN, path, "unknown field {}", q(&m.key))
-        .with_hint(d.fields_hint(&m.key, fields));
-    d.add(e, &*m.value);
-}
-
 /// Records that the member name of the object v at path is missing.
 fn missing_field(v: &cli::Value, path: &str, name: &str, d: &mut cli::Decoder) {
     d.fail(
@@ -114,7 +106,7 @@ pub(crate) fn decode_members(
         let mp = cli::join(path, &m.key);
         let Some(f) = fields.iter().find(|f| f.name == m.key) else {
             let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
-            unknown_field(m, &mp, &names, d);
+            d.unknown_field(m, &mp, &names);
             continue;
         };
         decode(f.name, &m.value, &mp, d);
@@ -188,7 +180,7 @@ impl PaintSpec {
                         self.bg_hex = hex;
                     }
                 }
-                _ => unknown_field(m, &mp, &["hex", "pattern", "bg"], d),
+                _ => d.unknown_field(m, &mp, &["hex", "pattern", "bg"]),
             }
         }
         let seen = |name| v.get(name).is_some();
@@ -230,7 +222,7 @@ pub(crate) fn decode_fill_color(
         let mut hex = None;
         for m in &v.members {
             if m.key != "hex" {
-                unknown_field(m, &cli::join(path, &m.key), &["hex"], d);
+                d.unknown_field(m, &cli::join(path, &m.key), &["hex"]);
                 return None;
             }
             hex = Some(decoded::<String>(&m.value, &mp, d)?);
@@ -365,7 +357,7 @@ impl LineSpec {
                 "dash" => self.dash = decode_dash(&m.value, &mp, d),
                 "begin" => self.begin = decode_line_end(&m.value, &mp, d),
                 "end" => self.end = decode_line_end(&m.value, &mp, d),
-                _ => unknown_field(m, &mp, &["w", "color", "dash", "begin", "end"], d),
+                _ => d.unknown_field(m, &mp, &["w", "color", "dash", "begin", "end"]),
             }
         }
     }
@@ -448,7 +440,7 @@ pub(crate) fn decode_line_end(
                 }
                 e.size = Some(sz);
             }
-            _ => unknown_field(m, &mp, &["arrow", "size"], d),
+            _ => d.unknown_field(m, &mp, &["arrow", "size"]),
         }
     }
     if !seen {
@@ -525,7 +517,7 @@ impl ShadowSpec {
                     }
                     self.offset = off;
                 }
-                _ => unknown_field(m, &mp, &["color", "transparency", "offset"], d),
+                _ => d.unknown_field(m, &mp, &["color", "transparency", "offset"]),
             }
         }
     }
@@ -548,7 +540,7 @@ pub(crate) fn decode_line_color(
             for m in &v.members {
                 let mp = cli::join(path, &m.key);
                 if m.key != "hex" {
-                    unknown_field(m, &mp, &["hex"], d);
+                    d.unknown_field(m, &mp, &["hex"]);
                     continue;
                 }
                 let Some(hex) = decoded::<String>(&m.value, &mp, d) else {
@@ -883,12 +875,7 @@ impl TextBlockSpec {
                 }
                 "margins" => self.margins = decode_margins(&m.value, &mp, d).unwrap_or_default(),
                 "background" => self.background = decode_text_bg(&m.value, &mp, d),
-                _ => unknown_field(
-                    m,
-                    &mp,
-                    &["box", "angle", "valign", "margins", "background"],
-                    d,
-                ),
+                _ => d.unknown_field(m, &mp, &["box", "angle", "valign", "margins", "background"]),
             }
         }
     }
@@ -979,7 +966,7 @@ pub(crate) fn decode_text_bg(
                         }
                         bg.transparency = Some(t);
                     }
-                    _ => unknown_field(m, &mp, &["hex", "transparency"], d),
+                    _ => d.unknown_field(m, &mp, &["hex", "transparency"]),
                 }
             }
             if d.errs().len() > n {

@@ -155,7 +155,7 @@ mod tests {
             for (field, want) in [
                 (r#","redline":"auto""#, vec![]),
                 (r#","redline":"exact""#, vec!["redline"]),
-                (r#","redline":"Exact""#, vec!["invalid_plan redline"]),
+                (r#","redline":"Exact""#, vec!["invalid_operation redline"]),
                 (r#","redline":true"#, vec!["invalid_plan redline"]),
                 (r#","redline":null"#, vec!["invalid_plan redline"]),
             ] {
@@ -163,7 +163,8 @@ mod tests {
                 let (on_plan, on_op) = (plan(mode, field, ""), plan(mode, "", field));
                 if bad {
                     assert_eq!(faults(&on_plan), want, "{on_plan}");
-                    assert_eq!(faults(&on_op), ["invalid_plan ops[0].redline"], "{on_op}");
+                    let code = want[0].replace(" ", " ops[0].");
+                    assert_eq!(faults(&on_op), [code], "{on_op}");
                     continue;
                 }
                 for text in [on_plan, on_op] {
@@ -771,7 +772,7 @@ mod tests {
                 &[
                     "invalid_plan ops[0].op",
                     "invalid_operation ops[1].select",
-                    "invalid_plan ops[2].position",
+                    "invalid_operation ops[2].position",
                     "invalid_operation ops[3].column_span",
                     "invalid_plan ops[4].colour",
                 ],

@@ -392,7 +392,11 @@ pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
             "addresses are as `{}` shows them, such as page0/s1",
             cli::spell("vsdx", "read")
         );
-        return cli::err!(cli::CODE_NOT_FOUND, path, "{err}")
+        let what = err.to_string();
+        let what = what
+            .rsplit_once("not in the drawing: ")
+            .map_or(&*what, |(_, what)| what);
+        return cli::err!(cli::CODE_NOT_FOUND, path, "the drawing has no {what}")
             .with_hint(hint)
             .into();
     }

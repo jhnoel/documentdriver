@@ -6,9 +6,6 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// DEFAULT_LIMIT is find's default --limit.
-pub const DEFAULT_LIMIT: i64 = 10_000;
-
 /// FindRequest is what find searches for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FindRequest {
@@ -117,10 +114,7 @@ impl Search<'_> {
         if self.limit > 0 && n as i64 >= self.limit {
             let last = self.matches[n - 1].get("at").and_then(|at| at.as_str());
             let after = last.unwrap_or_default().to_string();
-            self.st.pkg.note(
-                &after,
-                &format!("search stopped after {n} matches at --limit"),
-            );
+            self.st.pkg.note(&after, &cli::cut_note(n, cli::AT_LIMIT));
             self.truncated = Some(after);
             return true;
         }

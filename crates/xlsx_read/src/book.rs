@@ -49,10 +49,8 @@ impl Options {
     }
 }
 
-/// DefaultLimit is read's and find's --limit when the flag is absent:
-/// 10,000 non-empty cells for read (decision 6) and 10,000 matches for
-/// find (approved).
-pub const DEFAULT_LIMIT: i64 = 10000;
+/// The --limit of read and find when the flag is absent.
+pub use cli::DEFAULT_LIMIT;
 
 /// SheetKind is what a <sheet> entry's relationship points at.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

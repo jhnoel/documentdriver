@@ -61,13 +61,7 @@ The drawing's limits:
                 help: "show this master's objects (read only)".into(),
                 ..Default::default()
             },
-            cli::Flag {
-                name: "format".into(),
-                value: "json|svg".into(),
-                enum_: vec!["json".into(), "svg".into()],
-                help: "the view: JSON (default) or a drawing of the page as SVG".into(),
-                ..Default::default()
-            },
+            cli::format_flag(&["json", "svg"], "json (default), or svg: the page drawn"),
             cli::Flag {
                 name: "detail".into(),
                 value: "sites|full".into(),
@@ -132,6 +126,16 @@ pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+/// Gives err, the error of a command line that names no page, a hint that
+/// lists those of the file, when it can be read.
+pub(crate) fn pages_hint(file: &str, err: cli::Error) -> Error {
+    let input = read_input(file).ok();
+    match input.and_then(|input| vsdx_read::exist(&input, vsdx_vsd::KIND_PAGE)) {
+        Some(have) => err.with_hint(have).into(),
+        None => err.into(),
+    }
+}
+
 /// checkPageValue reports a usage error at flag when value is not
 /// an address of kind want, with the pages or masters of file as the hint,
 /// or the form read lists when file cannot be read. A well-formed address of that kind that the drawing lacks
@@ -146,9 +150,9 @@ pub(crate) fn check_page_value(
         return Ok(());
     }
     let hint = if want == vsdx_vsd::KIND_MASTER {
-        "want master<id>, as read lists them"
+        "a master is master<id>"
     } else {
-        "want page<id>, as read lists them"
+        "a page is page<id>"
     };
     let have = read_input(file)
         .ok()
@@ -160,7 +164,7 @@ pub(crate) fn check_page_value(
         "{} is not a {name} address",
         q(value)
     )
-    .with_hint(have.unwrap_or_else(|| hint.into()))
+    .with_hint(have.map_or(hint.into(), |have| format!("{hint}; {have}")))
     .into())
 }
 
@@ -196,19 +200,17 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     }
     if !paged {
         if svg {
-            return usage(
-                "--format",
-                "--format svg goes with --page or --master".to_string(),
-            );
+            let message = "--format svg goes with --page or --master";
+            let err = cli::Error::new(cli::CODE_USAGE, "--format", message);
+            return Err(pages_hint(&p.args[0], err));
         }
         if let Some(f) = ["detail", "ids", "region", "units"]
             .into_iter()
             .find(|f| p.has(f))
         {
-            return usage(
-                &format!("--{f}"),
-                format!("--{f} goes with --page or --master"),
-            );
+            let message = format!("--{f} goes with --page or --master");
+            let err = cli::Error::new(cli::CODE_USAGE, &format!("--{f}"), message);
+            return Err(pages_hint(&p.args[0], err));
         }
     }
     let mut region = None;

@@ -77,6 +77,7 @@ mod comments;
 mod condformats;
 mod convert;
 mod errors;
+mod exist;
 mod find;
 #[cfg(test)]
 mod fixtures_test;
@@ -105,6 +106,7 @@ pub use cells::*;
 pub use comments::*;
 pub use convert::*;
 pub(crate) use errors::*;
+pub use exist::*;
 pub use find::*;
 pub(crate) use groupmaster::*;
 pub use metadata::*;

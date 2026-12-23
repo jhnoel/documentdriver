@@ -14,7 +14,7 @@ commands:
   apply    apply a plan of operations, all or nothing
   diff     show what turns one document into the other
   validate list every fault in the document
-  xml      list the parts, or print the XML of a part or a paragraph
+  xml      list the parts, or print the XML of a part, a paragraph or a table
   create   make a new document from HTML
   help     help [<command>|html|ops|schema|<op>]...
 

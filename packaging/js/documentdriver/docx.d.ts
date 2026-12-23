@@ -285,7 +285,7 @@ export class Document extends Base {
   validate(options?: ValidateOptions): Promise<Result>;
 
   /**
-   * List the parts, or get the XML of a part or a paragraph.
+   * List the parts, or get the XML of a part, a paragraph or a table.
    *
    * Without an argument, lists the package's parts as JSON text: the result below.
    * With a part's name (/word/document.xml; the slash may be left out, case is
@@ -294,7 +294,9 @@ export class Document extends Base {
    * footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
    * part writes it. A paragraph whose address the file does not hold yet is shown
    * without w14:paraId; the tool writes it on the first save. The namespaces its
-   * prefixes stand for are declared on the part's root, not here.
+   * prefixes stand for are declared on the part's root, not here. The address of a
+   * table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+   * <w:tbl>, <w:tr> or <w:tc>.
    *
    * `read()` is a projection of this XML: each id in its markup is a paragraph
    * here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -320,6 +322,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
 /** Several topics in one call. One there is no help on is then a line that names the nearest. */
 export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
 export function help(...topics: string[]): Promise<string>;
+/** This module, as the package's index has it. */
+export * as docx from "./docx.js";
 
 /**
  * Make a new document from HTML.
@@ -420,7 +424,7 @@ export interface ReadOptions extends CallOptions {
   kind?: "document" | "comments" | "revisions" | "bookmarks" | "styles" | "assets";
   /** the text with tracked changes shown (markup, the default), accepted (final) or rejected (original) */
   view?: "markup" | "final" | "original";
-  /** at most n paragraphs of the document, or entries of another `kind` (default 0, no limit) */
+  /** at most n paragraphs of the document, or entries of another `kind` (default 10000; 0 is no limit) */
   limit?: number;
 }
 

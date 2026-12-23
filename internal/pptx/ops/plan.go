@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 )
@@ -180,7 +181,7 @@ type ColorSpec struct {
 	HSL    Opt[[3]int64]          `json:"hsl"`
 	ScRGB  Opt[[3]int64]          `json:"scrgb"`
 	Mods   Opt[[]json.RawMessage] `json:"mods"`
-	Hex    Opt[string]            `json:"hex"`
+	Hex    Opt[string]            `json:"hex" short:"#"`
 	Type   Opt[string]            `json:"type"`
 	// XML is the raw fill element read --detail full shows beside type:
 	// sent back, it must be the fill the object holds.
@@ -200,7 +201,11 @@ type FillSpec struct {
 func (f *FillSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	if v.Kind == cli.String {
 		if v.Str != "none" {
-			d.Fail(cli.CodeInvalidPlan, path, v, "fill %q: want \"none\" or a colour", v.Str)
+			err := cli.Errorf(cli.CodeInvalidPlan, path, "fill %q: want \"none\" or a colour", v.Str)
+			if hex, ok := strings.CutPrefix(v.Str, "#"); ok && validHex(strings.ToUpper(hex)) {
+				err.Hint = `write {"hex":"` + v.Str + `"}`
+			}
+			d.Add(err, v)
 			return
 		}
 		f.None = true
@@ -229,7 +234,11 @@ type LineSpec struct {
 func (l *LineSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	if v.Kind == cli.String {
 		if v.Str != "none" {
-			d.Fail(cli.CodeInvalidPlan, path, v, "line %q: want \"none\" or an object", v.Str)
+			err := cli.Errorf(cli.CodeInvalidPlan, path, "line %q: want \"none\" or an object", v.Str)
+			if hex, ok := strings.CutPrefix(v.Str, "#"); ok && validHex(strings.ToUpper(hex)) {
+				err.Hint = `write {"color":{"hex":"` + v.Str + `"}}`
+			}
+			d.Add(err, v)
 			return
 		}
 		l.None = true

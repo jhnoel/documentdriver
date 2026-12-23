@@ -69,8 +69,7 @@ impl Sides {
                         "right" => &mut self.right,
                         "bottom" => &mut self.bottom,
                         _ => {
-                            let hint = d.fields_hint(&m.key, &SIDES);
-                            d.unknown_field(m, &at, hint);
+                            d.unknown_field(m, &at, &SIDES);
                             continue;
                         }
                     };

@@ -154,7 +154,7 @@ class Document(_Document):
           view: "markup" | "final" | "original" - the text with tracked changes
               shown (markup, the default), accepted (final) or rejected (original)
           limit: int - at most n paragraphs of the document, or entries of another
-              `kind` (default 0, no limit)
+              `kind` (default 10000; 0 is no limit)
         """
         return self._json("read", (("--kind", kind), ("--view", view), ("--limit", limit)))
 
@@ -355,7 +355,7 @@ class Document(_Document):
         return self._json("validate", (("--against", None if against is None else Other(against)),))
 
     def xml(self, part_or_address: Optional[str] = None) -> str:
-        r"""List the parts, or get the XML of a part or a paragraph.
+        r"""List the parts, or get the XML of a part, a paragraph or a table.
 
         Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
         replaced. This document never changes. A refused call raises EngineError.
@@ -367,7 +367,9 @@ class Document(_Document):
         footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
         part writes it. A paragraph whose address the file does not hold yet is shown
         without w14:paraId; the tool writes it on the first save. The namespaces its
-        prefixes stand for are declared on the part's root, not here.
+        prefixes stand for are declared on the part's root, not here. The address of a
+        table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+        <w:tbl>, <w:tr> or <w:tc>.
 
         `read()` is a projection of this XML: each id in its markup is a paragraph
         here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -394,7 +396,9 @@ class Document(_Document):
         footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
         part writes it. A paragraph whose address the file does not hold yet is shown
         without w14:paraId; the tool writes it on the first save. The namespaces its
-        prefixes stand for are declared on the part's root, not here.
+        prefixes stand for are declared on the part's root, not here. The address of a
+        table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+        <w:tbl>, <w:tr> or <w:tc>.
 
         `read()` is a projection of this XML: each id in its markup is a paragraph
         here, so a fact read leaves out can be looked up in the XML without unzipping

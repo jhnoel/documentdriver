@@ -119,7 +119,7 @@ pub(crate) struct RangeUnit {
     #[tag(json = "cells")]
     pub cells: Rc<xlsx_read::CellMap>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<xlsx_read::Truncated>,
+    pub truncated: Option<cli::Truncated>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
@@ -408,7 +408,7 @@ pub(crate) struct LinkRange {
     #[tag(json = "cells")]
     pub cells: Rc<xlsx_read::CellMap>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<xlsx_read::Truncated>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "hyperlinks")]
     pub hyperlinks: Vec<xlsx_read::HyperlinkEntry>,
 }

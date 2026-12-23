@@ -27,6 +27,8 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
         topic: Some(Rc::new(op_help)),
         ops: Some(pptx_ops::op_names),
+        op_docs: Some(crate::op_docs),
+        settings: Some(settings),
         debug: Some(Rc::new(run_debug)),
     })
 }
@@ -40,6 +42,11 @@ pub(crate) fn flag(name: &str, value: &str, words: &[&str], help: &str) -> cli::
         help: help.into(),
         ..Default::default()
     }
+}
+
+/// The fields of a pptx plan besides those every plan has.
+pub fn settings() -> Vec<cli::FieldDoc> {
+    cli::units_setting("emu")
 }
 
 #[cfg(test)]

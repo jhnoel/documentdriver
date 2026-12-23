@@ -129,7 +129,7 @@ options:
   view: "markup" | "final" | "original" - the text with tracked changes
       shown (markup, the default), accepted (final) or rejected (original)
   limit: number - at most n paragraphs of the document, or entries of
-      another \`kind\` (default 0, no limit)
+      another \`kind\` (default 10000; 0 is no limit)
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, limit? })
@@ -310,7 +310,7 @@ options:
   { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xml(partOrAddress?)
 
-List the parts, or get the XML of a part or a paragraph.
+List the parts, or get the XML of a part, a paragraph or a table.
 
 Without an argument, lists the package's parts as JSON text: the result below.
 With a part's name (/word/document.xml; the slash may be left out, case is
@@ -319,7 +319,9 @@ paragraph's address, the id \`read()\` shows in the main document, a header, a
 footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
 part writes it. A paragraph whose address the file does not hold yet is shown
 without w14:paraId; the tool writes it on the first save. The namespaces its
-prefixes stand for are declared on the part's root, not here.
+prefixes stand for are declared on the part's root, not here. The address of a
+table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+<w:tbl>, <w:tr> or <w:tc>.
 
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -461,7 +463,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
-  doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
+  doc.xml(partOrAddress?) - List the parts, or get the XML of a part, a paragraph or a table
   docx.create(html) - Make a new document from HTML
   docx.createDryRun(html) - Checks what create would do and makes no document
 
@@ -486,3 +488,4 @@ method and its options.
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",
 }));
+export * as docx from "./docx.js";

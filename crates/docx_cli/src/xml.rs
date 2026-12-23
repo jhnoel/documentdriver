@@ -9,7 +9,7 @@ pub(crate) fn xml_command() -> cli::Command {
         xml: true,
         args: vec!["file.docx".into()],
         optional: vec!["part|address".into()],
-        summary: "list the parts, or print the XML of a part or a paragraph".into(),
+        summary: "list the parts, or print the XML of a part, a paragraph or a table".into(),
         help: [
             "With the file alone, lists the package's parts as JSON: the result
 below. With a part's name (/word/document.xml; the slash may be left out,
@@ -21,7 +21,8 @@ footer or a note (02ADD37D), prints that paragraph's <w:p> element as
 the part writes it. A paragraph whose address the file does not hold
 yet prints without w14:paraId; the tool writes it on the first save. The
 namespaces its prefixes stand for are declared on the part's root, not
-here.
+here. The address of a table, row or cell (table:1, table:1/row:2,
+table:1/row:2/cell:3) prints its <w:tbl>, <w:tr> or <w:tc>.
 
 ",
             &cli::spell("docx", "read"),
@@ -56,7 +57,8 @@ struct Parts {
     parts: Vec<PartEntry>,
 }
 
-/// runXML lists the parts, or prints a part's or a paragraph's source XML.
+/// runXML lists the parts, or prints the source XML of a part, a
+/// paragraph, a table, a row or a cell.
 pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let input = Rc::new(read_file(&p.args[0])?);
     let pkg = opc::open_shared(&input, opc::default_limits()).map_err(invalid_document)?;
@@ -79,18 +81,22 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
             .find(|sp| sp.id == *target)
             .map(|sp| sp.node);
     }
-    if let Some(para) = found {
-        return Ok(stdout.write_all(&p.xml(para.bytes()))?);
+    if found.is_none() && target.starts_with("table:") {
+        let mut tables = docx_view::table_positions(&d.xml).into_iter();
+        found = tables.find(|(_, at)| at == target).map(|(node, _)| node);
+    }
+    if let Some(node) = found {
+        return Ok(stdout.write_all(&p.xml(node.bytes()))?);
     }
     let hint = format!(
-        "run {} for the parts; {} gives each paragraph's address as its id",
+        "run {} for the parts; {} gives the id of each paragraph and table; a row is table:1/row:2, a cell table:1/row:2/cell:3",
         cli::spell("docx", "xml <file>"),
         cli::spell("docx", "read")
     );
     Err(cli::err!(
         cli::CODE_NOT_FOUND,
         "",
-        "{target} is neither a part nor a paragraph's address"
+        "{target} is no part, paragraph, table, row or cell of the file"
     )
     .with_hint(hint)
     .into())

@@ -18,6 +18,10 @@ of its own.",
         name: "xml".into(),
         xml: true,
         args: vec!["drawing.vsdx".into(), "address".into()],
+        arg_hint: format!(
+            "`{}` shows the address of each object of a page",
+            cli::spell("vsdx", "read <file> <pageN>")
+        ),
         summary: "print the source XML of one shape".into(),
         help,
         ..Default::default()
@@ -40,7 +44,10 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         return Err(cli::Error::new(cli::CODE_USAGE, "", message).into());
     }
     let input = read_input(&p.args[0])?;
-    let mut out = p.xml(vsdx_read::xml(&input, &p.args[1]).map_err(invalid_document)?);
+    let mut out = p.xml(
+        vsdx_read::xml(&input, &p.args[1])
+            .map_err(|err| with_there(invalid_document(err), &input, &p.args[1]))?,
+    );
     out.push(b'\n');
     stdout.write_all(&out).map_err(|err| {
         cli::err!(
@@ -51,6 +58,17 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         )
         .into()
     })
+}
+
+/// Adds what the drawing has to the hint of an address that names nothing.
+pub(crate) fn with_there(err: gostd::Error, input: &[u8], address: &str) -> gostd::Error {
+    match err.downcast_ref::<cli::Error>() {
+        Some(e) if e.code == cli::CODE_NOT_FOUND && e.hint.is_empty() => {
+            let hint = vsdx_read::there(input, address).unwrap_or_default();
+            e.clone().with_hint(hint).into()
+        }
+        _ => err,
+    }
 }
 
 /// htmlHelp is `vsdx help html` (chunk C1 writes it from the grammar of

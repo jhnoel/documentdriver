@@ -45,6 +45,8 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topics,
         topic: Some(Rc::new(op_help)),
         ops: Some(docx_ops::op_names),
+        op_docs: Some(crate::op_docs),
+        settings: Some(crate::settings),
         ..Default::default()
     })
 }
