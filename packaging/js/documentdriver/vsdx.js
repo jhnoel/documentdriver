@@ -246,3 +246,4 @@ method and its options.
   diff: "compare what `read()` shows of each document",
   validate: "the notes of `read()` say what of the file cannot be read",
 }));
+export * as vsdx from "./vsdx.js";

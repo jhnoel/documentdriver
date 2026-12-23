@@ -191,7 +191,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         + "export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;\n"
         + "export function help(...topics: string[]): Promise<string>;\n"
         + &format!(
-            "{surface}\n{}\n{plan}\n",
+            "/** This module, as the package's index has it. */\nexport * as {name} from \"./{name}.js\";\n{surface}\n{}\n{plan}\n",
             t.decls[..option_types].join("\n")
         )
         + &comment("", "One operation of a plan, by its op.")

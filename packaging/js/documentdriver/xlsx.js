@@ -52,9 +52,9 @@ options:
       filling a rectangle once, in groups (cells are then not in row order)
   limit: number - at most n cells, cut at a whole row (default 10000; 0 is
       no limit)
-  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
-      list (default workbook; comments: every cell comment, with \`sheet\` one
-      sheet's; names, tables and styles are not yet supported)
+  kind: "workbook" | "comments" - what to list (default workbook, with its
+      names and tables; comments: every cell comment, with \`sheet\` one
+      sheet's)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
       cells' formats in range.format's fields
 ` },
@@ -191,3 +191,4 @@ method and its options.
   validate: "the notes of `read()` say what of the file cannot be read",
   xml: "`read(sheet, { detail: \"styles\" })` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
 }));
+export * as xlsx from "./xlsx.js";

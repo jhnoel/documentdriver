@@ -135,7 +135,7 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.deepEqual(await drawing.read(undefined), await drawing.read());
       assert.equal(await drawing.readSvg("page0"), await drawing.readSvg({ page: "page0" }));
       await assert.rejects(drawing.read("page0", { page: "page0" }), /given twice/);
-      await assert.rejects(drawing.read(/** @type {any} */ (0)), TypeError);
+      await assert.rejects(drawing.read(/** @type {any} */ (0)), { name: "TypeError", message: "pageOrMaster is a string, not 0: read() shows the addresses" });
       const picture = await drawing.render({ page: "page0", renderer: "svg", overlay: ["ids"] });
       assert.deepEqual(picture.px, [918, 1188]);
       assert.equal(String.fromCharCode(...picture.content.subarray(1, 4)), "PNG");
@@ -214,6 +214,13 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.deepEqual((await version({ engine })).formats, ["docx", "pptx", "vsdx", "xlsx"]);
       assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
+      const doc = await report();
+      assert.equal(await doc.help(), await docx.help());
+      assert.equal(await doc.help("find", "row.insert"), await docx.help("find", "row.insert", { engine }));
+      for (const format of [docx, pptx, vsdx, xlsx]) {
+        const name = format.Document.format;
+        assert.equal((await import(`../documentdriver/${name}.js`))[name].open, format.open);
+      }
       assert.match(await help({ engine }), /usage: documentdriver/);
       assert.equal(await help("docx", { engine }), await docx.help());
       for (const [name, format] of /** @type {const} */ ([["word", docx], ["excel", xlsx], ["powerpoint", pptx], ["visio", vsdx]])) {
@@ -325,6 +332,33 @@ describe("both engines", () => {
 });
 
 describe("a malformed call", () => {
+  it("may give the address by name", async () => {
+    const deck = /** @type {any} */ (await pptx.open(deckPath));
+    const shape = "slide1/s4";
+    for (const place of [{ slide: "slide1" }, { at: "slide1" }]) assert.deepEqual(await deck.read({ ...place, ids: [shape] }), await deck.read("slide1", { ids: [shape] }));
+    for (const place of [{ address: shape }, { at: shape }]) assert.equal(await deck.xml(place), await deck.xml(shape));
+    assert.deepEqual(await deck.find({ query: "a", ignoreCase: true }), await deck.find("a", { ignoreCase: true }));
+    const doc = /** @type {any} */ ((await docx.create("<p>a</p>")).document);
+    await assert.rejects(doc.read({ at: "x" }), /no option "at": it has kind, view, signal/);
+    assert.equal(await doc.xml({ signal: undefined }), await doc.xml());
+  });
+
+  it("says what to write", async () => {
+    const deck = /** @type {any} */ (await pptx.open(deckPath));
+    /** @type {Array<[() => Promise<unknown>, string]>} */
+    const calls = [
+      [() => deck.find({ ignoreCase: true }), "find takes query before the options: find(query, { ... })"],
+      [() => deck.find("a", { ignore_case: true }), 'find has no option "ignore_case": write ignoreCase'],
+      [() => deck.find("a", { regex: true }), 'find has no option "regex": it looks for the text as it is, not for a pattern'],
+      [() => deck.read({ pretty: true }), 'read has no option "pretty": a result is an object: JSON.stringify(result, null, 1) prints it'],
+      [() => deck.read("slide1", { at: "slide1" }), 'read has no option "at": it has slide, detail, ids, region, units, signal'],
+      ...["o", "-o", "out", "output"].map((name) => /** @type {[() => Promise<unknown>, string]} */ ([() => deck.apply({ ops: [] }, { [name]: "x" }), `apply has no option "${name}": the result's document has save(path)`])),
+      [() => deck.apply({ ops: [] }, { dryRun: true }), 'apply has no option "dryRun": applyDryRun() makes no document'],
+      [() => pptx.create({ ops: [] }, /** @type {any} */ ({ "dry-run": true })), 'create has no option "dry-run": createDryRun() makes no document'],
+    ];
+    for (const [call, message] of calls) await assert.rejects(call, { name: "TypeError", message });
+  });
+
   it("is a TypeError, before the program runs", async () => {
     const doc = (await docx.create("<p>a</p>")).document;
     const deck = await pptx.open(deckPath);
@@ -359,6 +393,6 @@ describe("a malformed call", () => {
 it("a printed document names the methods that give its bytes", async () => {
   const made = await docx.create("<p>a</p>");
   assert.equal(Object.keys(made)[0], "document");
-  assert.match(inspect(made), /docx document sha256:\w+, with the methods save\(\), toBytes\(\), read\(\)/);
+  assert.match(inspect(made), /docx document sha256:\w+, with the methods save\(\), toBytes\(\), help\(\), read\(\)[^\n]*xmlBytes\(\),\n/);
   assert(Object.getOwnPropertyNames(Object.getPrototypeOf(made.document)).includes("save"));
 });

@@ -104,6 +104,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
 /** Several topics in one call. One there is no help on is then a line that names the nearest. */
 export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
 export function help(...topics: string[]): Promise<string>;
+/** This module, as the package's index has it. */
+export * as xlsx from "./xlsx.js";
 
 /**
  * Make a new workbook, optionally with a plan applied.
@@ -129,8 +131,8 @@ export interface ReadOptions extends CallOptions {
   group?: boolean;
   /** at most n cells, cut at a whole row (default 10000; 0 is no limit) */
   limit?: number;
-  /** what to list (default workbook; comments: every cell comment, with `sheet` one sheet's; names, tables and styles are not yet supported) */
-  kind?: "workbook" | "names" | "tables" | "styles" | "comments";
+  /** what to list (default workbook, with its names and tables; comments: every cell comment, with `sheet` one sheet's) */
+  kind?: "workbook" | "comments";
   /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields */
   detail?: "styles";
 }
