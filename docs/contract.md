@@ -512,7 +512,7 @@ with the format's scope flag, gives `{"base","matches":[…],"notes"}`.
 | Field | Meaning |
 | --- | --- |
 | `base` | the hash of the input |
-| the plan's settings | echoed after `base` (`units`, `change_mode`, `author`, `redline`) |
+| the plan's settings | echoed after `base` (`change_mode`, `author`, `redline`); `units` always, where the format has lengths in results, in `read` too |
 | `new_base` | the hash of the file written; the `base` of the next plan. Absent on a dry run; equal to `base` for a no-op |
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
@@ -543,6 +543,10 @@ effect of its plan from the result alone:
 - A new slide, page or sheet is one entry; an object on it is an entry
   of its own when an operation of the plan made or changed that object,
   not when it only came with the slide, page or sheet.
+- A container is not an entry only because what it holds changed (a
+  page whose object count changed, a shape whose data rows did), and a
+  removed container stands for what it held. A thing moved in its order
+  is an entry.
 - Both lists are in document order, a container before what it holds
   (a slide, then its objects).
 - `deleted` holds removals of things with an address, of any kind. A
@@ -578,7 +582,7 @@ The tool reports hazards and never fixes them.
 | `dangling_glue` | pptx, vsdx | yes | glue to a missing object |
 | `group_frame` | pptx | yes | a child outside its group's frame |
 | `off_page` | vsdx | yes | an object wholly outside its page |
-| `inset_overflow` | pptx | no | a changed shape's insets leave no room for text |
+| `text_overflow` | pptx, vsdx | no | a changed shape cannot hold its text. `reason`: `insets` (they leave no room), `box` (lower than one line or narrower than one character) |
 | `stale_picture` | pptx | no | a text was changed whose stored picture, for programs that cannot show its equations, still shows the old text |
 | `dead_reference` | xlsx, vsdx | no | a formula or link still names a shape, page or sheet the plan deleted |
 | `ref_error` | xlsx | no | a delete turned a reference into `#REF!` |
@@ -969,7 +973,7 @@ listing the sites it has. An object whose stored id is empty or holds
 ### 9.6 Hazards
 
 `stale_connector`, `dangling_glue`, `group_frame` (on `read` too);
-`inset_overflow`, `stale_picture`, `defect`.
+`text_overflow`, `stale_picture`, `defect`.
 
 ### 9.7 Exceptions, confirmation, not supported
 
@@ -1183,7 +1187,7 @@ rename one by its index with `page.set`.
 ### 11.6 Hazards
 
 `stale_values`, `stale_connector`, `dangling_glue`, `off_page` (on
-`read` too); `dead_reference`, `defect`.
+`read` too); `dead_reference`, `text_overflow`, `defect`.
 
 ### 11.7 Exceptions, confirmation, not supported
 
