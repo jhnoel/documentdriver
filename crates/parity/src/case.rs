@@ -34,7 +34,8 @@ pub struct Case {
     pub soffice: bool,
 }
 
-/// Undoes the escapes of a case file's values: `\\`, `\n`, `\r`, `\t`.
+/// Undoes the escapes of a case file's values: `\\`, `\n`, `\r`, `\t`, and
+/// `\s` for a space.
 fn unescape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut it = s.chars();
@@ -47,6 +48,7 @@ fn unescape(s: &str) -> String {
             Some('n') => out.push('\n'),
             Some('r') => out.push('\r'),
             Some('t') => out.push('\t'),
+            Some('s') => out.push(' '),
             Some(c) => out.push(c),
             None => {}
         }
@@ -54,12 +56,19 @@ fn unescape(s: &str) -> String {
     out
 }
 
-/// Puts in the escapes unescape undoes.
+/// Puts in the escapes unescape undoes. A space at the end is one too: no
+/// line may depend on white space at its end, which editors and merges drop.
 fn escape(s: &str) -> String {
-    s.replace('\\', "\\\\")
+    let mut out = s
+        .replace('\\', "\\\\")
         .replace('\n', "\\n")
         .replace('\r', "\\r")
-        .replace('\t', "\\t")
+        .replace('\t', "\\t");
+    if out.ends_with(' ') {
+        out.pop();
+        out.push_str("\\s");
+    }
+    out
 }
 
 impl Case {
@@ -83,7 +92,9 @@ impl Case {
     pub fn input_text(&self) -> String {
         let mut s = String::new();
         for a in &self.args {
-            s.push_str(&format!("arg {}\n", escape(a)));
+            // An empty argument is the key alone.
+            s.push_str(format!("arg {}", escape(a)).trim_end_matches(' '));
+            s.push('\n');
         }
         let mut names: Vec<(&str, Option<&str>)> = self
             .inputs

@@ -94,8 +94,9 @@ Start narrow: `--filter docx/read --limit 200`, then
 `<format>/<command>/<id>/case` is text, one `key value` per line: `arg`
 (one per argument), `in <sha256> <name>`, `dir <name>`, `stdin <sha256>`,
 `exit`, `stdout <sha256>`, `stderr <sha256>`, `out <sha256> <name>` (a file
-created or changed), `ops` and `soffice`. Values escape `\\`, `\n`, `\r` and
-`\t`. Content is in `blobs/<first two digits>/<sha256>`. A case runs in an
+created or changed), `ops` and `soffice`. An empty argument is `arg` alone.
+Values escape `\\`, `\n`, `\r`, `\t` and, at their end, a space as `\s`, so
+that no line ends in white space. Content is in `blobs/<first two digits>/<sha256>`. A case runs in an
 empty directory holding its inputs, with a fixed environment in which
 LibreOffice is out of reach unless the case says `soffice`. In the streams the
 working directory reads `{WORK}` and the temporary one `{TMP}`.

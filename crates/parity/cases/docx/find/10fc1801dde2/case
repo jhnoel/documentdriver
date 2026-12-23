@@ -1,7 +1,7 @@
 arg docx
 arg find
 arg in.docx
-arg 
+arg
 arg --view
 arg markup
 arg --pretty
