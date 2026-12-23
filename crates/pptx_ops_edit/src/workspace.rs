@@ -1,6 +1,7 @@
 use crate::*;
 use ooxml_tree::{Document, Kind, Node};
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Workspace is a plan's editing view of a deck: the edit core's
@@ -18,6 +19,8 @@ pub struct Workspace {
     pub(crate) aliases: RefCell<std::collections::BTreeMap<Alias, Ref>>,
     /// by part key: the next id to allocate
     pub(crate) next_id: RefCell<std::collections::BTreeMap<String, i64>>,
+    /// by part key: the ids to skip, when next_id starts below them
+    pub(crate) used_id: RefCell<std::collections::BTreeMap<String, HashSet<i64>>>,
     /// the objects of a slide while hold_objects holds them
     pub(crate) held: RefCell<Option<Rc<Objects>>>,
 }
@@ -51,6 +54,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> Rc<Workspace> {
         listed: Cell::new(false),
         aliases: RefCell::default(),
         next_id: RefCell::default(),
+        used_id: RefCell::default(),
         held: RefCell::default(),
     })
 }
@@ -271,32 +275,41 @@ impl Workspace {
     /// every group, any namespace), of any connector glue reference (so a
     /// dangling stCxn or endCxn never becomes glued to a new object), of any
     /// animation target (spid, so that an animation left without its object
-    /// never plays on a new one), or allocated earlier in the plan. Existing ids are never reused or
-    /// renumbered.
+    /// never plays on a new one; a value above the largest object id is no
+    /// object's and does not count), or allocated earlier in the plan. When only
+    /// an animation target leaves no id above it, the new ids are the lowest
+    /// ones none of these holds. Existing ids are never reused or renumbered.
     pub fn next_id(&self, part: &str) -> std::result::Result<String, gostd::Error> {
         let k = part_key(part);
         let known = self.next_id.borrow().get(&k).copied();
-        let next = match known {
+        let mut next = match known {
             Some(next) => next,
             None => {
                 let doc = self.tree(part)?;
-                let mut max_id = 0i64;
-                let mut visit = |n: Node| {
-                    if n.kind() == Kind::ElementNode
-                        && let Some(s) = n.attr(object_id_attr(n.local()))
-                        && let Ok(v) =
-                            gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64)
-                    {
-                        max_id = max_id.max(v);
-                    }
-                    true
-                };
-                if let Some(root) = doc.root() {
-                    root.walk(&mut visit);
+                const LAST: i64 = u32::MAX as i64;
+                let (mut objects, mut targets) = (0, 0); // the largest of each
+                walk_ids(&doc, |id, target| match target {
+                    false => objects = objects.max(id),
+                    true if id <= LAST => targets = targets.max(id),
+                    true => {}
+                });
+                if objects < LAST && targets == LAST {
+                    let mut used = HashSet::new();
+                    walk_ids(&doc, |id, _| {
+                        used.insert(id);
+                    });
+                    self.used_id.borrow_mut().insert(k.clone(), used);
+                    1
+                } else {
+                    objects.max(targets).min(LAST) + 1
                 }
-                max_id.min(u32::MAX as i64) + 1
             }
         };
+        if let Some(used) = self.used_id.borrow().get(&k) {
+            while used.contains(&next) {
+                next += 1;
+            }
+        }
         if next > u32::MAX as i64 {
             // ST_DrawingElementId is xsd:unsignedInt
             gostd::bail!("{part}: no free object id");
@@ -304,6 +317,25 @@ impl Workspace {
         self.next_id.borrow_mut().insert(k, next + 1);
         Ok(next.to_string())
     }
+}
+
+/// walkIDs calls visit with each object id doc states in a number
+/// (objectIDAttr), and whether it is an animation target's (spid).
+fn walk_ids(doc: &Document, mut visit: impl FnMut(i64, bool)) {
+    let Some(root) = doc.root() else {
+        return;
+    };
+    root.walk(&mut |n: Node| {
+        if n.kind() == Kind::ElementNode {
+            let name = object_id_attr(n.local());
+            if let Some(s) = n.attr(name)
+                && let Ok(id) = gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64)
+            {
+                visit(id, name == "spid");
+            }
+        }
+        true
+    });
 }
 
 /// objectIDAttr returns the attribute in which an element with this local

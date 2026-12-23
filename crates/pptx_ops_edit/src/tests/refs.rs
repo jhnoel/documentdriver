@@ -131,3 +131,21 @@ fn next_id_passes_animation_targets() {
         assert_eq!(w.next_id(SLIDE1).unwrap(), want, "{markup}");
     }
 }
+
+/// An animation target that holds the largest object id does not use up the
+/// ids; the new ones are the lowest no object, connector or animation names.
+/// A larger spid does not count.
+#[test]
+fn next_id_below_an_animation_target() {
+    for (spid, want) in [
+        ("4294967295", ["2", "4", "7"]),
+        ("4294967296", ["7", "8", "9"]),
+        ("9223372036854775807", ["7", "8", "9"]),
+    ] {
+        let slide = format!(
+            r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="1"/><p:cNvPr id="3"/><p:stCxn id="5"/></p:spTree></p:cSld><p:timing><p:spTgt spid="6"/><p:spTgt spid="{spid}"/></p:timing></p:sld>"#
+        );
+        let w = deck("minimal", &[(SLIDE1, slide)]);
+        assert_eq!([(); 3].map(|()| w.next_id(SLIDE1).unwrap()), want, "{spid}");
+    }
+}
