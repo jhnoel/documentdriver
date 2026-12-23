@@ -607,11 +607,11 @@ The tool reports hazards and never fixes them.
 - **`modified`.** A save that changes the document sets the core
   property `modified` to the time of the save, in every format, when
   the core properties part exists and can be read. A no-op writes
-  nothing, so changes nothing. A plan that sets `modified` itself wins.
-  A missing part is not created; one that cannot be read is left alone,
-  with a note. `last_modified_by` is not touched: the tool does not know
-  who. `parts` lists the part; `changed` has an entry for it only when
-  the plan set a property.
+  nothing, so changes nothing. Only the tool writes it: no operation
+  sets `modified` or `created`. A missing part is not created, and one
+  that cannot be read is left alone (`read` has the note).
+  `last_modified_by` is not touched: the tool does not know who.
+  `parts` lists the part; `changed` has no entry for it.
 - `base` is `sha256:` and the hex SHA-256 of the file's bytes. A plan
   with a `base` that is not the file's is `stale_base`. It is a guard
   only: left out, the plan is for the file as it is now.
