@@ -340,6 +340,8 @@ type pageNames struct {
 	byName map[string]int
 	// lens are the lengths of the names, longest first.
 	lens []int
+	// shared is set when two pages have one name.
+	shared bool
 }
 
 // add gives index i the name.
@@ -350,13 +352,22 @@ func (p *pageNames) add(name string, i int) {
 	if p.byName == nil {
 		p.byName = map[string]int{}
 	}
-	if _, held := p.byName[name]; held {
+	if at, held := p.byName[name]; held {
+		p.shared = p.shared || at != i
 		return
 	}
 	p.byName[name] = i
 	if at, held := slices.BinarySearchFunc(p.lens, len(name), func(have, want int) int { return want - have }); !held {
 		p.lens = slices.Insert(p.lens, at, len(name))
 	}
+}
+
+// rename gives index i, which had the names was, the name alone.
+func (p *pageNames) rename(i int, was []string, name string) {
+	for _, n := range was {
+		delete(p.byName, ascii.Lower(n))
+	}
+	p.add(name, i)
 }
 
 // match returns the index of the page that name names and the length of
