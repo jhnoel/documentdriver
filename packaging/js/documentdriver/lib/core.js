@@ -323,6 +323,9 @@ async function baseOf(bytes) {
  */
 async function call(Document, spec, doc, given, { read, keep }) {
   /** @type {string} */ const format = Document.format;
+  // A place is short for an option, so the options may come in its stead.
+  const last = spec.args.length - 1;
+  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
@@ -347,7 +350,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
     const value = given[i];
     if ((value === undefined || value === null) && optional) continue;
     if (kind === "document") operands.push(await other(value));
-    else if (kind === "string") operands.push(string(name, value));
+    else if (kind === "string" || kind === "place") operands.push(string(name, value));
     else {
       stdin = kind === "plan" ? planText(value, format) : textOrBytes(name, value);
       operands.push("-");

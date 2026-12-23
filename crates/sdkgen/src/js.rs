@@ -1,5 +1,5 @@
 //! The generated JavaScript files, and each format's table of methods.
-use crate::py_methods::{has_flag, operands, views};
+use crate::py_methods::{has_flag, operands, place_words, views};
 use crate::pytext::title;
 use crate::speech::Lang;
 use crate::tables::Format;
@@ -145,6 +145,18 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         flags,
         ..Default::default()
     };
+    if let Some(place) = &c.place {
+        if !m.args.is_empty() {
+            return Err("a place after other arguments has no shape".into());
+        }
+        m.args.push(Param {
+            name: camel(&place_words(place).replace(' ', "-"))?,
+            kind: "place",
+            typ: "string".into(),
+            optional: true,
+            ..Default::default()
+        });
+    }
     if c.no_document || has_flag(c, "dry-run") {
         let dry_shape;
         (m.shape, dry_shape, m.result) = if c.no_document {

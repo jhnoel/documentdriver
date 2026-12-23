@@ -46,10 +46,10 @@ export class Document extends Base {
    *   - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
    *   - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
    */
-  read(options?: ReadOptions): Promise<Result>;
+  read(...given: [options?: ReadOptions] | [pageOrMaster: string, options?: ReadOptions]): Promise<Result>;
 
   /** The same as read, as SVG text. See {@link read}. */
-  readSvg(options?: ReadOptions): Promise<string>;
+  readSvg(...given: [options?: ReadOptions] | [pageOrMaster: string, options?: ReadOptions]): Promise<string>;
 
   /**
    * List the shapes and shape data whose text contains the query.
@@ -142,7 +142,7 @@ export class Document extends Base {
    * what Visio draws. Overlays come from the read model, in the page's
    * coordinates.
    */
-  render(options: RenderOptions): Promise<Output>;
+  render(...given: [options: RenderOptions] | [page: string, options?: Omit<RenderOptions, "page">]): Promise<Output>;
 }
 
 /** Opens a document: reads the whole source, once. */

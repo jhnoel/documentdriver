@@ -331,6 +331,8 @@ async function baseOf(bytes) {
 }
 async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
+  const last = spec.args.length - 1;
+  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
@@ -354,7 +356,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
     const value = given[i];
     if ((value === undefined || value === null) && optional) continue;
     if (kind === "document") operands.push(await other(value));
-    else if (kind === "string") operands.push(string(name, value));
+    else if (kind === "string" || kind === "place") operands.push(string(name, value));
     else {
       stdin = kind === "plan" ? planText(value, format) : textOrBytes(name, value);
       operands.push("-");
@@ -851,8 +853,8 @@ method and its options.
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
 ]));
 const pptx = Object.freeze(defineFormat("pptx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
-    help: `doc.read({ slide?, detail?, ids?, region?, units? })
+  { name: "read", command: "read", shape: "json", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read(slide?, { detail?, ids?, region?, units? })
 
 List the slides, or show one slide's objects.
 
@@ -875,8 +877,8 @@ options:
       objects whose box intersects this one
   units: "pt" | "emu" - units of lengths (default pt)
 ` },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
-    help: `doc.readSvg({ slide?, detail?, ids?, region?, units? })
+  { name: "readSvg", command: "read", shape: "text", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg(slide?, { detail?, ids?, region?, units? })
 
 The same as read, as SVG text. See help("read").
 ` },
@@ -1020,8 +1022,8 @@ output is XML, not JSON.
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
-    help: `doc.render({ slide?, overlay?, ids?, scale? })
+  { name: "render", command: "render", shape: "file", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
+    help: `doc.render(slide?, { overlay?, ids?, scale? })
 
 Rasterise a slide to a PNG, with optional overlays.
 
@@ -1048,7 +1050,7 @@ look at hazards, save.
 
 const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
 const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
-const { objects } = await doc.read({ slide: slides[0].slide });
+const { objects } = await doc.read(slides[0].slide);
 const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
 const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
 await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong
@@ -1059,14 +1061,14 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ slide?, detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
-  doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.read(slide?, { detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
+  doc.readSvg(slide?, { detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   pptx.create(plan?, { size?, accents?, fonts? }) - Make a new deck, optionally with a plan applied
   pptx.createDryRun(plan?, { size?, accents?, fonts? }) - Checks what create would do and makes no document
   doc.xml(address) - Get the source XML of one object
-  doc.render({ slide?, overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
+  doc.render(slide?, { overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
 
 Common operations:
   change text: text.replace, text.set (html)
@@ -1090,8 +1092,8 @@ method and its options.
   ["--detail\n  full", "`detail: \"full\"`"],
 ]));
 const vsdx = Object.freeze(defineFormat("vsdx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
-    help: `doc.read({ page?, master?, detail?, ids?, region?, units? })
+  { name: "read", command: "read", shape: "json", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
 
 List the pages and masters, or show one page's objects.
 
@@ -1140,8 +1142,8 @@ options:
       objects whose box intersects this one
   units: "pt" | "in" - units of lengths (default pt)
 ` },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
-    help: `doc.readSvg({ page?, master?, detail?, ids?, region?, units? })
+  { name: "readSvg", command: "read", shape: "text", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
 
 The same as read, as SVG text. See help("read").
 ` },
@@ -1240,8 +1242,8 @@ options:
 
 Checks what create would do and makes no document. See help("create").
 ` },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
-    help: `doc.render({ page?, overlay?, ids?, scale?, renderer? })
+  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render(page?, { overlay?, ids?, scale?, renderer? })
 
 Rasterise a page to a PNG, with optional overlays.
 
@@ -1291,7 +1293,7 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await vsdx.open("drawing.vsdx");         // or (await vsdx.create(plan)).document
-const { objects } = await doc.read({ page: "page0" });
+const { objects } = await doc.read("page0");
 const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
 const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
 await r.document.save("out.vsdx");                    // r.hazards lists what the edit left wrong
@@ -1302,8 +1304,8 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
-  doc.readSvg({ page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
+  doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
   doc.xml(address) - Get the source XML of one shape
   doc.media(address) - Get the bytes of one image
@@ -1311,7 +1313,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
-  doc.render({ page?, overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+  doc.render(page?, { overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
 Common operations:
   change text: text.set (html), text.replace
@@ -1331,8 +1333,8 @@ method and its options.
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
 ]));
 const xlsx = Object.freeze(defineFormat("xlsx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
-    help: `doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? })
+  { name: "read", command: "read", shape: "json", args: [["sheetOrRange", "place", true]], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
+    help: `doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? })
 
 Show the workbook, or the cells of a sheet or range.
 
@@ -1480,7 +1482,7 @@ edit, look at hazards, save.
 
 const doc = await xlsx.open("book.xlsx");             // or (await xlsx.create(plan)).document
 const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
-const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
+const { cells } = await doc.read("Budget"); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
 const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });
 await r.document.save("out.xlsx");                    // r.hazards lists what the edit left wrong
 
@@ -1490,7 +1492,7 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
+  doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
   doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
   doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document

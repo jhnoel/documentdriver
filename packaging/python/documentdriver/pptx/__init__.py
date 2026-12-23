@@ -26,7 +26,7 @@ class Document(_Document):
 
     format = "pptx"
 
-    def read(self, *, slide: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
+    def read(self, slide: Optional[str] = None, *, detail: Optional[Literal["sites", "full"]] = None,
              ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
              units: Optional[Literal["pt", "emu"]] = None) -> Result:
         r"""List the slides, or show one slide's objects.
@@ -43,7 +43,7 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
-        Keyword arguments:
+        Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
               property with its origin
@@ -55,7 +55,7 @@ class Document(_Document):
         return self._json("read", (("--slide", slide), ("--detail", detail), ("--ids", ids), ("--region", region),
                           ("--units", units)))
 
-    def read_svg(self, *, slide: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
+    def read_svg(self, slide: Optional[str] = None, *, detail: Optional[Literal["sites", "full"]] = None,
                  ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
                  units: Optional[Literal["pt", "emu"]] = None) -> str:
         r"""The same as read, as SVG text.
@@ -72,7 +72,7 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
-        Keyword arguments:
+        Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
               property with its origin
@@ -264,7 +264,7 @@ class Document(_Document):
         """
         return self._bytes("xml", (), (address,))
 
-    def render(self, *, slide: str, overlay: Optional[Union[str, Sequence[str]]] = None,
+    def render(self, slide: str, *, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None) -> Output:
         r"""Rasterise a slide to a PNG, with optional overlays.
 
@@ -279,7 +279,7 @@ class Document(_Document):
         read model, so site labels equal the indices `read(detail="sites")` reports.
         The result also has px, size (points), scale, hidden, key.
 
-        Keyword arguments:
+        Arguments:
           slide: str - the slide (required)
           overlay: Union[str, Sequence[str]] - marks to draw
           ids: Union[str, Sequence[str]] - limit the marks to these objects and

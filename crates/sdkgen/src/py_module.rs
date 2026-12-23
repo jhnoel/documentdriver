@@ -153,12 +153,18 @@ fn docstring(m: &Method, see: &str) -> Result<String> {
         .chain(m.keywords.iter().map(param_doc))
         .collect();
     let end = if see.is_empty() {
-        let given = m.keywords.iter().filter(|p| !p.flag.is_empty());
+        // The argument that is short for a flag has a doc too.
+        let places = m.args.iter().filter(|p| !p.doc.is_empty());
+        let head = match places.clone().next() {
+            Some(_) => "Arguments",
+            None => "Keyword arguments",
+        };
+        let given = places.chain(m.keywords.iter().filter(|p| !p.flag.is_empty()));
         let options = speech::options(given.map(|p| (p.name.as_str(), shown(p), p.doc.as_str())));
         let list = if options.is_empty() {
             String::new()
         } else {
-            format!("\n\nKeyword arguments:\n{options}")
+            format!("\n\n{head}:\n{options}")
         };
         m.help.clone() + &list
     } else {

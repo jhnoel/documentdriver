@@ -60,6 +60,7 @@ class PptxTest(unittest.TestCase):
         """read gives the deck, a slide's objects, and the units asked for."""
         self.assertEqual(self.deck.read()["slides"][0]["objects"], 7)
         slide = self.deck.read(slide="slide1")
+        self.assertEqual(self.deck.read("slide1"), slide)
         self.assertEqual([o["id"] for o in slide["objects"]], ["slide1/s%d" % n for n in range(4, 11)])
         self.assertEqual(self.deck.read(slide="slide1", units="emu")["size"], [12192000, 6858000])
 

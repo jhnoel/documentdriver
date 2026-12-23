@@ -46,7 +46,7 @@ export class Document extends Base {
    * the file's hash, and has notes: what could not be read or shown. Read never
    * writes.
    */
-  read(options?: ReadOptions): Promise<Result>;
+  read(...given: [options?: ReadOptions] | [sheetOrRange: string, options?: ReadOptions]): Promise<Result>;
 
   /**
    * List the cells whose value or formula contains the query.

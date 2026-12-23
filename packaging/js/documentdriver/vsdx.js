@@ -3,8 +3,8 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help, create, createDryRun } = /** @type {any} */ (defineFormat("vsdx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
-    help: `doc.read({ page?, master?, detail?, ids?, region?, units? })
+  { name: "read", command: "read", shape: "json", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
 
 List the pages and masters, or show one page's objects.
 
@@ -53,8 +53,8 @@ options:
       objects whose box intersects this one
   units: "pt" | "in" - units of lengths (default pt)
 ` },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
-    help: `doc.readSvg({ page?, master?, detail?, ids?, region?, units? })
+  { name: "readSvg", command: "read", shape: "text", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? })
 
 The same as read, as SVG text. See help("read").
 ` },
@@ -153,8 +153,8 @@ options:
 
 Checks what create would do and makes no document. See help("create").
 ` },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
-    help: `doc.render({ page?, overlay?, ids?, scale?, renderer? })
+  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render(page?, { overlay?, ids?, scale?, renderer? })
 
 Rasterise a page to a PNG, with optional overlays.
 
@@ -204,7 +204,7 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await vsdx.open("drawing.vsdx");         // or (await vsdx.create(plan)).document
-const { objects } = await doc.read({ page: "page0" });
+const { objects } = await doc.read("page0");
 const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
 const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
 await r.document.save("out.vsdx");                    // r.hazards lists what the edit left wrong
@@ -215,8 +215,8 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
-  doc.readSvg({ page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
+  doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
   doc.xml(address) - Get the source XML of one shape
   doc.media(address) - Get the bytes of one image
@@ -224,7 +224,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
-  doc.render({ page?, overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+  doc.render(page?, { overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
 Common operations:
   change text: text.set (html), text.replace

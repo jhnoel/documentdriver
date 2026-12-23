@@ -277,15 +277,6 @@ impl Command {
         b
     }
 
-    /// The command without its place, as the SDKs describe it: a method has
-    /// the flags' options only.
-    pub fn without_place(&self) -> Command {
-        Command {
-            place: None,
-            ..self.clone()
-        }
-    }
-
     /// The command's help: usage, the help body and the flags.
     pub fn help_text(&self, tool: &str) -> String {
         let mut b = format!("usage: {}\n", self.usage(tool));

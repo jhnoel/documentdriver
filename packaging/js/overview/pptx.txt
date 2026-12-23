@@ -5,7 +5,7 @@ look at hazards, save.
 
 const doc = await pptx.open("deck.pptx");              // or (await pptx.create(plan)).document
 const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
-const { objects } = await doc.read({ slide: slides[0].slide });
+const { objects } = await doc.read(slides[0].slide);
 const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
 const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
 await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong

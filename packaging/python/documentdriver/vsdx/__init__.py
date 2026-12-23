@@ -23,7 +23,7 @@ class Document(_Document):
 
     format = "vsdx"
 
-    def read(self, *, page: Optional[str] = None, master: Optional[str] = None,
+    def read(self, page_or_master: Optional[str] = None, *, page: Optional[str] = None, master: Optional[str] = None,
              detail: Optional[Literal["sites", "full"]] = None, ids: Optional[Union[str, Sequence[str]]] = None,
              region: Optional[Sequence[float]] = None, units: Optional[Literal["pt", "in"]] = None) -> Result:
         r"""List the pages and masters, or show one page's objects.
@@ -65,7 +65,8 @@ class Document(_Document):
           - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
           - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
 
-        Keyword arguments:
+        Arguments:
+          page_or_master: str - short for page or master
           page: str - show this page's objects (page0: the page's stored ID)
           master: str - show this master's objects (read only)
           detail: "sites" | "full" - add connection sites, or origins and stored
@@ -76,11 +77,13 @@ class Document(_Document):
           units: "pt" | "in" - units of lengths (default pt)
         """
         return self._json("read", (("--page", page), ("--master", master), ("--detail", detail), ("--ids", ids),
-                          ("--region", region), ("--units", units)))
+                          ("--region", region), ("--units", units)),
+                          () if page_or_master is None else (page_or_master,))
 
-    def read_svg(self, *, page: Optional[str] = None, master: Optional[str] = None,
-                 detail: Optional[Literal["sites", "full"]] = None, ids: Optional[Union[str, Sequence[str]]] = None,
-                 region: Optional[Sequence[float]] = None, units: Optional[Literal["pt", "in"]] = None) -> str:
+    def read_svg(self, page_or_master: Optional[str] = None, *, page: Optional[str] = None,
+                 master: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
+                 ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
+                 units: Optional[Literal["pt", "in"]] = None) -> str:
         r"""The same as read, as SVG text.
 
         Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
@@ -120,7 +123,8 @@ class Document(_Document):
           - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
           - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
 
-        Keyword arguments:
+        Arguments:
+          page_or_master: str - short for page or master
           page: str - show this page's objects (page0: the page's stored ID)
           master: str - show this master's objects (read only)
           detail: "sites" | "full" - add connection sites, or origins and stored
@@ -131,7 +135,8 @@ class Document(_Document):
           units: "pt" | "in" - units of lengths (default pt)
         """
         return self._text("read", (("--page", page), ("--master", master), ("--format", "svg"), ("--detail", detail),
-                          ("--ids", ids), ("--region", region), ("--units", units)))
+                          ("--ids", ids), ("--region", region), ("--units", units)),
+                          () if page_or_master is None else (page_or_master,))
 
     def find(self, query: str, *, ignore_case: bool = False, page: Optional[str] = None,
              limit: Optional[int] = None) -> Result:
@@ -266,7 +271,7 @@ class Document(_Document):
         """
         return cls._create_dry_run(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
-    def render(self, *, page: str, overlay: Optional[Union[str, Sequence[str]]] = None,
+    def render(self, page: str, *, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None,
                renderer: Optional[Literal["auto", "libreoffice", "svg"]] = None) -> Output:
         r"""Rasterise a page to a PNG, with optional overlays.
@@ -303,7 +308,7 @@ class Document(_Document):
         what Visio draws. Overlays come from the read model, in the page's
         coordinates.
 
-        Keyword arguments:
+        Arguments:
           page: str - the page (required)
           overlay: Union[str, Sequence[str]] - marks to draw
           ids: Union[str, Sequence[str]] - limit the marks to these objects and

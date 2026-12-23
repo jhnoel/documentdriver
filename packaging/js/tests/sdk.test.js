@@ -87,6 +87,7 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await edited.xml(at), /^<p:sp>/);
       assert.deepEqual(await edited.xmlBytes(at), new TextEncoder().encode(await edited.xml(at)));
       assert.match(await edited.readSvg({ slide: "slide1" }), /^<svg /);
+      assert.deepEqual(await edited.read("slide1"), await edited.read({ slide: "slide1" }));
       const near = await edited.read({ slide: "slide1", region: [0, 0, 120, 70], units: "pt" });
       assert(near.objects.length < (await edited.read({ slide: "slide1" })).objects.length);
       await assert.rejects(deck.apply(plan), EngineError); // no logo.png this time
@@ -100,6 +101,7 @@ for (const [name, engine] of Object.entries(engines)) {
       ] }, { engine });
       assert.deepEqual(made.aliases, { d: "sheet:Data" });
       const { cells } = await made.document.read({ range: "Sheet1!A1:C2" });
+      assert.deepEqual((await made.document.read("Sheet1!A1:C2")).cells, cells);
       assert.equal(typeof cells, "object");
       assert.deepEqual((await made.document.find("SUM", { view: "formulas", limit: 5 })).matches, [{ cell: "Data!A1", value: "=SUM(Sheet1!A1:B1)" }]);
       assert((await xlsx.create(undefined, { engine })).document instanceof xlsx.Document);
@@ -121,6 +123,11 @@ for (const [name, engine] of Object.entries(engines)) {
         { op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>", as: "a" },
         { op: "prop.add", at: "$a", name: "Cost", type: "number", value: 12.5 },
       ] }, { engine });
+      assert.deepEqual(await drawing.read("page0", { units: "in" }), await drawing.read({ page: "page0", units: "in" }));
+      assert.deepEqual(await drawing.read(undefined), await drawing.read());
+      assert.equal(await drawing.readSvg("page0"), await drawing.readSvg({ page: "page0" }));
+      await assert.rejects(drawing.read("page0", { page: "page0" }), /given twice/);
+      await assert.rejects(drawing.read(/** @type {any} */ (0)), TypeError);
       const picture = await drawing.render({ page: "page0", renderer: "svg", overlay: ["ids"] });
       assert.deepEqual(picture.px, [918, 1188]);
       assert.equal(String.fromCharCode(...picture.content.subarray(1, 4)), "PNG");

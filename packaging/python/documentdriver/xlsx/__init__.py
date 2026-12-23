@@ -23,7 +23,7 @@ class Document(_Document):
 
     format = "xlsx"
 
-    def read(self, *, sheet: Optional[str] = None, range: Optional[str] = None,
+    def read(self, sheet_or_range: Optional[str] = None, *, sheet: Optional[str] = None, range: Optional[str] = None,
              view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False,
              limit: Optional[int] = None,
              kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None,
@@ -67,7 +67,8 @@ class Document(_Document):
         the file's hash, and has notes: what could not be read or shown. Read never
         writes.
 
-        Keyword arguments:
+        Arguments:
+          sheet_or_range: str - short for sheet or range
           sheet: str - read a sheet's used range (Budget or sheet:Budget)
           range: str - read a range: Budget!A1:D10, Budget!5:7, Budget!C:E,
               name:X, table:T, table:T/column:C
@@ -84,7 +85,8 @@ class Document(_Document):
               cells' formats in range.format's fields
         """
         return self._json("read", (("--sheet", sheet), ("--range", range), ("--view", view), ("--group", group),
-                          ("--limit", limit), ("--kind", kind), ("--detail", detail)))
+                          ("--limit", limit), ("--kind", kind), ("--detail", detail)),
+                          () if sheet_or_range is None else (sheet_or_range,))
 
     def find(self, query: str, *, ignore_case: bool = False, sheet: Optional[str] = None,
              view: Optional[Literal["values", "formulas"]] = None, limit: Optional[int] = None) -> Result:

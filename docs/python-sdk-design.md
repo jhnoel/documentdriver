@@ -431,6 +431,7 @@ itself). The names are a closed table; another name fails generation:
 | `plan.json\|-` | `plan: PlanInput`; when optional (pptx, xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
 | `doc.html\|-` | `html: Text`, passed as `text_bytes(html)` |
 | `other.<format>` | `other: Union[Document, Source]`, passed as `Other(other)` |
+| the `place` of a command (`read`, `render`: the argument after the file) | short for one flag: that flag's parameter, positional too (`slide`, `page`); for several: one of its own, `page_or_master`, `sheet_or_range`, passed on as the argument |
 
 Flags become keyword-only parameters named `Ident(flag name)`, in table
 order, by this closed table:
@@ -605,19 +606,19 @@ format's `Document`.
 | docx | `xml [<part\|address>]` | `D.xml(part_or_address=None)`, `D.xml_bytes(...)` |
 | docx | `create <doc.html\|-> [-o] [--dry-run]` | `docx.create(html, files=, engine=)`, `docx.create_dry_run(...)` |
 | docx | topics `html`, `ops`, `schema`, `<op>` | `docx.help("schema")` |
-| pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=, detail=, ids=, region=, units=)` |
-| pptx | `read --format svg` | `D.read_svg(slide=, detail=, ids=, region=, units=)` |
+| pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=None, *, detail=, ids=, region=, units=)` |
+| pptx | `read --format svg` | `D.read_svg(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)` |
 | pptx | `create [<plan>] [--dry-run] [--size] [--accents] [--fonts] -o` | `pptx.create(plan=None, size=, accents=, fonts=, files=, engine=)`, `pptx.create_dry_run(...)` |
 | pptx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |
-| pptx | `render --slide -o [--overlay] [--ids] [--scale]` | `D.render(slide=, overlay=, ids=, scale=)` |
+| pptx | `render --slide -o [--overlay] [--ids] [--scale]` | `D.render(slide, *, overlay=, ids=, scale=)` |
 | pptx | topics `html`, `ops`, `<op>` | `pptx.help(topic)` |
-| xlsx | `read [--sheet] [--range] [--view] [--group] [--limit] [--kind] [--detail]` | `D.read(sheet=, range=, view=, group=, limit=, kind=, detail=)` |
+| xlsx | `read [--sheet] [--range] [--view] [--group] [--limit] [--kind] [--detail]` | `D.read(sheet_or_range=None, *, sheet=, range=, view=, group=, limit=, kind=, detail=)` |
 | xlsx | `find <query> [--ignore-case] [--sheet] [--view] [--limit]` | `D.find(query, ignore_case=, sheet=, view=, limit=)` |
 | xlsx | `apply <plan> [--dry-run] [-o] [--changed] [--recalc]` | `D.apply(plan, changed=, recalc=, files=)`, `D.apply_dry_run(...)` |
 | xlsx | `create [<plan>] [--dry-run] [--recalc] -o` | `xlsx.create(plan=None, recalc=, files=, engine=)`, `xlsx.create_dry_run(...)` |
 | xlsx | topics `hazards`, `ops`, `values`, `<op>` | `xlsx.help(topic)` |
-| vsdx | `read [--page] [--master] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(page=, master=, detail=, ids=, region=, units=)` |
+| vsdx | `read [--page] [--master] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(page_or_master=None, *, page=, master=, detail=, ids=, region=, units=)` |
 | vsdx | `read --format svg` | `D.read_svg(...)` |
 | vsdx | `find <query> [--ignore-case] [--page] [--limit]` | `D.find(query, ignore_case=, page=, limit=)` |
 | vsdx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |

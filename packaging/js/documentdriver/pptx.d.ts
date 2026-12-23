@@ -21,10 +21,10 @@ export class Document extends Base {
    * hash, and has notes: what the tool left out or could not read (a list, beside
    * the slides). Read never writes.
    */
-  read(options?: ReadOptions): Promise<Result>;
+  read(...given: [options?: ReadOptions] | [slide: string, options?: Omit<ReadOptions, "slide">]): Promise<Result>;
 
   /** The same as read, as SVG text. See {@link read}. */
-  readSvg(options?: ReadOptions): Promise<string>;
+  readSvg(...given: [options?: ReadOptions] | [slide: string, options?: Omit<ReadOptions, "slide">]): Promise<string>;
 
   /**
    * Apply a plan of operations, all or nothing.
@@ -74,7 +74,7 @@ export class Document extends Base {
    * read model, so site labels equal the indices `read({ detail: "sites" })`
    * reports. The result also has px, size (points), scale, hidden, key.
    */
-  render(options: RenderOptions): Promise<Output>;
+  render(...given: [options: RenderOptions] | [slide: string, options?: Omit<RenderOptions, "slide">]): Promise<Output>;
 }
 
 /** Opens a document: reads the whole source, once. */
