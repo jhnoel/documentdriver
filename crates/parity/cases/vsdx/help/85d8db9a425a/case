@@ -1,6 +1,6 @@
 arg vsdx
 arg help
-arg group.ungroup
+arg object.ungroup
 exit 0
-stdout 2cf08fd717426721ea782d5c7dc4eefcc8b92a0edc4e4d7b633d3993291b4a62
+stdout 63174e10f865a61608f86527e3ec4f9d1c93c36c3c066a43a2d2df59609afc76
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

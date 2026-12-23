@@ -70,3 +70,48 @@ fn page_made_deleted_then_add() {
     );
     assert_eq!(parts, page_parts(&[1, 2, 3, 4]));
 }
+
+/// `to` with `position` says where a new page goes, and `at`, a page that
+/// is not there and one of the two alone are refused where they stand.
+#[test]
+fn page_add_to() {
+    let add = |rest: &str| format!(r#"{{"ops":[{{"op":"page.add","name":"New"{rest}}}]}}"#);
+    let (_, before, _) = run_page_plan(r#"{"ops":[{"op":"page.rename","at":"page1","name":"B"}]}"#);
+    for (position, step) in [("before", 0), ("after", 1)] {
+        for (i, page) in ["page0", "page1"].into_iter().enumerate() {
+            let plan = add(&format!(r#","to":"{page}","position":"{position}""#));
+            let (_, names, _) = run_page_plan(&plan);
+            assert_eq!(names.len(), before.len() + 1);
+            assert_eq!(names[i + step], "New", "{plan}: {names:?}");
+        }
+    }
+    for (rest, want) in [
+        (
+            r#","at":"page0","position":"after""#,
+            r#"ops[0].at: unknown field "at""#,
+        ),
+        (r#","to":"page0""#, "to and position go together"),
+        (r#","position":"after""#, "to and position go together"),
+        (
+            r#","to":"page9","position":"after""#,
+            "ops[0].to: no page9: not found",
+        ),
+        (
+            r#","to":"page0/s1","position":"after""#,
+            "ops[0].to: to must be a page address or $name",
+        ),
+    ] {
+        let (plan, errs) = vsdx_ops::parse_plan(add(rest).as_bytes());
+        let got = if errs.is_empty() {
+            let d = fixture("v8-pages");
+            let opt = Options {
+                out: d.dir.file("out.vsdx"),
+                ..Default::default()
+            };
+            run(&d.path, plan.as_ref(), &opt).unwrap_err().to_string()
+        } else {
+            errs.to_string()
+        };
+        assert!(got.contains(want), "{rest}: {got}");
+    }
+}

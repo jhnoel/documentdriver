@@ -115,8 +115,7 @@ func sharedStoryScalingDocx(t *testing.T, n int) string {
 // TestScalingSharedStory is the scaling gate of replacing the header of one
 // section where the sections share it (laws.Scales): the header is rendered
 // for the result once, not for each section, marking its paragraphs deleted
-// costs the same for each, and so does finding their markup, which is the
-// header's.
+// costs the same for each, and so does finding their markup.
 func TestScalingSharedStory(t *testing.T) {
 	for _, mode := range []string{laws.Direct, laws.Track} {
 		laws.Scales(t, "docx apply header.set (shared header), "+mode, func(n int) (func() error, error) {

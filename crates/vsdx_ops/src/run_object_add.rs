@@ -259,7 +259,8 @@ pub(crate) fn add_addr(raw: &str, aliases: &Aliases, field: &str) -> Result<Stri
 }
 
 /// addMaster resolves one master reference to its stored ID: a master
-/// address (master2) or the name read shows it under.
+/// address (master2) or the name read shows it under (name or name_u), which
+/// is ambiguous when several masters have it.
 pub(crate) fn add_master(
     d: &vsdx_doc::Document,
     raw: &str,
@@ -285,22 +286,52 @@ pub(crate) fn add_master(
             }
         };
     }
-    let found = d
-        .masters
-        .borrow()
-        .iter()
-        .find(|e| raw == e.name || (!e.name_u.is_empty() && raw == e.name_u))
-        .cloned();
-    match found {
-        Some(entry) => with_part(entry),
-        None => Err(cli::err!(
+    let named = masters_named(d, raw);
+    match &named[..] {
+        [entry] => with_part(entry.clone()),
+        [] => Err(cli::err!(
             cli::CODE_NOT_FOUND,
             "master",
             "no master {}: not found",
             gostd::fmt::q(raw)
         )
         .into()),
+        _ => Err(ambiguous_master(raw, &named).into()),
     }
+}
+
+/// The masters read shows under name, as name or name_u, in stored order.
+pub(crate) fn masters_named(d: &vsdx_doc::Document, name: &str) -> Vec<vsdx_doc::MasterEntry> {
+    let masters = d.masters.borrow();
+    let named = masters
+        .iter()
+        .filter(|e| name == e.name || (!e.name_u.is_empty() && name == e.name_u));
+    named.cloned().collect()
+}
+
+/// The error of a master name that several masters have, with their
+/// addresses.
+fn ambiguous_master(name: &str, named: &[vsdx_doc::MasterEntry]) -> cli::Error {
+    /// How many addresses the hint lists.
+    const LISTED: usize = 20;
+    let mut list: Vec<String> = named
+        .iter()
+        .take(LISTED)
+        .map(|e| vsdx_vsd::master_id(e.id))
+        .collect();
+    if named.len() > LISTED {
+        list.push(format!("{} more", named.len() - LISTED));
+    }
+    let mut e = cli::err!(
+        cli::CODE_AMBIGUOUS,
+        "master",
+        "{} masters are named {}",
+        named.len(),
+        gostd::fmt::q(name)
+    )
+    .with_hint(format!("give the address of one: {}", list.join(", ")));
+    e.matches = named.len() as i64;
+    e
 }
 
 /// master_top is the resolver's top shape of a master and its sheet, or
@@ -1454,7 +1485,10 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point && !has_dynamic_master(r, master_h) {
-                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
+                let target = BTreeMap::from([(g.target.clone(), true)]);
+                let located = add_locate(ws, pg, page_addr, &target, r);
+                let at = (&g, &located, pg.height);
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw, at));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
@@ -1714,7 +1748,10 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point {
-                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
+                let target = BTreeMap::from([(g.target.clone(), true)]);
+                let located = add_locate(ws, pg, page_addr, &target, r);
+                let at = (&g, &located, pg.height);
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw, at));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)

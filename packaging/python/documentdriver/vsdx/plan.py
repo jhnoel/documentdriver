@@ -246,7 +246,7 @@ class Plan(_Plan):
           at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
           as                 string, optional. A name for the new shape; later operations write $name for it.
           kind               connector|picture, optional. connector for a master-less straight connector, picture for a picture; absent for a shape.
-          master             string, optional. A master address (master2) or the master's name as read shows it.
+          master             string, optional. A master address (master2), or the master's name or name_u as read shows it when no other master has it.
           geom               rect|ellipse|polyline|curve, optional. rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.
           points             list of list of 2 numbers, optional. A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).
           closed             boolean, optional. true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed.
@@ -290,7 +290,7 @@ class Plan(_Plan):
             text_block.background string or object, optional. "none", #RRGGBB, or an object.
               text_block.background.hex string, required. #RRGGBB.
               text_block.background.transparency number, optional. 0 to 100 percent.
-          hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
+          hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
             hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
             hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
@@ -409,7 +409,7 @@ class Plan(_Plan):
             text_block.background string or object, optional. "none", #RRGGBB, or an object.
               text_block.background.hex string, required. #RRGGBB.
               text_block.background.transparency number, optional. 0 to 100 percent.
-          hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
+          hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
             hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
             hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
@@ -504,7 +504,7 @@ class Plan(_Plan):
         """
         return self._op("prop.set", ("at", at), ("value", value))
 
-    def page_add(self, *, name: str, as_: Optional[str] = None, at: Optional[str] = None,
+    def page_add(self, *, name: str, as_: Optional[str] = None, to: Optional[str] = None,
                  position: Optional[Literal["before", "after"]] = None,
                  size: Optional[Sequence[float]] = None,
                  orientation: Optional[Literal["portrait", "landscape"]] = None,
@@ -520,8 +520,8 @@ class Plan(_Plan):
         fields:
           name               string, required. The new page's name, as read shows it.
           as                 string, optional. A name for the new page; later operations write $name for it.
-          at                 string, optional. A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
-          position           before|after, optional. Before or after at.
+          to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
+          position           before|after, optional. Before or after to.
           size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
           background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
@@ -530,12 +530,12 @@ class Plan(_Plan):
         rules:
           name must not be empty
           as must match [A-Za-z_][A-Za-z0-9_]*
-          at must be a page address or $name
+          to must be a page address or $name
           orientation must be portrait or landscape
           size must be two positive numbers
-          at and position go together: the page to add next to, and before or after
+          to and position go together: the page the new one goes next to, and before or after
         """
-        return self._op("page.add", ("name", name), ("as", as_), ("at", at), ("position", position),
+        return self._op("page.add", ("name", name), ("as", as_), ("to", to), ("position", position),
                         ("size", size), ("orientation", orientation), ("background", background),
                         ("background_page", background_page))
 
@@ -673,6 +673,43 @@ class Plan(_Plan):
         """
         return self._op("object.reorder", ("at", at), ("to", to), ("position", position))
 
+    def object_group(self, *, at: Union[List[str], Tuple[str, ...]], as_: Optional[str] = None,
+                     name: Optional[str] = None) -> "Plan":
+        r"""object.group
+
+        group shapes of one container into a new group
+
+        example:
+          plan.object_group(at=["page0/s5", "page0/s6"], as_="group")
+
+        fields:
+          at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
+          as                 string, optional. A name for the new group; later operations write $name for it.
+          name               string, optional. The group's name, as read shows name.
+
+        rules:
+          at must list two or more shapes
+          at must not name a shape twice
+          as must match [A-Za-z_][A-Za-z0-9_]*
+        """
+        return self._op("object.group", ("at", at), ("as", as_), ("name", name))
+
+    def object_ungroup(self, *, at: str) -> "Plan":
+        r"""object.ungroup
+
+        move a group's children into its container and remove the group
+
+        example:
+          plan.object_ungroup(at="page0/s7")
+
+        fields:
+          at                 string, required. A group address as read shows it (page0/s3), or $name.
+
+        rules:
+          at must be a shape address or $name
+        """
+        return self._op("object.ungroup", ("at", at))
+
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None) -> "Plan":
         r"""text.replace
@@ -748,43 +785,6 @@ class Plan(_Plan):
           to must be a page address or $name
         """
         return self._op("page.reorder", ("at", at), ("to", to), ("position", position))
-
-    def group_create(self, *, at: Union[List[str], Tuple[str, ...]], as_: Optional[str] = None,
-                     name: Optional[str] = None) -> "Plan":
-        r"""group.create
-
-        group shapes of one container into a new group
-
-        example:
-          plan.group_create(at=["page0/s5", "page0/s6"], as_="group")
-
-        fields:
-          at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
-          as                 string, optional. A name for the new group; later operations write $name for it.
-          name               string, optional. The group's name, as read shows name.
-
-        rules:
-          at must list two or more shapes
-          at must not name a shape twice
-          as must match [A-Za-z_][A-Za-z0-9_]*
-        """
-        return self._op("group.create", ("at", at), ("as", as_), ("name", name))
-
-    def group_ungroup(self, *, at: str) -> "Plan":
-        r"""group.ungroup
-
-        move a group's children into its container and remove the group
-
-        example:
-          plan.group_ungroup(at="page0/s7")
-
-        fields:
-          at                 string, required. A group address as read shows it (page0/s3), or $name.
-
-        rules:
-          at must be a shape address or $name
-        """
-        return self._op("group.ungroup", ("at", at))
 
     def document_set_properties(self, *, title: Optional[str] = None, subject: Optional[str] = None,
                                 creator: Optional[str] = None, keywords: Optional[str] = None,

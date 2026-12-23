@@ -1205,8 +1205,8 @@ The drawing's limits:
 options:
   page: string - show this page's objects (page0: the page's stored ID)
   master: string - show this master's objects (read only)
-  detail: "sites" | "full" - add connection sites, or origins and stored
-      cells
+  detail: "sites" | "full" - add connection sites ({n, at, side}; glue is
+      s12:n), or origins and stored cells
   ids: string | readonly string[] - only these objects and their
       descendants (page0/s12,page0/s13)
   region: readonly [x: number, y: number, w: number, h: number] - only
@@ -1508,12 +1508,12 @@ List the cells whose value or formula contains the query.
 Returns {"base", "matches", "notes"}: one entry per cell whose value
 (\`view: "values"\`, the default) or formula (\`view: "formulas"\`) contains the
 query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
-was found in, and the value as read shows it (a formula as "=...").
-not_replaceable says why text.replace would not change the text:
-  formula       its text is a formula's result, or the formula
+was found in, and the value as read shows it (a formula as "=..."). A match
+with not_replaceable is one text.replace refuses, and why:
+  formula       a formula's result, or with \`view: "formulas"\` the formula
   not_text      a number, boolean, date, time or error
   table_header  in the header row of a table
-  rich_text     text in parts with formats of their own
+  rich_text     a cell whose text has parts with formats of their own
 
 Values match as read returns them: numbers in their shortest form (1200, 0.5),
 dates and times as their ISO text (2024-03-01), booleans as true and false,

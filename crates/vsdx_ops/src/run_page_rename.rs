@@ -16,7 +16,7 @@ impl PageRenameSpec {
         _arg2: &str,
         _arg3: Rc<dyn ids::Source>,
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
-        let addr = resolve_page(&self.at, aliases)?;
+        let addr = resolve_page(&self.at, aliases, "at")?;
         if self.name.is_empty() {
             return Err(cli::err!(
                 cli::CODE_INVALID_OPERATION,

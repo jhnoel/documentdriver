@@ -201,7 +201,7 @@ export interface ReadOptions extends CallOptions {
   page?: string;
   /** show this master's objects (read only) */
   master?: string;
-  /** add connection sites, or origins and stored cells */
+  /** add connection sites ({n, at, side}; glue is s12:n), or origins and stored cells */
   detail?: "sites" | "full";
   /** only these objects and their descendants (page0/s12,page0/s13) */
   ids?: string | readonly string[];
@@ -275,12 +275,12 @@ export type Op =
   | ObjectDelete
   | ObjectDuplicate
   | ObjectReorder
+  | ObjectGroup
+  | ObjectUngroup
   | TextReplace
   | PropDelete
   | PageDelete
   | PageReorder
-  | GroupCreate
-  | GroupUngroup
   | DocumentSetProperties;
 
 /**
@@ -295,7 +295,7 @@ export type Op =
  *   at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
  *   as                 string, optional. A name for the new shape; later operations write $name for it.
  *   kind               connector|picture, optional. connector for a master-less straight connector, picture for a picture; absent for a shape.
- *   master             string, optional. A master address (master2) or the master's name as read shows it.
+ *   master             string, optional. A master address (master2), or the master's name or name_u as read shows it when no other master has it.
  *   geom               rect|ellipse|polyline|curve, optional. rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.
  *   points             list of list of 2 numbers, optional. A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).
  *   closed             boolean, optional. true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed.
@@ -339,7 +339,7 @@ export type Op =
  *     text_block.background string or object, optional. "none", #RRGGBB, or an object.
  *       text_block.background.hex string, required. #RRGGBB.
  *       text_block.background.transparency number, optional. 0 to 100 percent.
- *   hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
+ *   hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
  *     hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
  *     hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
  *     hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
@@ -400,7 +400,7 @@ export interface ObjectAdd {
   as?: string;
   /** connector for a master-less straight connector, picture for a picture; absent for a shape. */
   kind?: "connector" | "picture";
-  /** A master address (master2) or the master's name as read shows it. */
+  /** A master address (master2), or the master's name or name_u as read shows it when no other master has it. */
   master?: string;
   /** rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape. */
   geom?: "rect" | "ellipse" | "polyline" | "curve";
@@ -438,7 +438,7 @@ export interface ObjectAdd {
   crop?: readonly number[];
   /** The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render). */
   text_block?: TextBlock;
-  /** The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken. */
+  /** The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken. */
   hyperlinks?: readonly Hyperlink[];
   /** The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op. */
   layers?: readonly string[];
@@ -607,7 +607,7 @@ export interface Hyperlink {
  *     text_block.background string or object, optional. "none", #RRGGBB, or an object.
  *       text_block.background.hex string, required. #RRGGBB.
  *       text_block.background.transparency number, optional. 0 to 100 percent.
- *   hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
+ *   hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
  *     hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
  *     hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
  *     hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
@@ -663,7 +663,7 @@ export interface ObjectSet {
   crop?: readonly number[];
   /** The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render). */
   text_block?: TextBlock;
-  /** The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken. */
+  /** The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken. */
   hyperlinks?: readonly Hyperlink[];
   /** The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op. */
   layers?: readonly string[];
@@ -770,8 +770,8 @@ export interface PropSet {
  * fields:
  *   name               string, required. The new page's name, as read shows it.
  *   as                 string, optional. A name for the new page; later operations write $name for it.
- *   at                 string, optional. A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
- *   position           before|after, optional. Before or after at.
+ *   to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
+ *   position           before|after, optional. Before or after to.
  *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
  *   background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
@@ -780,10 +780,10 @@ export interface PropSet {
  * rules:
  *   name must not be empty
  *   as must match [A-Za-z_][A-Za-z0-9_]*
- *   at must be a page address or $name
+ *   to must be a page address or $name
  *   orientation must be portrait or landscape
  *   size must be two positive numbers
- *   at and position go together: the page to add next to, and before or after
+ *   to and position go together: the page the new one goes next to, and before or after
  */
 export interface PageAdd {
   op: "page.add";
@@ -791,9 +791,9 @@ export interface PageAdd {
   name: string;
   /** A name for the new page; later operations write $name for it. */
   as?: string;
-  /** A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end. */
-  at?: string;
-  /** Before or after at. */
+  /** The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end. */
+  to?: string;
+  /** Before or after to. */
   position?: "before" | "after";
   /** [width, height] in points, or the plan's units, as read shows size. */
   size?: readonly number[];
@@ -1012,6 +1012,54 @@ export interface ObjectReorder {
 }
 
 /**
+ * object.group
+ *
+ * group shapes of one container into a new group
+ *
+ * example:
+ *   {"op": "object.group", "at": ["page0/s5", "page0/s6"], "as": "group"}
+ *
+ * fields:
+ *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
+ *   as                 string, optional. A name for the new group; later operations write $name for it.
+ *   name               string, optional. The group's name, as read shows name.
+ *
+ * rules:
+ *   at must list two or more shapes
+ *   at must not name a shape twice
+ *   as must match [A-Za-z_][A-Za-z0-9_]*
+ */
+export interface ObjectGroup {
+  op: "object.group";
+  /** The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). */
+  at: readonly string[];
+  /** A name for the new group; later operations write $name for it. */
+  as?: string;
+  /** The group's name, as read shows name. */
+  name?: string;
+}
+
+/**
+ * object.ungroup
+ *
+ * move a group's children into its container and remove the group
+ *
+ * example:
+ *   {"op": "object.ungroup", "at": "page0/s7"}
+ *
+ * fields:
+ *   at                 string, required. A group address as read shows it (page0/s3), or $name.
+ *
+ * rules:
+ *   at must be a shape address or $name
+ */
+export interface ObjectUngroup {
+  op: "object.ungroup";
+  /** A group address as read shows it (page0/s3), or $name. */
+  at: string;
+}
+
+/**
  * text.replace
  *
  * replace exact text in a shape or in every shape of a page
@@ -1111,54 +1159,6 @@ export interface PageReorder {
   to: string;
   /** Before or after to. */
   position: "before" | "after";
-}
-
-/**
- * group.create
- *
- * group shapes of one container into a new group
- *
- * example:
- *   {"op": "group.create", "at": ["page0/s5", "page0/s6"], "as": "group"}
- *
- * fields:
- *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
- *   as                 string, optional. A name for the new group; later operations write $name for it.
- *   name               string, optional. The group's name, as read shows name.
- *
- * rules:
- *   at must list two or more shapes
- *   at must not name a shape twice
- *   as must match [A-Za-z_][A-Za-z0-9_]*
- */
-export interface GroupCreate {
-  op: "group.create";
-  /** The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). */
-  at: readonly string[];
-  /** A name for the new group; later operations write $name for it. */
-  as?: string;
-  /** The group's name, as read shows name. */
-  name?: string;
-}
-
-/**
- * group.ungroup
- *
- * move a group's children into its container and remove the group
- *
- * example:
- *   {"op": "group.ungroup", "at": "page0/s7"}
- *
- * fields:
- *   at                 string, required. A group address as read shows it (page0/s3), or $name.
- *
- * rules:
- *   at must be a shape address or $name
- */
-export interface GroupUngroup {
-  op: "group.ungroup";
-  /** A group address as read shows it (page0/s3), or $name. */
-  at: string;
 }
 
 /**

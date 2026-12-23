@@ -1,0 +1,26 @@
+usage: documentdriver xlsx find <file.xlsx> <query> [--ignore-case] [--sheet <sheet:Name>] [--view values|formulas] [--limit <n>] [--pretty]
+
+Prints {"base", "matches", "notes"}: one entry per cell whose value
+(--view values, the default) or formula (--view formulas) contains the
+query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the
+query was found in, and the value as read shows it (a formula as "=...").
+A match with not_replaceable is one text.replace refuses, and why:
+  formula       a formula's result, or with --view formulas the formula
+  not_text      a number, boolean, date, time or error
+  table_header  in the header row of a table
+  rich_text     a cell whose text has parts with formats of their own
+
+Values match as read prints them: numbers in their shortest form (1200,
+0.5), dates and times as their ISO text (2024-03-01), booleans as true and
+false, errors as #N/A. The empty query matches every cell with a value (or
+formula). At most --limit matches (default 10000; 0 is no limit); a cut
+search has truncated.after, the last cell matched, and a note. Exactly
+--limit matches are not cut. A search also stops at 64 MiB of output.
+Hidden sheets are searched.
+
+flags:
+  --ignore-case                match letters of either case (simple Unicode case folding)
+  --sheet <sheet:Name>         search one sheet, Budget or sheet:Budget (default every worksheet, in tab order)
+  --view values|formulas       search the values (default) or the formulas
+  --limit <n>                  at most n matches (default 10000; 0 is no limit)
+  --pretty                     indent the JSON

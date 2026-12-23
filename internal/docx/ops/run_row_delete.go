@@ -3,12 +3,12 @@ package ops
 // DeleteRows is row.delete (docxdriver's edit_table).
 type DeleteRows struct {
 	At    string `json:"at"`
-	Count Whole  `json:"count"`
+	Count Whole  `json:"count" default:"1"`
 }
 
 // opRowDelete is row.delete's entry in the operation table.
 var opRowDelete = OpDef{
-	Name: "row.delete", New: func() Spec { return &DeleteRows{} },
+	Name: "row.delete", New: func() Spec { return &DeleteRows{Count: 1} },
 	Rules: deleteRowsRules,
 }
 

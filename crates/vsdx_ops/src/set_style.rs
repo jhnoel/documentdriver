@@ -160,7 +160,7 @@ pub(crate) fn load_style_shape(
 
 /// loadShapeSheet reads the shape a of address addr as loadStyleShape
 /// does, Foreign and guide shapes included (their place cells are
-/// written by group.create).
+/// written by object.group).
 pub(crate) fn load_shape_sheet(
     ws: &vsdx_edit::Workspace,
     a: &vsdx_vsd::Address,

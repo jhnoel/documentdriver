@@ -16,8 +16,12 @@ pub struct Mark {
     pub path: Vec<[f64; 2]>,
     /// clockwise rotation in degrees about the box centre
     pub rot: f64,
-    /// connection sites; the printed number is the slice index
+    /// connection sites; the printed number is that of site_numbers, or the
+    /// slice index past its end
     pub sites: Vec<[f64; 2]>,
+    /// the number of each site, where the file does not count from 0 in
+    /// their order
+    pub site_numbers: Vec<i64>,
     /// glued connector ends
     pub ends: Vec<[f64; 2]>,
 }
@@ -71,12 +75,13 @@ pub fn draw(img: &mut Rgba, width: f64, height: f64, marks: &[Mark], ov: Overlay
     }
     if ov.sites {
         for m in marks {
-            for (i, s) in (0..).zip(&m.sites) {
+            for (i, s) in m.sites.iter().enumerate() {
                 let (x, y) = px(s[0], s[1]);
                 disc(img, x, y, 4.0, COL_WHITE);
                 disc(img, x, y, 3.0, COL_SITE);
                 let (tx, ty) = (to_int(x).wrapping_add(5), to_int(y).wrapping_sub(16));
-                draw_tag(img, tx, ty, &itoa(i), COL_SITE, COL_WHITE);
+                let n = m.site_numbers.get(i).map_or(i as i64, |&n| n);
+                draw_tag(img, tx, ty, &itoa(n), COL_SITE, COL_WHITE);
             }
         }
     }
@@ -378,6 +383,28 @@ mod tests {
         assert_eq!(img.at(150, 100), COL_SITE);
         assert_eq!(img.at(307, 300), COL_GLUE);
         assert_eq!(img.at(150, 150), COL_WHITE);
+    }
+
+    /// A site's tag shows its own number, else its place.
+    #[test]
+    fn site_numbers() {
+        let drawn = |sites: usize, numbers: &[i64]| {
+            let mut img = blank(100, 100);
+            let m = Mark {
+                sites: vec![[50.0, 50.0]; sites],
+                site_numbers: numbers.to_vec(),
+                ..Default::default()
+            };
+            let ov = Overlay {
+                sites: true,
+                ..Default::default()
+            };
+            draw(&mut img, 100.0, 100.0, &[m], ov);
+            img
+        };
+        assert!(drawn(1, &[0]) == drawn(1, &[]));
+        assert!(drawn(2, &[0, 1]) == drawn(2, &[]));
+        assert!(drawn(1, &[1]) != drawn(1, &[]));
     }
 
     /// 90 degrees about the centre (150, 150): a 100x40 box becomes 40x100.

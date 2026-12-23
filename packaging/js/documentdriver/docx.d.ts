@@ -1129,7 +1129,7 @@ export interface TableFormatFormatPadding {
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
  *   position           before|after, required. Before or after at.
- *   count              integer, required. 1 to 100.
+ *   count              integer, default 1. 1 to 100.
  *   cells              list of string, optional. The new row's content, inline HTML for each cell from the left; with count 1.
  *   as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs.
  *
@@ -1145,8 +1145,11 @@ export interface RowInsert {
   at: string;
   /** Before or after at. */
   position: "before" | "after";
-  /** 1 to 100. */
-  count: number;
+  /**
+   * 1 to 100.
+   * Default: 1.
+   */
+  count?: number;
   /** The new row's content, inline HTML for each cell from the left; with count 1. */
   cells?: readonly string[];
   /** A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs. */
@@ -1163,7 +1166,7 @@ export interface RowInsert {
  *
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
- *   count              integer, required. 1 to 100, at included.
+ *   count              integer, default 1. 1 to 100, at included.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
@@ -1173,8 +1176,11 @@ export interface RowDelete {
   op: "row.delete";
   /** The row, table:1/row:2 (counting from 1), or $name/row:2. */
   at: string;
-  /** 1 to 100, at included. */
-  count: number;
+  /**
+   * 1 to 100, at included.
+   * Default: 1.
+   */
+  count?: number;
 }
 
 /**
@@ -1237,7 +1243,7 @@ export interface RowFormatFormat {
  * fields:
  *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
  *   position           before|after, required. Before or after at.
- *   count              integer, required. 1 to 100.
+ *   count              integer, default 1. 1 to 100.
  *   cells              list of string, optional. The new column's content, inline HTML for each cell from the top; with count 1.
  *   as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs.
  *
@@ -1253,8 +1259,11 @@ export interface ColumnInsert {
   at: string;
   /** Before or after at. */
   position: "before" | "after";
-  /** 1 to 100. */
-  count: number;
+  /**
+   * 1 to 100.
+   * Default: 1.
+   */
+  count?: number;
   /** The new column's content, inline HTML for each cell from the top; with count 1. */
   cells?: readonly string[];
   /** A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs. */
@@ -1271,7 +1280,7 @@ export interface ColumnInsert {
  *
  * fields:
  *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
- *   count              integer, required. 1 to 100, at included.
+ *   count              integer, default 1. 1 to 100, at included.
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
@@ -1281,8 +1290,11 @@ export interface ColumnDelete {
   op: "column.delete";
   /** The column, table:1/column:2 (counting from 1), or $name/column:2. */
   at: string;
-  /** 1 to 100, at included. */
-  count: number;
+  /**
+   * 1 to 100, at included.
+   * Default: 1.
+   */
+  count?: number;
 }
 
 /**
