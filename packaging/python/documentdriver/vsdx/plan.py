@@ -274,8 +274,8 @@ class Plan(_Plan):
               line.end.size  integer, optional. 0 to 6.
           from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector or 1-D master.
           to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector or 1-D master.
-          from_glue          string, optional. s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue.
-          to_glue            string, optional. s12:3, s12 for the whole shape, or $name with an optional point, as read shows to_glue.
+          from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
+          to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
           shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
             shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
               shadow.color.hex string, required. #RRGGBB.
@@ -340,8 +340,8 @@ class Plan(_Plan):
           to must be two numbers
           connector needs from or from_glue
           connector needs to or to_glue
-          from_glue must name a shape or $name, with an optional point
-          to_glue must name a shape or $name, with an optional point
+          from_glue must be s12:3, s12:top, s12 or $name:3
+          to_glue must be s12:3, s12:top, s12 or $name:3
           html must be in the text grammar (help html)
         """
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("master", master),
@@ -392,8 +392,8 @@ class Plan(_Plan):
               line.end.size  integer, optional. 0 to 6.
           from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector.
           to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector.
-          from_glue          string, optional. s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue.
-          to_glue            string, optional. s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows to_glue.
+          from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
+          to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
           shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
             shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
               shadow.color.hex string, required. #RRGGBB.
@@ -427,8 +427,8 @@ class Plan(_Plan):
           box must be four numbers
           from must be two numbers
           to must be two numbers
-          from_glue must name a shape or $name, with an optional point, or none
-          to_glue must name a shape or $name, with an optional point, or none
+          from_glue must be s12:3, s12:top, s12, $name:3 or none
+          to_glue must be s12:3, s12:top, s12, $name:3 or none
           object.set needs a field to set
         """
         return self._op("object.set", ("at", at), ("box", box), ("rot", rot), ("flip_h", flip_h),

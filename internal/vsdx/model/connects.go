@@ -162,9 +162,38 @@ func linkConnects(p *Page, r *inherit.Resolver, connects *tree.Node, byID map[ui
 			continue
 		}
 		l.stale(fromID, fromPl, begin, which, toID, toPl, toCell, glue)
+		if begin {
+			fromPl.obj.FromSide = l.side(toID, toPl, toCell)
+		} else {
+			fromPl.obj.ToSide = l.side(toID, toPl, toCell)
+		}
 		l.release(fromID)
 		l.release(toID)
 	}
+}
+
+// SideOf returns the side of o's box that pt, one of its connection
+// sites, is on, as a plan names it ("s12:top"). A 1-D shape has none.
+func SideOf(o *Object, pt geom.Pt) place.OnSide {
+	if o.Box == nil || o.Kind == Connector || o.From != nil || o.To != nil {
+		return place.NoSide
+	}
+	side, _ := place.Side(*o.Box, pt)
+	return side
+}
+
+// side returns the side of the target's box that the site toCell names is
+// on, NoSide for glue to another cell and a site that cannot be derived.
+func (l *linker) side(toID uint32, toPl *placed, toCell string) place.OnSide {
+	n, ok := siteNumber(toCell)
+	if !ok {
+		return place.NoSide
+	}
+	site, ok := l.sitePoint(toID, toPl, n)
+	if !ok {
+		return place.NoSide
+	}
+	return SideOf(toPl.obj, site)
 }
 
 // stale reports a stale-connector hazard on the connector of fromPl

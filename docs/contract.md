@@ -1184,14 +1184,24 @@ Layers.
 **vsdx** rules:
 
 - **Glue.** `from_glue`/`to_glue` is `"s12:3"` (connection point 3 of
-  object 12), `"s12"` (the whole shape: Visio's dynamic glue, which
+  object 12; points count from 1), `"s12:top"` (or `right`, `bottom`,
+  `left`: the point nearest the middle of that side of the shape's box as
+  it stands, rotated and flipped; stored and shown as its number),
+  `"s12"` (the whole shape: Visio's dynamic glue, which
   needs only the target's pin, so any shape can be glued to), an
-  alias with or without a point (`"$box:2"`), or `"none"`. Point glue
-  works on every connector. Whole-shape glue works on a connector
+  alias with or without a point or side (`"$box:2"`), or `"none"`. The
+  shape's address on the connector's page (`"page0/s12:3"`) is taken as
+  well; glue stays on one page, so one on another page is `not_found`. A
+  point nearer the shape's centre than a side, or on a corner, is on no
+  side; a side no point is on and a number the shape lacks are
+  `not_found`, and `:0` is `invalid_operation`; the error lists the
+  points the shape has, each with its number and side ("it has 1 top, 2
+  right"). Point glue works
+  on every connector. Whole-shape glue works on a connector
   from a master that stores Visio's dynamic glue cells (Dynamic
   connector); on a master-less connector it is refused
-  (`operation_failed` at the glue field, hint: add the connector from
-  the Dynamic connector master), because no Visio-authored file
+  (`operation_failed` at the glue field; the hint gives a side instead,
+  and the Dynamic connector master when the drawing has it), because no Visio-authored file
   shows those cells on a master-less shape. Whole-shape glue is
   written in the form Visio stores; that Visio re-walks it when a
   glued shape moves, and reroutes a dynamic connector whose ends
@@ -1449,7 +1459,8 @@ Layers.
     `ShapeShdwShow` does not hide it, are **Visio unconfirmed
     (VE17)**.
 - **Pattern fills.** `fill` is `"none"`, `{"hex"}` (a solid fill,
-  FillPattern 1), or `{"pattern", "hex", "bg"}`, a pattern drawn in
+  FillPattern 1; the bare string `"#RRGGBB"` is taken as well, as for
+  `line.color`), or `{"pattern", "hex", "bg"}`, a pattern drawn in
   `hex` over the background `bg`, for black-and-white line art:
   - `pattern` is a name from the closed table, or the FillPattern
     number 2 to 24 (a number or its string) for a pattern the table
@@ -2567,7 +2578,7 @@ An address is a string that names one thing in one document.
 | page | `page0` (the page's stored ID); `page0~2` for the second page sharing it | vsdx | yes |
 | master | `master2` (stored ID), read only | vsdx | yes |
 | object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group. A shape stored with `Del` true (Visio's marker for a master sub-shape an instance deleted, ID 4294967295) is not an object: `read`, `find` and the SVG leave it out, no address names it (`not_found`), no op writes it, a copy of its instance keeps it byte for byte, and its ID is not one a new shape counts from (a new shape takes one more than the largest live ID, never a marker's). A page whose live shape already holds ID 4294967295 refuses a new shape as `operation_failed` at `at` | vsdx | yes (`~n` is positional) |
-| connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
+| connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. A plan may name a point by its side, `s12:top` (§3, Glue). `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
 | layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |
@@ -2813,8 +2824,9 @@ supported.
 **Visio unconfirmed, VE7**); `<span style>` with `font-weight`, `font-style`,
 `text-decoration` (with the `normal` and `none` forms), `font-size`
 (at least 1pt, Visio's minimum; less is refused),
-`color`, `font-family`, and `data-color` beside `color` in pptx's
-canonical form (always `#RRGGBB`: Visio text has no theme colour
+`color`, `font-family` (one name; a plain one, `Calibri`, is taken
+without its quotes, a list is refused), and `data-color` beside `color`
+in pptx's canonical form (always `#RRGGBB`: Visio text has no theme colour
 references; on input `data-color` must agree with `color`);
 paragraph `style` with `text-align`, `margin-left`, `margin-right`,
 `text-indent`, `margin-top`, `margin-bottom`, `line-height`. Fields
@@ -3389,7 +3401,11 @@ form in `read` output and in plans (`help values`).
 - Object keys are pptx's where pptx has them (`id`, `kind`, `type`,
   `name`, `parent`, `hidden`, `box`, `rot`, `flip_h`, `flip_v`,
   `from`, `to`, `from_glue`, `to_glue`, `fill`, `line`, `html`,
-  `sites` with `--detail sites`, `z`, `origins`, `omitted`, `xml` for
+  `from_side`, `to_side` (read only: the side, `top`, `right`,
+  `bottom` or `left`, the point of `from_glue` or `to_glue` is on; left
+  out when it is on none, §3, Glue), `sites` with `--detail sites` (beside it
+  `site_names`, one per site in the same order: the number a plan gives
+  the point and the side it is on, `["1 top", "2 right", "3"]`), `z`, `origins`, `omitted`, `xml` for
   kind `other` with `--detail full`); vsdx adds `name_u` (when it
   differs), `master`, `text` (plain), `props`, `hyperlinks`, `layers`, `glued`
   (control-handle glue, read only) and, with `--detail full`, `cells`

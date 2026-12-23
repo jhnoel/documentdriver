@@ -199,13 +199,13 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "from_glue,omitempty",
         plan = "optional",
-        doc = "s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue."
+        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place."
     )]
     pub from_glue: String,
     #[tag(
         json = "to_glue,omitempty",
         plan = "optional",
-        doc = "s12:3, s12 for the whole shape, or $name with an optional point, as read shows to_glue."
+        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place."
     )]
     pub to_glue: String,
     #[tag(
@@ -329,13 +329,13 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "from_glue,omitempty",
         plan = "optional",
-        doc = "s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue."
+        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none."
     )]
     pub from_glue: Option<String>,
     #[tag(
         json = "to_glue,omitempty",
         plan = "optional",
-        doc = "s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows to_glue."
+        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none."
     )]
     pub to_glue: Option<String>,
     #[tag(
@@ -933,8 +933,8 @@ pub(crate) fn object_add_rules() -> Vec<String> {
         "to must be two numbers",
         "connector needs from or from_glue",
         "connector needs to or to_glue",
-        "from_glue must name a shape or $name, with an optional point",
-        "to_glue must name a shape or $name, with an optional point",
+        "from_glue must be s12:3, s12:top, s12 or $name:3",
+        "to_glue must be s12:3, s12:top, s12 or $name:3",
         HTML_RULE,
     ];
     before
@@ -968,8 +968,8 @@ pub(crate) static OBJECT_SET_RULES: &[&str] = &[
     "box must be four numbers",
     "from must be two numbers",
     "to must be two numbers",
-    "from_glue must name a shape or $name, with an optional point, or none",
-    "to_glue must name a shape or $name, with an optional point, or none",
+    "from_glue must be s12:3, s12:top, s12, $name:3 or none",
+    "to_glue must be s12:3, s12:top, s12, $name:3 or none",
     "object.set needs a field to set",
 ];
 

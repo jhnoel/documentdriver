@@ -1,0 +1,272 @@
+//! Values given in other forms than the standard one, and the refusals of
+//! forms that are not taken.
+use crate::testdrawing::{fixture, patched};
+use crate::*;
+
+/// Operations on v5-glue that give a value in another form, with the ones
+/// that give it in the standard form.
+const FORMS: &[[&str; 2]] = &[
+    [
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:left","to_glue":"s2:right"}"#,
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to_glue":"s2:left"}"#,
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"page0/s1:2","to_glue":"page0/s2:right"}"#,
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"page0/s1:1","to_glue":"page0/s2:1"}"#,
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:top","to_glue":"s1:bottom"}"#,
+        r#"{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s1:1"}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:left"}"#,
+        r#"{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:1"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:bottom","to_glue":"s2:left"}"#,
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:3","to_glue":"s2:1"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:right"}"#,
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:2"}"#,
+    ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","fill":"#ffcc00"}"##,
+        r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#FFCC00"}}"##,
+    ],
+    [
+        r##"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":"#FFFFFF"}"##,
+        r##"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":{"hex":"#FFFFFF"}}"##,
+    ],
+    [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Calibri'>x</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Calibri'\">x</span></p>"}"#,
+    ],
+    [
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family: Segoe UI 2'>x</span></p>"}"#,
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style=\"font-family:'Segoe UI 2'\">x</span></p>"}"#,
+    ],
+];
+
+/// Operations on a fixture that give a value in a form that is not taken,
+/// with what the error says.
+const REFUSALS: &[[&str; 3]] = &[
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:top"}"#,
+        "page0/s1 has no connection point on its top: it has 1 right, 2 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s3:top"}"#,
+        "page0/s3 has no connection point on its top: it has no connection points",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:0"}"#,
+        "page0/s1 has no connection point 0, they count from 1: it has 1 right, 2 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:0","to":[300,300]}"#,
+        "has no connection point 0, they count from 1: it has 1 top, 2 right, 3 bottom, 4 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:5"}"#,
+        "connection point 5 of page0/s1 is not found: it has 1 right, 2 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s99:top"}"#,
+        "no shape page0/s99: not found",
+    ],
+    [
+        "v2-master",
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to":[300,300]}"#,
+        "page0/s1 has no connection point on its right: it has 1",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"page1/s1:2"}"#,
+        "page1/s1 is not on page0, the connector's page: glue stays on one page",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"page.add","name":"N","as":"p"},{"op":"object.add","at":"$p","kind":"connector","from_glue":"page0/s1:2","to":[300,300]}"#,
+        "page0/s1 is not on page1, the connector's page: glue stays on one page",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"page0/s1~2:1"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"page0:1"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:00"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:Top"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:middle"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s1","fill":"FFCC00"}"#,
+        "fill \"FFCC00\": want \"none\", a colour as \"#RRGGBB\" or an object",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s1","fill":3}"#,
+        "expected \"none\", a colour as \"#RRGGBB\" or an object, found a number",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Calibri, Arial'>x</span></p>"}"#,
+        "font-family:Calibri, Arial: want the name of one font, such as 'Calibri'",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-family:Serif'>x</span></p>"}"#,
+        "font-family:Serif: want the name of one font, such as 'Calibri'",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"text.set","at":"page0/s1","html":"<p style='font-family:Calibri'>x</p>"}"#,
+        "paragraph style property font-family is not in the text grammar: put it on a <span> in the paragraph",
+    ],
+];
+
+/// form_run applies the operations plan to a fixture and returns the
+/// output's bytes, or the error.
+fn form_run(name: &str, plan: &str) -> std::result::Result<Vec<u8>, String> {
+    let (plan, errs) = vsdx_ops::parse_plan(format!("{{\"ops\":[{plan}]}}").as_bytes());
+    if !errs.is_empty() {
+        return Err(errs.to_string());
+    }
+    let d = fixture(name);
+    let opt = Options {
+        out: d.dir.file("out.vsdx"),
+        ..Default::default()
+    };
+    run(&d.path, plan.as_ref(), &opt).map_err(|err| err.to_string())?;
+    Ok(std::fs::read(&opt.out).unwrap())
+}
+
+/// A value in another form writes what the standard form writes.
+#[test]
+fn short_forms() {
+    for [form, standard] in FORMS {
+        let want = form_run("v5-glue", standard).unwrap();
+        assert!(form_run("v5-glue", form).as_ref() == Ok(&want), "{form}");
+    }
+}
+
+/// What the refusals of a form say.
+#[test]
+fn form_refusals() {
+    for [name, plan, want] in REFUSALS {
+        let err = form_run(name, plan).unwrap_err();
+        assert!(err.contains(want), "{plan}: {err}");
+    }
+}
+
+/// The hint of a refused whole-shape glue names the Dynamic connector
+/// master only when the drawing has it.
+#[test]
+fn whole_glue_hint() {
+    let named = "NameU='Pair' IsCustomNameU='1' Name='Pair'";
+    let pin = "<Cell N='PinX' V='1'/>";
+    let plain = r#"glue to a connection point or side, as "s1:right""#;
+    let both =
+        format!(r#"{plain}, or add the connector with object.add master "Dynamic connector""#);
+    let trigger = "<Cell N='BegTrigger' V='1' F='_XFTRIGGER(EventXFMod)'/>";
+    for (cell, want) in [("", plain), (trigger, &both)] {
+        let d = patched(
+            "v2-master",
+            &[
+                (
+                    "visio/masters/masters.xml",
+                    named,
+                    &named.replace("Pair", "Dynamic connector"),
+                ),
+                ("visio/masters/master2.xml", pin, &format!("{pin}{cell}")),
+            ],
+        );
+        let plan = br#"{"ops":[{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1","to":[300,300]}]}"#;
+        let (plan, _) = vsdx_ops::parse_plan(plan);
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let err = run(&d.path, plan.as_ref(), &opt).unwrap_err();
+        let err = err.downcast_ref::<cli::Error>().unwrap();
+        assert_eq!(err.hint, *want);
+        assert!(
+            err.message
+                .starts_with("the connector is not from a master")
+        );
+    }
+}
+
+/// The result names the side each glued end landed on, and none for
+/// whole-shape glue and a point on no side.
+#[test]
+fn glue_sides() {
+    let plan = br#"{"ops":[{"op":"object.set","at":"page0/s3","to_glue":"s1:2"},{"op":"object.set","at":"page0/s5","from_glue":"s2:1","to_glue":"s1:right"}]}"#;
+    let d = fixture("v5-glue");
+    let (plan, _) = vsdx_ops::parse_plan(plan);
+    let opt = Options {
+        out: d.dir.file("out.vsdx"),
+        ..Default::default()
+    };
+    let r = run(&d.path, plan.as_ref(), &opt).unwrap();
+    let got = String::from_utf8(cli::marshal(&r.changed).unwrap()).unwrap();
+    for want in [
+        r#""from_glue":"s1","to_glue":"s1:2","to_side":"left","fill""#,
+        r#""from_glue":"s2:1","to_glue":"s1:1","from_side":"left","to_side":"right","fill""#,
+    ] {
+        assert!(got.contains(want), "changed {got}, want {want}");
+    }
+}
+
+/// read --detail sites gives each connection site its number, and its
+/// side where it lies on one.
+#[test]
+fn site_names() {
+    let opt = vsdx_read::Options {
+        detail: "sites".into(),
+        ..Default::default()
+    };
+    for (name, want) in [
+        (
+            "v5-glue",
+            r#""sites":[[180,144],[108,144]],"site_names":["1 right","2 left"]"#,
+        ),
+        ("v2-master", r#""sites":[[144,117]],"site_names":["1 top"]"#),
+    ] {
+        let input = std::fs::read(&fixture(name).path).unwrap();
+        let page = vsdx_read::page(&input[..], "", "page0", &opt).unwrap();
+        let page = String::from_utf8(page).unwrap();
+        assert!(page.contains(want), "{name}: {page}, want {want}");
+    }
+}

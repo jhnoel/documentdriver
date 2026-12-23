@@ -130,8 +130,8 @@ pub(crate) fn decode_members(
 }
 
 impl PaintSpec {
-    /// DecodePlan implements cli.PlanDecoder: "none", {"hex": "#RRGGBB"}
-    /// (solid), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
+    /// DecodePlan implements cli.PlanDecoder: "none", a colour (#RRGGBB or
+    /// {"hex": "#RRGGBB"}, a solid fill), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
     /// §3, Pattern fills): pattern a name of vsd.FillPatternIndex or a
     /// FillPattern number from 2 to 24 (a number or its string), hex the
     /// pattern's colour (default #000000), bg the background, a colour
@@ -142,16 +142,22 @@ impl PaintSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         *self = PaintSpec::default();
         if v.kind == cli::Kind::String {
-            if v.str != "none" {
-                refuse(
+            if v.str == "none" {
+                self.none = true;
+                return;
+            }
+            match vsdx_vsd::color(&v.str) {
+                Some(hex) => self.hex = hex,
+                None => refuse(
                     v,
                     path,
                     d,
-                    format!("fill {}: want \"none\" or a colour object", q(&v.str)),
-                );
-                return;
+                    format!(
+                        "fill {}: want \"none\", a colour as \"#RRGGBB\" or an object",
+                        q(&v.str)
+                    ),
+                ),
             }
-            self.none = true;
             return;
         }
         if v.kind != cli::Kind::Object {
@@ -159,7 +165,10 @@ impl PaintSpec {
                 cli::CODE_INVALID_PLAN,
                 path,
                 v,
-                format!("expected \"none\" or an object, found {}", v.kind),
+                format!(
+                    "expected \"none\", a colour as \"#RRGGBB\" or an object, found {}",
+                    v.kind
+                ),
             );
             return;
         }

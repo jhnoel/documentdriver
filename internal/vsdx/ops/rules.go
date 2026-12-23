@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/vsdx/path"
+	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -51,10 +52,11 @@ func masterOK(s string) bool {
 	return true
 }
 
-// glueOK reports whether s is a glue reference: a shape or an alias
-// (with what may follow a shape, such as a page alias's /s5),
-// with an optional colon and a point number, and "none" only on
-// the ops that disconnect.
+// glueOK reports whether s is a glue reference: a shape (s5, or its
+// address, page0/s5) or an alias (with what may follow a shape, such as
+// a page alias's /s5),
+// with an optional colon and a point number or side, and "none" only
+// on the ops that disconnect.
 func glueOK(s string, allowNone bool) bool {
 	if s == "" {
 		return false
@@ -72,6 +74,11 @@ func glueOK(s string, allowNone bool) bool {
 			return false
 		}
 		return suffixShapeValid(suffix)
+	}
+	if strings.HasPrefix(s, "page") {
+		head, point, hasPoint := strings.Cut(s, ":")
+		a, err := vsd.Parse(head)
+		return err == nil && a.Kind == vsd.KindShape && a.Dup == 1 && (!hasPoint || pointOK(point))
 	}
 	if strings.HasPrefix(s, "s") {
 		head, point, hasPoint := strings.Cut(s[1:], ":")
@@ -96,13 +103,15 @@ func idOK(s string) bool {
 	return strconv.FormatUint(n, 10) == s
 }
 
-// pointOK reports whether s is a canonical 1-based point number.
+// pointOK reports whether s is a canonical point number or a side. Point
+// 0, which no shape has, is refused with the points the shape has
+// (resolvePoint).
 func pointOK(s string) bool {
-	if s == "" {
-		return false
+	if place.IsSide(s) {
+		return true
 	}
 	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
+	if err != nil || n < 0 {
 		return false
 	}
 	return strconv.Itoa(n) == s
@@ -232,10 +241,10 @@ func checkObjectAdd(s *ObjectAddSpec) (string, string, bool) {
 		return "connector needs to or to_glue", "to", true
 	}
 	if s.FromGlue != "" && !glueOK(s.FromGlue, false) {
-		return "from_glue must name a shape or $name, with an optional point", "from_glue", true
+		return "from_glue must be s12:3, s12:top, s12 or $name:3", "from_glue", true
 	}
 	if s.ToGlue != "" && !glueOK(s.ToGlue, false) {
-		return "to_glue must name a shape or $name, with an optional point", "to_glue", true
+		return "to_glue must be s12:3, s12:top, s12 or $name:3", "to_glue", true
 	}
 	return "", "", false
 }
@@ -256,10 +265,10 @@ func checkObjectSet(s *ObjectSetSpec) (string, string, bool) {
 		return "to must be two numbers", "to", true
 	}
 	if s.FromGlue != nil && !glueOK(*s.FromGlue, true) {
-		return "from_glue must name a shape or $name, with an optional point, or none", "from_glue", true
+		return "from_glue must be s12:3, s12:top, s12, $name:3 or none", "from_glue", true
 	}
 	if s.ToGlue != nil && !glueOK(*s.ToGlue, true) {
-		return "to_glue must name a shape or $name, with an optional point, or none", "to_glue", true
+		return "to_glue must be s12:3, s12:top, s12, $name:3 or none", "to_glue", true
 	}
 	if s.Box == nil && s.Rot == nil && s.FlipH == nil && s.FlipV == nil && s.Name == nil && s.Fill == nil && s.Line == nil && s.Shadow == nil && s.Image == nil && s.Crop == nil && s.From == nil && s.To == nil && s.FromGlue == nil && s.ToGlue == nil && s.TextBlock == nil && s.Hyperlinks == nil && s.Layers == nil {
 		return "object.set needs a field to set", "", true

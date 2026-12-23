@@ -186,12 +186,37 @@ pub(crate) fn link_connects(
                 detail: format!("{which} end is {detail} {glue}"),
             });
         }
+        let side = if begin {
+            &from.obj.from_side
+        } else {
+            &from.obj.to_side
+        };
+        side.set(l.side(&cr, to));
         l.release(cr.from_id);
         l.release(cr.to_id);
     }
 }
 
+/// SideOf returns the side of o's box that pt, one of its connection
+/// sites, is on, as a plan names it ("s12:top"), "" for none. A 1-D shape
+/// has none.
+pub fn side_of(o: &Object, pt: Pt) -> &'static str {
+    let one_d = o.kind == CONNECTOR || o.from.borrow().is_some() || o.to.borrow().is_some();
+    let b = o.box_.borrow().as_deref().copied();
+    b.filter(|_| !one_d)
+        .and_then(|b| vsdx_place::side(&b, pt))
+        .map_or("", |(side, _)| side)
+}
+
 impl Linker<'_> {
+    /// side returns the side of the target's box that the site of row cr is
+    /// on, "" for glue to another cell and a site that cannot be derived.
+    fn side(&mut self, cr: &ConnectRow, to: &Placed) -> &'static str {
+        site_number(&cr.to_cell)
+            .and_then(|n| self.site_point(cr.to_id, to, n))
+            .map_or("", |site| side_of(&to.obj, site))
+    }
+
     /// stale returns the detail of a stale-connector hazard ("3 pt from
     /// site", "3 pt outside shape") on the connector from of row cr
     /// when its begin (begin true, which "from") or end (which "to") is
