@@ -246,6 +246,7 @@ pub(crate) fn list_revisions(
         let view_opt = docx_view::Options {
             equation: opt.equation.clone(),
             section_inventory: true,
+            ..Default::default()
         };
         Some(docx_view::notes_shown_of(st, &view_opt).map_err(math_err)?)
     } else {

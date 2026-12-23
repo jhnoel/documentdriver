@@ -140,6 +140,7 @@ impl Env {
             &docx_view::Options {
                 equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))),
                 section_inventory: true,
+                ..Default::default()
             },
         )
     }

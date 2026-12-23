@@ -163,11 +163,15 @@ impl Renderer {
         if notes.is_empty() || !ids_repeat_in(&revs, &notes) {
             return number_revisions(&revs);
         }
+        let opt = Options {
+            stories_once: true, // as in NotesShownOf
+            ..self.opt.clone()
+        };
         let pre = new_renderer(
             &self.doc,
             &self.main,
             self.view,
-            &self.opt,
+            &opt,
             self.overlay.clone(),
             self.agent,
         );

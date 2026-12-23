@@ -265,6 +265,7 @@ impl Env {
         let d = docx_model::new_document(&self.read_model(), [0; 32])?;
         let opt = docx_view::Options {
             equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))),
+            stories_once: true,
             ..Default::default()
         };
         let mut out = BTreeMap::new();
