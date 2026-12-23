@@ -111,6 +111,7 @@ fn run_in(
         let Some(runner) = spec.runner() else {
             return Err(cli::err!(cli::CODE_INTERNAL, at, "{name} does not run").into());
         };
+        ws.only_renames(name == "page.rename");
         let (mut as_addr, mut ch, mut del, mut stale) = Default::default();
         tx.run(name, &mut || {
             (as_addr, ch, del, stale) = runner.run(ws, &res.aliases, &p.units, tx.ids())?;

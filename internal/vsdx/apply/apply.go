@@ -100,6 +100,8 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 		if !ok {
 			return nil, cli.Errorf(cli.CodeInternal, cli.Index("ops", i), "%s does not run", name)
 		}
+		_, renames := spec.(*ops.PageRenameSpec)
+		ws.OnlyRenames(renames)
 		var asAddr string
 		var ch, del []string
 		var stale string

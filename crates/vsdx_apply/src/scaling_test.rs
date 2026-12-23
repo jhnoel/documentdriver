@@ -5,7 +5,9 @@ use crate::laws_test::*;
 use crate::testdrawing::*;
 use laws::Setup;
 use std::rc::Rc;
-use vsdx_ops::{ObjectMoveSpec, PageSetSpec, PropSetSpec, TextReplaceSpec, TextSetSpec};
+use vsdx_ops::{
+    ObjectMoveSpec, PageRenameSpec, PageSetSpec, PropSetSpec, TextReplaceSpec, TextSetSpec,
+};
 
 /// check runs both scaling checks of name; test is the calling test.
 fn check(test: &str, name: &str, setup: Setup) {
@@ -303,4 +305,34 @@ fn delete_a_layer_of_nested_groups() {
             }))
         },
     );
+}
+
+/// A plan of many renames costs memory and time linear in the renames and
+/// the drawing, when each rewrites a reference on a page of many shapes.
+#[test]
+fn rename_a_page_many_times() {
+    check("rename_a_page_many_times", "vsdx page.rename", &|n| {
+        let mut shapes = String::new();
+        for id in 10..n + 10 {
+            shapes += &format!(
+                "<Shape ID='{id}' Type='Shape'><Cell N='PinX' V='2'/><Cell N='PinY' V='3' F='Sheet.1!PinY'/></Shape>"
+            );
+        }
+        shapes += "</Shapes>";
+        let d = patched(
+            "v20-refs",
+            &[("visio/pages/page3.xml", "</Shapes>", &shapes)],
+        );
+        let ops: Vec<LawOp> = (0..n)
+            .map(|i| -> LawOp {
+                Rc::new(PageRenameSpec {
+                    at: "page1".into(),
+                    name: format!("Name {i}"),
+                })
+            })
+            .collect();
+        Ok(Box::new(move || {
+            law_apply(&d.path, &d.dir.file("out.vsdx"), &ops)
+        }))
+    });
 }

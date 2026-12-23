@@ -3,6 +3,7 @@ package apply
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -393,5 +394,44 @@ func TestPageWithAssociatedPageStays(t *testing.T) {
 	_, _, err := runPlan(t, src, `{"ops":[{"op":"page.delete","at":"page1"}]}`)
 	if err == nil || !strings.Contains(err.Error(), "page1 is the associated page of page2; delete page2 first") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// TestManyRenamesAreRenamesInTurn checks that a plan of many renames
+// writes what a plan for each of them writes: page names that change
+// hands, that only a dangling reference had, that hold a "/" or a
+// quote, and renames between other operations.
+func TestManyRenamesAreRenamesInTurn(t *testing.T) {
+	src := vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/pages/pages.xml": {"Name='Page 3' NameU='Page 3'", "Name='Page 3' NameU='Third'"},
+		"visio/pages/page3.xml": {"<Cell N='FlipY' V='0'/><ForeignData", "<Cell N='FlipY' V='0'/>" +
+			"<Cell N='LineWeight' V='0' F='Pages[B]!A+Pages[third]!A+Pages[Page 3]!A+Pages[C/D]!A+HYPERLINK(\"\",\"c/d/Sheet.1\")'/><ForeignData"},
+	})
+	const rename = `{"op":"page.rename","at":"page%d","name":%q}`
+	for i, plan := range [][]string{
+		{fmt.Sprintf(rename, 1, "T"), fmt.Sprintf(rename, 2, "Page-2"), fmt.Sprintf(rename, 1, "Page 3"), fmt.Sprintf(rename, 2, "Z"), fmt.Sprintf(rename, 1, "Y")},
+		{fmt.Sprintf(rename, 0, "B"), fmt.Sprintf(rename, 0, "Q"), fmt.Sprintf(rename, 2, "b"), fmt.Sprintf(rename, 2, "W")},
+		{fmt.Sprintf(rename, 1, "C"), fmt.Sprintf(rename, 0, "C/D"), fmt.Sprintf(rename, 1, "E"), fmt.Sprintf(rename, 0, "it's [1]/x"), fmt.Sprintf(rename, 0, "C"), fmt.Sprintf(rename, 0, "last")},
+		{fmt.Sprintf(rename, 2, "third"), fmt.Sprintf(rename, 2, "THIRD"), fmt.Sprintf(rename, 2, "Page 3"), fmt.Sprintf(rename, 2, "V")},
+		{fmt.Sprintf(rename, 1, "M"), `{"op":"object.duplicate","at":"page0/s2"}`, fmt.Sprintf(rename, 1, "N"), `{"op":"object.delete","at":"page2/s1"}`, fmt.Sprintf(rename, 1, "O")},
+	} {
+		_, once, err := runPlan(t, src, `{"ops":[`+strings.Join(plan, ",")+`]}`)
+		if err != nil {
+			t.Fatalf("plan %d: %v", i, err)
+		}
+		in := src
+		for _, op := range plan {
+			_, out, err := runPlan(t, in, `{"ops":[`+op+`]}`)
+			if err != nil {
+				t.Fatalf("plan %d, %s: %v", i, op, err)
+			}
+			in = out
+		}
+		want, got := partsOf(t, in), partsOf(t, once)
+		for name := range want {
+			if !bytes.Equal(want[name], got[name]) {
+				t.Errorf("plan %d: %s:\n%s\nwant\n%s", i, name, got[name], want[name])
+			}
+		}
 	}
 }

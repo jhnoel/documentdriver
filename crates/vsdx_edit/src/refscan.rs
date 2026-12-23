@@ -414,6 +414,8 @@ pub(crate) struct PageNames {
     by_name: HashMap<String, usize>,
     /// lens are the lengths of the names.
     lens: BTreeSet<usize>,
+    /// shared is set when two pages have one name.
+    pub(crate) shared: bool,
 }
 
 impl PageNames {
@@ -421,8 +423,17 @@ impl PageNames {
     pub(crate) fn add(&mut self, name: &str, i: usize) {
         if !name.is_empty() {
             self.lens.insert(name.len());
-            self.by_name.entry(ascii::lower(name)).or_insert(i);
+            let at = *self.by_name.entry(ascii::lower(name)).or_insert(i);
+            self.shared |= at != i;
         }
+    }
+
+    /// rename gives index i, which had the names was, the name alone.
+    pub(crate) fn rename(&mut self, i: usize, was: &[String], name: &str) {
+        for n in was {
+            self.by_name.remove(&ascii::lower(n));
+        }
+        self.add(name, i);
     }
 
     /// match returns the index of the page that name names and the length

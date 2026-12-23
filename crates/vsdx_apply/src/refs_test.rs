@@ -410,3 +410,54 @@ fn page_with_associated_page_stays() {
     let want = "page1 is the associated page of page2; delete page2 first";
     assert!(err.contains(want), "{err}");
 }
+
+/// A plan of many renames writes what a plan for each of them writes: page
+/// names that change hands, that only a dangling reference had, that hold a
+/// "/" or a quote, and renames between other operations.
+#[test]
+fn many_renames_are_renames_in_turn() {
+    const PAGE: &str = "<Cell N='FlipY' V='0'/><ForeignData";
+    const NAMING: &str = "<Cell N='FlipY' V='0'/><Cell N='LineWeight' V='0' \
+        F='Pages[B]!A+Pages[third]!A+Pages[Page 3]!A+Pages[C/D]!A\
+        +HYPERLINK(\"\",\"c/d/Sheet.1\")'/><ForeignData";
+    const NAMES: [&str; 2] = [
+        "Name='Page 3' NameU='Page 3'",
+        "Name='Page 3' NameU='Third'",
+    ];
+    let src = || {
+        patched(
+            "v20-refs",
+            &[
+                ("visio/pages/pages.xml", NAMES[0], NAMES[1]),
+                ("visio/pages/page3.xml", PAGE, NAMING),
+            ],
+        )
+    };
+    let rename =
+        |(page, name)| format!(r#"{{"op":"page.rename","at":"page{page}","name":"{name}"}}"#);
+    let mut plans: Vec<Vec<String>> = [
+        &[(1, "T"), (2, "Page-2"), (1, "Page 3"), (2, "Z"), (1, "Y")][..],
+        &[(0, "B"), (0, "Q"), (2, "b"), (2, "W")],
+        &[
+            (1, "C"),
+            (0, "C/D"),
+            (1, "E"),
+            (0, "it's [1]/x"),
+            (0, "C"),
+            (0, "last"),
+        ],
+        &[(2, "third"), (2, "THIRD"), (2, "Page 3"), (2, "V")],
+        &[(1, "M"), (1, "N"), (1, "O")],
+    ]
+    .iter()
+    .map(|plan| plan.iter().copied().map(rename).collect())
+    .collect();
+    let mixed = plans.last_mut().unwrap();
+    mixed.insert(2, r#"{"op":"object.delete","at":"page2/s1"}"#.into());
+    mixed.insert(1, r#"{"op":"object.duplicate","at":"page0/s2"}"#.into());
+    for plan in plans {
+        let (_, once) = run_on(src(), &plan.join(",")).unwrap();
+        let turns = plan.iter().fold(src(), |d, op| run_on(d, op).unwrap().1);
+        assert_eq!(parts_of(&once), parts_of(&turns), "{plan:?}");
+    }
+}

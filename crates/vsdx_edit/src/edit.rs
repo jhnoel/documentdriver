@@ -236,6 +236,9 @@ pub struct Workspace {
     /// pageRefs are the cells that name a page, by the parts the plan has
     /// not changed (scanPageNames).
     pub(crate) page_refs: RefCell<std::collections::HashMap<String, Vec<CellRef>>>,
+    /// renames is kept while renaming is set (OnlyRenames).
+    pub(crate) renames: RefCell<Option<RenameIndex>>,
+    pub(crate) renaming: Cell<bool>,
     /// gone is what the plan deleted, by name (DeadReferences).
     pub(crate) gone: RefCell<GoneRefs>,
     /// sheets are the shape and page sheet elements whose cells the
@@ -335,6 +338,8 @@ pub(crate) fn open_workspace(
         outside: RefCell::default(),
         gone: RefCell::default(),
         page_refs: RefCell::default(),
+        renames: RefCell::default(),
+        renaming: Cell::default(),
         by_id: RefCell::default(),
         sheets: RefCell::default(),
         sheet_seen: RefCell::default(),

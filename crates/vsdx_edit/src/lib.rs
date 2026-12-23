@@ -56,6 +56,7 @@ pub(crate) use propshape::*;
 pub use recalc::*;
 pub use recompute::*;
 pub(crate) use refscan::*;
+pub(crate) use renamerefs::*;
 pub use reorder::*;
 pub use settle::*;
 pub use shapeids::*;
