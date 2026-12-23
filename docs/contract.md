@@ -660,11 +660,14 @@ Real files have defects the tool did not make (P3).
   limit (size, ratio, entry count, nesting depth), and a save that must
   copy a zip member too damaged to copy. The message says which in
   words, the same in every format, never the tool's internal error chain
-  or a path other than the caller's. A member that cannot be
+  or a path other than the caller's. A main part whose own relationships cannot be read
+  is the same where they are what lists the format's units (xlsx
+  sheets, pptx slides, vsdx pages), since nothing can then be found;
+  docx reads its body, with a note. A member that cannot be
   decompressed but can be copied is copied through; only an operation
   that targets it refuses. A content types stream that cannot be read is
-  a note; only an operation that must register a part refuses
-  (`unreadable_target`).
+  a note; only an operation that must register or remove a part
+  refuses (`unreadable_target`); it never leaves the part silently.
 - **Strict** documents are opened, read and edited like Transitional
   ones; new content is written in the namespaces and forms the part
   already uses, and the file is never converted.
