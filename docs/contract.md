@@ -988,8 +988,9 @@ listing the sites it has. An object whose stored id is empty or holds
 - `table.add` and docx `table.insert` share their fields: `cells`, rows
   of html, from which the counts come; `rows` and `columns` only for an
   empty table, and they must agree with `cells`; `column_widths`;
-  `header`. A table is moved and sized with `object.move` and
-  `object.set` `box`; its cells' text and its rows and columns are
+  `header`. In pptx `box` is required, and `column_widths` that do not
+  add up to its width are scaled to it. A table is moved, sized,
+  copied, reordered and deleted like any object; its cells' text and its rows and columns are
   written.
 - Equations (shown as placeholders; their content is not read) and
   fields follow 6.2. Writing a new equation or field is not supported.
