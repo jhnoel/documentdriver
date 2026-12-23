@@ -87,18 +87,25 @@ pub(crate) fn grid_column(
             format!("{}: the table has no grid (w:tblGrid)", t.at),
         ));
     }
-    if g.cols.len() as i64 != width {
-        return Err(reject(
-            "operation_failed",
-            "at",
-            format!(
-                "{}: the table grid has {} columns and its rows {width}",
-                t.at,
-                g.cols.len()
-            ),
-        ));
-    }
+    grid_fits(&t.at, g, width)?;
     Ok(t.column - 1)
+}
+
+/// gridFits refuses an edit at at of a table whose rows have another width
+/// than its grid: a new row or column like its neighbour would not span
+/// the grid.
+pub(crate) fn grid_fits(at: &str, g: &TableGrid, width: i64) -> gostd::Result<()> {
+    if g.cols.len() as i64 == width {
+        return Ok(());
+    }
+    Err(reject(
+        "operation_failed",
+        "at",
+        format!(
+            "{at}: the table grid has {} columns and its rows {width}",
+            g.cols.len()
+        ),
+    ))
 }
 
 impl InsertColumns {

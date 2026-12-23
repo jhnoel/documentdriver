@@ -44,6 +44,11 @@ func (o *InsertRows) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
+	if len(g.cols) > 0 {
+		if err := gridFits(o.At, g, width); err != nil {
+			return err
+		}
+	}
 	if len(g.rows)+o.Count.Int() > structuralLimit {
 		return reject("operation_failed", "count", "the table would have more than %d rows", structuralLimit)
 	}

@@ -122,6 +122,21 @@ fn insert_table_before_markers() {
     }
 }
 
+/// A row like the rows of a table narrower than its grid would not span
+/// the grid: row.insert refuses it.
+#[test]
+fn insert_row_in_a_loose_grid() {
+    let col = r#"<w:gridCol w:w="3000"/>"#;
+    let body = GRID_BODY.replacen(col, &format!("{col}{col}"), 1);
+    let op = r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}"#;
+    for mode in [DIRECT, TRACK] {
+        assert_eq!(
+            after(&body, mode, op),
+            Err("operation_failed ops[0].at".to_string())
+        );
+    }
+}
+
 /// row.insert fills its new row from cells, the cells left out empty, and
 /// a later operation of the plan writes to a cell's paragraph by its
 /// alias. read shows the row as written; tracked, rejecting it gives the

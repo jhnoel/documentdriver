@@ -44,10 +44,20 @@ func gridColumn(t *tableTarget, g *tableGrid, width int) (int, error) {
 	if g.grid == nil {
 		return 0, reject("operation_failed", "at", "%s: the table has no grid (w:tblGrid)", t.at)
 	}
-	if len(g.cols) != width {
-		return 0, reject("operation_failed", "at", "%s: the table grid has %d columns and its rows %d", t.at, len(g.cols), width)
+	if err := gridFits(t.at, g, width); err != nil {
+		return 0, err
 	}
 	return t.column - 1, nil
+}
+
+// gridFits refuses an edit at at of a table whose rows have another width
+// than its grid: a new row or column like its neighbour would not span
+// the grid.
+func gridFits(at string, g *tableGrid, width int) error {
+	if len(g.cols) != width {
+		return reject("operation_failed", "at", "%s: the table grid has %d columns and its rows %d", at, len(g.cols), width)
+	}
+	return nil
 }
 
 // Run inserts count columns before or after a grid column of a plain

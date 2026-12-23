@@ -89,6 +89,7 @@ func TestTableStructureRefusals(t *testing.T) {
 	merged := strings.Replace(gridBody, `<w:tc><w:p w14:paraId="00000021">`, `<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p w14:paraId="00000021">`, 1)
 	merged = strings.Replace(merged, `<w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2</w:t></w:r></w:p></w:tc>`, "", 1)
 	foreign := strings.Replace(gridBody, `<w:r><w:t>B2</w:t></w:r>`, `<w:ins w:id="9" w:author="Bob" w:date="2020-01-01T00:00:00Z"><w:r><w:t>B2</w:t></w:r></w:ins>`, 1)
+	loose := strings.Replace(gridBody, `<w:gridCol w:w="3000"/>`, `<w:gridCol w:w="3000"/><w:gridCol w:w="960"/>`, 1)
 	wide := strings.Replace(merged, `<w:gridSpan w:val="2"/>`, `<w:gridSpan w:val="1001"/>`, 1)
 	tall := `<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>` +
 		strings.Repeat(`<w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>`, 100) + `</w:tbl><w:p/>`
@@ -105,6 +106,7 @@ func TestTableStructureRefusals(t *testing.T) {
 		{"a cell's html", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a","<foo>b</foo>"]}]`, []string{"track", "direct"}, "invalid_operation", "ops[0].cells[1]"},
 		{"a note in a cell", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a<footnote>n</footnote>"]}]`, []string{"track", "direct"}, "invalid_operation", "ops[0].cells[0]<footnote>"},
 		{"a cell alias taken", gridBody, `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<p>x</p>","as":"r_r1c2"},{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"as":"r"}]`, []string{"track", "direct"}, "invalid_operation", "ops[1].as"},
+		{"row insert in a table narrower than its grid", loose, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
 		{"foreign revision", foreign, `[{"op":"row.delete","at":"table:1/row:1","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
 		{"every row", gridBody, `[{"op":"row.delete","at":"table:1/row:1","count":2}]`, []string{"track", "direct"}, "operation_failed", "ops[0].count"},
 		{"every column", gridBody, `[{"op":"column.delete","at":"table:1/column:1","count":2}]`, []string{"direct"}, "operation_failed", "ops[0].count"},

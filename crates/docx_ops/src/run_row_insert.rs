@@ -67,6 +67,9 @@ impl InsertRows {
         env.guard_table(table, &self.at)?;
         let (g, width) = regular_table(table, &self.at)?;
         let count = self.count.int();
+        if !g.cols.is_empty() {
+            grid_fits(&self.at, &g, width)?;
+        }
         if (g.rows.len() as i64).wrapping_add(count) > STRUCTURAL_LIMIT {
             return Err(reject(
                 "operation_failed",
