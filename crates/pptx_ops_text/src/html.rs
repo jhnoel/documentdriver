@@ -67,8 +67,9 @@ pub(crate) fn gerr(off: i64, msg: impl Into<String>) -> gostd::Error {
 ///     data-bullet="none|picture" on <p>, data-char on <li> in <ul>,
 ///     data-type on <li> in <ol>.
 ///   - inline: text, <br/>, <b>, <i>, <u> (data-u for underline types other
-///     than sng), <span> with style (font-weight:normal, font-style:normal,
-///     text-decoration:none, font-size:Npt, color:var(--scheme) | #RRGGBB
+///     than sng), <span> with style (font-weight:normal|bold,
+///     font-style:normal|italic, text-decoration:none|underline|line-through,
+///     font-size:Npt, color:var(--scheme) | a cli::COLOR_FORMS form
 ///     | transparent, font-family:var(--theme-font) | 'name'), data-color
 ///     (a colour with modifiers, as the view writes it) and data-fill.
 ///

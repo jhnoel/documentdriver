@@ -71,7 +71,7 @@ class ColorHex(_ColorHexRequired, total=False):
     r"""Color
 
     fields:
-      hex                string, required. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, required. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
     """
 
@@ -89,7 +89,7 @@ class ColorScheme(_ColorSchemeRequired, total=False):
     fields:
       scheme             bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|fol_hlink|dk1|lt1|dk2|lt2, required. A colour of the slide's theme.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -107,7 +107,7 @@ class ColorSys(_ColorSysRequired, total=False):
     fields:
       sys                string, required. A system colour by its name in OOXML, such as window_text.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -125,7 +125,7 @@ class ColorPreset(_ColorPresetRequired, total=False):
     fields:
       preset             string, required. A named colour of OOXML, such as red or dk_blue.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -143,7 +143,7 @@ class ColorHsl(_ColorHslRequired, total=False):
     fields:
       hsl                list of 3 integers, required. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -161,7 +161,7 @@ class ColorScrgb(_ColorScrgbRequired, total=False):
     fields:
       scrgb              list of 3 integers, required. [red, green, blue], linear, in thousandths of a percent.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -230,7 +230,7 @@ class Line(TypedDict, total=False):
         color.hsl        list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
         color.scrgb      list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
         color.mods       list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-        color.hex        string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+        color.hex        string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
         color.type       string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
         color.xml        string, optional. That paint's XML, as `read(detail="full")` shows it.
       dash               solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
@@ -469,7 +469,7 @@ class Plan(_Plan):
             fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
             fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
             fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-            fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+            fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
             fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
@@ -596,7 +596,7 @@ class Plan(_Plan):
             fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
             fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
             fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-            fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+            fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
             fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.

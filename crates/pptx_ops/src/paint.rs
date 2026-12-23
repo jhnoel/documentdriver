@@ -60,7 +60,7 @@ pub struct ColorFields {
     pub mods: Opt<Vec<RawMessage>>,
     #[tag(
         json = "hex",
-        doc = "#RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match."
+        doc = "#RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match."
     )]
     pub hex: Opt<String>,
     #[tag(

@@ -241,7 +241,10 @@ properties it shows, lang, dir, href and data-* such as data-level, the
 level of a paragraph, 1 to 9). Send them back as read; an attribute or
 style property the grammar does not have is refused by name. data-bu-size
 is 25% to 400% of the text (at most three decimals), points or text; a
-font-size 1pt to 4000pt.
+font-size 1pt to 4000pt. A colour is color:#1F4E79, with or without the #, or
+color:var(--accent1) for one of the theme. font-weight:bold,
+font-style:italic and text-decoration:underline or line-through are the
+<b>, <i>, <u> and <s> they mean.
 
 A value outside what its attribute takes (an unknown colour, alignment,
 underline or numbering, an empty data-char, a negative size, a language

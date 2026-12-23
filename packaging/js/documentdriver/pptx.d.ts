@@ -381,7 +381,7 @@ export type Op =
  *     fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
  *     fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
  *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
- *     fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+ *     fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
  *     fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
  *     fill.xml         string, optional. That paint's XML, as `read({ detail: "full" })` shows it.
  *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
@@ -557,7 +557,7 @@ export type Color =
 
 /** A Color given by hex. */
 export interface ColorHex {
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex: string;
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
@@ -576,7 +576,7 @@ export interface ColorScheme {
   scheme: "bg1" | "tx1" | "bg2" | "tx2" | "accent1" | "accent2" | "accent3" | "accent4" | "accent5" | "accent6" | "hlink" | "fol_hlink" | "dk1" | "lt1" | "dk2" | "lt2";
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   sys?: never;
   preset?: never;
@@ -592,7 +592,7 @@ export interface ColorSys {
   sys: string;
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   preset?: never;
@@ -608,7 +608,7 @@ export interface ColorPreset {
   preset: string;
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   sys?: never;
@@ -624,7 +624,7 @@ export interface ColorHsl {
   hsl: readonly number[];
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   sys?: never;
@@ -640,7 +640,7 @@ export interface ColorScrgb {
   scrgb: readonly number[];
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   sys?: never;
@@ -789,7 +789,7 @@ export interface Sides {
  *     fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
  *     fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
  *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
- *     fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+ *     fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
  *     fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
  *     fill.xml         string, optional. That paint's XML, as `read({ detail: "full" })` shows it.
  *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
