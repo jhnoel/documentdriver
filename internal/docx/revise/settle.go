@@ -76,7 +76,8 @@ func wrap(err error) error {
 
 // settler is one Settle run over one part.
 type settler struct {
-	h      *edit.Handle
+	h *edit.Handle
+	unedited
 	accept bool
 	sel    func(*tree.Node) bool
 	moved  func(from, to *tree.Node)
@@ -106,8 +107,31 @@ type settler struct {
 	maths []*tree.Node
 }
 
+// unedited are the branches of mc:AlternateContent under scope that no
+// operation changes (model.TextBoxes.Unedited), found when first asked for.
+type unedited struct {
+	scope    *tree.Node
+	branches map[*tree.Node]bool
+}
+
+// left reports whether n lies in one of them.
+func (u *unedited) left(n *tree.Node) bool {
+	if u.branches == nil {
+		u.branches = model.FindTextBoxes(u.scope).Unedited()
+	}
+	if len(u.branches) == 0 {
+		return false
+	}
+	for a := n; a != nil && a != u.scope; a = a.Parent() {
+		if u.branches[a] {
+			return true
+		}
+	}
+	return false
+}
+
 // picked reports whether this settler selects node n.
-func (s *settler) picked(n *tree.Node) bool { return s.sel == nil || s.sel(n) }
+func (s *settler) picked(n *tree.Node) bool { return (s.sel == nil || s.sel(n)) && !s.left(n) }
 
 // remove removes element n; whitespace text is left where it is.
 func (s *settler) remove(n *tree.Node) error {
@@ -134,7 +158,7 @@ func (s *settler) remove(n *tree.Node) error {
 // markers of settled moves go. Every change goes through h, a region (a
 // story, a range, or a private copy) whose write set covers the scope.
 func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
-	s := &settler{h: h, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks,
+	s := &settler{h: h, unedited: unedited{scope: scope}, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks,
 		dropRecordProps: o.DropEmptiedLinks || o.DropEmptiedRecordProps}
 	if scope == nil {
 		return 0, nil
@@ -659,11 +683,12 @@ func (s *settler) moveMarkers(scope *tree.Node) error {
 		if !slices.ContainsFunc(moveRangeMarkers, func(l string) bool { return model.IsW(n, l) }) {
 			return false
 		}
-		if s.sel == nil {
-			return true
+		if s.sel != nil {
+			if id, ok := model.Attr(n, "id"); !ok || !s.moves[id] {
+				return false
+			}
 		}
-		id, ok := model.Attr(n, "id")
-		return ok && s.moves[id]
+		return !s.left(n)
 	})
 	for _, m := range markers {
 		if err := s.remove(m); err != nil {

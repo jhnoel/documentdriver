@@ -3299,6 +3299,15 @@ Reading:
   counted for `~n`, never addressed. A box list is numbered with the other
   boxes of its part, apart from the body's lists. The tables of a box have
   no address, as before.
+- An `mc:AlternateContent` outside a run holds content of the story: its
+  effective branch (`mc:Fallback`) is shown, and the others
+  (`model.TextBoxes.Left`) are kept from every operation, the settling of
+  all revisions included, with a note, rather than shown: no document of
+  the corpus has one with text, and showing two forms of one paragraph
+  would show words no program displays together. The same holds for a
+  stored copy of a text box that reads differently (`Unedited`).
+- A comment's text box is noted, not addressed: a comment is a `text` in
+  `comments`, not markup, so there is no place to show a paragraph's id.
 - A part with a UTF-16 byte order mark is transcoded before it is parsed.
 - A stored `w14:paraId` is the paragraph's address even when it repeats
   (`id~2`) or is 80000000 or above: rewriting it would change addresses

@@ -2710,7 +2710,13 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   `read` shows the first; an edit is written to both, and the second has
   no address (`not_found`). When the two read differently, `read` notes it
   and an edit changes only the one shown and gives the hazard
-  `text-box-copy`.
+  `text-box-copy`. The words of a text box in a comment are in the
+  comment's `text`, with a note; no operation changes them.
+- **Other stored forms** (docx). Paragraphs, or part of one, can be stored
+  in several forms for different programs (`mc:AlternateContent`).
+  `read` shows the one for older programs and notes each other form that
+  holds text; no operation changes that one, and its paragraphs have no
+  address (`not_found`).
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or

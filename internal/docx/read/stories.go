@@ -3,6 +3,7 @@ package read
 import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -75,7 +76,9 @@ func nodesOf(paras []model.Paragraph) []*tree.Node {
 
 // noteBoxCopies records a note for each text box of the stories read
 // shows whose stored copy reads differently (model.BoxCopy): Word shows
-// one, an older program the other.
+// one, an older program the other. So it does for each other form of
+// content that read leaves out (model.TextBoxes.Left), and for each
+// comment with a text box, whose words the comment's text holds.
 func noteBoxCopies(st *model.Document) {
 	roots := map[string]*tree.Node{st.Pkg.DocumentPartName(): st.XML.Root()}
 	names := []string{st.Pkg.DocumentPartName()}
@@ -85,17 +88,31 @@ func noteBoxCopies(st *model.Document) {
 			names = append(names, name)
 		}
 	}
+	comments := commentPartName(st.Pkg, ctypes.RelComments)
+	if x, ok := st.Pkg.Part(comments); ok {
+		for _, c := range rootChildren(x, "comment") {
+			if boxes := model.FindTextBoxes(c); len(boxes.List) > 0 {
+				st.Pkg.Note("comment:"+model.AttrOr(c, "id"), "the comment holds a text box: its words are in the comment's text, without an address, and no operation changes them")
+			}
+		}
+	}
 	ids := st.ParaIDs().IDs
 	for _, name := range names {
-		for _, c := range model.FindTextBoxes(roots[name]).Copies {
+		address := func(host *tree.Node) string {
+			if id, ok := ids[host]; ok {
+				return id.ID
+			}
+			return name
+		}
+		boxes := model.FindTextBoxes(roots[name])
+		for _, l := range boxes.Left {
+			st.Pkg.Note(address(l.Host), "content is stored in several forms for different programs (mc:AlternateContent): read shows the one for older programs, if any, and leaves out another, which holds text; no operation changes that one")
+		}
+		for _, c := range boxes.Copies {
 			if c.Same() {
 				continue
 			}
-			at := name
-			if id, ok := ids[c.Host]; ok {
-				at = id.ID
-			}
-			st.Pkg.Note(at, "a text box is stored twice, and the copy for older programs reads differently from the one shown here; an edit changes the one shown and leaves that copy as it is")
+			st.Pkg.Note(address(c.Host), "a text box is stored twice, and the copy for older programs reads differently from the one shown here; an edit changes the one shown and leaves that copy as it is")
 		}
 	}
 }

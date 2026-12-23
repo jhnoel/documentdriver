@@ -70,7 +70,9 @@ pub(crate) fn nodes_of(paras: Vec<docx_model::Paragraph>) -> Vec<Node> {
 
 /// note_box_copies records a note for each text box of the stories read
 /// shows whose stored copy reads differently (docx_model::BoxCopy): Word
-/// shows one, an older program the other.
+/// shows one, an older program the other. So it does for each other form of
+/// content that read leaves out (TextBoxes.left), and for each comment
+/// with a text box, whose words the comment's text holds.
 pub(crate) fn note_box_copies(st: &docx_model::Document) {
     let main = st.pkg.document_part_name();
     let mut names = docx_view::chrome_part_names(&st.pkg, &st.xml);
@@ -83,14 +85,28 @@ pub(crate) fn note_box_copies(st: &docx_model::Document) {
             roots.push((name, x.root()));
         }
     }
+    let comments = comment_part_name(&st.pkg, ooxml_ctypes::REL_COMMENTS);
+    if let Some(x) = st.pkg.part(&comments) {
+        for c in root_children(Some(&x), "comment") {
+            if !docx_model::find_text_boxes(c).list.is_empty() {
+                let at = format!("comment:{}", docx_model::attr_or(c, "id"));
+                st.pkg.note(&at, "the comment holds a text box: its words are in the comment's text, without an address, and no operation changes them");
+            }
+        }
+    }
     let ids = st.para_ids();
     for (name, root) in roots {
-        for c in docx_model::find_text_boxes(root).copies {
+        let address = |host: Node| ids.ids.get(&host).map_or(&name, |id| &id.id);
+        let boxes = docx_model::find_text_boxes(root);
+        for l in boxes.left {
+            let at = l.host.map_or(&name, address);
+            st.pkg.note(at, "content is stored in several forms for different programs (mc:AlternateContent): read shows the one for older programs, if any, and leaves out another, which holds text; no operation changes that one");
+        }
+        for c in boxes.copies {
             if c.same() {
                 continue;
             }
-            let at = ids.ids.get(&c.host).map_or(&name, |id| &id.id);
-            st.pkg.note(at, "a text box is stored twice, and the copy for older programs reads differently from the one shown here; an edit changes the one shown and leaves that copy as it is");
+            st.pkg.note(address(c.host), "a text box is stored twice, and the copy for older programs reads differently from the one shown here; an edit changes the one shown and leaves that copy as it is");
         }
     }
 }

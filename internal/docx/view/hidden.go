@@ -168,7 +168,7 @@ func (s *Visibility) Shown(p *tree.Node) bool {
 // in the view, and what it renders there. For a main-document paragraph
 // of a settled view, the settled copy decides (ForDocument). Otherwise p
 // is not shown when it lies, at any depth, inside a cell hiddenCells
-// leaves out of its table or in a stored copy of a text box (Copy), or, outside markup, when its block list joins
+// leaves out of its table or in a branch read leaves out (LeftOut), or, outside markup, when its block list joins
 // it into the next paragraph or drops it (blockStep); a shown paragraph
 // renders as its group, the paragraphs joined into it and itself.
 func (s *Visibility) Rendered(p *tree.Node) (Rendering, bool) {
@@ -177,7 +177,7 @@ func (s *Visibility) Rendered(p *tree.Node) (Rendering, bool) {
 		return r, ok
 	}
 	own := Rendering{Node: p, Parts: []*tree.Node{p}}
-	if s.Copy(p) {
+	if s.LeftOut(p) {
 		return Rendering{}, false
 	}
 	for n := p.Parent(); n != nil; n = n.Parent() {
@@ -241,6 +241,21 @@ func (s *Visibility) Copy(p *tree.Node) bool {
 			s.branches[n] = b
 		}
 		if b != nil && b != c {
+			return true
+		}
+	}
+	return false
+}
+
+// LeftOut reports whether paragraph p is in a branch of an
+// mc:AlternateContent read leaves out: a stored copy of a text box
+// (Copy), or, outside a run, a branch other than the effective one.
+func (s *Visibility) LeftOut(p *tree.Node) bool {
+	if s.Copy(p) {
+		return true
+	}
+	for c, n := p, p.Parent(); n != nil; c, n = n, n.Parent() {
+		if model.IsLocal(n, "AlternateContent") && s.branches[n] == nil && model.AlternateContentBranch(n) != c {
 			return true
 		}
 	}

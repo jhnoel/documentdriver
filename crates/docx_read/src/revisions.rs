@@ -88,7 +88,7 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
     for p in docx_revise::paragraphs(container, &boxes) {
         let segs = docx_model::build_segments(p.node);
         let loc = |a: i64, b: i64| format!("p{}:{a}-{b}", p.index);
-        let wrappers = docx_revise::own(p.node, &mut |n| {
+        let wrappers = docx_revise::own(p.node, &boxes, &mut |n| {
             (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
                 && !docx_model::inside_p_pr(n, p.node)
         });
@@ -145,7 +145,7 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
                 String::new(),
             ));
         }
-        let props = docx_revise::own(p.node, &mut |n| {
+        let props = docx_revise::own(p.node, &boxes, &mut |n| {
             revision_kind(n).is_some_and(|k| k.ends_with("Change") && k != "tblPrExChange")
         });
         for n in props {
