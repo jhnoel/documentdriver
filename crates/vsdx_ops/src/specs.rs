@@ -1043,7 +1043,7 @@ pub(crate) static OBJECT_SET_REFUSES: &[&str] = &[
     "crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken",
     "line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows",
     "shadow on a connector, or with a field left out on an object that has none",
-    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; or bound to a formula",
+    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (read --detail full names hyperlinks in omitted)",
     "a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula",
 ];
 

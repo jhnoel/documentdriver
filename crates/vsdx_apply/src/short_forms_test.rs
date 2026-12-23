@@ -584,3 +584,76 @@ fn four_sides() {
         assert!(err.contains(want), "{op}: {err}");
     }
 }
+
+/// A link stored without a name is shown under the name its place gives,
+/// is kept when the list is sent back with another link, and a link read
+/// cannot show is not dropped by a new list.
+#[test]
+fn links_without_a_name_are_kept() {
+    let row = "<Row N='Row_1'><Cell N='Description' V='go'/><Cell N='Address' V=''/>";
+    let link = |id: &str, url: &str| format!("<Row{id}><Cell N='Address' V='{url}'/></Row>");
+    let set = |d: &crate::testdrawing::Drawing, links: &str| {
+        let op = format!(r#"{{"op":"object.set","at":"page0/s2","hyperlinks":{links}}}"#);
+        let (plan, errs) = vsdx_ops::parse_plan(format!("{{\"ops\":[{op}]}}").as_bytes());
+        assert!(errs.is_empty(), "{errs}");
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let res = run(&d.path, plan.as_ref(), &opt).map(|res| res.changed.len());
+        res.map_err(|err| err.to_string())
+    };
+    // One with neither a name nor an index, one with an index, and one named
+    // as the first would be.
+    let before = link("", "https://a.example")
+        + &link(" IX='4'", "https://b.example")
+        + &link(" N='Row_2'", "https://c.example");
+    let d = patched(
+        "v20-refs",
+        &[("visio/pages/page1.xml", row, &(before + row))],
+    );
+    let shown = r#"{"name":"Row_3","address":"https://a.example"},{"name":"Row_4","address":"https://b.example"},{"name":"Row_2","address":"https://c.example"},{"name":"Row_1","sub_address":"Page-2","description":"go"}"#;
+    let read = |path: &str, links: &str| {
+        let page = crate::numbers_test::read_page(&std::fs::read(path).unwrap());
+        assert!(
+            page.contains(&format!(r#""hyperlinks":[{links}]"#)),
+            "{page}"
+        );
+    };
+    read(&d.path, shown);
+    assert_eq!(set(&d, &format!("[{shown}]")), Ok(0));
+    let more = format!(r#"{shown},{{"name":"B","address":"https://d.example"}}"#);
+    assert_eq!(set(&d, &format!("[{more}]")), Ok(1));
+    read(&d.dir.file("out.vsdx"), &more);
+
+    let twice = link(" N='Row_1'", "https://a.example") + row;
+    let d = patched("v20-refs", &[("visio/pages/page1.xml", row, &twice)]);
+    let got = set(&d, "[]").unwrap_err();
+    assert!(
+        got.contains("ops[0].hyperlinks: page0/s2 stores 1 hyperlink that read does not show"),
+        "{got}"
+    );
+    let full = vsdx_read::Options {
+        detail: "full".into(),
+        ..Default::default()
+    };
+    let data = std::fs::read(&d.path).unwrap();
+    let page = vsdx_read::page(&data, "sha256:x", "page0", &full).unwrap();
+    let page = String::from_utf8(page).unwrap();
+    assert!(page.contains("1 more stored"), "{page}");
+
+    // A second section goes with the first, and a formula is named by the
+    // name its link is shown under.
+    let own = format!(
+        "{}</Section><Section N='Hyperlink'>{row}",
+        link("", "https://a.example")
+    );
+    let d = patched("v20-refs", &[("visio/pages/page1.xml", row, &own)]);
+    let one = r#"{"name":"A","address":"https://a.example"}"#;
+    assert_eq!(set(&d, &format!("[{one}]")), Ok(1));
+    read(&d.dir.file("out.vsdx"), one);
+    let bound = "<Row><Cell N='Address' V='' F='User.a'/></Row>".to_string() + row;
+    let d = patched("v20-refs", &[("visio/pages/page1.xml", row, &bound)]);
+    let got = set(&d, "[]").unwrap_err();
+    assert!(got.contains("Hyperlink.Row_2.Address"), "{got}");
+}

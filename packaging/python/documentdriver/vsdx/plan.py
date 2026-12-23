@@ -173,7 +173,7 @@ class Hyperlink(TypedDict, total=False):
     r"""Hyperlink
 
     fields:
-      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
       address            string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
       sub_address        string, optional. A place in the target: a page, or page/shape.
       description        string, optional. What Visio shows for the link.
@@ -315,7 +315,7 @@ class Plan(_Plan):
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
-            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
             hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
@@ -438,7 +438,7 @@ class Plan(_Plan):
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
-            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
             hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
