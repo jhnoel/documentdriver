@@ -465,7 +465,12 @@ impl Compiler {
             }));
         }
         if let Some(s) = any.downcast_ref::<TextReplaceSpec>() {
-            let (slide, target, cell) = self.text_addr(&s.target);
+            let whole = s.target == plan::DOCUMENT;
+            let (slide, target, cell) = if whole {
+                Default::default()
+            } else {
+                self.text_addr(&s.target)
+            };
             if !s.find.set {
                 self.check(Err(missing_field("select", "the text to replace")));
             } else if s.find.v.is_empty() {
@@ -480,7 +485,7 @@ impl Compiler {
             if s.with.set {
                 self.check(check_chars("with", &s.with.v));
             }
-            return Some(Box::new(TextReplace {
+            let op = TextReplace {
                 slide,
                 target,
                 cell,
@@ -488,7 +493,12 @@ impl Compiler {
                 with: s.with.v.clone(),
                 all: s.all.v,
                 occurrence: s.occ.v,
-            }));
+            };
+            return Some(if whole {
+                Box::new(DocumentReplace(op))
+            } else {
+                Box::new(op)
+            });
         }
         if let Some(s) = any.downcast_ref::<MoveSpec>() {
             let (slide, target) = self.object(&s.target);

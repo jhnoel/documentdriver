@@ -1,0 +1,1 @@
+{"ops": [{"op": "text.replace", "at": "document", "select": "a", "with": "A", "all": true}]}

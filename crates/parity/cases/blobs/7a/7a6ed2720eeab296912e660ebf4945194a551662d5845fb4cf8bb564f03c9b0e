@@ -1,0 +1,19 @@
+{"format":"pptx",
+ "base": "sha256:e87d4958a3d979b1889e99cb897c1fd05eacd6ebe8bfc936115e6c77e04376c2",
+ "units": "pt",
+ "new_base": "sha256:ceb4c836ecd60d7667b0a2aea690e4041811f0b0783c5a48944effd43f56f7d9",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s2","kind":"shape","name":"Shape 2","geom":"rect","box":[36,36,180,36],"html":"<p>StrAße PAge <opaque data-ref=\"slide1/s2/field:1\" data-kind=\"field\" data-text=\"42\"></opaque></p><p>next<br/>line</p>","text":"StrAße PAge 42\nnext\nline"},
+  {"id":"slide1/s3","kind":"shape","name":"Shape 3","geom":"rect","box":[36,36,180,36],"html":"<p>AreA <opaque data-ref=\"slide1/s3/equation:1\" data-kind=\"equation\"></opaque> todAy</p>","text":"AreA ￼ todAy"},
+  {"id":"slide1/s4","kind":"shape","name":"Shape 4","geom":"rect","box":[36,36,180,36],"html":"<p>Out inside AgAin</p>","text":"Out inside AgAin"},
+  {"id":"slide1/s5","kind":"other","type":"table","name":"Table 5","box":[72,108,480,87.6],"cols":[160,160],"rows":[29.2],"cells":[[{"html":"<p lang=\"en-US\">Region</p>"},{"html":"<p lang=\"en-US\">PAGE totAl</p>"}]]},
+  {"id":"slide2","index":2,"part":"/ppt/slides/slide2.xml","title":"","objects":3,"speaker_notes":"<p lang=\"en-US\">SpeAker <b>notes</b></p><p lang=\"en-US\"><span style=\"color:var(--accent1)\">in Accent one</span></p>"}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/notesSlides/notesSlide1.xml","/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":29}
+}

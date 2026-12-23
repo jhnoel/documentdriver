@@ -629,7 +629,7 @@ impl PlanOp for TextSetSpec {
 pub struct TextReplaceSpec {
     #[tag(
         json = "at",
-        doc = "The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1."
+        doc = "The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or \"document\", every text find searches: the shapes, table cells and speaker notes of every slide."
     )]
     pub target: String,
     #[tag(json = "select", plan = "needed", doc = "Exact text, not empty.")]

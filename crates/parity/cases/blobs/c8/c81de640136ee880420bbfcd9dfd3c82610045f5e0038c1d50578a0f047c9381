@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"ambiguous","path":"ops[0].select","message":"text found more than once; give occurrence, or all to replace every one: \"e\" occurs 16 times","hint":"give occurrence (1-based) or all","matches":16}]}

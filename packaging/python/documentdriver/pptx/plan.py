@@ -755,7 +755,7 @@ class Plan(_Plan):
           plan.text_replace(at="slide3/s17", select="2024", with_="2025", all=True)
 
         fields:
-          at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or "document", every text find searches: the shapes, table cells and speaker notes of every slide.
           select             string, required. Exact text, not empty.
           with               string, required. Plain text; "" deletes, \n is a line break.
           all                boolean, optional. Replace every match. Not with occurrence.
@@ -763,6 +763,7 @@ class Plan(_Plan):
 
         rules:
           with holds no control character other than tab, line feed and carriage return; a line break takes the formatting around it
+          at "document", matches are counted through the whole deck in find's order, for occurrence and for all; what find cannot read is left as it is
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("all", all), ("occurrence", occurrence))
