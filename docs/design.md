@@ -5815,8 +5815,11 @@ v1.
   table-heavy document repeated once per changed cell paragraph (1.15
   MB of changed on fdo78420 against 95 KB of read markup). A note's
   table cells are regions of their own the same way (`RegionNote`), and
-  `storyMarkup` takes the smallest region holding the paragraph; a
-  header's or footer's paragraph is still the whole header or footer.
+  `storyRegions` finds the smallest region holding the paragraph; a
+  header's or footer's blocks are regions too (`RegionStory`,
+  2026-12-23), so its paragraph is its own block and no longer the whole
+  header or footer, which a plan that changed n paragraphs of one header
+  wrote n times.
 - `paragraphChanges` hashes a paragraph without its stored paraId
   (`paragraphSum`, `StartTagWithout`): the id repair every save writes
   (contract section 6) no longer lists every repaired paragraph in
