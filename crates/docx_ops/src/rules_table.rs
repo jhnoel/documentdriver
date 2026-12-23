@@ -126,10 +126,10 @@ pub(crate) fn padding_rules<T: 'static>(
         let pad = pad.clone();
         out.push(stored(rule(
             DIMENSION_MSG,
-            &format!("format.padding.{name}"),
+            &format!("padding.{name}"),
             move |t: &T| pad(t).is_some_and(|p| over_length(side(&p).as_ref())),
             &format!(
-                r#"{{"op":{},"at":{},"format":{{"padding":{{{}:1584.05}}}}}}"#,
+                r#"{{"op":{},"at":{},"padding":{{{}:1584.05}}}}"#,
                 op,
                 at,
                 quote(name)
@@ -151,27 +151,15 @@ pub(crate) fn width_rules<T: 'static>(
     vec![
         stored(rule(
             DIMENSION_MSG,
-            "format.width.value",
-            move |t: &T| {
-                points(t).is_some_and(|w| w.unit == "points" && over_length(Some(&w.points)))
-            },
-            &format!(
-                r#"{{"op":{},"at":{},"format":{{"width":{{"unit":"points","value":1584.05}}}}}}"#,
-                op, at
-            ),
+            "width",
+            move |t: &T| matches!(points(t), Some(TableWidth::Points(w)) if over_length(Some(&w))),
+            &format!(r#"{{"op":{},"at":{},"width":1584.05}}"#, op, at),
         )),
         rule(
             "table percentage width must be > 0 and <= 100",
-            "format.width.value",
-            move |t: &T| {
-                percent(t).is_some_and(|w| {
-                    w.unit == "percent" && !(w.percent > 0.0 && w.percent <= 100.0)
-                })
-            },
-            &format!(
-                r#"{{"op":{},"at":{},"format":{{"width":{{"unit":"percent","value":150}}}}}}"#,
-                op, at
-            ),
+            "width",
+            move |t: &T| matches!(percent(t), Some(TableWidth::Percent(w)) if !(w > 0.0 && w <= 100.0)),
+            &format!(r#"{{"op":{},"at":{},"width":"150%"}}"#, op, at),
         ),
     ]
 }
@@ -192,28 +180,42 @@ pub(crate) fn border_rules<T: 'static>(
             move |t: &T| borders(t).and_then(|b| side(&b))
         };
         let (style, color, width) = (get(), get(), get());
-        let base = format!("format.borders.{name}");
+        let base = format!("borders.{name}");
         let key = quote(name);
         out.push(rule(
             "unsupported table border style",
             &format!("{base}.style"),
             move |t: &T| style(t).is_some_and(|b| !BORDER_STYLES.contains(&b.style.as_str())),
             &format!(
-                r#"{{"op":{},"at":{},"format":{{"borders":{{{}:{{"style":"groove"}}}}}}}}"#,
+                r#"{{"op":{},"at":{},"borders":{{{}:{{"style":"groove"}}}}}}"#,
                 op, at, key
             ),
         ));
         out.push(rule(
             "border color must be #RRGGBB",
             &format!("{base}.color"),
-            move |t: &T| color(t).and_then(|b| b.color).is_some_and(|c| !is_color(&c)),
-            &format!(r#"{{"op":{},"at":{},"format":{{"borders":{{{}:{{"style":"single","color":"red"}}}}}}}}"#, op, at, key),
+            move |t: &T| {
+                color(t)
+                    .and_then(|b| b.color)
+                    .is_some_and(|c| !is_color(&c))
+            },
+            &format!(
+                r#"{{"op":{},"at":{},"borders":{{{}:{{"style":"single","color":"red"}}}}}}"#,
+                op, at, key
+            ),
         ));
         out.push(rule(
             "border width must be 0.25..12 points in quarter-point increments",
             &format!("{base}.width"),
-            move |t: &T| width(t).and_then(|b| b.width).is_some_and(|w| w.float() > 12.0 || w.float() < 0.25 || w.0 % 5 != 0),
-            &format!(r#"{{"op":{},"at":{},"format":{{"borders":{{{}:{{"style":"single","width":0.3}}}}}}}}"#, op, at, key),
+            move |t: &T| {
+                width(t)
+                    .and_then(|b| b.width)
+                    .is_some_and(|w| w.float() > 12.0 || w.float() < 0.25 || w.0 % 5 != 0)
+            },
+            &format!(
+                r#"{{"op":{},"at":{},"borders":{{{}:{{"style":"single","width":0.3}}}}}}"#,
+                op, at, key
+            ),
         ));
     }
     out
@@ -226,13 +228,13 @@ pub(crate) fn clear_rule<T: 'static>(
     example: &str,
 ) -> Rule {
     rule_x(
-        format!("format.clear lists only {}", names.join(", ")),
+        format!("clear lists only {}", names.join(", ")),
         move |t: &T| {
             let clear = clear_of(t);
             let i = clear.iter().position(|c| !names.contains(&c.as_str()))?;
             Some(fault(
                 format!("unknown clear property {}", quote(&clear[i])),
-                format!("format.clear[{i}]"),
+                format!("clear[{i}]"),
             ))
         },
         example,
@@ -243,61 +245,48 @@ pub(crate) fn format_table_rules() -> Vec<Rule> {
     let mut rules = vec![address_rule(
         1,
         |f: &FormatTable| f.at.clone(),
-        r#"{"op":"table.format","at":"table:1/row:1","format":{"alignment":"center"}}"#,
+        r#"{"op":"table.format","at":"table:1/row:1","alignment":"center"}"#,
     )];
     rules.extend(padding_rules(
-        |f: &FormatTable| f.format.padding.clone(),
+        |f: &FormatTable| f.padding.clone(),
         "table.format",
         "table:1",
     ));
     rules.extend([
         stored(rule(
             DIMENSION_MSG,
-            "format.cell_spacing",
-            |f: &FormatTable| over_length(f.format.cell_spacing.as_ref()),
-            r#"{"op":"table.format","at":"table:1","format":{"cell_spacing":1584.05}}"#,
+            "cell_spacing",
+            |f: &FormatTable| over_length(f.cell_spacing.as_ref()),
+            r#"{"op":"table.format","at":"table:1","cell_spacing":1584.05}"#,
         )),
         stored(rule_x(
             DIMENSION_MSG,
             |f: &FormatTable| {
                 let i = f
-                    .format
                     .column_widths
                     .as_ref()?
                     .iter()
                     .position(|w| over_length(Some(w)))?;
-                Some(fault(DIMENSION_MSG, format!("format.column_widths[{i}]")))
+                Some(fault(DIMENSION_MSG, format!("column_widths[{i}]")))
             },
-            r#"{"op":"table.format","at":"table:1","format":{"column_widths":[1584.05]}}"#,
+            r#"{"op":"table.format","at":"table:1","column_widths":[1584.05]}"#,
         )),
-        rule_x(
-            "column_widths cannot be cleared: the grid must retain its dimensions",
-            |f: &FormatTable| {
-                let i = f.format.clear.iter().position(|c| c == "column_widths")?;
-                Some(fault(
-                    "column_widths cannot be cleared: the grid must retain its dimensions",
-                    format!("format.clear[{i}]"),
-                ))
-            },
-            r#"{"op":"table.format","at":"table:1","format":{"clear":["column_widths"]}}"#,
-        ),
     ]);
     rules.extend(width_rules(
-        |f: &FormatTable| f.format.width.clone(),
+        |f: &FormatTable| f.width.clone(),
         "table.format",
         "table:1",
     ));
     rules.extend(border_rules(
-        |f: &FormatTable| f.format.borders.clone(),
+        |f: &FormatTable| f.borders.clone(),
         "table.format",
         "table:1",
     ));
     rules.extend([
         clear_rule(
-            |f: &FormatTable| f.format.clear.clone(),
+            |f: &FormatTable| f.clear.clone(),
             &[
                 "width",
-                "column_widths",
                 "layout",
                 "alignment",
                 "borders",
@@ -305,47 +294,45 @@ pub(crate) fn format_table_rules() -> Vec<Rule> {
                 "padding",
                 "style",
             ],
-            r#"{"op":"table.format","at":"table:1","format":{"clear":["shading"]}}"#,
+            r#"{"op":"table.format","at":"table:1","clear":["shading"]}"#,
         ),
         rule(
             "layout must be autofit or fixed",
-            "format.layout",
-            |f: &FormatTable| not_one_of(&f.format.layout, &["autofit", "fixed"]),
-            r#"{"op":"table.format","at":"table:1","format":{"layout":"auto"}}"#,
+            "layout",
+            |f: &FormatTable| not_one_of(&f.layout, &["autofit", "fixed"]),
+            r#"{"op":"table.format","at":"table:1","layout":"auto"}"#,
         ),
         rule(
             "table alignment must be left, center or right",
-            "format.alignment",
-            |f: &FormatTable| not_one_of(&f.format.alignment, &["left", "center", "right"]),
-            r#"{"op":"table.format","at":"table:1","format":{"alignment":"justify"}}"#,
+            "alignment",
+            |f: &FormatTable| not_one_of(&f.alignment, &["left", "center", "right"]),
+            r#"{"op":"table.format","at":"table:1","alignment":"justify"}"#,
         ),
         rule(
             "column_widths must contain positive point widths",
-            "format.column_widths",
+            "column_widths",
             |f: &FormatTable| {
-                f.format
-                    .column_widths
+                f.column_widths
                     .as_ref()
                     .is_some_and(|ws| ws.is_empty() || ws.iter().any(|w| w.0 <= 0))
             },
-            r#"{"op":"table.format","at":"table:1","format":{"column_widths":[72,0]}}"#,
+            r#"{"op":"table.format","at":"table:1","column_widths":[72,0]}"#,
         ),
         rule(
             "table.format requires a property",
-            "format",
+            "",
             |f: &FormatTable| {
-                let t = &f.format;
-                t.width.is_none()
-                    && t.column_widths.is_none()
-                    && t.layout.is_none()
-                    && t.alignment.is_none()
-                    && t.borders.is_none()
-                    && t.cell_spacing.is_none()
-                    && t.padding.is_none()
-                    && t.style.is_none()
-                    && t.clear.is_empty()
+                f.width.is_none()
+                    && f.column_widths.is_none()
+                    && f.layout.is_none()
+                    && f.alignment.is_none()
+                    && f.borders.is_none()
+                    && f.cell_spacing.is_none()
+                    && f.padding.is_none()
+                    && f.style.is_none()
+                    && f.clear.is_empty()
             },
-            r#"{"op":"table.format","at":"table:1","format":{}}"#,
+            r#"{"op":"table.format","at":"table:1"}"#,
         ),
     ]);
     rules
@@ -355,54 +342,53 @@ pub(crate) fn format_cell_rules() -> Vec<Rule> {
     let mut rules = vec![address_rule(
         3,
         |f: &FormatCell| f.at.clone(),
-        r##"{"op":"cell.format","at":"table:1/row:1/cell:0","format":{"fill":"#FFFFFF"}}"##,
+        r##"{"op":"cell.format","at":"table:1/row:1/cell:0","fill":"#FFFFFF"}"##,
     )];
     rules.extend(padding_rules(
-        |f: &FormatCell| f.format.padding.clone(),
+        |f: &FormatCell| f.padding.clone(),
         "cell.format",
         "table:1/row:1/cell:1",
     ));
     rules.extend(width_rules(
-        |f: &FormatCell| f.format.width.clone(),
+        |f: &FormatCell| f.width.clone(),
         "cell.format",
         "table:1/row:1/cell:1",
     ));
     rules.extend(border_rules(
-        |f: &FormatCell| f.format.borders.clone(),
+        |f: &FormatCell| f.borders.clone(),
         "cell.format",
         "table:1/row:1/cell:1",
     ));
     rules.extend([
         clear_rule(
-            |f: &FormatCell| f.format.clear.clone(),
+            |f: &FormatCell| f.clear.clone(),
             &["width", "borders", "fill", "padding", "vertical_alignment"],
-            r#"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"clear":["shading"]}}"#,
+            r#"{"op":"cell.format","at":"table:1/row:1/cell:1","clear":["shading"]}"#,
         ),
         rule(
             "cell fill must be #RRGGBB",
-            "format.fill",
-            |f: &FormatCell| f.format.fill.as_ref().is_some_and(|c| !is_color(c)),
-            r##"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#fff"}}"##,
+            "fill",
+            |f: &FormatCell| f.fill.as_ref().is_some_and(|c| !is_color(c)),
+            r##"{"op":"cell.format","at":"table:1/row:1/cell:1","fill":"#fff"}"##,
         ),
         rule(
             "vertical_alignment must be top, center or bottom",
-            "format.vertical_alignment",
-            |f: &FormatCell| not_one_of(&f.format.vertical_alignment, &["top", "center", "bottom"]),
-            r#"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"vertical_alignment":"middle"}}"#,
+            "vertical_alignment",
+            |f: &FormatCell| not_one_of(&f.vertical_alignment, &["top", "center", "bottom"]),
+            r#"{"op":"cell.format","at":"table:1/row:1/cell:1","vertical_alignment":"middle"}"#,
         ),
         rule(
             "cell.format requires a property",
-            "format",
+            "",
             |f: &FormatCell| {
-                let c = &f.format;
-                c.width.is_none()
-                    && c.borders.is_none()
-                    && c.fill.is_none()
-                    && c.padding.is_none()
-                    && c.vertical_alignment.is_none()
-                    && c.clear.is_empty()
+                f.width.is_none()
+                    && f.borders.is_none()
+                    && f.fill.is_none()
+                    && f.padding.is_none()
+                    && f.vertical_alignment.is_none()
+                    && f.clear.is_empty()
             },
-            r#"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{}}"#,
+            r#"{"op":"cell.format","at":"table:1/row:1/cell:1"}"#,
         ),
     ]);
     rules
@@ -413,37 +399,36 @@ pub(crate) fn format_row_rules() -> Vec<Rule> {
         address_rule(
             2,
             |f: &FormatRow| f.at.clone(),
-            r#"{"op":"row.format","at":"table:1/cell:1","format":{"allow_split":true}}"#,
+            r#"{"op":"row.format","at":"table:1/cell:1","allow_split":true}"#,
         ),
         stored(rule(
             DIMENSION_MSG,
-            "format.height",
-            |f: &FormatRow| over_length(f.format.height.as_ref()),
-            r#"{"op":"row.format","at":"table:1/row:1","format":{"height":1584.05}}"#,
+            "height",
+            |f: &FormatRow| over_length(f.height.as_ref()),
+            r#"{"op":"row.format","at":"table:1/row:1","height":1584.05}"#,
         )),
         clear_rule(
-            |f: &FormatRow| f.format.clear.clone(),
+            |f: &FormatRow| f.clear.clone(),
             &["height", "height_rule", "repeating_header", "allow_split"],
-            r#"{"op":"row.format","at":"table:1/row:1","format":{"clear":["width"]}}"#,
+            r#"{"op":"row.format","at":"table:1/row:1","clear":["width"]}"#,
         ),
         rule(
             "height_rule must be auto, at_least or exact",
-            "format.height_rule",
-            |f: &FormatRow| not_one_of(&f.format.height_rule, &["auto", "at_least", "exact"]),
-            r#"{"op":"row.format","at":"table:1/row:1","format":{"height_rule":"atLeast"}}"#,
+            "height_rule",
+            |f: &FormatRow| not_one_of(&f.height_rule, &["auto", "at_least", "exact"]),
+            r#"{"op":"row.format","at":"table:1/row:1","height_rule":"atLeast"}"#,
         ),
         rule(
             "row.format requires a property",
-            "format",
+            "",
             |f: &FormatRow| {
-                let r = &f.format;
-                r.height.is_none()
-                    && r.height_rule.is_none()
-                    && r.repeating_header.is_none()
-                    && r.allow_split.is_none()
-                    && r.clear.is_empty()
+                f.height.is_none()
+                    && f.height_rule.is_none()
+                    && f.repeating_header.is_none()
+                    && f.allow_split.is_none()
+                    && f.clear.is_empty()
             },
-            r#"{"op":"row.format","at":"table:1/row:1","format":{}}"#,
+            r#"{"op":"row.format","at":"table:1/row:1"}"#,
         ),
     ]
 }

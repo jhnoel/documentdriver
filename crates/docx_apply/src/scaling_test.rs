@@ -223,7 +223,7 @@ fn operations() {
         (
             "cell.format",
             "",
-            r##""at":"TABLE/row:1/cell:1","format":{"fill":"#ABCDEF"}"##,
+            r##""at":"TABLE/row:1/cell:1","fill":"#ABCDEF""##,
         ),
         (
             "text.replace",

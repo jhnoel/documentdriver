@@ -357,25 +357,34 @@ mod tests {
                 "",
             ),
             (
-                r#"{"op":"row.format","at":"table:1/row:1","format":{"height":0.07}}"#,
-                "invalid_operation ops[0].format.height",
+                r#"{"op":"row.format","at":"table:1/row:1","height":0.07}"#,
+                "invalid_operation ops[0].height",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"padding":{"top":-1}}}"#,
-                "invalid_operation ops[0].format.padding.top",
+                r#"{"op":"table.format","at":"table:1","padding":{"top":-1}}"#,
+                "invalid_operation ops[0].padding.top",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":1e400}}}"#,
-                "invalid_operation ops[0].format.width.value",
+                r#"{"op":"table.format","at":"table:1","width":"1e400%"}"#,
+                "invalid_plan ops[0].width",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"width":{"unit":"auto","value":3}}}"#,
-                "invalid_plan ops[0].format.width.value",
+                r#"{"op":"table.format","at":"table:1","width":{"unit":"auto"}}"#,
+                "invalid_plan ops[0].width",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":{"width":{"unit":"auto"}}}"#,
+                r#"{"op":"table.format","at":"table:1","width":"150%"}"#,
+                "invalid_operation ops[0].width",
+            ),
+            (
+                r#"{"op":"table.format","at":"table:1","width":"33.3%"}"#,
                 "",
             ),
+            (
+                r#"{"op":"table.format","at":"table:1","width":"12pt"}"#,
+                "invalid_plan ops[0].width",
+            ),
+            (r#"{"op":"table.format","at":"table:1","width":"auto"}"#, ""),
             (
                 r#"{"op":"paragraph.format","at":"0000000A","space_before":0.15}"#,
                 "",
@@ -573,23 +582,20 @@ mod tests {
                 "",
             ),
             (
-                r#"{"op":"row.format","at":"table:1/row:10","format":{"height":20}}"#,
+                r#"{"op":"row.format","at":"table:1/row:10","height":20}"#,
                 "",
             ),
             (
-                r#"{"op":"row.format","at":"table:1/row:01","format":{"height":20}}"#,
+                r#"{"op":"row.format","at":"table:1/row:01","height":20}"#,
+                "invalid_operation ops[0].at",
+            ),
+            (r#"{"op":"row.format","at":"$t/row:1","height":20}"#, ""),
+            (
+                r#"{"op":"row.format","at":"$t/row:+1","height":20}"#,
                 "invalid_operation ops[0].at",
             ),
             (
-                r#"{"op":"row.format","at":"$t/row:1","format":{"height":20}}"#,
-                "",
-            ),
-            (
-                r#"{"op":"row.format","at":"$t/row:+1","format":{"height":20}}"#,
-                "invalid_operation ops[0].at",
-            ),
-            (
-                r#"{"op":"row.format","at":"table:01/row:1","format":{"height":20}}"#,
+                r#"{"op":"row.format","at":"table:01/row:1","height":20}"#,
                 "invalid_operation ops[0].at",
             ),
             (r#"{"op":"comment.delete","at":"comment:7"}"#, ""),
@@ -685,7 +691,7 @@ mod tests {
                 "invalid_plan ops[0]",
             ),
             (
-                r#"{"op":"table.format","at":"table:1","format":["fixed"]}"#,
+                r#"{"op":"table.format","at":"table:1","format":{"layout":"fixed"}}"#,
                 "invalid_plan ops[0].format",
             ),
             (
@@ -879,13 +885,13 @@ mod tests {
             ),
             (
                 "border color",
-                r#""op":"table.format","at":"table:1","format":{"borders":{"top":{"style":"single","color":"#,
-                "}}}",
+                r#""op":"table.format","at":"table:1","borders":{"top":{"style":"single","color":"#,
+                "}}",
             ),
             (
                 "cell fill",
-                r#""op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#,
-                "}",
+                r#""op":"cell.format","at":"table:1/row:1/cell:1","fill":"#,
+                "",
             ),
         ] {
             for c in ["red", "#F00", "##FF0000", "FF00000"] {

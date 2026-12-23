@@ -66,7 +66,7 @@ the document as it was read.",
    "html": "<p>The prices are <b>fixed</b> for a year:</p>"},
   {"op": "table.insert", "at": "$intro", "position": "after", "as": "prices",
    "rows": 2, "columns": 2, "cells": [["Item", "Price"], ["Paper", "12.00"]]},
-  {"op": "cell.format", "at": "$prices/row:1/cell:1", "format": {"fill": "#DDEBF7"}}
+  {"op": "cell.format", "at": "$prices/row:1/cell:1", "fill": "#DDEBF7"}
 ]}"##,
         },
     ],

@@ -289,89 +289,34 @@ impl HighlightColor {
     }
 }
 
-/// percentage is the value of a width in percent.
-#[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
-pub(crate) struct Percentage(pub f64);
-
-impl Percentage {
-    /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        if let Some(f) = plan_number(d, v, path) {
-            *self = Percentage(f);
-        }
-    }
-}
-
 impl TableWidth {
-    /// DecodePlan implements cli.PlanDecoder: an object whose unit names the
-    /// kind, with a value for points and percent.
+    /// Reads points as a number, a percentage as "50%", or "auto".
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        #[derive(Default, godrive::Plan)]
-        struct InPoints {
-            #[tag(json = "value")]
-            value: Points,
-        }
-        #[derive(Default, godrive::Plan)]
-        struct InPercent {
-            #[tag(json = "value")]
-            value: Percentage,
-        }
-        #[derive(Default, godrive::Plan)]
-        struct Auto {}
-        if v.kind != cli::Kind::Object {
-            bad(
-                d,
-                v,
-                path,
-                format!(
-                    "expected an object with unit (auto, points or percent), found {}",
-                    v.kind
-                ),
-            );
-            return;
-        }
-        let at = cli::join(path, "unit");
-        let Some(u) = v.get("unit") else {
-            bad(
-                d,
-                v,
-                &at,
-                "missing field \"unit\" (auto, points or percent)",
-            );
-            return;
-        };
-        // The other spellings that can only mean one unit are taken as it,
-        // and shown nowhere.
-        let mut unit = match u.str.as_str() {
-            _ if u.kind != cli::Kind::String => String::new(),
-            "pt" => "points".into(),
-            "percentage" => "percent".into(),
-            _ => String::new(),
-        };
-        if unit.is_empty()
-            && !cli::decode_enum(d, u, &at, &["auto", "points", "percent"], &mut unit)
-        {
-            return;
-        }
-        *self = TableWidth {
-            unit,
-            ..Default::default()
-        };
-        match self.unit.as_str() {
-            "points" => {
-                let mut f = InPoints::default();
-                d.struct_(v, path, &mut f, &["unit"]);
-                self.points = f.value;
+        *self = match (v.kind, v.str.as_str()) {
+            (cli::Kind::Number, _) => {
+                let mut points = Points::default();
+                points.decode_plan(v, path, d);
+                TableWidth::Points(points)
             }
-            "percent" => {
-                let mut f = InPercent::default();
-                d.struct_(v, path, &mut f, &["unit"]);
-                self.percent = f.value.0;
+            (cli::Kind::String, "auto") => TableWidth::Auto,
+            (cli::Kind::String, s) => match docx_model::percent(s) {
+                Some(percent) => TableWidth::Percent(percent),
+                None => {
+                    let q = strconv::quote(s);
+                    let msg = format!("{q} is not a width: {WIDTH_FORMS}");
+                    return bad(d, v, path, msg);
+                }
+            },
+            _ => {
+                let msg = format!("expected a width, found {}: {WIDTH_FORMS}", v.kind);
+                return bad(d, v, path, msg);
             }
-            _ => d.struct_(v, path, &mut Auto {}, &["unit"]),
-        }
+        };
     }
 }
+
+/// The forms of a table or cell width, as a refusal lists them.
+const WIDTH_FORMS: &str = "points as a number, a percentage as \"50%\", or \"auto\"";
 
 impl LineSpacing {
     /// DecodePlan implements cli.PlanDecoder: an object with a mode and a

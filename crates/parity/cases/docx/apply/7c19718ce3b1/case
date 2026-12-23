@@ -9,7 +9,7 @@ arg 2020-01-02T03:04:05Z
 arg --changed
 arg full
 in 2d1355589d7485e769a373d3e1df9164837dde9f9afb616786f54fd7c64e29b6 in.docx
-in aa1598b1680e6844131e062a3c8b75f042801ea76ce631a307a47235ceeaf3ab plan.json
+in a176b13b4bb7192e3e8b1ed9ea53eca64d6a53236e2047909eca21dc9fa61ba4 plan.json
 ops cell.format,paragraph.insert,table.format,text.format
 exit 0
 stdout 163bab5d3c8c0edfa5af00d9c45864a0f08b22fc929e9dd9a448368f1a4ca23d

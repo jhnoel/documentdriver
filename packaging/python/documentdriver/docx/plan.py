@@ -5,15 +5,13 @@ from typing import List, Literal, Optional, Sequence, Tuple, TypedDict, Union
 
 from .._plan import Plan as _Plan
 
-__all__ = ["Plan", "PlanStyles", "TextReviseEdits", "LineSpacing", "ListSetLevels", "Width",
-           "TableFormatFormatBordersTop", "TableFormatFormatBordersLeft",
-           "TableFormatFormatBordersBottom", "TableFormatFormatBordersRight",
-           "TableFormatFormatBordersInsideHorizontal", "TableFormatFormatBordersInsideVertical",
-           "TableFormatFormatBorders", "TableFormatFormatPadding", "TableFormatFormat",
-           "RowFormatFormat", "CellFormatFormatBordersTop", "CellFormatFormatBordersLeft",
-           "CellFormatFormatBordersBottom", "CellFormatFormatBordersRight",
-           "CellFormatFormatBordersInsideHorizontal", "CellFormatFormatBordersInsideVertical",
-           "CellFormatFormatBorders", "CellFormatFormatPadding", "CellFormatFormat"]
+__all__ = ["Plan", "PlanStyles", "TextReviseEdits", "LineSpacing", "ListSetLevels",
+           "TableFormatBordersTop", "TableFormatBordersLeft", "TableFormatBordersBottom",
+           "TableFormatBordersRight", "TableFormatBordersInsideHorizontal",
+           "TableFormatBordersInsideVertical", "TableFormatBorders", "TableFormatPadding",
+           "CellFormatBordersTop", "CellFormatBordersLeft", "CellFormatBordersBottom",
+           "CellFormatBordersRight", "CellFormatBordersInsideHorizontal",
+           "CellFormatBordersInsideVertical", "CellFormatBorders", "CellFormatPadding"]
 
 
 _PlanStylesRequired = TypedDict("_PlanStylesRequired", {
@@ -103,29 +101,13 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
     marker_color: str
 
 
-_WidthRequired = TypedDict("_WidthRequired", {
-    "unit": Literal["auto", "points", "percent"],
-})
-
-
-class Width(_WidthRequired, total=False):
-    r"""Width
-
-    fields:
-      unit               auto|points|percent, required. What value counts; auto lets Word choose the width.
-      value              number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-    """
-
-    value: float
-
-
-_TableFormatFormatBordersTopRequired = TypedDict("_TableFormatFormatBordersTopRequired", {
+_TableFormatBordersTopRequired = TypedDict("_TableFormatBordersTopRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class TableFormatFormatBordersTop(_TableFormatFormatBordersTopRequired, total=False):
-    r"""The object format.borders.top in table.format
+class TableFormatBordersTop(_TableFormatBordersTopRequired, total=False):
+    r"""The object borders.top in table.format
 
     The top edge.
 
@@ -139,13 +121,13 @@ class TableFormatFormatBordersTop(_TableFormatFormatBordersTopRequired, total=Fa
     width: float
 
 
-_TableFormatFormatBordersLeftRequired = TypedDict("_TableFormatFormatBordersLeftRequired", {
+_TableFormatBordersLeftRequired = TypedDict("_TableFormatBordersLeftRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class TableFormatFormatBordersLeft(_TableFormatFormatBordersLeftRequired, total=False):
-    r"""The object format.borders.left in table.format
+class TableFormatBordersLeft(_TableFormatBordersLeftRequired, total=False):
+    r"""The object borders.left in table.format
 
     The left edge.
 
@@ -159,13 +141,13 @@ class TableFormatFormatBordersLeft(_TableFormatFormatBordersLeftRequired, total=
     width: float
 
 
-_TableFormatFormatBordersBottomRequired = TypedDict("_TableFormatFormatBordersBottomRequired", {
+_TableFormatBordersBottomRequired = TypedDict("_TableFormatBordersBottomRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class TableFormatFormatBordersBottom(_TableFormatFormatBordersBottomRequired, total=False):
-    r"""The object format.borders.bottom in table.format
+class TableFormatBordersBottom(_TableFormatBordersBottomRequired, total=False):
+    r"""The object borders.bottom in table.format
 
     The bottom edge.
 
@@ -179,13 +161,13 @@ class TableFormatFormatBordersBottom(_TableFormatFormatBordersBottomRequired, to
     width: float
 
 
-_TableFormatFormatBordersRightRequired = TypedDict("_TableFormatFormatBordersRightRequired", {
+_TableFormatBordersRightRequired = TypedDict("_TableFormatBordersRightRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class TableFormatFormatBordersRight(_TableFormatFormatBordersRightRequired, total=False):
-    r"""The object format.borders.right in table.format
+class TableFormatBordersRight(_TableFormatBordersRightRequired, total=False):
+    r"""The object borders.right in table.format
 
     The right edge.
 
@@ -199,13 +181,13 @@ class TableFormatFormatBordersRight(_TableFormatFormatBordersRightRequired, tota
     width: float
 
 
-_TableFormatFormatBordersInsideHorizontalRequired = TypedDict("_TableFormatFormatBordersInsideHorizontalRequired", {
+_TableFormatBordersInsideHorizontalRequired = TypedDict("_TableFormatBordersInsideHorizontalRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class TableFormatFormatBordersInsideHorizontal(_TableFormatFormatBordersInsideHorizontalRequired, total=False):
-    r"""The object format.borders.inside_horizontal in table.format
+class TableFormatBordersInsideHorizontal(_TableFormatBordersInsideHorizontalRequired, total=False):
+    r"""The object borders.inside_horizontal in table.format
 
     The lines between rows.
 
@@ -219,13 +201,13 @@ class TableFormatFormatBordersInsideHorizontal(_TableFormatFormatBordersInsideHo
     width: float
 
 
-_TableFormatFormatBordersInsideVerticalRequired = TypedDict("_TableFormatFormatBordersInsideVerticalRequired", {
+_TableFormatBordersInsideVerticalRequired = TypedDict("_TableFormatBordersInsideVerticalRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class TableFormatFormatBordersInsideVertical(_TableFormatFormatBordersInsideVerticalRequired, total=False):
-    r"""The object format.borders.inside_vertical in table.format
+class TableFormatBordersInsideVertical(_TableFormatBordersInsideVerticalRequired, total=False):
+    r"""The object borders.inside_vertical in table.format
 
     The lines between columns.
 
@@ -239,8 +221,8 @@ class TableFormatFormatBordersInsideVertical(_TableFormatFormatBordersInsideVert
     width: float
 
 
-class TableFormatFormatBorders(TypedDict, total=False):
-    r"""The object format.borders in table.format
+class TableFormatBorders(TypedDict, total=False):
+    r"""The object borders in table.format
 
     The sides given are set, the others stay.
 
@@ -256,16 +238,16 @@ class TableFormatFormatBorders(TypedDict, total=False):
       inside_vertical    object, optional. The lines between columns. Its fields are those of top.
     """
 
-    top: TableFormatFormatBordersTop
-    left: TableFormatFormatBordersLeft
-    bottom: TableFormatFormatBordersBottom
-    right: TableFormatFormatBordersRight
-    inside_horizontal: TableFormatFormatBordersInsideHorizontal
-    inside_vertical: TableFormatFormatBordersInsideVertical
+    top: TableFormatBordersTop
+    left: TableFormatBordersLeft
+    bottom: TableFormatBordersBottom
+    right: TableFormatBordersRight
+    inside_horizontal: TableFormatBordersInsideHorizontal
+    inside_vertical: TableFormatBordersInsideVertical
 
 
-class TableFormatFormatPadding(TypedDict, total=False):
-    r"""The object format.padding in table.format
+class TableFormatPadding(TypedDict, total=False):
+    r"""The object padding in table.format
 
     The space inside every cell; the sides given are set.
 
@@ -282,76 +264,13 @@ class TableFormatFormatPadding(TypedDict, total=False):
     left: float
 
 
-class TableFormatFormat(TypedDict, total=False):
-    r"""The object format in table.format
-
-    The properties to set; those left out keep their value.
-
-    fields:
-      width              object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-        width.unit       auto|points|percent, required. What value counts; auto lets Word choose the width.
-        width.value      number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-      column_widths      list of points, optional. One width for each column of the grid.
-      layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
-      alignment          left|center|right, optional. Where the table stands between the margins.
-      borders            object, optional. The sides given are set, the others stay.
-        borders.top      object, optional. The top edge.
-          borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.top.color string, optional. #RRGGBB.
-          borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-        borders.left     object, optional. The left edge. Its fields are those of borders.top.
-        borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
-        borders.right    object, optional. The right edge. Its fields are those of borders.top.
-        borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
-        borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
-      cell_spacing       points, optional. The space between cells.
-      padding            object, optional. The space inside every cell; the sides given are set.
-        padding.top      points, optional. 0 to 1584.
-        padding.right    points, optional. 0 to 1584.
-        padding.bottom   points, optional. 0 to 1584.
-        padding.left     points, optional. 0 to 1584.
-      style              string, optional. The id of a table style of the document.
-      clear              list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
-    """
-
-    width: Width
-    column_widths: Sequence[float]
-    layout: Literal["autofit", "fixed"]
-    alignment: Literal["left", "center", "right"]
-    borders: TableFormatFormatBorders
-    cell_spacing: float
-    padding: TableFormatFormatPadding
-    style: str
-    clear: Sequence[Literal["width", "column_widths", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]
-
-
-class RowFormatFormat(TypedDict, total=False):
-    r"""The object format in row.format
-
-    The properties to set; those left out keep their value.
-
-    fields:
-      height             points, optional. The height height_rule speaks of.
-      height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
-      repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
-      allow_split        boolean, optional. The row may break across pages.
-      clear              list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
-    """
-
-    height: float
-    height_rule: Literal["auto", "at_least", "exact"]
-    repeating_header: bool
-    allow_split: bool
-    clear: Sequence[Literal["height", "height_rule", "repeating_header", "allow_split"]]
-
-
-_CellFormatFormatBordersTopRequired = TypedDict("_CellFormatFormatBordersTopRequired", {
+_CellFormatBordersTopRequired = TypedDict("_CellFormatBordersTopRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class CellFormatFormatBordersTop(_CellFormatFormatBordersTopRequired, total=False):
-    r"""The object format.borders.top in cell.format
+class CellFormatBordersTop(_CellFormatBordersTopRequired, total=False):
+    r"""The object borders.top in cell.format
 
     The top edge.
 
@@ -365,13 +284,13 @@ class CellFormatFormatBordersTop(_CellFormatFormatBordersTopRequired, total=Fals
     width: float
 
 
-_CellFormatFormatBordersLeftRequired = TypedDict("_CellFormatFormatBordersLeftRequired", {
+_CellFormatBordersLeftRequired = TypedDict("_CellFormatBordersLeftRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class CellFormatFormatBordersLeft(_CellFormatFormatBordersLeftRequired, total=False):
-    r"""The object format.borders.left in cell.format
+class CellFormatBordersLeft(_CellFormatBordersLeftRequired, total=False):
+    r"""The object borders.left in cell.format
 
     The left edge.
 
@@ -385,13 +304,13 @@ class CellFormatFormatBordersLeft(_CellFormatFormatBordersLeftRequired, total=Fa
     width: float
 
 
-_CellFormatFormatBordersBottomRequired = TypedDict("_CellFormatFormatBordersBottomRequired", {
+_CellFormatBordersBottomRequired = TypedDict("_CellFormatBordersBottomRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class CellFormatFormatBordersBottom(_CellFormatFormatBordersBottomRequired, total=False):
-    r"""The object format.borders.bottom in cell.format
+class CellFormatBordersBottom(_CellFormatBordersBottomRequired, total=False):
+    r"""The object borders.bottom in cell.format
 
     The bottom edge.
 
@@ -405,13 +324,13 @@ class CellFormatFormatBordersBottom(_CellFormatFormatBordersBottomRequired, tota
     width: float
 
 
-_CellFormatFormatBordersRightRequired = TypedDict("_CellFormatFormatBordersRightRequired", {
+_CellFormatBordersRightRequired = TypedDict("_CellFormatBordersRightRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class CellFormatFormatBordersRight(_CellFormatFormatBordersRightRequired, total=False):
-    r"""The object format.borders.right in cell.format
+class CellFormatBordersRight(_CellFormatBordersRightRequired, total=False):
+    r"""The object borders.right in cell.format
 
     The right edge.
 
@@ -425,13 +344,13 @@ class CellFormatFormatBordersRight(_CellFormatFormatBordersRightRequired, total=
     width: float
 
 
-_CellFormatFormatBordersInsideHorizontalRequired = TypedDict("_CellFormatFormatBordersInsideHorizontalRequired", {
+_CellFormatBordersInsideHorizontalRequired = TypedDict("_CellFormatBordersInsideHorizontalRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class CellFormatFormatBordersInsideHorizontal(_CellFormatFormatBordersInsideHorizontalRequired, total=False):
-    r"""The object format.borders.inside_horizontal in cell.format
+class CellFormatBordersInsideHorizontal(_CellFormatBordersInsideHorizontalRequired, total=False):
+    r"""The object borders.inside_horizontal in cell.format
 
     The lines between rows.
 
@@ -445,13 +364,13 @@ class CellFormatFormatBordersInsideHorizontal(_CellFormatFormatBordersInsideHori
     width: float
 
 
-_CellFormatFormatBordersInsideVerticalRequired = TypedDict("_CellFormatFormatBordersInsideVerticalRequired", {
+_CellFormatBordersInsideVerticalRequired = TypedDict("_CellFormatBordersInsideVerticalRequired", {
     "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
 })
 
 
-class CellFormatFormatBordersInsideVertical(_CellFormatFormatBordersInsideVerticalRequired, total=False):
-    r"""The object format.borders.inside_vertical in cell.format
+class CellFormatBordersInsideVertical(_CellFormatBordersInsideVerticalRequired, total=False):
+    r"""The object borders.inside_vertical in cell.format
 
     The lines between columns.
 
@@ -465,8 +384,8 @@ class CellFormatFormatBordersInsideVertical(_CellFormatFormatBordersInsideVertic
     width: float
 
 
-class CellFormatFormatBorders(TypedDict, total=False):
-    r"""The object format.borders in cell.format
+class CellFormatBorders(TypedDict, total=False):
+    r"""The object borders in cell.format
 
     The sides given are set, the others stay.
 
@@ -482,16 +401,16 @@ class CellFormatFormatBorders(TypedDict, total=False):
       inside_vertical    object, optional. The lines between columns. Its fields are those of top.
     """
 
-    top: CellFormatFormatBordersTop
-    left: CellFormatFormatBordersLeft
-    bottom: CellFormatFormatBordersBottom
-    right: CellFormatFormatBordersRight
-    inside_horizontal: CellFormatFormatBordersInsideHorizontal
-    inside_vertical: CellFormatFormatBordersInsideVertical
+    top: CellFormatBordersTop
+    left: CellFormatBordersLeft
+    bottom: CellFormatBordersBottom
+    right: CellFormatBordersRight
+    inside_horizontal: CellFormatBordersInsideHorizontal
+    inside_vertical: CellFormatBordersInsideVertical
 
 
-class CellFormatFormatPadding(TypedDict, total=False):
-    r"""The object format.padding in cell.format
+class CellFormatPadding(TypedDict, total=False):
+    r"""The object padding in cell.format
 
     The space inside the cell; the sides given are set.
 
@@ -506,43 +425,6 @@ class CellFormatFormatPadding(TypedDict, total=False):
     right: float
     bottom: float
     left: float
-
-
-class CellFormatFormat(TypedDict, total=False):
-    r"""The object format in cell.format
-
-    The properties to set; those left out keep their value.
-
-    fields:
-      width              object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-        width.unit       auto|points|percent, required. What value counts; auto lets Word choose the width.
-        width.value      number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-      borders            object, optional. The sides given are set, the others stay.
-        borders.top      object, optional. The top edge.
-          borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.top.color string, optional. #RRGGBB.
-          borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-        borders.left     object, optional. The left edge. Its fields are those of borders.top.
-        borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
-        borders.right    object, optional. The right edge. Its fields are those of borders.top.
-        borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
-        borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
-      fill               string, optional. #RRGGBB.
-      padding            object, optional. The space inside the cell; the sides given are set.
-        padding.top      points, optional. 0 to 1584.
-        padding.right    points, optional. 0 to 1584.
-        padding.bottom   points, optional. 0 to 1584.
-        padding.left     points, optional. 0 to 1584.
-      vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
-      clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
-    """
-
-    width: Width
-    borders: CellFormatFormatBorders
-    fill: str
-    padding: CellFormatFormatPadding
-    vertical_alignment: Literal["top", "center", "bottom"]
-    clear: Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]
 
 
 class Plan(_Plan):
@@ -938,57 +820,64 @@ class Plan(_Plan):
         """
         return self._op("table.delete", ("at", at))
 
-    def table_format(self, *, at: str, format: TableFormatFormat) -> "Plan":
+    def table_format(self, *, at: str, width: Optional[Union[float, str]] = None,
+                     column_widths: Optional[Sequence[float]] = None,
+                     layout: Optional[Literal["autofit", "fixed"]] = None,
+                     alignment: Optional[Literal["left", "center", "right"]] = None,
+                     borders: Optional[TableFormatBorders] = None,
+                     cell_spacing: Optional[float] = None,
+                     padding: Optional[TableFormatPadding] = None, style: Optional[str] = None,
+                     clear: Optional[Sequence[Literal["width", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]] = None) -> "Plan":
         r"""table.format
 
         Tracked: w:tblPrChange. Direct: applied, no revision.
 
         example:
-          plan.table_format(at="table:1", format={"alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}})
+          plan.table_format(at="table:1", alignment="center", borders={"top": {"style": "single", "color": "#1F4E79", "width": 1}})
 
         fields:
           at                 string, required. The table, table:1 as read shows it, or $name.
-          format             object, required. The properties to set; those left out keep their value.
-            format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-              format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
-              format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-            format.column_widths list of points, optional. One width for each column of the grid.
-            format.layout    autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
-            format.alignment left|center|right, optional. Where the table stands between the margins.
-            format.borders   object, optional. The sides given are set, the others stay.
-              format.borders.top object, optional. The top edge.
-                format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.top.color string, optional. #RRGGBB.
-                format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-              format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
-              format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
-              format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
-              format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
-              format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
-            format.cell_spacing points, optional. The space between cells.
-            format.padding   object, optional. The space inside every cell; the sides given are set.
-              format.padding.top points, optional. 0 to 1584.
-              format.padding.right points, optional. 0 to 1584.
-              format.padding.bottom points, optional. 0 to 1584.
-              format.padding.left points, optional. 0 to 1584.
-            format.style     string, optional. The id of a table style of the document.
-            format.clear     list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
+          width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+          column_widths      list of points, optional. One width for each column of the grid, above 0, at most 1584.
+          layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
+          alignment          left|center|right, optional. Where the table stands between the margins.
+          borders            object, optional. The sides given are set, the others stay.
+            borders.top      object, optional. The top edge.
+              borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+              borders.top.color string, optional. #RRGGBB.
+              borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+            borders.left     object, optional. The left edge. Its fields are those of borders.top.
+            borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
+            borders.right    object, optional. The right edge. Its fields are those of borders.top.
+            borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
+            borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
+          cell_spacing       points, optional. The space between cells, 0 to 1584.
+          padding            object, optional. The space inside every cell; the sides given are set.
+            padding.top      points, optional. 0 to 1584.
+            padding.right    points, optional. 0 to 1584.
+            padding.bottom   points, optional. 0 to 1584.
+            padding.left     points, optional. 0 to 1584.
+          style              string, optional. The id of a table style of the document.
+          clear              list of width|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's; the column widths cannot be removed.
 
         rules:
           at is a table:N address (N from 1), or $name with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
-          column_widths cannot be cleared: the grid must retain its dimensions
           table percentage width must be > 0 and <= 100
           unsupported table border style
           border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
-          format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
+          clear lists only width, layout, alignment, borders, cell_spacing, padding, style
           layout must be autofit or fixed
           table alignment must be left, center or right
           column_widths must contain positive point widths
           table.format requires a property
         """
-        return self._op("table.format", ("at", at), ("format", format))
+        return self._op("table.format", ("at", at), ("width", width),
+                        ("column_widths", column_widths), ("layout", layout),
+                        ("alignment", alignment), ("borders", borders),
+                        ("cell_spacing", cell_spacing), ("padding", padding), ("style", style),
+                        ("clear", clear))
 
     def row_insert(self, *, at: str, position: Literal["before", "after"],
                    count: Optional[int] = None,
@@ -1035,31 +924,35 @@ class Plan(_Plan):
         """
         return self._op("row.delete", ("at", at), ("count", count))
 
-    def row_format(self, *, at: str, format: RowFormatFormat) -> "Plan":
+    def row_format(self, *, at: str, height: Optional[float] = None,
+                   height_rule: Optional[Literal["auto", "at_least", "exact"]] = None,
+                   repeating_header: Optional[bool] = None, allow_split: Optional[bool] = None,
+                   clear: Optional[Sequence[Literal["height", "height_rule", "repeating_header", "allow_split"]]] = None) -> "Plan":
         r"""row.format
 
         Tracked: w:trPrChange. Direct: applied, no revision.
 
         example:
-          plan.row_format(at="table:1/row:1", format={"repeating_header": True})
+          plan.row_format(at="table:1/row:1", repeating_header=True)
 
         fields:
           at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
-          format             object, required. The properties to set; those left out keep their value.
-            format.height    points, optional. The height height_rule speaks of.
-            format.height_rule auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
-            format.repeating_header boolean, optional. The row is repeated at the top of each page (with the rows above it).
-            format.allow_split boolean, optional. The row may break across pages.
-            format.clear     list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
+          height             points, optional. The height height_rule speaks of, 0 to 1584.
+          height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
+          repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
+          allow_split        boolean, optional. The row may break across pages.
+          clear              list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
-          format.clear lists only height, height_rule, repeating_header, allow_split
+          clear lists only height, height_rule, repeating_header, allow_split
           height_rule must be auto, at_least or exact
           row.format requires a property
         """
-        return self._op("row.format", ("at", at), ("format", format))
+        return self._op("row.format", ("at", at), ("height", height), ("height_rule", height_rule),
+                        ("repeating_header", repeating_header), ("allow_split", allow_split),
+                        ("clear", clear))
 
     def column_insert(self, *, at: str, position: Literal["before", "after"],
                       count: Optional[int] = None,
@@ -1142,38 +1035,39 @@ class Plan(_Plan):
         """
         return self._op("cell.split", ("at", at))
 
-    def cell_format(self, *, at: str, format: CellFormatFormat) -> "Plan":
+    def cell_format(self, *, at: str, width: Optional[Union[float, str]] = None,
+                    borders: Optional[CellFormatBorders] = None, fill: Optional[str] = None,
+                    padding: Optional[CellFormatPadding] = None,
+                    vertical_alignment: Optional[Literal["top", "center", "bottom"]] = None,
+                    clear: Optional[Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]] = None) -> "Plan":
         r"""cell.format
 
         Tracked: w:tcPrChange. Direct: applied, no revision.
 
         example:
-          plan.cell_format(at="table:1/row:1/cell:1", format={"fill": "#DDEBF7", "vertical_alignment": "center"})
+          plan.cell_format(at="table:1/row:1/cell:1", fill="#DDEBF7", vertical_alignment="center")
 
         fields:
           at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
-          format             object, required. The properties to set; those left out keep their value.
-            format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-              format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
-              format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-            format.borders   object, optional. The sides given are set, the others stay.
-              format.borders.top object, optional. The top edge.
-                format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.top.color string, optional. #RRGGBB.
-                format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-              format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
-              format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
-              format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
-              format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
-              format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
-            format.fill      string, optional. #RRGGBB.
-            format.padding   object, optional. The space inside the cell; the sides given are set.
-              format.padding.top points, optional. 0 to 1584.
-              format.padding.right points, optional. 0 to 1584.
-              format.padding.bottom points, optional. 0 to 1584.
-              format.padding.left points, optional. 0 to 1584.
-            format.vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
-            format.clear     list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
+          width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+          borders            object, optional. The sides given are set, the others stay.
+            borders.top      object, optional. The top edge.
+              borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+              borders.top.color string, optional. #RRGGBB.
+              borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+            borders.left     object, optional. The left edge. Its fields are those of borders.top.
+            borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
+            borders.right    object, optional. The right edge. Its fields are those of borders.top.
+            borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
+            borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
+          fill               string, optional. #RRGGBB.
+          padding            object, optional. The space inside the cell; the sides given are set.
+            padding.top      points, optional. 0 to 1584.
+            padding.right    points, optional. 0 to 1584.
+            padding.bottom   points, optional. 0 to 1584.
+            padding.left     points, optional. 0 to 1584.
+          vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
+          clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
 
         rules:
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
@@ -1182,12 +1076,14 @@ class Plan(_Plan):
           unsupported table border style
           border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
-          format.clear lists only width, borders, fill, padding, vertical_alignment
+          clear lists only width, borders, fill, padding, vertical_alignment
           cell fill must be #RRGGBB
           vertical_alignment must be top, center or bottom
           cell.format requires a property
         """
-        return self._op("cell.format", ("at", at), ("format", format))
+        return self._op("cell.format", ("at", at), ("width", width), ("borders", borders),
+                        ("fill", fill), ("padding", padding),
+                        ("vertical_alignment", vertical_alignment), ("clear", clear))
 
     def section_set_margins(self, *, at: Optional[str] = None, top: Optional[float] = None,
                             right: Optional[float] = None, bottom: Optional[float] = None,

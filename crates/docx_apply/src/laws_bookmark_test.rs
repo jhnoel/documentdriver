@@ -110,7 +110,7 @@ fn rename_suite<'a>() -> Suite<'a, String, Rename> {
             )
         }),
         apply: Box::new(apply_renames),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         units: docx_edit::units(),
         owns: Box::new(owns_bookmark),
         fail: Box::new(|| None),

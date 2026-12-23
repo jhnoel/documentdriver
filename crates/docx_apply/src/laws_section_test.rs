@@ -82,7 +82,7 @@ impl<V: Clone + Default> SectionLaw<V> {
             set: Box::new(|t, v| (self.op)(&t.addr, v)),
             vary: Box::new(|rng, _, v| (self.vary)(rng, v)),
             apply: Box::new(move |src, dst, ops| apply_ops(src, dst, mode, ops)),
-            refused: Box::new(|e| refusal(e).is_some()),
+            refused: Box::new(refused),
             units: docx_edit::units(),
             owns: Box::new(|t, e| format!("section:{}", section_of(e)) == t.addr),
             fail: Box::new(|| (self.op)("section:999", &V::default())),

@@ -192,50 +192,35 @@ pub fn unit_enum(name: &str) -> &'static [&'static str] {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct HighlightColor(pub String);
 
-/// TableWidth is a table or cell width: auto, points, or a percentage.
-#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
-pub struct TableWidth {
-    /// auto, points or percent
-    #[tag(go = "Unit")]
-    pub unit: String,
-    #[tag(go = "Points")]
-    pub points: Points,
-    #[tag(go = "Percent")]
-    pub percent: f64,
+/// A table or cell width.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TableWidth {
+    /// Word chooses.
+    Auto,
+    Points(Points),
+    Percent(f64),
 }
 
-impl TableWidth {
-    /// Its fields in help.
-    pub fn help_object(&self) -> cli::ObjectHelp {
-        let mut unit = cli::field_doc(
-            "unit",
-            "!string",
-            "What value counts; auto lets Word choose the width.",
-        );
-        unit.enum_ = ["auto", "points", "percent"].map(String::from).into();
-        cli::ObjectHelp {
-            name: "Width",
-            fields: vec![
-                unit,
-                cli::field_doc(
-                    "value",
-                    "number",
-                    "Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.",
-                ),
-            ],
-            forms: &[],
-        }
+impl cli::PlanValue for TableWidth {
+    fn zero() -> TableWidth {
+        TableWidth::Auto
     }
 
-    /// encodeJSON returns the table width with its unit and value.
-    pub fn encode_plan(&self) -> Encoded {
-        let mut out = vec![("unit".to_string(), Encoded::String(self.unit.clone()))];
-        match self.unit.as_str() {
-            "points" => out.push(("value".to_string(), self.points.encode_plan())),
-            "percent" => out.push(("value".to_string(), Encoded::F64(self.percent))),
-            _ => {}
+    fn plan_type() -> cli::Type {
+        let form = Some("points or string".to_string());
+        cli::Type::plain::<TableWidth>(cli::TypeKind::Any).hooked(true, form, || None)
+    }
+
+    fn decode_value(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        self.decode_plan(v, path, d);
+    }
+
+    fn encode_value(&self) -> Encoded {
+        match self {
+            TableWidth::Auto => Encoded::String("auto".into()),
+            TableWidth::Points(points) => points.encode_plan(),
+            TableWidth::Percent(n) => Encoded::String(format!("{n}%")),
         }
-        Encoded::Object(out)
     }
 }
 
@@ -341,148 +326,6 @@ pub struct CellPadding {
     pub bottom: Option<Points>,
     #[tag(json = "left", default_ = "null", doc = "0 to 1584.")]
     pub left: Option<Points>,
-}
-
-/// TableFormat is format_table's properties.
-#[derive(Clone, Default, godrive::Plan)]
-pub struct TableFormat {
-    #[tag(
-        json = "width",
-        default_ = "null",
-        doc = "{\"unit\": \"points\", \"value\": 200}, {\"unit\": \"percent\", \"value\": 50} or {\"unit\": \"auto\"}."
-    )]
-    pub width: Option<TableWidth>,
-    #[tag(
-        json = "column_widths",
-        default_ = "null",
-        doc = "One width for each column of the grid."
-    )]
-    pub column_widths: Option<Vec<Points>>,
-    #[tag(
-        json = "layout",
-        default_ = "null",
-        enum_ = "autofit,fixed",
-        schema = "w:ST_TblLayoutType",
-        doc = "fixed keeps the column widths; autofit lets Word fit them to the content."
-    )]
-    pub layout: Option<String>,
-    #[tag(
-        json = "alignment",
-        default_ = "null",
-        enum_ = "left,center,right",
-        schema = "w:ST_JcTable",
-        doc = "Where the table stands between the margins."
-    )]
-    pub alignment: Option<String>,
-    #[tag(
-        json = "borders",
-        default_ = "null",
-        doc = "The sides given are set, the others stay."
-    )]
-    pub borders: Option<TableBorders>,
-    #[tag(
-        json = "cell_spacing",
-        default_ = "null",
-        doc = "The space between cells."
-    )]
-    pub cell_spacing: Option<Points>,
-    #[tag(
-        json = "padding",
-        default_ = "null",
-        doc = "The space inside every cell; the sides given are set."
-    )]
-    pub padding: Option<CellPadding>,
-    #[tag(
-        json = "style",
-        default_ = "null",
-        doc = "The id of a table style of the document."
-    )]
-    pub style: Option<String>,
-    #[tag(
-        json = "clear",
-        default_ = "[]",
-        enum_ = "width,column_widths,layout,alignment,borders,cell_spacing,padding,style",
-        doc = "Properties to remove, so that the table has its style's."
-    )]
-    pub clear: Vec<String>,
-}
-
-/// CellFormat is format_cell's properties.
-#[derive(Clone, Default, godrive::Plan)]
-pub struct CellFormat {
-    #[tag(
-        json = "width",
-        default_ = "null",
-        doc = "{\"unit\": \"points\", \"value\": 200}, {\"unit\": \"percent\", \"value\": 50} or {\"unit\": \"auto\"}."
-    )]
-    pub width: Option<TableWidth>,
-    #[tag(
-        json = "borders",
-        default_ = "null",
-        doc = "The sides given are set, the others stay."
-    )]
-    pub borders: Option<TableBorders>,
-    #[tag(json = "fill", default_ = "null", doc = "#RRGGBB.")]
-    pub fill: Option<String>,
-    #[tag(
-        json = "padding",
-        default_ = "null",
-        doc = "The space inside the cell; the sides given are set."
-    )]
-    pub padding: Option<CellPadding>,
-    #[tag(
-        json = "vertical_alignment",
-        default_ = "null",
-        enum_ = "top,center,bottom",
-        schema = "w:ST_VerticalJc",
-        doc = "Where the content stands in the cell."
-    )]
-    pub vertical_alignment: Option<String>,
-    #[tag(
-        json = "clear",
-        default_ = "[]",
-        enum_ = "width,borders,fill,padding,vertical_alignment",
-        doc = "Properties to remove, so that the cell has its table's."
-    )]
-    pub clear: Vec<String>,
-}
-
-/// RowFormat is format_row's properties.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
-pub struct RowFormat {
-    #[tag(
-        json = "height",
-        default_ = "null",
-        doc = "The height height_rule speaks of."
-    )]
-    pub height: Option<Points>,
-    #[tag(
-        json = "height_rule",
-        default_ = "null",
-        enum_ = "auto,at_least=atLeast,exact",
-        schema = "w:ST_HeightRule",
-        doc = "auto: as high as the content; at_least: height or more; exact: height, whatever the content."
-    )]
-    pub height_rule: Option<String>,
-    #[tag(
-        json = "repeating_header",
-        default_ = "null",
-        doc = "The row is repeated at the top of each page (with the rows above it)."
-    )]
-    pub repeating_header: Option<bool>,
-    #[tag(
-        json = "allow_split",
-        default_ = "null",
-        doc = "The row may break across pages."
-    )]
-    pub allow_split: Option<bool>,
-    #[tag(
-        json = "clear",
-        default_ = "[]",
-        enum_ = "height,height_rule,repeating_header,allow_split",
-        doc = "Properties to remove from the row."
-    )]
-    pub clear: Vec<String>,
 }
 
 /// ListLevel is one level of a new multilevel list; its array position is

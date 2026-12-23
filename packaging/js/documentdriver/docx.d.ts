@@ -964,45 +964,41 @@ export interface TableDelete {
  * Tracked: w:tblPrChange. Direct: applied, no revision.
  *
  * example:
- *   {"op": "table.format", "at": "table:1", "format": {"alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}}
+ *   {"op": "table.format", "at": "table:1", "alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}
  *
  * fields:
  *   at                 string, required. The table, table:1 as read shows it, or $name.
- *   format             object, required. The properties to set; those left out keep their value.
- *     format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
- *       format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
- *       format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
- *     format.column_widths list of points, optional. One width for each column of the grid.
- *     format.layout    autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
- *     format.alignment left|center|right, optional. Where the table stands between the margins.
- *     format.borders   object, optional. The sides given are set, the others stay.
- *       format.borders.top object, optional. The top edge.
- *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.top.color string, optional. #RRGGBB.
- *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
- *       format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
- *       format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
- *       format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
- *       format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
- *     format.cell_spacing points, optional. The space between cells.
- *     format.padding   object, optional. The space inside every cell; the sides given are set.
- *       format.padding.top points, optional. 0 to 1584.
- *       format.padding.right points, optional. 0 to 1584.
- *       format.padding.bottom points, optional. 0 to 1584.
- *       format.padding.left points, optional. 0 to 1584.
- *     format.style     string, optional. The id of a table style of the document.
- *     format.clear     list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
+ *   width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+ *   column_widths      list of points, optional. One width for each column of the grid, above 0, at most 1584.
+ *   layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
+ *   alignment          left|center|right, optional. Where the table stands between the margins.
+ *   borders            object, optional. The sides given are set, the others stay.
+ *     borders.top      object, optional. The top edge.
+ *       borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *       borders.top.color string, optional. #RRGGBB.
+ *       borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+ *     borders.left     object, optional. The left edge. Its fields are those of borders.top.
+ *     borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
+ *     borders.right    object, optional. The right edge. Its fields are those of borders.top.
+ *     borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
+ *     borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
+ *   cell_spacing       points, optional. The space between cells, 0 to 1584.
+ *   padding            object, optional. The space inside every cell; the sides given are set.
+ *     padding.top      points, optional. 0 to 1584.
+ *     padding.right    points, optional. 0 to 1584.
+ *     padding.bottom   points, optional. 0 to 1584.
+ *     padding.left     points, optional. 0 to 1584.
+ *   style              string, optional. The id of a table style of the document.
+ *   clear              list of width|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's; the column widths cannot be removed.
  *
  * rules:
  *   at is a table:N address (N from 1), or $name with an alias an earlier as defined
  *   table, row and cell lengths must be between 0 and 1584 points
- *   column_widths cannot be cleared: the grid must retain its dimensions
  *   table percentage width must be > 0 and <= 100
  *   unsupported table border style
  *   border color must be #RRGGBB
  *   border width must be 0.25..12 points in quarter-point increments
- *   format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
+ *   clear lists only width, layout, alignment, borders, cell_spacing, padding, style
  *   layout must be autofit or fixed
  *   table alignment must be left, center or right
  *   column_widths must contain positive point widths
@@ -1012,61 +1008,47 @@ export interface TableFormat {
   op: "table.format";
   /** The table, table:1 as read shows it, or $name. */
   at: string;
-  /** The properties to set; those left out keep their value. */
-  format: TableFormatFormat;
-}
-
-/** format of table.format. */
-export interface TableFormatFormat {
-  /** {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}. */
-  width?: Width;
-  /** One width for each column of the grid. */
+  /** Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose. */
+  width?: number | string;
+  /** One width for each column of the grid, above 0, at most 1584. */
   column_widths?: readonly number[];
   /** fixed keeps the column widths; autofit lets Word fit them to the content. */
   layout?: "autofit" | "fixed";
   /** Where the table stands between the margins. */
   alignment?: "left" | "center" | "right";
   /** The sides given are set, the others stay. */
-  borders?: TableFormatFormatBorders;
-  /** The space between cells. */
+  borders?: TableFormatBorders;
+  /** The space between cells, 0 to 1584. */
   cell_spacing?: number;
   /** The space inside every cell; the sides given are set. */
-  padding?: TableFormatFormatPadding;
+  padding?: TableFormatPadding;
   /** The id of a table style of the document. */
   style?: string;
   /**
-   * Properties to remove, so that the table has its style's.
+   * Properties to remove, so that the table has its style's; the column widths cannot be removed.
    * Default: [].
    */
-  clear?: readonly ("width" | "column_widths" | "layout" | "alignment" | "borders" | "cell_spacing" | "padding" | "style")[];
+  clear?: readonly ("width" | "layout" | "alignment" | "borders" | "cell_spacing" | "padding" | "style")[];
 }
 
-/** Width of table.format and others. */
-export interface Width {
-  /** What value counts; auto lets Word choose the width. */
-  unit: "auto" | "points" | "percent";
-  /** Points, 0 to 1584, or a percentage above 0, at most 100; not with auto. */
-  value?: number;
-}
-
-/** format.borders of table.format. */
-export interface TableFormatFormatBorders {
+/** borders of table.format. */
+export interface TableFormatBorders {
   /** The top edge. */
-  top?: TableFormatFormatBordersTop;
+  top?: TableFormatBordersTop;
   /** The left edge. */
-  left?: TableFormatFormatBordersLeft;
+  left?: TableFormatBordersLeft;
   /** The bottom edge. */
-  bottom?: TableFormatFormatBordersBottom;
+  bottom?: TableFormatBordersBottom;
   /** The right edge. */
-  right?: TableFormatFormatBordersRight;
+  right?: TableFormatBordersRight;
   /** The lines between rows. */
-  inside_horizontal?: TableFormatFormatBordersInsideHorizontal;
+  inside_horizontal?: TableFormatBordersInsideHorizontal;
   /** The lines between columns. */
-  inside_vertical?: TableFormatFormatBordersInsideVertical;
+  inside_vertical?: TableFormatBordersInsideVertical;
 }
 
-/** format.borders.top of table.format. */
-export interface TableFormatFormatBordersTop {
+/** borders.top of table.format. */
+export interface TableFormatBordersTop {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1075,8 +1057,8 @@ export interface TableFormatFormatBordersTop {
   width?: number;
 }
 
-/** format.borders.left of table.format. */
-export interface TableFormatFormatBordersLeft {
+/** borders.left of table.format. */
+export interface TableFormatBordersLeft {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1085,8 +1067,8 @@ export interface TableFormatFormatBordersLeft {
   width?: number;
 }
 
-/** format.borders.bottom of table.format. */
-export interface TableFormatFormatBordersBottom {
+/** borders.bottom of table.format. */
+export interface TableFormatBordersBottom {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1095,8 +1077,8 @@ export interface TableFormatFormatBordersBottom {
   width?: number;
 }
 
-/** format.borders.right of table.format. */
-export interface TableFormatFormatBordersRight {
+/** borders.right of table.format. */
+export interface TableFormatBordersRight {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1105,8 +1087,8 @@ export interface TableFormatFormatBordersRight {
   width?: number;
 }
 
-/** format.borders.inside_horizontal of table.format. */
-export interface TableFormatFormatBordersInsideHorizontal {
+/** borders.inside_horizontal of table.format. */
+export interface TableFormatBordersInsideHorizontal {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1115,8 +1097,8 @@ export interface TableFormatFormatBordersInsideHorizontal {
   width?: number;
 }
 
-/** format.borders.inside_vertical of table.format. */
-export interface TableFormatFormatBordersInsideVertical {
+/** borders.inside_vertical of table.format. */
+export interface TableFormatBordersInsideVertical {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1125,8 +1107,8 @@ export interface TableFormatFormatBordersInsideVertical {
   width?: number;
 }
 
-/** format.padding of table.format. */
-export interface TableFormatFormatPadding {
+/** padding of table.format. */
+export interface TableFormatPadding {
   /** 0 to 1584. */
   top?: number;
   /** 0 to 1584. */
@@ -1208,21 +1190,20 @@ export interface RowDelete {
  * Tracked: w:trPrChange. Direct: applied, no revision.
  *
  * example:
- *   {"op": "row.format", "at": "table:1/row:1", "format": {"repeating_header": true}}
+ *   {"op": "row.format", "at": "table:1/row:1", "repeating_header": true}
  *
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
- *   format             object, required. The properties to set; those left out keep their value.
- *     format.height    points, optional. The height height_rule speaks of.
- *     format.height_rule auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
- *     format.repeating_header boolean, optional. The row is repeated at the top of each page (with the rows above it).
- *     format.allow_split boolean, optional. The row may break across pages.
- *     format.clear     list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
+ *   height             points, optional. The height height_rule speaks of, 0 to 1584.
+ *   height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
+ *   repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
+ *   allow_split        boolean, optional. The row may break across pages.
+ *   clear              list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
  *   table, row and cell lengths must be between 0 and 1584 points
- *   format.clear lists only height, height_rule, repeating_header, allow_split
+ *   clear lists only height, height_rule, repeating_header, allow_split
  *   height_rule must be auto, at_least or exact
  *   row.format requires a property
  */
@@ -1230,13 +1211,7 @@ export interface RowFormat {
   op: "row.format";
   /** The row, table:1/row:2 (counting from 1), or $name/row:2. */
   at: string;
-  /** The properties to set; those left out keep their value. */
-  format: RowFormatFormat;
-}
-
-/** format of row.format. */
-export interface RowFormatFormat {
-  /** The height height_rule speaks of. */
+  /** The height height_rule speaks of, 0 to 1584. */
   height?: number;
   /** auto: as high as the content; at_least: height or more; exact: height, whatever the content. */
   height_rule?: "auto" | "at_least" | "exact";
@@ -1369,32 +1344,29 @@ export interface CellSplit {
  * Tracked: w:tcPrChange. Direct: applied, no revision.
  *
  * example:
- *   {"op": "cell.format", "at": "table:1/row:1/cell:1", "format": {"fill": "#DDEBF7", "vertical_alignment": "center"}}
+ *   {"op": "cell.format", "at": "table:1/row:1/cell:1", "fill": "#DDEBF7", "vertical_alignment": "center"}
  *
  * fields:
  *   at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
- *   format             object, required. The properties to set; those left out keep their value.
- *     format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
- *       format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
- *       format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
- *     format.borders   object, optional. The sides given are set, the others stay.
- *       format.borders.top object, optional. The top edge.
- *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.top.color string, optional. #RRGGBB.
- *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
- *       format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
- *       format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
- *       format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
- *       format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
- *     format.fill      string, optional. #RRGGBB.
- *     format.padding   object, optional. The space inside the cell; the sides given are set.
- *       format.padding.top points, optional. 0 to 1584.
- *       format.padding.right points, optional. 0 to 1584.
- *       format.padding.bottom points, optional. 0 to 1584.
- *       format.padding.left points, optional. 0 to 1584.
- *     format.vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
- *     format.clear     list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
+ *   width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+ *   borders            object, optional. The sides given are set, the others stay.
+ *     borders.top      object, optional. The top edge.
+ *       borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
+ *       borders.top.color string, optional. #RRGGBB.
+ *       borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+ *     borders.left     object, optional. The left edge. Its fields are those of borders.top.
+ *     borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
+ *     borders.right    object, optional. The right edge. Its fields are those of borders.top.
+ *     borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
+ *     borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
+ *   fill               string, optional. #RRGGBB.
+ *   padding            object, optional. The space inside the cell; the sides given are set.
+ *     padding.top      points, optional. 0 to 1584.
+ *     padding.right    points, optional. 0 to 1584.
+ *     padding.bottom   points, optional. 0 to 1584.
+ *     padding.left     points, optional. 0 to 1584.
+ *   vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
+ *   clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
  *
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
@@ -1403,7 +1375,7 @@ export interface CellSplit {
  *   unsupported table border style
  *   border color must be #RRGGBB
  *   border width must be 0.25..12 points in quarter-point increments
- *   format.clear lists only width, borders, fill, padding, vertical_alignment
+ *   clear lists only width, borders, fill, padding, vertical_alignment
  *   cell fill must be #RRGGBB
  *   vertical_alignment must be top, center or bottom
  *   cell.format requires a property
@@ -1412,20 +1384,14 @@ export interface CellFormat {
   op: "cell.format";
   /** The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1. */
   at: string;
-  /** The properties to set; those left out keep their value. */
-  format: CellFormatFormat;
-}
-
-/** format of cell.format. */
-export interface CellFormatFormat {
-  /** {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}. */
-  width?: Width;
+  /** Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose. */
+  width?: number | string;
   /** The sides given are set, the others stay. */
-  borders?: CellFormatFormatBorders;
+  borders?: CellFormatBorders;
   /** #RRGGBB. */
   fill?: string;
   /** The space inside the cell; the sides given are set. */
-  padding?: CellFormatFormatPadding;
+  padding?: CellFormatPadding;
   /** Where the content stands in the cell. */
   vertical_alignment?: "top" | "center" | "bottom";
   /**
@@ -1435,24 +1401,24 @@ export interface CellFormatFormat {
   clear?: readonly ("width" | "borders" | "fill" | "padding" | "vertical_alignment")[];
 }
 
-/** format.borders of cell.format. */
-export interface CellFormatFormatBorders {
+/** borders of cell.format. */
+export interface CellFormatBorders {
   /** The top edge. */
-  top?: CellFormatFormatBordersTop;
+  top?: CellFormatBordersTop;
   /** The left edge. */
-  left?: CellFormatFormatBordersLeft;
+  left?: CellFormatBordersLeft;
   /** The bottom edge. */
-  bottom?: CellFormatFormatBordersBottom;
+  bottom?: CellFormatBordersBottom;
   /** The right edge. */
-  right?: CellFormatFormatBordersRight;
+  right?: CellFormatBordersRight;
   /** The lines between rows. */
-  inside_horizontal?: CellFormatFormatBordersInsideHorizontal;
+  inside_horizontal?: CellFormatBordersInsideHorizontal;
   /** The lines between columns. */
-  inside_vertical?: CellFormatFormatBordersInsideVertical;
+  inside_vertical?: CellFormatBordersInsideVertical;
 }
 
-/** format.borders.top of cell.format. */
-export interface CellFormatFormatBordersTop {
+/** borders.top of cell.format. */
+export interface CellFormatBordersTop {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1461,8 +1427,8 @@ export interface CellFormatFormatBordersTop {
   width?: number;
 }
 
-/** format.borders.left of cell.format. */
-export interface CellFormatFormatBordersLeft {
+/** borders.left of cell.format. */
+export interface CellFormatBordersLeft {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1471,8 +1437,8 @@ export interface CellFormatFormatBordersLeft {
   width?: number;
 }
 
-/** format.borders.bottom of cell.format. */
-export interface CellFormatFormatBordersBottom {
+/** borders.bottom of cell.format. */
+export interface CellFormatBordersBottom {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1481,8 +1447,8 @@ export interface CellFormatFormatBordersBottom {
   width?: number;
 }
 
-/** format.borders.right of cell.format. */
-export interface CellFormatFormatBordersRight {
+/** borders.right of cell.format. */
+export interface CellFormatBordersRight {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1491,8 +1457,8 @@ export interface CellFormatFormatBordersRight {
   width?: number;
 }
 
-/** format.borders.inside_horizontal of cell.format. */
-export interface CellFormatFormatBordersInsideHorizontal {
+/** borders.inside_horizontal of cell.format. */
+export interface CellFormatBordersInsideHorizontal {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1501,8 +1467,8 @@ export interface CellFormatFormatBordersInsideHorizontal {
   width?: number;
 }
 
-/** format.borders.inside_vertical of cell.format. */
-export interface CellFormatFormatBordersInsideVertical {
+/** borders.inside_vertical of cell.format. */
+export interface CellFormatBordersInsideVertical {
   /** nil and none draw no line. */
   style: "nil" | "none" | "single" | "double" | "dotted" | "dashed" | "dotDash" | "dotDotDash" | "triple" | "wave" | "doubleWave";
   /** #RRGGBB. */
@@ -1511,8 +1477,8 @@ export interface CellFormatFormatBordersInsideVertical {
   width?: number;
 }
 
-/** format.padding of cell.format. */
-export interface CellFormatFormatPadding {
+/** padding of cell.format. */
+export interface CellFormatPadding {
   /** 0 to 1584. */
   top?: number;
   /** 0 to 1584. */

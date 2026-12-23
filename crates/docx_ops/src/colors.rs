@@ -47,15 +47,15 @@ pub(crate) fn normalize_format_text(s: &mut dyn Spec) {
 /// form.
 pub(crate) fn normalize_format_table(s: &mut dyn Spec) {
     if let Some(f) = spec_as_mut::<FormatTable>(s) {
-        standard_borders(&mut f.format.borders);
+        standard_borders(&mut f.borders);
     }
 }
 
 /// normalizeFormatCell rewrites cell.format's colours in the standard form.
 pub(crate) fn normalize_format_cell(s: &mut dyn Spec) {
     if let Some(f) = spec_as_mut::<FormatCell>(s) {
-        standard_borders(&mut f.format.borders);
-        standard_color(&mut f.format.fill);
+        standard_borders(&mut f.borders);
+        standard_color(&mut f.fill);
     }
 }
 

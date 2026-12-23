@@ -12,10 +12,40 @@ pub struct FormatCell {
     )]
     pub at: String,
     #[tag(
-        json = "format",
-        doc = "The properties to set; those left out keep their value."
+        json = "width",
+        default_ = "null",
+        doc = "Points, 0 to 1584; a percentage above 0, at most 100, as \"50%\"; or \"auto\", which lets Word choose."
     )]
-    pub format: CellFormat,
+    pub width: Option<TableWidth>,
+    #[tag(
+        json = "borders",
+        default_ = "null",
+        doc = "The sides given are set, the others stay."
+    )]
+    pub borders: Option<TableBorders>,
+    #[tag(json = "fill", default_ = "null", doc = "#RRGGBB.")]
+    pub fill: Option<String>,
+    #[tag(
+        json = "padding",
+        default_ = "null",
+        doc = "The space inside the cell; the sides given are set."
+    )]
+    pub padding: Option<CellPadding>,
+    #[tag(
+        json = "vertical_alignment",
+        default_ = "null",
+        enum_ = "top,center,bottom",
+        schema = "w:ST_VerticalJc",
+        doc = "Where the content stands in the cell."
+    )]
+    pub vertical_alignment: Option<String>,
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "width,borders,fill,padding,vertical_alignment",
+        doc = "Properties to remove, so that the cell has its table's."
+    )]
+    pub clear: Vec<String>,
 }
 
 impl Spec for FormatCell {
@@ -47,7 +77,7 @@ pub(crate) static CELL_CLEARS: LazyLock<std::collections::BTreeMap<String, Strin
         ])
     });
 
-impl CellFormat {
+impl FormatCell {
     /// sets reports whether the format sets any cell property.
     pub(crate) fn sets(&self) -> bool {
         self.width.is_some()
@@ -170,7 +200,7 @@ impl FormatCell {
                 ));
             }
         }
-        let f = &self.format;
+        let f = &*self;
         let (main, _) = env.main()?;
         let h = env.work().core().target(&main, &self.at, &cells);
         for &c in &cells {
@@ -189,11 +219,11 @@ impl FormatCell {
     }
 }
 
-impl CellFormat {
+impl FormatCell {
     /// apply writes the cell format into one w:tcPr.
     pub(crate) fn apply(&self, w: &PropWriter) -> std::result::Result<(), gostd::Error> {
         if let Some(width) = &self.width {
-            w.width(w.bag, "tcW", width, "format.width.value")?;
+            w.width(w.bag, "tcW", width, "width")?;
         }
         if let Some(borders) = &self.borders {
             w.borders("tcBorders", borders)?;

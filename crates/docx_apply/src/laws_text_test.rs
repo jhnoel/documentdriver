@@ -183,7 +183,7 @@ pub(crate) fn text_replace_suite(
             let plan: Vec<String> = plan.collect();
             run_plan(src, dst, mode, &format!("[{}]", plan.join(",")))
         }),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         units: docx_edit::units(),
         owns: Box::new(|t, e| owns_paragraph(&t.addr, e)),
         fail: Box::new(Default::default),
@@ -393,7 +393,7 @@ pub(crate) fn text_format_suite() -> Suite<'static, String, (String, String)> {
             let plan: Vec<String> = ops.iter().map(op).collect();
             run_plan(src, dst, laws::DIRECT, &format!("[{}]", plan.join(",")))
         }),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         units: docx_edit::units(),
         owns: Box::new(|t, e| owns_paragraph(t.addr.split('|').next().unwrap_or_default(), e)),
         fail: Box::new(|| ("x|y".into(), "fail".into())),

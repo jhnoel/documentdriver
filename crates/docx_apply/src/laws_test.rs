@@ -28,6 +28,12 @@ impl gostd::ErrorValue for Refusal {
     }
 }
 
+/// Reports whether the document, not the plan's shape, refused the plan: a
+/// law's plan that is malformed tests nothing.
+pub(crate) fn refused(e: &gostd::Error) -> bool {
+    refusal(e).is_some_and(|d| d.code != cli::CODE_INVALID_PLAN)
+}
+
 /// refusal is the diagnostic of a plan the pipeline rejected.
 pub(crate) fn refusal(e: &gostd::Error) -> Option<Diagnostic> {
     e.find::<Refusal>()
@@ -323,7 +329,7 @@ pub(crate) fn mode_suite<'a>(
         name: name.into(),
         class,
         apply: Box::new(move |src, dst, mode| run_plan(src, dst, mode, &ops)),
-        refused: Box::new(|e| refusal(e).is_some()),
+        refused: Box::new(refused),
         guarded: None,
         project: Box::new(project),
         settle: Box::new(settle_file),

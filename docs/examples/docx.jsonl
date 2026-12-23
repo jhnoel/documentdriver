@@ -11,15 +11,15 @@
 {"op": "equation.delete", "at": "0A1B2C3D/equation:1"}
 {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
 {"op": "table.delete", "at": "table:1"}
-{"op": "table.format", "at": "table:1", "format": {"alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}}
+{"op": "table.format", "at": "table:1", "alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}
 {"op": "row.insert", "at": "table:1/row:2", "position": "after", "count": 1}
 {"op": "row.delete", "at": "table:1/row:2", "count": 1}
-{"op": "row.format", "at": "table:1/row:1", "format": {"repeating_header": true}}
+{"op": "row.format", "at": "table:1/row:1", "repeating_header": true}
 {"op": "column.insert", "at": "table:1/column:2", "position": "after", "count": 1}
 {"op": "column.delete", "at": "table:1/column:2", "count": 1}
 {"op": "cell.merge", "at": "table:1/row:1/cell:1", "row_span": 1, "column_span": 2}
 {"op": "cell.split", "at": "table:1/row:1/cell:1"}
-{"op": "cell.format", "at": "table:1/row:1/cell:1", "format": {"fill": "#DDEBF7", "vertical_alignment": "center"}}
+{"op": "cell.format", "at": "table:1/row:1/cell:1", "fill": "#DDEBF7", "vertical_alignment": "center"}
 {"op": "section.set_margins", "at": "section:1", "top": 72, "bottom": 72}
 {"op": "section.set_layout", "at": "section:1", "page_size": "a4", "orientation": "landscape"}
 {"op": "section.set_boundary", "at": "0A1B2C3D", "break_type": "nextPage"}

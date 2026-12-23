@@ -9,10 +9,64 @@ pub struct FormatTable {
     #[tag(json = "at", doc = "The table, table:1 as read shows it, or $name.")]
     pub at: String,
     #[tag(
-        json = "format",
-        doc = "The properties to set; those left out keep their value."
+        json = "width",
+        default_ = "null",
+        doc = "Points, 0 to 1584; a percentage above 0, at most 100, as \"50%\"; or \"auto\", which lets Word choose."
     )]
-    pub format: TableFormat,
+    pub width: Option<TableWidth>,
+    #[tag(
+        json = "column_widths",
+        default_ = "null",
+        doc = "One width for each column of the grid, above 0, at most 1584."
+    )]
+    pub column_widths: Option<Vec<Points>>,
+    #[tag(
+        json = "layout",
+        default_ = "null",
+        enum_ = "autofit,fixed",
+        schema = "w:ST_TblLayoutType",
+        doc = "fixed keeps the column widths; autofit lets Word fit them to the content."
+    )]
+    pub layout: Option<String>,
+    #[tag(
+        json = "alignment",
+        default_ = "null",
+        enum_ = "left,center,right",
+        schema = "w:ST_JcTable",
+        doc = "Where the table stands between the margins."
+    )]
+    pub alignment: Option<String>,
+    #[tag(
+        json = "borders",
+        default_ = "null",
+        doc = "The sides given are set, the others stay."
+    )]
+    pub borders: Option<TableBorders>,
+    #[tag(
+        json = "cell_spacing",
+        default_ = "null",
+        doc = "The space between cells, 0 to 1584."
+    )]
+    pub cell_spacing: Option<Points>,
+    #[tag(
+        json = "padding",
+        default_ = "null",
+        doc = "The space inside every cell; the sides given are set."
+    )]
+    pub padding: Option<CellPadding>,
+    #[tag(
+        json = "style",
+        default_ = "null",
+        doc = "The id of a table style of the document."
+    )]
+    pub style: Option<String>,
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "width,layout,alignment,borders,cell_spacing,padding,style",
+        doc = "Properties to remove, so that the table has its style's; the column widths cannot be removed."
+    )]
+    pub clear: Vec<String>,
 }
 
 impl Spec for FormatTable {
@@ -83,7 +137,7 @@ pub(crate) static TABLE_CLEARS: LazyLock<std::collections::BTreeMap<String, Stri
         ])
     });
 
-impl TableFormat {
+impl FormatTable {
     /// sets reports whether the format sets any table property (rather than
     /// only clearing).
     pub(crate) fn sets(&self) -> bool {
@@ -107,13 +161,13 @@ impl FormatTable {
     /// declare.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let (main, _) = env.main()?;
-        let f = &self.format;
+        let f = &*self;
         if let Some(style) = &f.style {
             let (found, has_styles) = env.table_style_exists(style);
             if !has_styles {
                 return Err(reject(
                     "not_found",
-                    "format.style",
+                    "style",
                     format!(
                         "table style {} not found: the document has no styles part",
                         gostd::fmt::q(style)
@@ -123,7 +177,7 @@ impl FormatTable {
             if !found {
                 return Err(reject(
                     "not_found",
-                    "format.style",
+                    "style",
                     format!(
                         "table style {} not found: the document declares no table style with that id",
                         gostd::fmt::q(style)
@@ -157,7 +211,7 @@ impl FormatTable {
             if cols.len() != widths.len() {
                 return Err(reject(
                     "operation_failed",
-                    "format.column_widths",
+                    "column_widths",
                     format!(
                         "column_widths has {} values; the table grid has {} columns",
                         widths.len(),
@@ -195,12 +249,7 @@ impl FormatTable {
             };
             env.reviser().property(&h, grid, &mut || {
                 for (i, (&c, width)) in cols.iter().zip(widths).enumerate() {
-                    w.twips_attr(
-                        c,
-                        "w",
-                        width.0,
-                        &cli::index("format.column_widths", i as i64),
-                    )?;
+                    w.twips_attr(c, "w", width.0, &cli::index("column_widths", i as i64))?;
                 }
                 Ok(())
             })?;
@@ -220,11 +269,11 @@ impl FormatTable {
     }
 }
 
-impl TableFormat {
+impl FormatTable {
     /// apply writes the table format into w:tblPr.
     pub(crate) fn apply(&self, w: &PropWriter) -> std::result::Result<(), gostd::Error> {
         if let Some(width) = &self.width {
-            w.width(w.bag, "tblW", width, "format.width.value")?;
+            w.width(w.bag, "tblW", width, "width")?;
         }
         if let Some(layout) = &self.layout {
             let n = w.ensure(w.bag, "tblLayout")?;
@@ -246,12 +295,8 @@ impl TableFormat {
             w.width(
                 w.bag,
                 "tblCellSpacing",
-                &TableWidth {
-                    unit: "points".into(),
-                    points,
-                    ..Default::default()
-                },
-                "format.cell_spacing",
+                &TableWidth::Points(points),
+                "cell_spacing",
             )?;
         }
         w.clears(&self.clear, &TABLE_CLEARS)
