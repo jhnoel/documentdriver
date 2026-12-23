@@ -354,14 +354,19 @@ pub(crate) fn open_workspace(
 }
 
 /// pagesPartName returns the pages.xml part of the drawing (the target
-/// of the document part's pages relationship), or "" when it has none.
+/// of the document part's pages relationship), or "" when it has none or
+/// its relationships cannot be read (Document::unlisted).
 pub(crate) fn pages_part_name(
     pkg: &Rc<opc::Package>,
     doc_part: &str,
 ) -> std::result::Result<String, gostd::Error> {
-    let rels = pkg
-        .rels(doc_part)
-        .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: document relationships: {e}"))?;
+    let rels = match pkg.rels(doc_part) {
+        Ok(rels) => rels,
+        Err(e) if e.is(&opc::err_limit()) => {
+            return Err(gostd::errorf!(wrap e; "vsdx edit: document relationships: {e}"));
+        }
+        Err(_) => return Ok(String::new()),
+    };
     for rel in rels.all() {
         if rel.external() || !ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_PAGES) {
             continue;

@@ -117,7 +117,7 @@ fn run_in(
             (as_addr, ch, del, stale) = runner.run(ws, &res.aliases, &p.units, tx.ids())?;
             Ok(())
         })
-        .map_err(|err| op_refusal(i, &unwrap_run(err)))?;
+        .map_err(|err| listed(&ws.doc(), op_refusal(i, &unwrap_run(err))))?;
         debug_assert_eq!(ws.index_fault(), None, "after op {i}, {name}");
         if !alias.is_empty() {
             if as_addr.is_empty() {
@@ -356,6 +356,29 @@ pub(crate) fn open_refusal(err: Error) -> Error {
     }
     // opc's words, as read and the other tools give them (rule R7).
     cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err)
+}
+
+/// listed is err, or unreadable_target at its path when it says that an
+/// address names nothing in a list of pages or masters that cannot be read.
+fn listed(d: &vsdx_doc::Document, err: Error) -> Error {
+    let Some(e) = err.with_as(cli::Error::clone) else {
+        return err;
+    };
+    if e.code != cli::CODE_NOT_FOUND {
+        return err;
+    }
+    let masters = e.path.ends_with(".master");
+    let Some(why) = d.unlisted(masters) else {
+        return err;
+    };
+    cli::err!(
+        cli::CODE_UNREADABLE_TARGET,
+        e.path,
+        "the {} cannot be read",
+        if masters { "master list" } else { "page list" }
+    )
+    .with_detail(why)
+    .into()
 }
 
 /// contract_error gives an error no operation reports its contract code: a

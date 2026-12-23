@@ -30,6 +30,9 @@ pub struct Document {
     pub part: RefCell<String>,
     pub pages: RefCell<Vec<PageEntry>>,
     pub masters: RefCell<Vec<MasterEntry>>,
+    /// why the page list and the master list cannot be read (unlisted)
+    pub(crate) no_pages: RefCell<Option<String>>,
+    pub(crate) no_masters: RefCell<Option<String>>,
     pub styles: RefCell<std::collections::BTreeMap<u32, Rc<StyleSheet>>>,
     /// FaceNames are the NameU of document.xml's FaceName elements in
     /// stored order. A Font cell stores the face name itself ("Calibri",
@@ -132,11 +135,16 @@ impl Document {
                 self.macro_.set(true);
             }
             _ => {
-                let doc_rels = pkg.rels(&part)?;
-                let pages = rel_by_type(&doc_rels, ooxml_ctypes::REL_PAGES).is_some();
+                // Relationships that cannot be read name neither: list_root
+                // notes them, and the document is no stencil for it.
+                let related = |want| match pkg.rels(&part) {
+                    Ok(rels) => Ok(rel_by_type(&rels, want).is_some()),
+                    Err(err) if err.is(&opc::err_limit()) => Err(err),
+                    Err(_) => Ok(want == ooxml_ctypes::REL_PAGES),
+                };
+                let pages = related(ooxml_ctypes::REL_PAGES)?;
                 self.kind.set(if pages { TEMPLATE } else { STENCIL });
-                self.macro_
-                    .set(rel_by_type(&doc_rels, ooxml_ctypes::REL_VBA_PROJECT).is_some());
+                self.macro_.set(related(ooxml_ctypes::REL_VBA_PROJECT)?);
             }
         }
         Ok(root)
@@ -241,8 +249,8 @@ impl Document {
     /// listRoot loads a list part of the document (pages.xml, masters.xml)
     /// related by want and checks its root local name, returning the root,
     /// the list part's own relationships and the part name. It is None
-    /// with a note when the list part is absent, missing or malformed;
-    /// the document's own relationships failing to read is an error.
+    /// with a note when the list part is absent, missing or malformed, or
+    /// the document's own relationships are (one note for both lists).
     #[allow(clippy::type_complexity)]
     pub(crate) fn list_root(
         &self,
@@ -251,9 +259,31 @@ impl Document {
     ) -> std::result::Result<Option<(Node, Option<Rc<opc::Rels>>, String)>, gostd::Error> {
         let pkg = self.package()?;
         let doc_part = self.part.borrow().clone();
-        let doc_rels = pkg
-            .rels(&doc_part)
-            .map_err(|err| errorf!(wrap err; "vsdx: document relationships: {err}"))?;
+        let unlisted = |why: &str| {
+            let list = if want == ooxml_ctypes::REL_PAGES {
+                &self.no_pages
+            } else {
+                &self.no_masters
+            };
+            list.replace(Some(why.to_string()));
+        };
+        let doc_rels = match pkg.rels(&doc_part) {
+            Ok(rels) => rels,
+            Err(err) if err.is(&opc::err_limit()) => {
+                return Err(errorf!(wrap err; "vsdx: document relationships: {err}"));
+            }
+            Err(err) => {
+                let why = cli::explain(&err);
+                unlisted(&why);
+                if want == ooxml_ctypes::REL_PAGES {
+                    self.note(
+                        &opc::rels_name(&doc_part),
+                        format!("unreadable: {why}: no pages or masters can be found"),
+                    );
+                }
+                return Ok(None);
+            }
+        };
         let Some(rel) = rel_by_type(&doc_rels, want) else {
             // A drawing's pages are found through the document part's
             // relationships: when that part is missing, say so once, so
@@ -278,7 +308,9 @@ impl Document {
         let doc = match part_tree(pkg, &part) {
             Ok(doc) => doc,
             Err(err) => {
-                self.note(&part, format!("unreadable: {}", cli::explain(&err)));
+                let why = cli::explain(&err);
+                unlisted(&why);
+                self.note(&part, format!("unreadable: {why}"));
                 return Ok(None);
             }
         };
@@ -294,6 +326,18 @@ impl Document {
             }
         };
         Ok(Some((root, rels, part)))
+    }
+
+    /// unlisted says why the list of pages, or of masters, cannot be read,
+    /// None when it can: an address in it cannot then be said to name
+    /// nothing.
+    pub fn unlisted(&self, masters: bool) -> Option<String> {
+        let list = if masters {
+            &self.no_masters
+        } else {
+            &self.no_pages
+        };
+        list.borrow().clone()
     }
 
     /// Page returns the page entry with stored ID id, and false when there is

@@ -111,12 +111,24 @@ pub fn xml(input: &[u8], address: &str) -> Result<Vec<u8>> {
     }
     let (_, d, r) = open_doc(input)?;
     let o = vsdx_model::Options::default();
+    let no_container = || match d.unlisted(a.in_master) {
+        Some(_) => absent(
+            &d,
+            if a.in_master {
+                vsdx_vsd::KIND_MASTER
+            } else {
+                vsdx_vsd::KIND_PAGE
+            },
+            cli::Error::default(),
+        ),
+        None => no_object(address),
+    };
     let page = if a.in_master {
-        let m = d.master(a.container).ok_or_else(|| no_object(address))?;
+        let m = d.master(a.container).ok_or_else(no_container)?;
         vsdx_model::build_master(Some(&d), &r, Some(&m), &o)
             .map_err(|err| unreadable("", "the master cannot be read", &err))?
     } else {
-        let e = page_entry(&d, a.container, a.page_dup).ok_or_else(|| no_object(address))?;
+        let e = page_entry(&d, a.container, a.page_dup).ok_or_else(no_container)?;
         vsdx_model::build_page(Some(&d), &r, Some(&e), &o)
             .map_err(|err| unreadable("", "the page cannot be read", &err))?
     };
@@ -206,14 +218,13 @@ pub(crate) fn find_page<'a>(d: &'a Document, page: &str) -> Result<Ref<'a, DocPa
     {
         return Ok(e);
     }
-    Err(cli::err!(
+    let err = cli::err!(
         cli::CODE_NOT_FOUND,
         "--page",
         "no page {} in the drawing's page list",
         q(page)
-    )
-    .with_hint(exist_in(d, vsdx_vsd::KIND_PAGE))
-    .into())
+    );
+    Err(absent(d, vsdx_vsd::KIND_PAGE, err))
 }
 
 /// pageEntry returns the dup-th page of d with stored ID id (1 for the
