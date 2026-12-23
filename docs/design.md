@@ -1711,6 +1711,13 @@ PowerPoint; each says what it rests on.
   matches and touches nothing. Every branch must hold the same number of
   matches, but a picture fallback, which holds no text to match, is left
   alone and reported (`stale-picture`), as `text.set` does.
+- `at: "document"` takes the texts `pptx find` searches as one text, in
+  find's order: slide by slide, the shapes and table cells in paint order,
+  then the speaker notes. `occurrence`, `all` and the refusal of several
+  matches count through all of them, before anything is written. A text
+  find leaves out because it cannot be read is left as it is; a chosen
+  match that cannot be replaced in place refuses the plan, at `select`,
+  naming where it is.
 
 ### Wiring
 

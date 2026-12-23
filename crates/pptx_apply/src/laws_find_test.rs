@@ -127,7 +127,51 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
             c.add(format!("find {kind}"), 1);
         }
     }
+    let (few, noted) = (texts.iter().take(budget), noted.iter().take(budget));
+    for m in few.chain(noted) {
+        // A text of nothing but line ends has no word to look for.
+        if let Some(q) = probes(&m.text).first().filter(|q| !q.contains('\n')) {
+            whole_deck(path, &dst, q, &mut c);
+        }
+    }
     c
+}
+
+/// whole_deck is the law of text.replace at "document": every text find
+/// gives for the query shows the new text and no other text changed, or,
+/// where one of them cannot be replaced, the plan is refused.
+fn whole_deck(path: &str, dst: &str, q: &str, c: &mut Counts) {
+    let fields = [
+        ("select", q.into()),
+        ("with", FOUND_WITH.into()),
+        ("all", raw("true")),
+    ];
+    let hits = find_deck(path, q, false, 0).matches;
+    let stuck = |m: &Match| !["", SPEAKER_NOTES].contains(&&*m.not_replaceable);
+    match apply_plan(path, dst, &[op("text.replace", "document", &fields)]) {
+        Ok(()) => {
+            assert!(!hits.iter().any(stuck), "{path}: {q:?} is replaced");
+            let texts = |path| find_deck(path, "", false, 0).matches.into_iter();
+            let shown = |m: Match| (m.at, m.text);
+            let want: Vec<_> = texts(path)
+                .map(|m| (m.at, m.text.replace(q, FOUND_WITH)))
+                .collect();
+            let got: Vec<_> = texts(dst).map(shown).collect();
+            assert_eq!(got, want, "{path}: {q:?} over the document");
+            c.add("find replaced over the document", 1);
+        }
+        Err(e) => {
+            // A field in speaker notes is not marked: find says only that
+            // they are notes.
+            let noted = |m: &Match| m.not_replaceable == SPEAKER_NOTES;
+            let known = hits.iter().any(|m| stuck(m) || noted(m));
+            assert!(
+                known && e.is(&text_ops::err_crossing()),
+                "{path}: {q:?}: {e}"
+            );
+            c.add("find refused over the document", 1);
+        }
+    }
 }
 
 /// find_slide holds a text of every kind find marks.
@@ -228,9 +272,132 @@ fn find_laws() {
     }
     c.want(&[
         "find replaced",
+        "find replaced over the document",
         "find speaker_notes",
         "find field",
         "find line_break",
         "find paragraph_break",
     ]);
+}
+
+/// replaced applies one text.replace at "document" and returns what the
+/// result says changed.
+fn replaced(path: &str, dst: &str, fields: &str) -> gostd::Result<Vec<String>> {
+    let plan = format!(r#"{{"ops":[{{"op":"text.replace","at":"document",{fields}}}]}}"#);
+    let opt = crate::Options {
+        out: dst.into(),
+        changed_ids: true,
+        ..Default::default()
+    };
+    let done = crate::run(path, plan.as_bytes(), &opt)?;
+    let text = |m: &gostd::json::RawMessage| String::from_utf8_lossy(&m.0).replace('"', "");
+    Ok(done.result.changed.iter().map(text).collect())
+}
+
+/// Matches are counted through the deck in find's order, for occurrence, all
+/// and the refusal of several; changed names each text's unit once.
+#[test]
+fn document_replace_counts() {
+    let dir = TempDir::new();
+    let dst = dir.file("out.pptx");
+    let cells = row(&[cell("", "red red"), cell("", "blue red")]);
+    let path = deck_of(&slide(&[
+        shape(2, "red"),
+        table_frame(5, &(grid(2) + &cells)),
+        shape(3, "blue"),
+    ]));
+    let texts = || -> Vec<String> {
+        let res = find_deck(&dst, "", false, 0);
+        res.matches.into_iter().map(|m| m.text).collect()
+    };
+    let red = r#""select":"red","with":"x""#;
+    let all = replaced(&path, &dst, &format!(r#"{red},"all":true"#)).unwrap();
+    assert_eq!(all, ["slide1/s2", "slide1/s5"]);
+    assert_eq!(texts(), ["x", "x x", "blue x", "blue"]);
+    for (n, changed, want) in [
+        (1, "slide1/s2", ["x", "red red", "blue red", "blue"]),
+        (3, "slide1/s5", ["red", "red x", "blue red", "blue"]),
+        (4, "slide1/s5", ["red", "red red", "blue x", "blue"]),
+    ] {
+        let got = replaced(&path, &dst, &format!(r#"{red},"occurrence":{n}"#)).unwrap();
+        assert_eq!(
+            (got, texts()),
+            (vec![changed.to_string()], want.map(String::from).to_vec())
+        );
+    }
+    for (fields, code, at) in [
+        (red, "ambiguous", "ops[0].select"),
+        (
+            r#""select":"red","with":"x","occurrence":5"#,
+            "not_found",
+            "ops[0].occurrence",
+        ),
+        (
+            r#""select":"green","with":"x","all":true"#,
+            "not_found",
+            "ops[0].select",
+        ),
+    ] {
+        let err = replaced(&path, &dst, fields).unwrap_err();
+        let found = err.with_as(|e: &cli::Error| (e.code.to_string(), e.path.clone()));
+        assert_eq!(found, Some((code.into(), at.into())), "{fields}: {err}");
+    }
+}
+
+/// One match that cannot be replaced refuses the whole plan, at select.
+#[test]
+fn document_replace_refused() {
+    let dir = TempDir::new();
+    let (dst, path) = (dir.file("out.pptx"), deck_of(&find_slide()));
+    let err = replaced(&path, &dst, r#""select":"42","with":"x""#).unwrap_err();
+    assert!(err.is(&text_ops::err_crossing()), "{err}");
+    assert!(
+        err.to_string().contains("ops[0].select: slide1/s2: "),
+        "{err}"
+    );
+    assert!(!std::path::Path::new(&dst).exists());
+}
+
+/// Speaker notes are searched too, and their slide is what changed.
+#[test]
+fn document_replace_notes() {
+    let dir = TempDir::new();
+    let (dst, path) = (dir.file("out.pptx"), notes());
+    let noted = find_deck(&path, "", false, 0).matches;
+    let m = noted
+        .iter()
+        .find(|m| m.not_replaceable == SPEAKER_NOTES)
+        .unwrap();
+    let fields = format!(
+        r#""select":{},"with":"new notes""#,
+        gostd::json::to_string(&probes(&m.text)[0]).unwrap()
+    );
+    let changed = replaced(&path, &dst, &fields).unwrap();
+    assert_eq!(changed, [&*m.at]);
+    let after = find_deck(&dst, "new notes", false, 0).matches;
+    assert_eq!(after.iter().map(|m| &*m.at).collect::<Vec<_>>(), [&*m.at]);
+}
+
+/// A deck a plan adds a slide to is searched with that slide.
+#[test]
+fn document_replace_made_slide() {
+    let dir = TempDir::new();
+    let (dst, path) = (dir.file("out.pptx"), deck_of(&slide(&[shape(2, "red")])));
+    let all = [
+        ("select", "red".into()),
+        ("with", "x".into()),
+        ("all", raw("true")),
+    ];
+    let ops = [
+        op("slide.duplicate", "slide1", &[]),
+        op("text.replace", "document", &all),
+    ];
+    let plan = format!(r#"{{"ops":[{}]}}"#, ops.join(","));
+    let opt = crate::Options {
+        out: dst.clone(),
+        ..Default::default()
+    };
+    crate::run(&path, plan.as_bytes(), &opt).unwrap();
+    assert_eq!(find_deck(&dst, "x", false, 0).matches.len(), 2);
+    assert_eq!(find_deck(&dst, "red", false, 0).matches.len(), 0);
 }

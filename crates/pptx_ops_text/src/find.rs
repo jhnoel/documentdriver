@@ -50,6 +50,17 @@ pub fn find(
     Some((shown(), refused))
 }
 
+/// count returns how often text.replace finds select in the text body.
+pub fn count(body: Node, select: &str) -> i64 {
+    if select.is_empty() {
+        return 0;
+    }
+    let eqs = placeholders(body);
+    let paras = body.elements_seq().filter(|&c| is(c, DML, "p"));
+    let its: Vec<Vec<Item>> = paras.map(|p| items(p, None, &eqs)).collect();
+    searched(&its, None).0.matches(select).count() as i64
+}
+
 /// refusedIn names what locate refuses in the byte range [a, z) of the
 /// searched text, "" for nothing.
 fn refused_in(segs: &[Seg], its: &[Vec<Item>], a: i64, z: i64) -> &'static str {

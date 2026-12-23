@@ -58,6 +58,9 @@ pub struct Tx {
     /// notedSlides are the addresses of the slides slide.set_speaker_notes
     /// wrote, in order.
     pub(crate) noted_slides: RefCell<Vec<String>>,
+    /// replaced_slides are the addresses of the slides on which a
+    /// text.replace over the document changed a text, in order.
+    pub(crate) replaced_slides: RefCell<Vec<String>>,
     /// deletedHeld are the addresses of the equations and fields text.set's
     /// delete lists removed (slide3/s17/equation:2), in order.
     pub(crate) deleted_held: RefCell<Vec<String>>,
@@ -131,6 +134,7 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> Result<Rc<Tx>> {
         properties_set: Cell::default(),
         slide_aliases: RefCell::default(),
         noted_slides: RefCell::default(),
+        replaced_slides: RefCell::default(),
         deleted_held: RefCell::default(),
         held_origin: RefCell::default(),
         stale_pictures: RefCell::default(),

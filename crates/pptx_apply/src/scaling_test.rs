@@ -477,6 +477,27 @@ fn new_links() {
     new_text("new_links", "links", link);
 }
 
+/// A text replaced through the whole deck: on many slides with notes, and in
+/// the many cells of one table.
+#[test]
+fn replace_document() {
+    let whole = |find: &str| {
+        format!(
+            r#"{{"op":"text.replace","at":"document","select":"{find}","with":"zz","all":true}}"#
+        )
+    };
+    check(
+        "replace_document",
+        "apply text.replace document notes",
+        &|n| applying(noted_slides(n), whole("e")),
+    );
+    check_both(
+        "replace_document",
+        "apply text.replace document table",
+        &|n| applying(decks::deck(&decks::table_slide(n, 3)), whole("r")),
+    );
+}
+
 /// The n matches in one run replaced.
 #[test]
 fn replace_all() {

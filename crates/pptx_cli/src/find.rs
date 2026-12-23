@@ -35,6 +35,7 @@ pub(crate) fn find_command() -> cli::Command {
 query, as {{"at", "text"}}. text.replace at that address takes the query, spelled
 as text shows it, as select. After "Q3 plan" is found at slide3/s17:
   {{"ops": [{{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}}]}}
+text.replace at "document" takes every match at once, with "all": true.
 {}A cut search has truncated.after, the last match returned.
 
 Matches are in the order of the slides, on each in paint order, then its

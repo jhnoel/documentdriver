@@ -51,14 +51,16 @@ export class Document extends Base {
    * query, as {"at", "text"}. text.replace at that address takes the query,
    * spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
    *   {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-   * A match with not_replaceable is one text.replace refuses, and why:
+   * text.replace at "document" takes every match at once, with "all": true. A
+   * match with not_replaceable is one text.replace refuses, and why:
    *   field              it touches a field
    *   equation           it touches an equation
    *   line_break         it touches a line break
    *   paragraph_break    it goes from one paragraph into the next
    *   alternate_content  it touches content stored in several forms
    *                      (mc:AlternateContent)
-   *   speaker_notes      in a slide's notes; slide.set_speaker_notes writes them
+   *   speaker_notes      in a slide's notes; slide.set_speaker_notes writes them,
+   *                      and text.replace at "document"
    * A cut search has truncated.after, the last match returned.
    *
    * Matches are in the order of the slides, on each in paint order, then its
@@ -1094,7 +1096,7 @@ export interface TextSet {
  *   {"op": "text.replace", "at": "slide3/s17", "select": "2024", "with": "2025", "all": true}
  *
  * fields:
- *   at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
+ *   at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or "document", every text find searches: the shapes, table cells and speaker notes of every slide.
  *   select             string, required. Exact text, not empty.
  *   with               string, required. Plain text; "" deletes, \n is a line break.
  *   all                boolean, optional. Replace every match. Not with occurrence.
@@ -1102,10 +1104,11 @@ export interface TextSet {
  *
  * rules:
  *   with holds no control character other than tab, line feed and carriage return; a line break takes the formatting around it
+ *   at "document", matches are counted through the whole deck in find's order, for occurrence and for all; what find cannot read is left as it is
  */
 export interface TextReplace {
   op: "text.replace";
-  /** The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1. */
+  /** The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or "document", every text find searches: the shapes, table cells and speaker notes of every slide. */
   at: string;
   /** Exact text, not empty. */
   select: string;

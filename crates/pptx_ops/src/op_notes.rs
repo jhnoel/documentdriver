@@ -97,6 +97,7 @@ pub fn op_notes(op: &str) -> Notes {
         "text.replace" => (
             &[
                 "with holds no control character other than tab, line feed and carriage return; a line break takes the formatting around it",
+                "at \"document\", matches are counted through the whole deck in find's order, for occurrence and for all; what find cannot read is left as it is",
             ],
             &[
                 "not_found (select): no match; not_found (occurrence): one past the last match; not_found (at): a cell the table lacks",

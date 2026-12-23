@@ -1,0 +1,15 @@
+{"format":"pptx",
+ "base": "sha256:e87d4958a3d979b1889e99cb897c1fd05eacd6ebe8bfc936115e6c77e04376c2",
+ "units": "pt",
+ "new_base": "sha256:59e7df1c14b1af7bb4d5ddfc64c556f6cb3d3c1d945dfc329d20f2a24077050b",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s2","kind":"shape","name":"Shape 2","geom":"rect","box":[36,36,180,36],"html":"<p>Straße PagE <opaque data-ref=\"slide1/s2/field:1\" data-kind=\"field\" data-text=\"42\"></opaque></p><p>next<br/>line</p>","text":"Straße PagE 42\nnext\nline"}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":30}
+}

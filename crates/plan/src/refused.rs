@@ -78,7 +78,7 @@ pub const NOT_REPLACEABLE: &[Refused] = &[
     row(
         SPEAKER_NOTES,
         &["pptx"],
-        "in a slide's notes; slide.set_speaker_notes writes them",
+        "in a slide's notes; slide.set_speaker_notes writes them, and text.replace at \"document\"",
     ),
     row(
         CONTAINER,

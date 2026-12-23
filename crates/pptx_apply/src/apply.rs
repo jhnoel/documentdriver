@@ -387,16 +387,21 @@ pub(crate) fn result(
             hz_post.extend(changed_hazards(&post, &o));
         }
     }
-    for slide in p.slides() {
-        let key = slide_key(&slide);
+    let mut addressed = p.slides();
+    addressed.extend(tx.replaced_slides());
+    let mut once = BTreeSet::new();
+    addressed.retain(|s| once.insert(slide_key(s)));
+    for slide in &addressed {
+        let slide = slide.as_str();
+        let key = slide_key(slide);
         // New slides are above. Changes an
         // earlier operation made on a slide a later one deleted leave
         // changed, deleted and hazards: the slide's address is in deleted.
         if made.contains(&key) || gone.contains(&key) {
             continue;
         }
-        let pre = in_.read_slide(&slide)?;
-        let post = out.read_slide(&slide)?;
+        let pre = in_.read_slide(slide)?;
+        let post = out.read_slide(slide)?;
         let pre_objects = get(&pre.objects);
         let after = object_ids(&post);
         let (was, is) = changes(
@@ -437,7 +442,7 @@ pub(crate) fn result(
     });
     let mut kept = created.clone();
     kept.extend(
-        p.slides()
+        addressed
             .iter()
             .map(|s| slide_name(s))
             .filter(|s| !made.contains(&lower(s)) && !gone.contains(&lower(s))),
