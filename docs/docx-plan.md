@@ -401,7 +401,7 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
-| `count` | Whole | yes |  |  |
+| `count` | Whole | no (default `1`) |  |  |
 | `cells` | list of string | no |  |  |
 | `as` | string | no |  |  |
 
@@ -421,7 +421,7 @@ Change mode: Exact.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
-| `count` | Whole | yes |  |  |
+| `count` | Whole | no (default `1`) |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -457,7 +457,7 @@ Change mode: DirectOnly.
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
-| `count` | Whole | yes |  |  |
+| `count` | Whole | no (default `1`) |  |  |
 | `cells` | list of string | no |  |  |
 | `as` | string | no |  |  |
 
@@ -477,7 +477,7 @@ Change mode: DirectOnly.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
-| `count` | Whole | yes |  |  |
+| `count` | Whole | no (default `1`) |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |

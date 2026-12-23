@@ -702,8 +702,8 @@ them per operation.
   last match is `not_found`. `level` and `restart_after` are 0 to 8, the
   nine levels a list has (`restart_after` names a level above its own).
   `start` is 0 to 2147483647, the tool's limit (Word's is unconfirmed).
-  `count` of rows or columns, and `rows` and `columns` of `table.insert`,
-  are 1 to 100, the tool's limit. `columns` of `section.set_layout` is 1
+  `count` of rows or columns (default 1), and `rows` and `columns` of
+  `table.insert`, are 1 to 100, the tool's limit. `columns` of `section.set_layout` is 1
   to 45; `num_id` and `page_number_start` are 1 to 2147483647.
 - **Values that are not OOXML tokens**, matched exactly as spelled, as
   every enumerated value is: paragraph `alignment` `left`, `center`,

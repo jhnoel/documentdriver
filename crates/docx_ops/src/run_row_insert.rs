@@ -11,7 +11,7 @@ pub struct InsertRows {
     pub at: String,
     #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "count", doc = "1 to 100.")]
+    #[tag(json = "count", default_ = "1", doc = "1 to 100.")]
     pub count: Whole,
     #[tag(
         json = "cells",
@@ -38,7 +38,12 @@ impl Spec for InsertRows {
 pub(crate) fn op_row_insert() -> OpDef {
     OpDef {
         name: "row.insert".into(),
-        new: Some(Rc::new(|| Box::new(InsertRows::default()))),
+        new: Some(Rc::new(|| {
+            Box::new(InsertRows {
+                count: Whole(1),
+                ..Default::default()
+            })
+        })),
         rules: insert_rows_rules(),
         ..Default::default()
     }
