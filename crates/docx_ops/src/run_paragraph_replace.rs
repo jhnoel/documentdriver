@@ -1263,6 +1263,10 @@ pub(crate) fn replace_paragraph_properties(
         let nodes = h.workspace().parse(ppr, css.as_bytes(), &ns)?;
         let chars = styles.inherited_indent_chars(&style, has);
         for n in nodes {
+            if is_w(n, "pageBreakBefore") {
+                set_page_break(h, ppr, Some(page_break(n)))?;
+                continue;
+            }
             if let Some(old) = child_w(ppr, n.local()) {
                 merge_attrs(h, old, n, &chars)?;
                 continue;

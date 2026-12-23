@@ -209,6 +209,7 @@ pub static PARAGRAPH_PROPERTIES: &[Property] = &[
     property(&["margin-left", "margin-right"], "in pt or px"),
     property(&["text-indent"], "in pt or px; below 0 the first line hangs"),
     property(&["line-height"], "a number of lines, or in pt; 0 or more"),
+    property(&["break-before"], "page (it starts a new page) or auto (not, whatever its style says); page-break-before with always or auto is the same"),
 ];
 
 /// known_element is the table's row of element name.

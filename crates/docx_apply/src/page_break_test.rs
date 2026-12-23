@@ -73,3 +73,42 @@ fn mode_laws() {
         .check(&src);
     }
 }
+
+/// The html of a paragraph states it as break-before, or by the older name;
+/// what the paragraph has stays as it is stored.
+#[test]
+fn in_html() {
+    let (dir, src) = write_docx(BODY);
+    let out = dir.file("out.docx");
+    let (on, off) = (
+        "<w:pPr><w:pageBreakBefore/></w:pPr>",
+        r#"<w:pPr><w:pageBreakBefore w:val="0"/></w:pPr>"#,
+    );
+    for (id, css, want) in [
+        ("0000000A", "break-before:page", on),
+        ("0000000A", "break-before:auto", off),
+        ("0000000A", "page-break-before:always", on),
+        ("0000000A", "page-break-before:auto", off),
+        (
+            "0000000B",
+            "break-before:page",
+            r#"<w:pPr><w:pageBreakBefore w:val="true"/></w:pPr>"#,
+        ),
+        ("0000000B", "break-before:auto", off),
+        ("0000000C", "break-before:page", on),
+    ] {
+        let op = format!(
+            r#"[{{"op":"paragraph.replace","at":"{id}","html":"<p style=\"{css}\">x</p>"}}]"#
+        );
+        run_plan(&src, &out, DIRECT, &op).unwrap();
+        let xml = main_xml(&out);
+        let start = format!(r#"<w:p w14:paraId="{id}">{want}"#);
+        assert!(xml.contains(&start), "{id} {css}: {xml}");
+    }
+    let insert = r#"[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<p style=\"break-before:page\">x</p>"}]"#;
+    run_plan(&src, &out, DIRECT, insert).unwrap();
+    assert_eq!(main_xml(&out).matches("<w:pageBreakBefore/>").count(), 1);
+    let bad = r#"[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<p style=\"break-before:column\">x</p>"}]"#;
+    let err = run_plan(&src, &out, DIRECT, bad).unwrap_err().to_string();
+    assert!(err.contains("break-before must be page or auto"), "{err}");
+}

@@ -187,8 +187,7 @@ pub(crate) fn read_p_pr(p: impl Into<Option<Node>>) -> PprState {
         space_after: attr_twips(sp, "after"),
         line: attr_twips(sp, "line"),
         line_rule: attr_str(sp, "lineRule"),
-        page_break_before: docx_model::child_w(ppr, "pageBreakBefore")
-            .map(|n| !matches!(&*docx_model::attr_or(n, "val"), "0" | "false" | "off")),
+        page_break_before: docx_model::child_w(ppr, "pageBreakBefore").map(page_break),
     }
 }
 
@@ -603,18 +602,35 @@ pub(crate) fn apply_p_pr(
         )?;
     }
     if cur.page_break_before != want.page_break_before {
-        let stored = docx_model::child_w(ppr, "pageBreakBefore");
-        match (want.page_break_before, stored) {
-            (None, Some(c)) => h.remove_node(c)?,
-            (None, None) => {}
-            (Some(true), Some(c)) => remove_w(h, c, "val")?,
-            (Some(true), None) => {
-                h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
-            }
-            (Some(false), _) => {
-                let c = h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
-                h.set_node_attr(c, &qname(ppr, "val"), "0")?;
-            }
+        set_page_break(h, ppr, want.page_break_before)?;
+    }
+    Ok(())
+}
+
+/// page_break reports whether w:pageBreakBefore element n is on.
+pub(crate) fn page_break(n: Node) -> bool {
+    !matches!(&*docx_model::attr_or(n, "val"), "0" | "false" | "off")
+}
+
+/// set_page_break gives paragraph properties ppr the page break on, or none
+/// of their own; one that says the same stays as it is stored.
+pub(crate) fn set_page_break(
+    h: &ooxml_edit::Handle,
+    ppr: Node,
+    on: Option<bool>,
+) -> std::result::Result<(), gostd::Error> {
+    let stored = docx_model::child_w(ppr, "pageBreakBefore");
+    match (on, stored) {
+        (None, None) => {}
+        (Some(on), Some(c)) if page_break(c) == on => {}
+        (None, Some(c)) => h.remove_node(c)?,
+        (Some(true), Some(c)) => remove_w(h, c, "val")?,
+        (Some(true), None) => {
+            h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
+        }
+        (Some(false), _) => {
+            let c = h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
+            h.set_node_attr(c, &qname(ppr, "val"), "0")?;
         }
     }
     Ok(())
