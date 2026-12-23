@@ -723,7 +723,9 @@ bookmarks, styles (resolved CSS) or assets instead. A drawing's text
 boxes follow their section in `<aside data-box>`; notes in `<aside
 data-notes>`. A length or other value that cannot be shown faithfully
 is left out with a note. `find` matches have `index` (body paragraphs)
-or `story`.
+or `story`. Paragraphs a tracked change would join are listed one by
+one; text only in a tracked deletion is not found; a match in a
+paragraph without an address is left out with a note at its part.
 
 ### 8.5 Operations
 
