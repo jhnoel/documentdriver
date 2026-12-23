@@ -35,8 +35,48 @@ pub(crate) fn refuse(path: &str, msg: impl Into<String>) -> gostd::Error {
     })
 }
 
+/// Errors are several refusals of the input, in document order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Errors(pub Vec<Error>);
+
+impl gostd::ErrorValue for Errors {
+    fn message(&self) -> String {
+        let parts: Vec<_> = self.0.iter().map(|e| e.msg.as_str()).collect();
+        parts.join("; ")
+    }
+}
+
+/// withRefusals is refusal err of input together with every other style
+/// property and table attribute create refuses in it, so that one answer
+/// names them all; err itself when it is not a refusal or the only one.
+fn with_refusals(input: &str, err: gostd::Error) -> gostd::Error {
+    let refused = err.with_as(Error::clone);
+    let Some(first) = refused.filter(|e| e.code == "invalid_operation") else {
+        return err;
+    };
+    let mut all: Vec<Error> = Vec::new();
+    for r in docx_html::style_refusals(input, &docx_build::check_table_css) {
+        let refused = if r.find::<AttributeError>().is_some() {
+            content_refusal(r)
+        } else {
+            html_refusal(&r)
+        };
+        all.extend(refused.with_as(Error::clone));
+    }
+    // The first refusal names the note it is in, if any, first.
+    if !all.iter().any(|e| first.msg.ends_with(&e.msg)) {
+        all.push(first);
+    }
+    if all.len() == 1 {
+        return err;
+    }
+    gostd::Error::of(Errors(all))
+}
+
 /// Build returns the package bytes of a new document whose body is the
 /// document HTML input. The same input gives the same bytes.
+/// Every style property and table attribute it refuses is reported at once
+/// (Errors).
 pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
     build_at(input, None)
 }
@@ -45,6 +85,14 @@ pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
 /// (the lowered paragraphs; the filled package; the gate's check), for the
 /// memory budget (laws.WithinMemory).
 pub fn build_at(
+    input: &str,
+    mark: Option<&mut dyn FnMut(&str)>,
+) -> std::result::Result<Vec<u8>, gostd::Error> {
+    build_first(input, mark).map_err(|err| with_refusals(input, err))
+}
+
+/// build_first is BuildAt stopping at the first refusal.
+fn build_first(
     input: &str,
     mark: Option<&mut dyn FnMut(&str)>,
 ) -> std::result::Result<Vec<u8>, gostd::Error> {

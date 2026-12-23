@@ -82,6 +82,10 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     };
     let html = html.map_err(|err| cli::err!(cli::CODE_IO, "", "read the HTML: {err}"))?;
     let doc = docx_create::build(html_text(&html)?).map_err(|err| {
+        if let Some(several) = err.with_as(docx_create::Errors::clone) {
+            let entry = |e: docx_create::Error| cli::Error::new(&e.code, &e.path, e.msg);
+            return cli::Errors(several.0.into_iter().map(entry).collect()).into();
+        }
         match err.with_as(docx_create::Error::clone) {
             Some(refused) => cli::Error {
                 cause: Some(err),

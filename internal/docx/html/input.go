@@ -203,16 +203,14 @@ func checkAttrs(n *htmlx.Node, document bool) error {
 	if oneOf(name, "table", "tr", "td", "th", "tbody", "thead", "tfoot") {
 		for _, a := range n.Attrs {
 			if oneOf(a.Name, tableFormattingAttrs...) && (a.Name != "style" || !tableStyle) {
+				if document {
+					return tableAttrErr(name, a.Name)
+				}
 				return errorf("unsupported table formatting attribute %s on <%s>; set table formatting with table.format, row.format or cell.format", a.Name, name)
 			}
 		}
 	}
-	consumesStyle := isParagraphTag(name) || tableStyle ||
-		(oneOf(name, "span", "strong", "b", "em", "i", "u", "s", "strike", "sup", "sub") &&
-			!hasAttr(n, "data-field") && !hasAttr(n, "data-comment-start") &&
-			!hasAttr(n, "data-comment-end") && !hasAttr(n, "data-format-change") &&
-			!hasAttr(n, "pending"))
-	if hasAttr(n, "style") && !consumesStyle {
+	if hasAttr(n, "style") && !isParagraphTag(name) && !tableStyle && !takesRunStyle(n) {
 		return errorf("unsupported HTML style attribute on <%s>; apply formatting to paragraphs or inline spans", name)
 	}
 	if hasAttr(n, IndentCharsAttr) && !isParagraphTag(name) {
@@ -230,6 +228,15 @@ func checkAttrs(n *htmlx.Node, document bool) error {
 		}
 	}
 	return nil
+}
+
+// takesRunStyle reports whether n is a formatting element whose style is
+// text formatting.
+func takesRunStyle(n *htmlx.Node) bool {
+	return oneOf(n.Tag, "span", "strong", "b", "em", "i", "u", "s", "strike", "sup", "sub") &&
+		!hasAttr(n, "data-field") && !hasAttr(n, "data-comment-start") &&
+		!hasAttr(n, "data-comment-end") && !hasAttr(n, "data-format-change") &&
+		!hasAttr(n, "pending")
 }
 
 // knownAttrs are the attributes HTML input may carry: the ones the

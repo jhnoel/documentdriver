@@ -1,9 +1,0 @@
-arg docx
-arg create
-arg doc.html
-arg -o
-arg out.docx
-in b46294ed2e038a5519256f76cfaccc7a4b9fb6ee2a20033a121e2d6c035f3f64 doc.html
-exit 1
-stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-stderr 44d728b0c3f9b3a9a66f5dfe5e373a63929f7fa3154529dada80030db4c96cf8

@@ -2209,8 +2209,8 @@ writes it). It builds paragraphs, headings, inline content (formatted
 runs, links, breaks, tabs), footnotes and endnotes (`<footnote>`,
 `<endnote>`, §7) in body paragraphs and table cells, equations, page fields, lists (each `<ol>` or
 `<ul>` a numbering definition of its own), tables (spans, nested tables,
-and the style `read` writes on a table, row or cell; any other style is
-refused at `html@style`), images (`<img>` whose `src` is a `data:` URL of
+and the style properties of §7 on a table, row or cell; any other is
+refused at `html@style`, all of them in one answer), images (`<img>` whose `src` is a `data:` URL of
 a PNG, JPEG or GIF), and sections with their headers and footers
 (default, first page, even pages). A footnote or endnote in a header or
 footer, or inside a note of either kind (`html<footnote>`,
@@ -2884,8 +2884,29 @@ operation take those their own rules allow (`create` refuses `<ins>`,
   `text-align`, `margin-top`, `margin-bottom`, `margin-left`,
   `margin-right`, `text-indent` and `line-height`. `style` is taken on
   a paragraph or heading, a `<span>` and the formatting elements `<b>` to
-  `<sub>` above, and in `create` on a table, row or cell with the
-  properties `read` writes there; on any other element it is refused.
+  `<sub>` above, and in `create` on a table, row or cell; on any other
+  element it is refused.
+- Style properties of a table, row or cell, in `create`: those `read`
+  writes, and other CSS that can only mean the same. `read` always shows
+  the first form.
+  - Lengths are in `pt`; `px` (0.75 points) and a bare `0` are taken.
+    Colours are `#RRGGBB`; `#RGB` is taken.
+  - `<table>`, `<td>` and `<th>`: `border-top`, `border-right`,
+    `border-bottom` and `border-left`, each `<width> <style> <colour>`
+    (`0.5pt solid #000000`; styles `none`, `solid`, `double`, `dotted`,
+    `dashed`; colour `currentColor` is automatic), and `padding-top` to
+    `padding-left`, written as `table.format` and `cell.format` write
+    `borders` and `padding`. `border` is all four sides and `padding`
+    one to four lengths, the later property of a style winning; a
+    border's parts may come in any order, its colour may be left out
+    (automatic), and `none` or `0` alone is no border. A width is
+    quarter points, or whole eighths, which is how a document holds it.
+  - `text-align` on `<td>` or `<th>` is that of each paragraph in the
+    cell that gives none; `read` shows it on the paragraphs.
+  - `border-collapse:collapse` is what Word does, and changes nothing.
+  - `create` reports every style property and table attribute it refuses
+    in the HTML together, each once for an element name, with the
+    property, attribute or operation that does it.
 
 docx footnotes and endnotes: `<footnote>…</footnote>` is inline content
 that writes a **new** footnote: its reference where the element stands

@@ -46,6 +46,7 @@ mod shared;
 mod style;
 mod table;
 mod table_css;
+mod table_css_refused;
 mod table_place;
 
 pub use blocks::*;
@@ -70,4 +71,5 @@ pub use shared::*;
 pub use style::*;
 pub use table::*;
 pub use table_css::*;
+pub(crate) use table_css_refused::*;
 pub use table_place::*;

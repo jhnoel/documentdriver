@@ -1,0 +1,9 @@
+arg docx
+arg create
+arg doc.html
+arg -o
+arg out.docx
+in 8c1e670a0075ff3df9302cf6f4ae57d6579b0b759cd79628ee5798c599064bee doc.html
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 956813236422956a89db520cb2ed962c7462dc9e37361944089a9ac5342e2004

@@ -53,6 +53,13 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 		if refused, ok := errors.AsType[*create.Error](err); ok {
 			return &cli.Error{Code: refused.Code, Path: refused.Path, Message: refused.Msg, Cause: err}
 		}
+		if several, ok := errors.AsType[create.Errors](err); ok {
+			var out cli.Errors
+			for _, e := range several {
+				out = append(out, &cli.Error{Code: e.Code, Path: e.Path, Message: e.Msg, Cause: e})
+			}
+			return out
+		}
 		if errors.Is(err, opc.ErrLimit) {
 			return cli.Wrap(cli.CodeInvalidDocument, "", err)
 		}

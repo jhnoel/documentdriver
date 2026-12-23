@@ -54,12 +54,23 @@ func refuse(path, format string, args ...any) error {
 
 // Build returns the package bytes of a new document whose body is the
 // document HTML input. The same input gives the same bytes.
+// Every style property and table attribute it refuses is reported at once
+// (Errors).
 func Build(input string) ([]byte, error) { return BuildAt(input, nil) }
 
 // BuildAt is Build that calls mark (when not nil) where it holds the most
 // (the lowered paragraphs; the filled package; the gate's check), for the
 // memory budget (laws.WithinMemory).
 func BuildAt(input string, mark func(string)) ([]byte, error) {
+	out, err := buildAt(input, mark)
+	if err != nil {
+		return nil, withRefusals(input, err)
+	}
+	return out, nil
+}
+
+// buildAt is BuildAt stopping at the first refusal.
+func buildAt(input string, mark func(string)) ([]byte, error) {
 	if mark == nil {
 		mark = func(string) {}
 	}

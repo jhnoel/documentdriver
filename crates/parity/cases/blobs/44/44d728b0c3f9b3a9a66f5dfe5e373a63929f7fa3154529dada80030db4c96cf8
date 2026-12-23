@@ -1,1 +1,0 @@
-{"format":"docx","errors":[{"code":"invalid_operation","path":"html","message":"unsupported table formatting attribute border on <table>; set table formatting with table.format, row.format or cell.format"}]}

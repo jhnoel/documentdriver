@@ -146,6 +146,38 @@ fn tables() {
 }
 
 #[test]
+fn table_css_forms() {
+    let four = |v: &str| {
+        format!(
+            "border-top:{v};border-left:{v};border-bottom:{v};border-right:{v};padding-top:6pt;padding-left:5.4pt;padding-bottom:6pt;padding-right:5.4pt;"
+        )
+    };
+    round_trip(
+        r#"<table style="border-collapse:collapse;border:1px solid #000;padding:8px 5.4pt"><tr><th style="border-top:none;border:1pt dashed;padding:6pt 5.4pt;text-align:center"><p>a</p><table><tr><td>b</td></tr></table></th></tr></table>"#,
+        &[
+            &format!(
+                r#"id="table:1" style="width:auto;{}""#,
+                four("0.75pt solid #000000")
+            ),
+            &format!(r#"/cell:1" style="{}""#, four("1pt dashed currentColor")),
+            r#"style="text-align:center;">a</p>"#,
+            r#"style="text-align:center;">b</p>"#,
+        ],
+    );
+}
+
+#[test]
+fn every_refused_style_is_reported() {
+    let err = crate::build(
+        r#"<table border="1" style="color:#FF0000"><tr><td style="line-height:2">a</td><td style="line-height:3"><p style="display:flex">b</p></td></tr></table>"#,
+    )
+    .unwrap_err();
+    let all = err.with_as(crate::Errors::clone).unwrap().0;
+    let paths: Vec<_> = all.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths, ["html", "html@style", "html@style", "html"], "{err}");
+}
+
+#[test]
 fn lists() {
     let html = concat!(
         r#"<ol start="3"><li>a<ol type="a"><li>b</li><li><h2>c</h2></li></ol></li><li>d</li></ol>"#,
