@@ -188,7 +188,7 @@ pub struct ApplyResult {
     pub output: Option<Rc<docx_model::Document>>,
     /// Markup is the markup of each paragraph in Changed, from the HTML
     /// projection of Output.
-    pub markup: BTreeMap<String, String>,
+    pub markup: docx_view::Affected,
     /// storiesBefore and storiesAfter are, by section number, what read
     /// shows of each section's headers and footers outside their
     /// addressed paragraphs, before and after the plan (paragraphs'
@@ -322,7 +322,7 @@ pub(crate) struct Folded {
     pub(crate) snapshot: Option<Rc<Vec<u8>>>,
     pub(crate) aliases: BTreeMap<String, String>,
     pub(crate) output: Option<Rc<docx_model::Document>>,
-    pub(crate) markup: BTreeMap<String, String>,
+    pub(crate) markup: docx_view::Affected,
     /// storiesBefore, storiesAfter are Result's.
     pub(crate) stories_before: BTreeMap<i64, Sum>,
     pub(crate) stories_after: BTreeMap<i64, Sum>,

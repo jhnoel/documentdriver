@@ -303,16 +303,15 @@ func (r *Reviser) container(h *edit.Handle, e *tree.Node, local string) (*tree.N
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
-	// Innermost first: a w:rPr is created after its w:pPr.
-	r.shells = append([]shell{{h, c}}, r.shells...)
+	r.shells = append(r.shells, shell{h, c})
 	return c, nil
 }
 
 // dropEmptyShells removes the containers the reviser created that are
 // still in the document with no attributes and nothing but whitespace
-// in them.
+// in them, innermost first: a w:rPr is created after its w:pPr.
 func (r *Reviser) dropEmptyShells() error {
-	for _, s := range r.shells {
+	for _, s := range slices.Backward(r.shells) {
 		if rootOf(s.n) == nil || len(s.n.Attrs()) > 0 || len(s.n.Elements()) > 0 {
 			continue
 		}
