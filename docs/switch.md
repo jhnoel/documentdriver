@@ -55,18 +55,8 @@ None of it is in the program, and none needs what was removed.
 `agentbench`, which need the built program (`make build`, then
 `go test ./eval/...`).
 
-## What went with the Go program
-
-These have no Rust equal yet:
-
-- the laws of docx, xlsx and vsdx on their corpora (the crates have the pptx
-  suite, `make corpus`);
-- the generators of the tables of content types, schemas, presets and
-  drawing order, and of the docx plan reference: the crates' tables and
-  `docs/docx-plan.*` are edited by hand;
-- the checks of the architecture rules, which `AGENTS.md` marks [review];
-- the graders of `eval/tasks`, and the tool that made a full set of parity
-  cases from the Go tests.
+`docs/rust-port.md` lists what can no longer be made or checked without
+the Go program (What only the history can make or check again).
 
 ## Looking at the Go program
 

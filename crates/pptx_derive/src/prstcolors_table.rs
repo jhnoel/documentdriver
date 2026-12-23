@@ -1,3 +1,7 @@
+// From the constDmlColors table in LibreOffice core,
+// oox/source/drawingml/color.cxx (revision
+// 83d264f2f0a6f2944d524c9a55cb2a0764d12255), which lists the ECMA-376
+// ST_PresetColorVal values.
 use std::sync::LazyLock;
 
 /// presetColors maps a:prstClr values to sRGB hex.

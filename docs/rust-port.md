@@ -85,6 +85,31 @@ clone out, or take a short borrow in one statement.
 `encodeJSON` need `encode_plan`; Go types with `MarshalJSON` get a
 hand-written `ToJson`.
 
+## What only the history can make or check again
+
+Commit `db990fbd` is the last that has each of these
+(`git show db990fbd:<path>`); `docs/switch.md` says how to run them. Until
+a crate does the same, what they made is kept by hand, and nothing notices
+when it falls behind.
+
+| What | Made or checked by | Its input, still here |
+|---|---|---|
+| `crates/ooxml_ctypes`: `provenance.json`, `src/table_gen.rs`; `tools/conformance/ctypes.json` | `tools/ctypesgen` | the corpora; `provenance.json` for the other two |
+| `crates/ooxml_schema/src/*_table.rs` but `v_table.rs` | `internal/ooxml/schema/gen_schema.go` | `ZIP_URL` and `ZIP_SHA256` in `src/schema.rs` |
+| `crates/ooxml_schema/src/v_table.rs`, `v_provenance.json` | `tools/vsdorder` | `make vsdx-schema`, the vsdx corpus |
+| `crates/pptx_derive/src/presets_table.rs` | `internal/pptx/derive/gen_presets.go` | the address in its first lines |
+| `crates/xlsx_formula/src/functions_table.rs` | `TestCorpusFunctionTable` in `internal/xlsx/formula` | the xlsx corpus |
+| `docs/docx-plan.schema.json` (`docx help schema`), `docs/docx-plan.md` | `tools/schemagen` | the operation table, `crates/docx_ops` |
+| `tools/conformance/docx/sources`, `tools/conformance/decks`, `testdata/docx`, `testdata/xlsx/experiments` | tests of `tools/conformance`, `internal/testdeck`, `internal/docx/read`, `internal/xlsx` | none: the files are the source now |
+| the laws of docx, xlsx and vsdx on their corpora | `internal/{docx,xlsx,vsdx}/*/*corpus*_test.go` | the corpora |
+| the architecture rules | `internal/archtest` | |
+| the peak memory of `vsdx read` and `find` as processes | `tools/memgate` | |
+| the grades of `eval/tasks` | `eval/cmd/pptxbench`, `eval/grade`, `eval/oracle` | `eval/tasks`, the pptx corpus |
+| paired docx trials | `eval/cmd/docxbench` | |
+
+The coverage report (`eval/coverage`) is not among them: `pptx_coverage`
+writes and checks it.
+
 ## Writing in it
 
 Natural Rust inside bodies (`?`, `match`, iterators). A change of what the

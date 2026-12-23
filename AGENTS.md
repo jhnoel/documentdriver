@@ -310,7 +310,7 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
 - Values written to OOXML are validated against tables generated from the
   pinned ECMA-376 schemas (`ooxml_schema`, one table per
   vocabulary: pml, dml, wml, sml, shared); never hand-write enumerations or
-  child orders. They have no generator now (`docs/switch.md`).
+  child orders. They have no generator now (`docs/rust-port.md`).
 - Output must be deterministic given the same input and plan, except where
   the format requires fresh ids (e.g. `a16:creationId`) or a clock reading;
   those come from one injectable `ids::Source` (`guid()`, `now()`),
@@ -337,7 +337,7 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
   `example` are in the contract's grammar **[review]**.
 - A changed plan field changes `docs/docx-plan.schema.json`, which
   `docx help schema` prints, and `docs/docx-plan.md`. They have no generator
-  (`docs/switch.md`): edit both by hand **[review]**.
+  (`docs/rust-port.md`): edit both by hand **[review]**.
 - docxdriver is not a reference: what an operation accepts, refuses and
   writes follows the contract. A change to what an operation writes passes
   `make conformance` and the laws **[review]**.
