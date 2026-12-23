@@ -769,24 +769,45 @@ impl Parser {
                     } else {
                         ("b", &mut f.b)
                     };
-                    if val != "normal" {
-                        bad!(off, "{prop}:{val}: only normal (use <{tag}> for the other)");
-                    }
-                    if cur == "on" {
+                    let set = if tag == "i" { "italic" } else { "bold" };
+                    let v = match val.as_str() {
+                        "normal" => "off",
+                        v if v == set => "on",
+                        _ => bad!(off, "{prop}:{val}: want {set} or normal"),
+                    };
+                    if v == "off" && cur == "on" {
                         bad!(off, "{prop}:normal inside <{tag}>");
                     }
-                    *cur = "off".to_string();
+                    if v == "on" && cur == "off" {
+                        bad!(off, "{prop}:{set} inside a span that sets it normal");
+                    }
+                    *cur = v.to_string();
                 }
                 "text-decoration" => {
-                    if val != "none" {
-                        bad!(
-                            off,
-                            "text-decoration:{val}: only none (use <u> for underlines)"
-                        );
+                    if val == "none" {
+                        join(off, &mut f.u, "none".to_string(), |_| {
+                            "text-decoration:none inside <u>".to_string()
+                        })?;
+                        continue;
                     }
-                    join(off, &mut f.u, "none".to_string(), |_| {
-                        "text-decoration:none inside <u>".to_string()
-                    })?;
+                    for line in val.split_ascii_whitespace() {
+                        // The <u> and <s> these stand for; one of another
+                        // kind around the span keeps its kind.
+                        let (cur, off_value, v) = match line {
+                            "underline" => (&mut f.u, "none", "sng"),
+                            "line-through" => (&mut f.strike, "noStrike", "sngStrike"),
+                            _ => bad!(
+                                off,
+                                "text-decoration:{val}: want underline, line-through or none"
+                            ),
+                        };
+                        if cur == off_value {
+                            bad!(off, "text-decoration:{line} inside a span that clears it");
+                        }
+                        if cur.is_empty() {
+                            *cur = v.to_string();
+                        }
+                    }
                 }
                 "font-size" => {
                     let (s, err) = font_size(val);
