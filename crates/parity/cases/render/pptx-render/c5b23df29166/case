@@ -2,5 +2,5 @@ arg pptx
 arg render
 arg --help
 exit 0
-stdout c345df0b8ebbcffd4c0ae4a3c7b4c5d4968d3b29c093dd520b71e030586ada55
+stdout e12ffe5caf6476ea6c5f6bd66f9a4bb8b72a1d524d49af2e276110db1693da22
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

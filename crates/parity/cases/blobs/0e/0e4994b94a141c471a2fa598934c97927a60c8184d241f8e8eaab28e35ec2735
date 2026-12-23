@@ -1,0 +1,11 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "slides": [
+  {"id":"slide1","index":1,"part":"/ppt/slides/slide1.xml","title":"","objects":2}
+ ],
+ "layouts": [
+  {"id":"slideLayout1","part":"/ppt/slideLayouts/slideLayout1.xml","name":"Blank","type":"blank","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[]}
+ ],
+ "properties": {},
+ "notes": []
+}

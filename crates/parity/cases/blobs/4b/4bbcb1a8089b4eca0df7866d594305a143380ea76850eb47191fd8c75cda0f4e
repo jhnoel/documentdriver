@@ -1,0 +1,11 @@
+{"format":"pptx",
+ "units": "emu",
+ "dry_run": true,
+ "aliases": {"a":"slide1"},
+ "changed": [
+  {"id":"slide1","index":1,"part":"/ppt/slides/slide1.xml","title":"","objects":3,"speaker_notes":"<p>Note</p>"}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/[Content_Types].xml","/ppt/_rels/presentation.xml.rels","/ppt/notesSlides/_rels/notesSlide1.xml.rels","/ppt/notesSlides/notesSlide1.xml","/ppt/presentation.xml","/ppt/slides/_rels/slide1.xml.rels","/ppt/slides/slide1.xml"]
+}

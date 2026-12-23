@@ -1,0 +1,16 @@
+{"format":"pptx",
+ "base": "sha256:1549d435b3d86f331b0d67167ef439b28486140b1b7838fdf66a6bb632e6a9aa",
+ "units": "pt",
+ "new_base": "sha256:c8b369b13d8a3e866ffe96a9a08bcdc5c6d777f9e244049ee13466b14baae309",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s13","kind":"shape","name":"T13","geom":"rect","box":[40.94,30.71,236.22,31.5],"fill":"none","html":"<p lang=\"en-US\">Area is <opaque data-ref=\"slide1/s13/equation:1\" data-kind=\"equation\"></opaque> now</p>","text":"Area is ￼ now"}
+ ],
+ "deleted": [],
+ "hazards": [
+  {"kind":"stale-picture","id":"slide1/s13","detail":"the picture that programs without equation support show instead of the text still shows the text as it was","new":true}
+ ],
+ "parts": ["/ppt/slides/slide1.xml"]
+}
