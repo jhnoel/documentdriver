@@ -117,13 +117,15 @@ export class Document extends Base {
    * list, or an empty auto_filter, says there is none now); rows and columns that
    * got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
    * sheet, a name and a table as read lists them, with an id, a sheet also with
-   * formulas_adjusted; the workbook's properties, {"id":"document","properties"}.
-   * A sheet that was renamed, and a name that belongs to it, has also was, its old
-   * address; deleted does not list it. Comments, hyperlinks, validations, merges,
-   * conditional formats and filters have no address of their own: one that was
-   * removed is missing from the entry of its cells, and deleted lists only sheets,
-   * names, tables, rows and columns. A range inside another one listed is part of
-   * that entry, and everything is shown as the plan leaves it. What a later
+   * formulas_adjusted; the workbook's properties that changed,
+   * {"id":"document","properties"}. A sheet that was renamed, and a name that
+   * belongs to it, has also was, its old address; deleted does not list it.
+   * Comments, hyperlinks, validations, merges, conditional formats and filters
+   * have no address of their own: one that was removed is missing from the entry
+   * of its cells, and deleted lists only sheets, names, tables, rows and columns
+   * (a deleted sheet stands for what was on it). Both lists are in the workbook's
+   * order, a sheet before what is on it. A range inside another one listed is part
+   * of that entry, and everything is shown as the plan leaves it. What a later
    * operation deleted is left out, and a plan that changes nothing has "changed":
    * []. aliases gives the address of each sheet a plan named with as (sheet.add,
    * sheet.duplicate); $name follows its sheet through renames. A VBA project is
@@ -1124,7 +1126,7 @@ export interface SheetReorder {
 /**
  * sheet.delete
  *
- * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet and its names; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
+ * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet, which stands for its names and tables; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
  *
  * example:
  *   {"op": "sheet.delete", "at": "sheet:Notes"}

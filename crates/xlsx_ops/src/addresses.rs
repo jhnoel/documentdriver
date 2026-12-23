@@ -145,8 +145,12 @@ pub(crate) fn bad_address(
             .unwrap_or_else(|| e.to_string()),
         None => format!("expected {want}"),
     };
+    let hint = match xlsx_model::quoted_form(&v.str) {
+        Some(form) => format!("write {form}"),
+        None => format!("write {want}"),
+    };
     d.add(
-        cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(format!("write {want}")),
+        cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(hint),
         v,
     );
 }
@@ -157,6 +161,16 @@ pub(crate) fn address_error(input: &str, reason: impl Into<String>) -> gostd::Er
         input: input.into(),
         reason: reason.into(),
     })
+}
+
+/// one_line writes the address of one row or column, Budget!5 or Budget!C, as
+/// the run it stands for where only rows or columns fit; line is whether a
+/// character is of such a number or such letters.
+fn one_line(s: String, line: fn(&char) -> bool) -> String {
+    match s.rsplit_once('!') {
+        Some((_, l)) if !l.is_empty() && l.chars().all(|c| line(&c)) => format!("{s}:{l}"),
+        _ => s,
+    }
 }
 
 /// parseRange parses a sheet-qualified range of the kinds allowed.
@@ -253,6 +267,7 @@ impl RowsAddress {
         let Some(s) = address_string(d, v, path) else {
             return;
         };
+        let s = one_line(s, char::is_ascii_digit);
         match parse_range(&s) {
             Ok(r) if r.range.kind == RangeKind::Rows => {
                 let (from, _, to, _) = r.range.bounds();
@@ -280,6 +295,7 @@ impl ColsAddress {
         let Some(s) = address_string(d, v, path) else {
             return;
         };
+        let s = one_line(s, char::is_ascii_alphabetic);
         match parse_range(&s) {
             Ok(r) if r.range.kind == RangeKind::Cols => {
                 let (_, from, _, to) = r.range.bounds();
@@ -350,6 +366,7 @@ impl SheetAddress {
             };
             return;
         }
+        let s = xlsx_model::sheet_written(&s).map_or(s, |name| xlsx_model::sheet_id(&name));
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_SHEET => {
                 *self = SheetAddress {

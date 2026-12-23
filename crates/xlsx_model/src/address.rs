@@ -328,6 +328,32 @@ pub fn sheet_id(name: &str) -> String {
     format!("sheet:{name}")
 }
 
+/// sheet_written is the sheet s names where only a sheet can be: "Budget" or
+/// "'Q1 plan'", without sheet:. None for anything else, a sheet: address too.
+pub fn sheet_written(s: &str) -> Option<String> {
+    let quoted = s.strip_prefix('\'').and_then(|s| s.strip_suffix('\''));
+    let name = quoted.map_or_else(|| s.to_string(), |name| name.replace("''", "'"));
+    if name.contains([':', '!']) {
+        return None;
+    }
+    parse_ref(&sheet_id(&name)).ok().map(|r| r.sheet)
+}
+
+/// quoted_form is address s with the sheet name quoted that its reference
+/// needs quoted, None when that does not make it an address.
+pub fn quoted_form(s: &str) -> Option<String> {
+    let (sheet, rest) = s.rsplit_once('!')?;
+    let (kind, sheet) = match sheet.strip_prefix("name:") {
+        Some(sheet) => ("name:", sheet),
+        None => ("", sheet),
+    };
+    if sheet.contains('!') {
+        return None; // more than one address
+    }
+    let quoted = format!("{kind}{}!{rest}", xlsx_formula::quote_sheet(sheet));
+    (quoted != s && parse_ref(&quoted).is_ok()).then_some(quoted)
+}
+
 /// CellKey is the key of a cell in read's `cells` map: the bare A1
 /// address ("B2"), without sheet and without "$". Row and col are
 /// 1-based and inside the grid.

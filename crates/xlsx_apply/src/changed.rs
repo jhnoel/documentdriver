@@ -14,7 +14,7 @@ use xlsx_read::{
 };
 
 /// read_options are the options of apply's read-backs, which show no base.
-fn read_options() -> ReadOptions {
+pub(crate) fn read_options() -> ReadOptions {
     ReadOptions {
         skip_base: true,
         ..ReadOptions::default()
@@ -28,22 +28,25 @@ fn read_options() -> ReadOptions {
 /// the operations changed (Unit.Shows); a sheet as {"id"}, its entry in
 /// read's summary and "formulas_adjusted"; a name as {"id"} and read
 /// --kind names' entry fields; a table as {"id"} and read's tables entry
-/// fields; the workbook's properties as {"id":"document"} and read's; a sheet
-/// or scoped name a rename moved has also "was" (Origins::was);
+/// fields; the workbook's properties as {"id":"document"} and those of
+/// read's that input has otherwise; a sheet or scoped name a rename moved has also "was" (Origins::was);
 /// with res.ChangedIDs beside res.Changed as each unit's id. A range
-/// inside another is part of that one's entry (join_ranges).
+/// inside another is part of that one's entry (join_ranges), and the entries are
+/// in the document's order (Places).
 /// A unit read cannot show (a range on a sheet the plan later
 /// deleted, a name a later op deleted) is left out. The workbook is read
 /// once for names and tables and once for the ranges (CellsReader::ranges:
 /// one scan of each sheet for all its ranges, up to their last row, lexing
 /// the rows after it, since the gate has scanned the output in full).
-pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>, org: &Origins) -> Result<()> {
+pub(crate) fn finish_units(
+    res: &mut ApplyResult,
+    data: &Rc<Vec<u8>>,
+    input: &Rc<Vec<u8>>,
+    org: &Origins,
+) -> Result<()> {
     join_ranges(&mut res.units);
-    res.changed = Vec::with_capacity(res.units.len());
-    res.changed_ids = Vec::with_capacity(res.units.len());
     let read = OnceCell::new();
     let opt = read_options();
-    let ranges = CellsReader::new(data, &opt);
     let book = || -> Result<&WorkbookResult> {
         if let Some(wb) = read.get() {
             return Ok(wb);
@@ -51,6 +54,20 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>, org: &Orig
         let wb = xlsx_read::workbook(data, &opt)?;
         Ok(read.get_or_init(|| wb))
     };
+    let first = res.units.first().map(|u| u.sheet.clone());
+    let elsewhere = |u: &Unit| u.kind != UnitKind::UnitRange || Some(&u.sheet) != first.as_ref();
+    if res.units.len() > 1 {
+        let wb = if res.units.iter().any(elsewhere) {
+            Some(book()?)
+        } else {
+            None
+        };
+        let places = Places::new(wb);
+        res.units.sort_by_cached_key(|u| places.of(&u.id));
+    }
+    res.changed = Vec::with_capacity(res.units.len());
+    res.changed_ids = Vec::with_capacity(res.units.len());
+    let ranges = CellsReader::new(data, &opt);
     let mut names = None;
     let mut shown_ranges: Vec<Option<RawMessage>> = vec![None; res.units.len()];
     let is_range = |&i: &usize| res.units[i].kind == UnitKind::UnitRange;
@@ -103,10 +120,15 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>, org: &Orig
                     name_entry: e.clone(),
                 })?
             }
-            UnitKind::UnitDocument => cli::marshal(&DocumentUnit {
-                id,
-                properties: book()?.properties.clone(),
-            })?,
+            UnitKind::UnitDocument => {
+                let was = xlsx_read::workbook(input, &opt)?.properties;
+                let mut properties = book()?.properties.clone();
+                properties.retain(|k, v| was.get(k) != Some(v));
+                if properties.is_empty() {
+                    continue;
+                }
+                cli::marshal(&DocumentUnit { id, properties })?
+            }
             UnitKind::UnitTable => {
                 let Some(t) = find_table(&book()?.tables, &u.id) else {
                     continue;
@@ -298,7 +320,8 @@ pub(crate) struct NameUnit {
     pub name_entry: xlsx_read::NameEntry,
 }
 
-/// DocumentUnit is the entry of the workbook's own settings.
+/// DocumentUnit is the entry of the workbook's own settings: those that
+/// changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct DocumentUnit {
     #[tag(json = "id")]

@@ -1,1 +1,0 @@
-{"format":"xlsx","errors":[{"code":"usage","path":"--detail","message":"xlsx read: --detail goes with --sheet or --range"}]}

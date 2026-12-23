@@ -268,7 +268,7 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     // #REF! (ruling C15).
     let ref_errs = keep_held(&ws, ref_errs.into_ids());
     let (deleted, mut remade) = output_lacks(&ws, std::mem::take(&mut res.deleted))?;
-    res.deleted = shown_lines(&input, deleted)?;
+    res.deleted = deleted_in_order(&input, shown_lines(&input, deleted)?, &read_options())?;
     let dangling = dangling_hazards(&ws, &gone);
     opt.mark("operations done");
     ws.finish()
@@ -295,7 +295,7 @@ fn run_plan(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRe
     // report completes the result from the output's bytes. It runs before they
     // are written: when it fails, no file has changed.
     let mut report = |res: &mut ApplyResult, output: &Rc<Vec<u8>>| -> Result<()> {
-        finish_units(res, output, &org)?;
+        finish_units(res, output, &input, &org)?;
         if moved && several {
             remade = with_moved(std::mem::take(&mut remade), &res.units);
         }

@@ -203,7 +203,13 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     if !cells {
         for f in ["view", "limit", "detail"] {
             if p.has(f) {
-                return Err(usage(f, format!("--{f} goes with --sheet or --range")));
+                let e = cli::err!(
+                    cli::CODE_USAGE,
+                    format!("--{f}"),
+                    "--{f} goes with --sheet or --range"
+                );
+                let hint = "add --sheet sheet:Budget for a whole sheet, or --range Budget!A1:D10; read without flags lists the sheets";
+                return Err(e.with_hint(hint).into());
             }
         }
     }

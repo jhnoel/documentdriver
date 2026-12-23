@@ -179,11 +179,11 @@ fn sheets_and_renames() {
     let (changed_, deleted, _) = edited(&[name, &gone]).unwrap();
     assert_eq!(
         (changed_.len(), deleted),
-        (0, vec!["sheet:Data".into(), "name:Data!Loc".into()])
+        (0, vec!["sheet:Data".to_string()])
     );
     // A sheet that only moved is listed beside other operations too.
     let moved = r#"{"ops":[{"op":"sheet.reorder","at":"sheet:Data","to":"sheet:Other","position":"after"},{"op":"cell.set","at":"Other!A1","value":1}]}"#;
-    assert!(changed(&[moved])[0].starts_with(r#"{"id":"sheet:Data","#));
+    assert!(changed(&[moved])[1].starts_with(r#"{"id":"sheet:Data","#));
 }
 
 /// A cell is listed once, in its final state, and stale values are said of
@@ -245,4 +245,105 @@ fn comments_in_the_way() {
     }
     let after = r#"{"ops":[{"op":"row.insert","at":"Data!99:99","position":"after"}]}"#;
     assert!(edited(&[add, after]).is_ok());
+}
+
+/// Both lists are in the workbook's order, a sheet before what is on it,
+/// whatever the order of the operations.
+#[test]
+fn lists_in_order() {
+    let ids = |plans: &[&str]| -> (Vec<String>, Vec<String>) {
+        let (changed, deleted, _) = edited(plans).unwrap();
+        let id = |entry: &String| entry.split('"').nth(3).unwrap().to_string();
+        (changed.iter().map(id).collect(), deleted)
+    };
+    let add = r#"{"ops":[{"op":"name.add","name":"Rate","refers_to":"=1"},{"op":"name.add","name":"Loc","scope":"sheet:Data","refers_to":"=1"},{"op":"cell.set","at":"Other!A1","value":1},{"op":"cell.set","at":"Other!C1","value":"H"},{"op":"table.add","at":"Other!C1:C2","name":"T","header":true},{"op":"cell.set","at":"Data!B3","value":"x"},{"op":"cell.set","at":"Data!A2","value":1.5},{"op":"sheet.set","at":"sheet:Other","freeze":"A2"},{"op":"sheet.set","at":"sheet:Data","freeze":"A2"},{"op":"document.set_properties","title":"T"}]}"#;
+    let want = [
+        "document",
+        "sheet:Data",
+        "Data!A2",
+        "Data!B3",
+        "name:Data!Loc",
+        "sheet:Other",
+        "Other!A1",
+        "Other!C1",
+        "table:T",
+        "name:Rate",
+    ];
+    assert_eq!(ids(&[add]).0, want);
+    let delete = r#"{"ops":[{"op":"name.delete","at":"name:Rate"},{"op":"table.delete","at":"table:T"},{"op":"row.delete","at":"Data!3:3"},{"op":"name.delete","at":"name:Data!Loc"},{"op":"row.delete","at":"Data!1:1"}]}"#;
+    let want = [
+        "Data!1:1",
+        "Data!3:3",
+        "name:Data!Loc",
+        "table:T",
+        "name:Rate",
+    ];
+    assert_eq!(ids(&[add, delete]).1, want);
+    // A deleted sheet stands for its table.
+    let sheet = r#"{"ops":[{"op":"name.delete","at":"name:Rate"},{"op":"sheet.delete","at":"sheet:Other"}]}"#;
+    assert_eq!(ids(&[add, sheet]).1, ["sheet:Other", "name:Rate"]);
+}
+
+/// Of the document's properties, those that changed are listed.
+#[test]
+fn changed_properties() {
+    let set = |fields: &str| format!(r#"{{"ops":[{{"op":"document.set_properties",{fields}}}]}}"#);
+    let first = set(r#""title":"T","subject":"S""#);
+    let got = changed(&[&first, &set(r#""title":"T","subject":"U""#)]);
+    assert_eq!(got, [r#"{"id":"document","properties":{"subject":"U"}}"#]);
+}
+
+/// Where only a sheet, rows or columns fit, a bare sheet name and a single
+/// row or column are other spellings of them.
+#[test]
+fn short_addresses() {
+    for (short, long) in [
+        (
+            r#""sheet.set","at":"Other","state":"hidden""#,
+            r#""sheet.set","at":"sheet:Other","state":"hidden""#,
+        ),
+        (
+            r#""sheet.rename","at":"'Other'","name":"N""#,
+            r#""sheet.rename","at":"sheet:Other","name":"N""#,
+        ),
+        (
+            r#""sheet.reorder","at":"Data","to":"Other","position":"after""#,
+            r#""sheet.reorder","at":"sheet:Data","to":"sheet:Other","position":"after""#,
+        ),
+        (
+            r#""column.format","at":"Data!A","width":9"#,
+            r#""column.format","at":"Data!A:A","width":9"#,
+        ),
+        (
+            r#""column.delete","at":"Data!B""#,
+            r#""column.delete","at":"Data!B:B""#,
+        ),
+        (
+            r#""row.insert","at":"Data!2","position":"after""#,
+            r#""row.insert","at":"Data!2:2","position":"after""#,
+        ),
+    ] {
+        let plan = |op: &str| format!(r#"{{"ops":[{{"op":{op}}}]}}"#);
+        assert_eq!(
+            edited(&[&plan(short)]).unwrap(),
+            edited(&[&plan(long)]).unwrap()
+        );
+    }
+    for (op, hint) in [
+        (
+            r#""cell.set","at":"Q1 plan!B2","value":1"#,
+            "write 'Q1 plan'!B2",
+        ),
+        (
+            r#""range.clear","at":"Q1 plan!B2:C3""#,
+            "write 'Q1 plan'!B2:C3",
+        ),
+        (
+            r#""range.clear","at":"Data!A""#,
+            "write a sheet-qualified range, such as Budget!A1:D10",
+        ),
+    ] {
+        let (_, errs) = xlsx_ops::parse_plan(format!(r#"{{"ops":[{{"op":{op}}}]}}"#).as_bytes());
+        assert_eq!(errs.0[0].hint, hint);
+    }
 }
