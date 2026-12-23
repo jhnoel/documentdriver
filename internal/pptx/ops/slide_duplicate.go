@@ -49,8 +49,11 @@ type SlideDuplicate struct {
 // Name implements Op.
 func (*SlideDuplicate) Name() string { return "slide.duplicate" }
 
-// maxSlideID bounds p:sldId@id: ST_SlideId is 256 to 2147483647.
-const maxSlideID = 2147483647
+// minSlideID and maxSlideID bound p:sldId@id: ST_SlideId.
+const (
+	minSlideID = 256
+	maxSlideID = 2147483647
+)
 
 // maxCommentIdx bounds p:cm@idx and p:cmAuthor@lastIdx: ST_Index is an
 // xsd:unsignedInt.
@@ -197,46 +200,49 @@ func relAttr(e *tree.Node) string {
 }
 
 // nextSlideID returns one more than the largest p:sldId@id of the slide
-// list and of the ids the sections list (256 for none), refusing at field
-// when that is past ST_SlideId.
+// list and of the ids the sections list (256 for none). When only the
+// sections leave no id above theirs, it is the lowest one neither lists.
+// It refuses at field when the slide list holds the largest ST_SlideId.
 func nextSlideID(root *tree.Node, field string) (string, error) {
-	highest, uses := int64(255), "the slide list uses"
+	highest, used := int64(minSlideID-1), map[int64]bool{}
 	if lst := derive.Child(root, derive.PML, "sldIdLst"); lst != nil {
 		for e := range lst.ElementsSeq() {
 			if !derive.Is(e, derive.PML, "sldId") {
 				continue
 			}
 			v, _ := e.Attr("id")
-			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n > highest {
-				highest = n
+			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+				highest, used[n] = max(highest, n), true
 			}
 		}
 	}
-	if n := highestSectionID(root); n > highest {
-		highest, uses = n, "the sections (p14:sectionLst) list"
-	}
 	if highest >= maxSlideID {
-		return "", refuse(field, "", "%s id %d; no slide id above it is left (the largest is %d)", uses, highest, maxSlideID)
+		return "", refuse(field, "", "the slide list uses id %d; no slide id above it is left (the largest is %d)", highest, maxSlideID)
 	}
-	return strconv.FormatInt(highest+1, 10), nil
+	walkSectionIDs(root, func(id int64) { highest, used[id] = max(highest, id), true })
+	next := highest + 1
+	if next > maxSlideID {
+		for next = minSlideID; used[next]; {
+			next++
+		}
+	}
+	return strconv.FormatInt(next, 10), nil
 }
 
-// highestSectionID returns the largest slide id the presentation's
-// sections list, 0 for none. An id a section lists for a slide that is
+// walkSectionIDs calls visit with each slide id the presentation's
+// sections list. An id a section lists for a slide that is
 // gone is not free: a new slide with it would be in that section too. A
 // value past ST_SlideId is no slide's id and does not count.
-func highestSectionID(root *tree.Node) int64 {
-	var highest int64
+func walkSectionIDs(root *tree.Node, visit func(id int64)) {
 	root.Walk(func(n *tree.Node) bool {
 		if derive.Is(n, derive.P14, "sldId") && derive.Is(n.Parent(), derive.P14, "sldIdLst") {
 			v, _ := n.Attr("id")
 			if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && id <= maxSlideID {
-				highest = max(highest, id)
+				visit(id)
 			}
 		}
 		return n.Kind() == tree.ElementNode
 	})
-	return highest
 }
 
 // copySet returns the parts the copy gets its own copy of, the slide

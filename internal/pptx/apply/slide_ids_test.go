@@ -42,7 +42,9 @@ func slidesEdited(t *testing.T, plan string, edits map[string][2]string) (map[st
 
 // TestSlideIDsPassTheSections: a new slide's id is above every id the
 // slide list and the sections hold, an id with spaces around it and one no
-// slide has any more included.
+// slide has any more included. When a section lists the largest id there
+// is, the new slide has the lowest one neither lists; when the slide list
+// holds it, there is none.
 func TestSlideIDsPassTheSections(t *testing.T) {
 	const pres = "ppt/presentation.xml"
 	for _, c := range []struct{ from, to, want string }{
@@ -50,6 +52,7 @@ func TestSlideIDsPassTheSections(t *testing.T) {
 		{`<p:sldId id="259"`, `<p:sldId id=" 270 "`, "271"},
 		// Past the largest slide id: no slide's.
 		{`<p14:sldId id="258"/>`, `<p14:sldId id="258"/><p14:sldId id="2147483648"/>`, "260"},
+		{`<p14:sldId id="258"/>`, `<p14:sldId id="258"/><p14:sldId id="260"/><p14:sldId id="2147483647"/>`, "261"},
 	} {
 		for _, plan := range []string{addSlide, copySlide} {
 			parts, err := slidesEdited(t, plan, map[string][2]string{pres: {c.from, c.to}})
@@ -63,8 +66,8 @@ func TestSlideIDsPassTheSections(t *testing.T) {
 			}
 		}
 	}
-	_, err := slidesEdited(t, addSlide, map[string][2]string{pres: {`<p14:sldId id="258"/>`, `<p14:sldId id="258"/><p14:sldId id="2147483647"/>`}})
-	if want := "the sections (p14:sectionLst) list id 2147483647; no slide id above it is left"; err == nil || !strings.Contains(err.Error(), want) {
+	_, err := slidesEdited(t, addSlide, map[string][2]string{pres: {`<p:sldId id="259"`, `<p:sldId id="2147483647"`}})
+	if want := "the slide list uses id 2147483647; no slide id above it is left"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("%v, want %s", err, want)
 	}
 }
