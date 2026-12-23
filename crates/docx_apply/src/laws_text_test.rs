@@ -76,6 +76,13 @@ fn plain_paragraphs(path: &str) -> Result<Vec<Plain>> {
     Ok(d.xml.paragraphs().into_iter().filter_map(plain).collect())
 }
 
+/// plain_texts are the addresses and texts of the body's plain paragraphs,
+/// none when an id needs repair.
+pub(crate) fn plain_texts(path: &str) -> Vec<(String, String)> {
+    let all = plain_paragraphs(path).unwrap_or_default();
+    all.into_iter().map(|p| (p.id, p.text)).collect()
+}
+
 /// Paragraphs are paragraph addresses with a text.
 type Paragraphs = Vec<(Target, String)>;
 
