@@ -479,7 +479,7 @@ improvise.
 | Rotated or flipped groups | Derive fully. Fail any write whose result DrawingML cannot express. |
 | Placeholder without a transform | Show the inherited box with its origin. A move inserts a transform. |
 | Duplicating an object | New shape ids. Generate a new `a16:creationId`. Copy other extensions as they are. Pictures share media. |
-| `slide.delete` | Remove the slide from the slide list, presentation relationships, sections and custom shows. Delete the slide part, its relationships and its notes slide. Delete media only when nothing else references it. Refuse a slide another slide links to (see "Slide operations"). |
+| `slide.delete` | Remove the slide from the slide list, presentation relationships, sections, custom shows and the outline view's folded slides (`p:outlineViewPr` in `viewProps.xml`: view state, not a link; before this a folded slide was refused as linked). Delete the slide part, its relationships and its notes slide. Delete media only when nothing else references it. Refuse a slide another slide links to (see "Slide operations"). |
 | SmartArt, charts, OLE | Read-only. For identification, SmartArt's stored drawing appears as read-only children. |
 | Gradients, effects, 3D | Preserved, shown as raw XML, editable only through `xml.set`. |
 
@@ -2188,7 +2188,8 @@ is the part and Verify checks nothing else changed.
   slide of every deck). Refusals and results are in
   `internal/pptx/apply/slides_test.go` on the four-slide fixture
   `testdeck.Slides` (sections, a custom show, notes, comments, tags, a
-  slide-jump hyperlink, shared and unshared media).
+  slide-jump hyperlink, shared and unshared media) and
+  `testdeck.SlidesFolded` (slides folded in outline view).
 
 ### slide.duplicate (2026-12-14)
 

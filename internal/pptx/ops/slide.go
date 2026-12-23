@@ -181,7 +181,7 @@ func (o *SlideDelete) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	stale, err := t.unusedLinks(name, in)
+	stale, folded, err := t.unusedLinks(name, in)
 	if err != nil {
 		return err
 	}
@@ -215,6 +215,11 @@ func (o *SlideDelete) apply(t *Tx) error {
 		t.ws.DeclarePart(prels.Name())
 		for _, rid := range slices.Sorted(maps.Keys(rids)) {
 			prels.Remove(rid)
+		}
+	}
+	for _, src := range slices.Sorted(maps.Keys(folded)) {
+		if err := t.unfold(src, folded[src]); err != nil {
+			return err
 		}
 	}
 	for _, l := range stale {
@@ -324,21 +329,31 @@ type inLink struct{ src, rid string }
 // whose action used it), which slide.delete removes with the slide. A
 // relationship an attribute still uses is a link (a hyperlink or action
 // that jumps to the slide, a zoom): it refuses the operation, as does a
-// part that cannot be read to tell.
-func (t *Tx) unusedLinks(name string, in []inLink) ([]inLink, error) {
-	var stale []inLink
+// part that cannot be read to tell. One used only by the entry of a slide
+// folded in outline view (foldedSlide) is no link: it is among those
+// returned, and its id is in folded under its part, so that the entry
+// goes with it.
+func (t *Tx) unusedLinks(name string, in []inLink) (stale []inLink, folded map[string]map[string]bool, err error) {
+	folded = map[string]map[string]bool{}
+	folds := map[string]map[string]bool{} // the ids foldedSlide entries use, by part
 	var links []string
 	used := map[string]map[string]bool{}
 	for _, l := range in {
 		u, ok := used[l.src]
 		if !ok {
 			u = map[string]bool{}
+			f := map[string]bool{}
+			folds[l.src] = f
 			if pt, err := t.pkg.Part(l.src); err == nil {
 				if doc, err := pt.Tree(); err == nil {
 					doc.Root().Walk(func(n *tree.Node) bool {
 						for _, a := range n.Attrs() {
 							if isRelAttr(n, a) {
-								u[a.Value] = true
+								if foldedSlide(n) {
+									f[a.Value] = true
+								} else {
+									u[a.Value] = true
+								}
 							}
 						}
 						return true
@@ -353,14 +368,57 @@ func (t *Tx) unusedLinks(name string, in []inLink) ([]inLink, error) {
 		}
 		if u != nil && !u[l.rid] {
 			stale = append(stale, l)
+			if folds[l.src][l.rid] {
+				if folded[l.src] == nil {
+					folded[l.src] = map[string]bool{}
+				}
+				folded[l.src][l.rid] = true
+			}
 			continue
 		}
 		links = append(links, fmt.Sprintf("%s (relationship %s)", linkSource(l.src), l.rid))
 	}
 	if len(links) > 0 {
-		return nil, refuse("at", "remove the links and actions that jump to it first, or delete the objects that hold them", "%s is the target of %s; deleting it would leave a link to a part that is gone", name, strings.Join(links, ", "))
+		return nil, nil, refuse("at", "remove the links and actions that jump to it first, or delete the objects that hold them", "%s is the target of %s; deleting it would leave a link to a part that is gone", name, strings.Join(links, ", "))
 	}
-	return stale, nil
+	return stale, folded, nil
+}
+
+// foldedSlide reports whether n is the entry of a slide folded to its
+// title in outline view (p:sld in the p:sldLst of p:outlineViewPr in the
+// view properties part): how the editor last showed the slide, not a link
+// to it.
+func foldedSlide(n *tree.Node) bool {
+	if !derive.Is(n, derive.PML, "sld") {
+		return false
+	}
+	p := n.Parent()
+	return derive.Is(p, derive.PML, "sldLst") && derive.Is(p.Parent(), derive.PML, "outlineViewPr")
+}
+
+// unfold removes from part src the foldedSlide entries that name one of
+// the relationships rids; the list stays, empty or not.
+func (t *Tx) unfold(src string, rids map[string]bool) error {
+	h, err := t.ws.PartRegion(src)
+	if err != nil {
+		return err
+	}
+	var gone []*tree.Node
+	h.Elem(0).Walk(func(n *tree.Node) bool {
+		if n.Kind() != tree.ElementNode {
+			return false
+		}
+		if foldedSlide(n) && slices.ContainsFunc(n.Attrs(), func(a tree.Attribute) bool { return rids[a.Value] && isRelAttr(n, a) }) {
+			gone = append(gone, n)
+		}
+		return true
+	})
+	for _, n := range gone {
+		if err := h.RemoveNode(n); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // isRelAttr reports whether attribute a of element n is in the

@@ -162,6 +162,54 @@ func TestSlideDelete(t *testing.T) {
 	}
 }
 
+// TestSlideDeleteFolded: a slide folded in outline view is deleted, and
+// its entry in the view properties part goes with the relationship; the
+// other folded slides and the rest of the part stay byte for byte, and the
+// list left empty stays. A slide something else in the part names is
+// still refused.
+func TestSlideDeleteFolded(t *testing.T) {
+	const view, rels = "/ppt/viewProps.xml", "/ppt/_rels/viewProps.xml.rels"
+	path := testdeck.SlidesFolded(t)
+	before := deckParts(t, path)
+	res, err := Run(path, []byte(`{"ops":[{"op":"slide.delete","at":"slide2"}]}`), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := deckParts(t, path)
+	if got := slideOrder(t, path); got != "slide1 slide3 slide4" {
+		t.Errorf("slides %s", got)
+	}
+	if want := strings.Replace(before[view], `<p:sld r:id="rId2" collapse="1"/>`, "", 1); after[view] != want || want == before[view] {
+		t.Errorf("view properties %s", after[view])
+	}
+	if r := after[rels]; strings.Contains(r, "slide2.xml") || !strings.Contains(r, "slide1.xml") || !strings.Contains(r, "slide3.xml") {
+		t.Errorf("the view properties' relationships %s", r)
+	}
+	if p := strings.Join(res.Parts, " "); !strings.Contains(p, view) || !strings.Contains(p, rels) {
+		t.Errorf("parts %s", p)
+	}
+	path = testdeck.SlidesFolded(t)
+	if _, err := Run(path, []byte(`{"ops":[{"op":"slide.delete","at":"slide3"},{"op":"slide.delete","at":"slide1"},{"op":"slide.delete","at":"slide2"}]}`), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if v := deckParts(t, path)[view]; !strings.Contains(v, `</p:cViewPr><p:sldLst></p:sldLst></p:outlineViewPr>`) && !strings.Contains(v, `</p:cViewPr><p:sldLst/></p:outlineViewPr>`) {
+		t.Errorf("view properties %s", v)
+	}
+
+	path = testdeck.SlidesFolded(t)
+	parts := map[string][]byte{}
+	for n, b := range deckParts(t, path) {
+		parts[strings.TrimPrefix(n, "/")] = []byte(b)
+	}
+	parts["ppt/viewProps.xml"] = []byte(strings.Replace(before[view], `</p:outlineViewPr>`, `<p:extLst><p:ext uri="{X}"><p:sld r:id="rId2"/></p:ext></p:extLst></p:outlineViewPr>`, 1))
+	path = testdeck.MinimalWith(t, parts)
+	_, err = Run(path, []byte(`{"ops":[{"op":"slide.delete","at":"slide2"}]}`), Options{})
+	var e *cli.Error
+	if !errors.As(err, &e) || e.Code != cli.CodeOperationFailed || e.Path != "ops[0].at" || !strings.Contains(e.Message, "/ppt/viewProps.xml (relationship rId2)") {
+		t.Errorf("a slide named elsewhere: %v", err)
+	}
+}
+
 // TestSlideDeleteLaterOps: after a delete, an op that names the slide,
 // or an alias made on it, is not_found; ops on other slides apply, and
 // what an earlier op changed on the deleted slide leaves changed and

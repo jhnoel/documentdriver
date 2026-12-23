@@ -373,8 +373,9 @@ pptx slide operations:
   same plan that names the deleted slide, an object on it, or an alias
   made on it is `not_found`, and the plan applies nothing.
 - **`slide.delete {at}`** removes the slide from the slide list, the
-  custom shows that list it (a show left empty stays) and its section
-  (a section left empty stays), and deletes the slide part and every
+  custom shows that list it (a show left empty stays), its section
+  (a section left empty stays) and the list of slides folded in outline
+  view (how the editor last showed it), and deletes the slide part and every
   part only it holds: its notes slide, comments, tags, charts, embedded
   objects and media that no other part refers to. Layouts, masters,
   the notes master, the comment authors and media another slide uses

@@ -99,6 +99,17 @@ pub(crate) fn slides_chart() -> String {
     write("slides-chart.pptx", &ms, false, "")
 }
 
+/// slides_folded is slides with slide1, slide2 and slide3 folded to their
+/// titles in outline view, as the view properties part lists them.
+pub(crate) fn slides_folded() -> String {
+    write(
+        "slides-folded.pptx",
+        &overlaid(slides_members(), &["slides-folded"]),
+        false,
+        "",
+    )
+}
+
 /// slides_layouts is slides with two more layouts, "Title and Content" and
 /// "Picture with Caption", and a master with their placeholders.
 pub(crate) fn slides_layouts() -> String {
