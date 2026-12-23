@@ -131,7 +131,9 @@ then those of its text boxes, then headers and footers, then footnotes and
 endnotes, which have story (text_box, header, footer, footnote, endnote).
 Headers and footers are those the sections use, each once, in section
 order; notes those the text refers to, in that order. Comments are not
-searched. The empty query matches every paragraph with text."#,
+searched. In text an equation, image or other object is one character,
+U+FFFC, and its own content is not searched; a text.replace across one keeps
+that character in with. The empty query matches every paragraph with text."#,
             &result("result:", FIND),
         ]
         .concat(),
