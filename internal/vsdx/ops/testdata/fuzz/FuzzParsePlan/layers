@@ -1,2 +1,0 @@
-go test fuzz v1
-string("{\"ops\":[{\"op\":\"page.set\",\"at\":\"page0\",\"layers\":[{\"id\":\"page0/layer:A\",\"index\":0,\"name\":\"A\",\"visible\":false},{\"name\":\"B\",\"lock\":true},{\"index\":0}]},{\"op\":\"object.set\",\"at\":\"page0/s1\",\"layers\":[\"page0/layer:A\",\"$p/layer:B\",\"page0/s1\"]}]}")

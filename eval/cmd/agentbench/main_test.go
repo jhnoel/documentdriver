@@ -2,13 +2,13 @@ package main
 
 import (
 	"encoding/json"
-	"os/exec"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"testing"
 
-	"github.com/jhnoel/documentdriver/internal/repo"
+	"github.com/jhnoel/documentdriver/tools/repo"
 )
 
 // testBench returns a bench on the program of this checkout.
@@ -18,14 +18,14 @@ func testBench(t *testing.T) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	program := filepath.Join(dir, "documentdriver")
-	c := exec.Command("go", "build", "-o", program, "./cmd/documentdriver")
-	c.Dir = root
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("build the program: %v\n%s", err, out)
+	program := os.Getenv("DOCUMENTDRIVER_BINARY")
+	if program == "" {
+		program = filepath.Join(root, "bin", "documentdriver")
 	}
-	b, err := newBench(program, dir)
+	if _, err := os.Stat(program); err != nil {
+		t.Skipf("no program: %v (make build, or set DOCUMENTDRIVER_BINARY)", err)
+	}
+	b, err := newBench(program, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/repo"
+	"github.com/jhnoel/documentdriver/tools/repo"
 )
 
 //go:embed tasks.json

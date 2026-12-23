@@ -1,7 +1,6 @@
-# The program is Rust (crates/). The Go program (cmd/, internal/) is
-# deprecated and frozen; docs/switch.md says how to build and test it. The
-# tool that packs a release and the evaluation harness are Go too.
-.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus freeze go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
+# The program is Rust (crates/). A few tools are still Go, among them the
+# one that packs a release (docs/switch.md lists them).
+.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Go builds use no cgo.
 export CGO_ENABLED := 0
@@ -62,14 +61,16 @@ fuzz:
 SHARD ?=
 
 corpus:
-	@d="$${PPTX_CORPUS:-$$(go run ./tools/corpusdir)}"; \
+	@d="$${PPTX_CORPUS:-$$(tools/corpusdir.sh)}"; \
 	[ -f "$$d/manifest.jsonl" ] || { echo "corpus: no manifest.jsonl in $$d (set PPTX_CORPUS, or run eval/corpus/fetch.sh)"; exit 2; }; \
 	PPTX_CORPUS="$$d" CORPUS_SHARD="$(SHARD)" cargo test --release --locked -p pptx_apply corpus -- --nocapture
 
-# go-tools checks the Go that a release runs (tools/release).
+# go-tools checks the tools that are still Go. Those that open Office are
+# only tested here with a stand-in for it. The tests of eval/cmd/agentbench
+# need the built program: make build, then go test ./eval/...
 go-tools: norequire go-fmt
-	go vet ./tools/release
-	go test ./tools/release
+	go vet ./...
+	go test ./tools/...
 
 go-fmt:
 	@out="$$(gofmt -l tools eval)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
@@ -77,11 +78,6 @@ go-fmt:
 # Standard library only: go.mod must not require any module.
 norequire:
 	@if grep -Eq '^[[:space:]]*require([[:space:](]|$$)' go.mod; then echo "go.mod has a require line; the module is stdlib only"; exit 1; fi
-
-# freeze records the staged cmd/ and internal/ as the state the Go program is
-# frozen in. docs/switch.md says when that may move.
-freeze:
-	for d in cmd internal; do t="$$(git write-tree --prefix=$$d/)" && echo "$$d $$t" || exit 1; done > tools/frozen-go.txt
 
 # recipes syntax-checks the shell of these targets: make -n prints each
 # recipe after make's own $ expansion, and bash -n parses it without
@@ -346,10 +342,10 @@ excel-smoke:
 	sh tools/excel-smoke/run.sh $(SOURCE) $(OUT)
 
 # conformance is the OOXML conformance gate over the pptx test decks: the
-# fixture decks (exported by internal/testdeck) and the outputs of applying
+# fixture decks (tools/conformance/decks) and the outputs of applying
 # plans to them, and eval/plans to the corpus decks their tasks name. Each
 # deck and output is checked against the ECMA-376 schemas, the package
-# integrity rules (content types from internal/ooxml/ctypes) and the Open
+# integrity rules (content types from crates/ooxml_ctypes) and the Open
 # XML SDK validator. It is slow and needs uv and dotnet (the validator is
 # built into bin/ on first use), so it is manual: not part of check or ci.
 # Errors already in an input deck are listed, not failed on. Strict parts
@@ -359,7 +355,7 @@ excel-smoke:
 # (CONFORMANCE_ARGS=--no-docx-strict leaves them out); without the cache
 # one line says Strict validation is skipped and the exit is unaffected.
 # CONFORMANCE_CLI names the program to check; without it, the one built
-# here. The frozen Go tree exports the fixture decks.
+# here.
 # Usage:
 #   make conformance [CONFORMANCE_ARGS="--jobs 4"] [CONFORMANCE_CLI=target/release/documentdriver]
 CONFORMANCE_ARGS ?=
@@ -368,11 +364,9 @@ CONFORMANCE_CLI ?=
 conformance: build
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@command -v dotnet >/dev/null || { echo "dotnet (SDK 10 or later) is required for the Open XML SDK validator: brew install dotnet"; exit 1; }
-	@set -e; d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
-	TESTDECK_EXPORT="$$d" go test ./internal/testdeck -run '^TestExport$$' -count=1 >/dev/null; \
-	docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
-	uv run --script tools/conformance/ooxml-conformance.py --cli "$(or $(CONFORMANCE_CLI),bin/documentdriver)" --decks "$$d" \
-		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(go run ./tools/corpusdir)" \
+	@set -e; docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
+	uv run --script tools/conformance/ooxml-conformance.py --cli "$(or $(CONFORMANCE_CLI),bin/documentdriver)" --decks tools/conformance/decks \
+		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(tools/corpusdir.sh)" \
 		--docx $$docx $(CONFORMANCE_ARGS)
 	uv run --script tools/conformance/test_ooxml_conformance.py
 
@@ -388,7 +382,7 @@ ooxml-strict-schema:
 # vsdx-schema fetches the Visio VSDX schema (MS-VSDX's XSD) into the
 # gitignored cache ($VSDX_SCHEMA, default corpus/vsdx-schema of the main
 # checkout), pinned by sha256. The schema is used, never committed (owner,
-# 2026-11-17); tools/vsdorder and the opt-in vsdx-schema-check read it.
+# 2026-11-17); the opt-in vsdx-schema-check reads it.
 # Neither check nor ci needs it.
 vsdx-schema:
 	eval/corpus/fetch-vsdx-schema.sh

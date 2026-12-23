@@ -1,9 +1,9 @@
 # documentdriver: monorepo plan
 
-**Since the switch (2026-12) the shipped program is the Rust port in
-`crates/`, and the Go module below is deprecated and frozen
-(`docs/switch.md`, `docs/rust-port.md`). This plan records how the Go
-program was made.**
+**Since the switch (2026-12) the program is the Rust port in `crates/`
+(`docs/rust-port.md`), and the Go module below is gone from the tree
+(`docs/switch.md` says where it is in the history). This plan records how
+the Go program was made.**
 
 One Go module, standard library only, that ships two CLIs: `docx` (a port of
 docxdriver 0.5.2) and `pptx` (pptxdriver, moved in). Both share one OOXML engine.

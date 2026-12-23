@@ -1,5 +1,0 @@
-go test fuzz v1
-string("'S:'!A")
-byte('Í')
-uint16(102)
-byte('\u0081')

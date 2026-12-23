@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<extLst><ext 000=\"00000000000000000000000\" 000000=\"0000000000000000000000000000000000000000000000000000000000\"><x14:dataValidations 00000=\"0\" 00000000=\"000000000000000000000000000000000000000000000000000\"><x14:dataValidation 0000=\"0000\"><x14:formula1><xm:f>Other!AA010</xm:f></x14:formula1></x14:dataValidation></x14:dataValidations></ext></extLst>")
-int(7)
-bool(false)

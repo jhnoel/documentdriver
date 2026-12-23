@@ -7,7 +7,6 @@
 #
 #   fmt      rustfmt changes nothing
 #   clippy   no warning in any target
-#   frozen   the Go trees cmd/ and internal/ are as they were deprecated
 #   test     every unit and integration test
 #   recycle  tests and committed cases, with every use of a recycled tree
 #            node refused (documentdriver's feature recycle-check)
@@ -28,7 +27,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy frozen test recycle parity fuzz sdkgen deps hygiene repro wasip1 wasm)
+steps=(fmt clippy test recycle parity fuzz sdkgen deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -71,18 +70,6 @@ step_fuzz() {
   cargo build --release --locked -p documentdriver -p fuzz &&
     "$target/release/fuzz" --seed "$seed" --count "$count" &&
     "$target/release/fuzz" --seed "$seed" --count "$((count / 2))" --program "$target/release/documentdriver"
-}
-
-# The Go program is deprecated: the git trees of cmd/ and internal/ in the
-# index are those tools/frozen-go.txt holds (make freeze writes it), or are
-# gone.
-step_frozen() {
-  local dir want now
-  while read -r dir want; do
-    [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || continue
-    now="$(git write-tree --prefix="$dir/")" || return 1
-    [ "$now" = "$want" ] || { echo "$dir/ changed: its tree is $now, not $want (tools/frozen-go.txt). The Go program is deprecated and stays as it is (docs/switch.md); change crates/."; return 1; }
-  done < tools/frozen-go.txt
 }
 
 step_sdkgen() { cargo run --locked -p sdkgen -- --check; }

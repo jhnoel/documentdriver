@@ -60,7 +60,7 @@ targets() { for t in "$@"; do step "$t" make --no-print-directory "$t"; done; }
 (rust fmt clippy test parity fuzz sdkgen wasip1 wasm; targets pysdk jssdk) &
 (rust recycle) &
 (rust repro) &
-(targets recipes go-tools; rust frozen deps hygiene) &
+(targets recipes go-tools; rust deps hygiene) &
 wait
 targets scaling
 

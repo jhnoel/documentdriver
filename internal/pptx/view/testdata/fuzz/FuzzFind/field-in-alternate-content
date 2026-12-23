@@ -1,3 +1,0 @@
-go test fuzz v1
-[]byte("<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id=\"2\"/></p:nvSpPr><p:txBody><a:p><a:fld/><a:r/><mc:AlternateContent><mc:Fallback><a:fld><a:t>3\n</a:t></a:fld><a:br/></mc:Fallback></mc:AlternateContent></a:p><a:p/></p:txBody></p:sp></p:spTree></p:cSld></p:sld>")
-string("\n\n")

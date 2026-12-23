@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>a &amp; b</dc:title><dc:title/><cp:keywords xml:lang=\"en\">x<cp:value>y</cp:value></cp:keywords></cp:coreProperties>")

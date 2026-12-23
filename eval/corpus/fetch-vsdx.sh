@@ -13,7 +13,7 @@
 # opened or run. A file failing that check is kept and recorded.
 #
 # CORPUS_DIR defaults to $VSDX_CORPUS, else the vsdx/ directory of the
-# main checkout's corpus/ (tools/corpusdir). Files land in
+# main checkout's corpus/ (tools/corpusdir.sh). Files land in
 # CORPUS_DIR/repos/<name>/<upstream path>, with each source's licence
 # files at their upstream paths. CORPUS_DIR/MANIFEST.tsv lists source,
 # path, upstream URL, commit, sha256, bytes, licence and sanity result.
@@ -22,7 +22,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE" && git rev-parse --show-toplevel)"
-DIR="${1:-${VSDX_CORPUS:-$(cd "$ROOT" && go run ./tools/corpusdir)/vsdx}}"
+DIR="${1:-${VSDX_CORPUS:-$(cd "$ROOT" && tools/corpusdir.sh)/vsdx}}"
 TSV="$HERE/vsdx-sources.tsv"
 WANT='\.(vsdx|vsdm|vstx|vssx|vdx)$'
 mkdir -p "$DIR/repos"

@@ -180,12 +180,11 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 | `crates/vsdx_*` | Visio vocabulary, package, ShapeSheet index, inheritance, placement, text, read model, read/find/xml, edit layer, operations, apply, create |
 | `crates/geom`, `casefold`, `render` | Shared geometry, find's case folding, the LibreOffice render pipeline |
 | `crates/laws` | The law harness |
-| `eval` | pptxbench: corpus, tasks, graders, the agent arms and the Pi extension |
-| `tools` | Dev-only: conformance gate, generators |
+| `eval` | The corpora's sources, tasks and plans, the coverage report, office tasks for agents ([eval/README.md](eval/README.md)) |
+| `tools` | Dev-only: the gate's scripts, the conformance gate, the Office smoke tools |
 | `packaging/js` | The JavaScript SDK ([docs/js-sdk-design.md](docs/js-sdk-design.md)) |
 | `crates/sdkgen`, `skills` | Generates the per-format modules of both SDKs from the command and operation tables ([docs/python-sdk-design.md](docs/python-sdk-design.md)), and a skill per format: `<format> help` with a name and a description |
 | `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
-| `cmd`, `internal` | The Go program this one was ported from: deprecated, frozen ([docs/switch.md](docs/switch.md)) |
 
 ## Build and check
 
@@ -200,7 +199,7 @@ make release VERSION=0.1.0   # dist/: binary per platform, wheels, SHA256SUMS (R
 ```
 
 You need `rustup`, which installs the pinned compiler, and Go for the
-tools. The one external crate is `miniz_oxide` (`tools/deps.sh`). Read [AGENTS.md](AGENTS.md) before changing anything, then
+few tools that are written in it ([docs/switch.md](docs/switch.md)). The one external crate is `miniz_oxide` (`tools/deps.sh`). Read [AGENTS.md](AGENTS.md) before changing anything, then
 [docs/plan.md](docs/plan.md) and [docs/design.md](docs/design.md).
 
 ## License

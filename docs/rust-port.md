@@ -1,8 +1,7 @@
 # The crates and the Go program they came from
 
-`crates/` was ported from a Go program (`cmd/`, `internal/`), which is
-deprecated and frozen (`docs/switch.md`). New behaviour goes into `crates/`
-only. This page says how the crates are laid out and named, and what in
+`crates/` was ported from a Go program (`cmd/`, `internal/`), which is no
+longer in the tree (`docs/switch.md` says where it is in the history). This page says how the crates are laid out and named, and what in
 them behaves as Go does because the recorded cases and written files hold
 it so (the DEFLATE writer, for one, is a port of Go's).
 
@@ -95,7 +94,7 @@ A path held as a string may stand for one that is not UTF-8. Every call of
 the file system takes it through `gostd::os::path`, and a path or variable
 from the system becomes a string through `gostd::os::text`.
 
-## Where it differed from the Go program at the freeze
+## Where it differed from the Go program when that was frozen
 
 - When the reader of its output goes away, the program ends with exit code
   141, which is what a shell reports for a program ended by SIGPIPE.

@@ -1,3 +1,0 @@
-go test fuzz v1
-string("\\begin{split}00&\\\\\\end{split}")
-bool(false)
