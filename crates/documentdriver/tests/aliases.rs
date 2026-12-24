@@ -192,7 +192,11 @@ fn check_field(formats: &Formats, f: &Format, a: &Alias, what: &str) {
                     holding(&op.name, field, a.name),
                     holding(&op.name, field, own),
                 ),
-                Of::Value if own == a.within && field.values().any(|v| v == a.standard) => {
+                Of::Value
+                    if own == a.within
+                        && (a.op.is_empty() || a.op == op.name)
+                        && field.values().any(|v| v == a.standard) =>
+                {
                     let [other, standard] = [a.name, a.standard].map(|v| {
                         let one = FieldDoc {
                             enum_: vec![v.into()],
