@@ -1,0 +1,1 @@
+{"ops":[{"op":"object.move","at":"slide1/s2","dx":"3px"},{"op":"object.set","at":"slide1/s2","box":[1,"a",3,4],"line":{"width":"thick"},"text_block":{"insets":{"left":"x"},"spc_col":"q"}},{"op":"object.set","at":"slide1/s2","line":{"w":1,"width":2}}]}

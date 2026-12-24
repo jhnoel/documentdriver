@@ -21,6 +21,8 @@ pub use plan::{hazards_help, not_replaceable_help};
 pub(crate) use table_lines::*;
 
 #[cfg(test)]
+mod aliases_test;
+#[cfg(test)]
 mod changed_test;
 #[cfg(test)]
 mod corpus_test;

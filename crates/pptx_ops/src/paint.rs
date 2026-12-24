@@ -252,7 +252,11 @@ pub struct LineEndSpec {
 /// LineFields is the object a LineSpec is written as.
 #[derive(Default, godrive::Plan)]
 struct LineFields {
-    #[tag(json = "width", doc = "0 or more, in the plan's units.")]
+    #[tag(
+        json = "width",
+        type_ = "length",
+        doc = "0 or more, in the plan's units."
+    )]
     width: Opt<f64>,
     #[tag(json = "color", doc = "A colour, as fill takes one.")]
     color: Option<ColorSpec>,

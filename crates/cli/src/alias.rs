@@ -272,7 +272,7 @@ impl<'a> Standards<'a> {
                 if let Some(n) = d.plain_length(v, path, &f.type_, self.unit) {
                     return Some(n);
                 }
-                let values = f.enum_.iter().map(String::as_str);
+                let values = f.values();
                 let s = standard(self.grammar.aliases, Of::Value, name, &v.str, values)?;
                 (s != v.str).then(|| Value {
                     str: s.to_string(),
@@ -317,6 +317,18 @@ impl<'a> Standards<'a> {
             }),
             _ => v.clone(),
         }
+    }
+}
+
+impl FieldDoc {
+    /// The values the field lists: its enumerated ones, or the words its
+    /// type names, as `small|medium|large or object` does.
+    pub fn values(&self) -> impl Iterator<Item = &str> + Clone {
+        let words = self.type_.split(" or ");
+        let words = words
+            .filter(|part| part.contains('|') && !part.contains('"'))
+            .flat_map(|part| part.split('|'));
+        self.enum_.iter().map(String::as_str).chain(words)
     }
 }
 
@@ -370,6 +382,7 @@ mod tests {
         field_alias("line", "w", "width", "0.4.1"),
         field_alias("plan", "mode", "units", "trials"),
         value_alias("valign", "ctr", "middle", "pptx"),
+        value_alias("size", "med", "medium", "0.4.1"),
     ];
 
     /// The fields of the only operation.
@@ -386,6 +399,7 @@ mod tests {
             vec![
                 field_doc("w", "number", ""),
                 field_doc("flip_h", "boolean", ""),
+                field_doc("size", "small|medium or object", ""),
                 field_doc("line", "object", "").holding("Line", line.clone()),
                 field_doc("lines", "list of object", "").holding("Line", line.clone()),
                 FieldDoc {
@@ -446,6 +460,10 @@ mod tests {
             (
                 r#"{"op":"object.add","lines":[{"width":1},{"dash":"longDash"}]}"#,
                 "object.add op lines width dash=long_dash",
+            ),
+            (
+                r#"{"op":"object.add","size":"med"}"#,
+                "object.add op size=medium",
             ),
             (
                 r#"{"op":"object.add","valign":"ctr"}"#,

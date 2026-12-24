@@ -1,0 +1,16 @@
+{"format":"pptx",
+ "base": "sha256:5aaefd6731dc1cfda4413aa82aea57567b53a272ffedb7a6c4dfff38b1b1dcdb",
+ "units": "pt",
+ "new_base": "sha256:1442604ed5586d6454b0149932b351dca9c34987426a6568bd205432b3e64b7a",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {"a":"slide1/s4"},
+ "changed": [
+  {"id":"slide1/s4","kind":"shape","name":"Rectangle: Rounded Corners 3","descr":"x","geom":"round_rect","box":[87.87,72,100,56.69],"fill":"#AABBCC","line":{"width":2,"color":"#112233","cap":"rnd"},"html":"<p>Hi</p>","text":"Hi"},
+  {"id":"slide1/s5","kind":"connector","name":"Straight Connector 4","geom":"line","from":[28.35,20],"to":[100,144],"line":{"color":{"scheme":"tx1","hex":"#1C2430"},"begin":{"arrow":"triangle","size":"medium"},"end":{"arrow":"oval","size":{"width":"small","length":"large"}}}}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/docProps/core.xml","/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":41}
+}
