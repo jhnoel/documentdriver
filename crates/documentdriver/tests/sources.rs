@@ -7,14 +7,15 @@ use std::path::{Path, PathBuf};
 const FORMATS: [&str; 4] = ["docx", "pptx", "vsdx", "xlsx"];
 
 /// The crates that do not ship: tests, comparisons and generators.
-const DEV: [&str; 7] = [
+const DEV: [&str; 8] = [
     "difffuzz",
     "fuzz",
     "laws",
     "parity",
     "pptx_coverage",
-    "sdkgen",
+    "release",
     "schemagen",
+    "sdkgen",
 ];
 
 /// The directory of the crates.

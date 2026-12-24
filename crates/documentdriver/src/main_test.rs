@@ -389,6 +389,9 @@ fn test_every_row_opens() {
     assert_eq!(seen.len(), FORMATS.len(), "{seen:?}");
 }
 
+/// The time of runs whose results are compared.
+const CLOCK: &str = "2026-01-02T03:04:05Z";
+
 /// Every command of every format that prints JSON starts its result with
 /// its format, compact and with --pretty, and the omitted form prints the
 /// same bytes.
@@ -415,7 +418,9 @@ fn test_format_in_every_result() {
             let args: Vec<&str> = match (c.name.as_str(), f) {
                 ("read" | "validate", _) | ("xml", "docx") => vec![&doc],
                 ("find", _) => vec![&doc, "a"],
-                ("apply", _) => vec![&doc, &plan, "--dry-run"],
+                // One time for both runs: the result holds the hash of the
+                // file, which holds the time of the save.
+                ("apply", _) => vec![&doc, &plan, "--dry-run", "--clock", CLOCK],
                 ("diff", _) => vec![&doc, &doc],
                 ("create", _) => vec!["-o", &created],
                 ("render", "vsdx") => {
