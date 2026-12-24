@@ -536,7 +536,9 @@ class Document(_Document):
 
         result:
           px          [width, height] of the picture, in pixels
-          size        [width, height] of what is drawn, in points
+          size        [width, height] in points: the page's
+          region      with `region="content"`: [x, y, width, height] of what the picture
+                      shows, in points
           scale       pixels for a point
           hidden      true when the page is hidden
           key         the numbers drawn, each {"n", "id"}
