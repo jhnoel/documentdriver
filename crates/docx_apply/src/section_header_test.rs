@@ -16,7 +16,7 @@ fn refused(path: &str, mode: &str, ops: &str) -> String {
 }
 
 /// part is the member name of the document at path.
-fn part(path: &str, name: &str) -> String {
+pub(crate) fn part(path: &str, name: &str) -> String {
     let pkg = opc::open(path).unwrap();
     String::from_utf8(pkg.part(name).unwrap().bytes().unwrap().to_vec()).unwrap()
 }

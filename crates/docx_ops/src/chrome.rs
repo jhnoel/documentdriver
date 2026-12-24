@@ -122,6 +122,17 @@ impl Env {
             })
     }
 
+    /// settings_root returns the working tree root of part, the settings part.
+    pub(crate) fn settings_root(&self, part: &str) -> gostd::Result<Node> {
+        let root = self.work().tree(part)?.root();
+        root.filter(|&r| model::is_w(r, "settings")).ok_or_else(|| {
+            gostd::Error::of(docx_edit::UnreadablePartError {
+                part: part.into(),
+                why: "has no w:settings root".into(),
+            })
+        })
+    }
+
     /// newStory adds an empty story of c for sect's kind: a new part, its
     /// relationship, and the reference placed after sect's last reference
     /// (references lead CT_SectPr). It returns the part.
@@ -214,7 +225,7 @@ impl Env {
     pub(crate) fn settings_on(&self, local: &str) -> bool {
         let Some(root) = self
             .settings_part()
-            .and_then(|part| self.story_root(&part).ok())
+            .and_then(|part| self.settings_root(&part).ok())
         else {
             return false;
         };

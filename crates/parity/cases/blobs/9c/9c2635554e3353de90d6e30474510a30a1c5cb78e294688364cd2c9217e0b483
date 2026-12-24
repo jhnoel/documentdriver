@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"refused_in_mode","path":"ops[0].kind","message":"header.set kind even cannot be tracked while even and odd headers are off: turning them on changes a document setting (w:evenAndOddHeaders) that Word records no revision for; run document.set_even_odd_headers in a direct plan first"}]}
