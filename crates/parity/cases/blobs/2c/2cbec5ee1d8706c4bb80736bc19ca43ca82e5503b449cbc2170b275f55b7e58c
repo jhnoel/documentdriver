@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_plan","path":"change_mode","message":"missing field \"change_mode\" (track or direct)","hint":"put the list in an object: {\"change_mode\":\"direct\",\"ops\":[...]}, or for tracked changes {\"author\":\"Your Name\",\"change_mode\":\"track\",\"ops\":[...]}","span":{"line":1,"column":1,"end_line":1,"end_column":47}}]}

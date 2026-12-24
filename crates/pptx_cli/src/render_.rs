@@ -25,6 +25,12 @@ pub(crate) fn render_command() -> cli::Command {
                 &[],
                 "limit the marks to these objects and their descendants",
             ),
+            flag(
+                "region",
+                render::CONTENT,
+                &[render::CONTENT],
+                &render::REGION_HELP.replace("page", "slide"),
+            ),
             flag("scale", "n", &[], "pixels per point (default 1.5)"),
         ],
         help: format!(
@@ -34,7 +40,7 @@ pub(crate) fn render_command() -> cli::Command {
 connection site with its index, glue rings each glued connector end. Marks
 come from the read model, so site labels equal the indices {}
 --detail sites reports. The result says what was written: saved, px, size
-(points), scale, hidden, key."#,
+(points; the slide's), region (with --region content), scale, hidden, key."#,
             cli::spell("pptx", "read")
         ),
         ..Default::default()
@@ -90,11 +96,12 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     drop(r.close());
     let (res, key) = done?;
     let mut buf = Vec::new();
-    pptx_render::encode_png(&mut buf, &res.image)?;
+    let (image, region) = render::crop_region(res.image, p.get("region"), scale);
+    pptx_render::encode_png(&mut buf, &image)?;
     opc::write_file(out, &buf, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
-    let b = res.image.bounds();
+    let b = image.bounds();
     let result = render::RenderResult {
-        region: Vec::new(),
+        region,
         saved: out.into(),
         px: [b.dx(), b.dy()],
         size: [

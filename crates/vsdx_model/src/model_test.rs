@@ -361,27 +361,32 @@ fn off_page_objects() {
         (
             "partly left",
             letter("page0", boxed(-36.0, 100.0, 72.0, 36.0)),
-            "",
+            "crosses",
         ),
         (
             "partly top",
             letter("page0", boxed(100.0, -18.0, 72.0, 36.0)),
-            "",
+            "crosses",
         ),
         (
             "partly right",
             letter("page0", boxed(580.0, 100.0, 72.0, 36.0)),
-            "",
+            "crosses",
         ),
         (
             "partly bottom",
             letter("page0", boxed(100.0, 770.0, 72.0, 36.0)),
-            "",
+            "crosses",
         ),
         (
             "wholly right",
             letter("page0", boxed(612.0, 100.0, 72.0, 36.0)),
             "[612,100,72,36]",
+        ),
+        (
+            "along the edges",
+            letter("page0", boxed(-0.001, 0.0, 612.002, 792.0)),
+            "",
         ),
         ("group child", letter("page0", child), ""),
         (
@@ -399,12 +404,12 @@ fn off_page_objects() {
         (
             "one on page",
             letter("page0", ends((100.0, -100.0), Some((200.0, 100.0)))),
-            "",
+            "crosses",
         ),
         (
             "across",
             letter("page0", ends((-100.0, 100.0), Some((800.0, 100.0)))),
-            "",
+            "crosses",
         ),
         (
             "one end only",
@@ -412,9 +417,12 @@ fn off_page_objects() {
             "",
         ),
     ] {
+        let edge = page.beyond_edge(&page.objects.borrow()[0]);
+        let crosses = edge.is_some_and(|(reason, _)| reason == "crosses_edge");
+        assert_eq!(crosses, want == "crosses", "{name}");
         off_page(&page);
         let got = page.hazards.take();
-        if want.is_empty() {
+        if want.is_empty() || crosses {
             assert!(got.is_empty(), "{name}: {got:?}");
             continue;
         }

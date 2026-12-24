@@ -1,0 +1,11 @@
+arg pptx
+arg apply
+arg in.pptx
+arg plan.json
+arg --dry-run
+in 5aaefd6731dc1cfda4413aa82aea57567b53a272ffedb7a6c4dfff38b1b1dcdb in.pptx
+in 8f8534e7bc8b86bf8903aff31195126596e8e9434b335827a1c5ef48e99b4cf8 plan.json
+ops object.move object.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr eabf3fcd5f3de71dd9f098109300a263a3b56cf4af5b6002c53c850b78bd00cd

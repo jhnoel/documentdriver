@@ -1,0 +1,12 @@
+arg docx
+arg apply
+arg in.docx
+arg ends.json
+arg --dry-run
+in f690b92431b1294551931c4d6634180115528531218b1641a481bc61cece3926 ends.json
+in b13d006bdfa339528606e5683592ae42fa6ba6dc14d7772c25c7f963985f6eee in.docx
+in 584cc123c2c9946f37f27d54605d9b0938e925bfe3482ac6300e48c9d0cbaf7b list.json
+ops document.set_properties text.insert
+exit 0
+stdout 083983afca151ca6e4fa26742aabd8a67e19e26b33d5bf46c9a34d5c739e4eab
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

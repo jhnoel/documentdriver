@@ -14,6 +14,7 @@ pub struct ObjectMoveSpec {
     pub at: String,
     #[tag(
         json = "dx",
+        type_ = "length",
         plan = "optional",
         doc = "How far to the right, in points or the plan's units. A connector moves by its ends that are not glued; ends glued to a shape that moves follow it, and those that cannot are reported as a hazard.",
         default_ = "0"
@@ -21,6 +22,7 @@ pub struct ObjectMoveSpec {
     pub dx: f64,
     #[tag(
         json = "dy",
+        type_ = "length",
         plan = "optional",
         doc = "How far down, in points or the plan's units.",
         default_ = "0"

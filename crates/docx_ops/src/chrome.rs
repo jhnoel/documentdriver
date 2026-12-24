@@ -112,12 +112,24 @@ impl Env {
 
     /// storyRoot returns the working tree root of part, a header or a footer.
     pub(crate) fn story_root(&self, part: &str) -> gostd::Result<Node> {
+        self.root_of(part, &["hdr", "ftr"], "has no w:hdr or w:ftr root")
+    }
+
+    /// Returns the working tree root of part, the settings part.
+    pub(crate) fn settings_root(&self, part: &str) -> gostd::Result<Node> {
+        self.root_of(part, &["settings"], "has no w:settings root")
+    }
+
+    /// Returns the working tree root of part when it is one of the
+    /// WordprocessingML elements names, else the part is unreadable for the
+    /// reason why.
+    fn root_of(&self, part: &str, names: &[&str], why: &str) -> gostd::Result<Node> {
         let root = self.work().tree(part)?.root();
-        root.filter(|&r| model::is_w(r, "hdr") || model::is_w(r, "ftr"))
+        root.filter(|&r| names.iter().any(|n| model::is_w(r, n)))
             .ok_or_else(|| {
                 gostd::Error::of(docx_edit::UnreadablePartError {
                     part: part.into(),
-                    why: "has no w:hdr or w:ftr root".into(),
+                    why: why.into(),
                 })
             })
     }
@@ -214,7 +226,7 @@ impl Env {
     pub(crate) fn settings_on(&self, local: &str) -> bool {
         let Some(root) = self
             .settings_part()
-            .and_then(|part| self.story_root(&part).ok())
+            .and_then(|part| self.settings_root(&part).ok())
         else {
             return false;
         };

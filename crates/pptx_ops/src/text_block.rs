@@ -31,7 +31,7 @@ pub struct BodySpec {
         json = "insets",
         doc = "The space between the shape's sides and the text, in the plan's units: one number for all four, or an object; sides left out keep their value."
     )]
-    pub insets: Option<cli::Sides>,
+    pub insets: Option<cli::Insets>,
     #[tag(
         json = "autofit",
         doc = "none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.",
@@ -61,6 +61,7 @@ pub struct BodySpec {
     pub num_col: Opt<i64>,
     #[tag(
         json = "spc_col",
+        type_ = "length",
         doc = "The space between columns, in the plan's units."
     )]
     pub spc_col: Opt<f64>,
@@ -144,7 +145,7 @@ impl BodySpec {
         if let Some(insets) = &self.insets {
             for (k, v) in ["lIns", "tIns", "rIns", "bIns"]
                 .into_iter()
-                .zip(insets.given())
+                .zip(insets.sides.given())
             {
                 if let Some(v) = v {
                     out.insert(k.to_string(), emu_string(u.to_emu(v)));
@@ -221,7 +222,7 @@ pub(crate) fn check_body(b: &BodySpec, u: &Units) -> Result<()> {
         }
     }
     let vals = b.attrs(u)?;
-    let sides = b.insets.map_or([None; 4], |s| s.given());
+    let sides = b.insets.map_or([None; 4], |s| s.sides.given());
     let mut lengths: Vec<(&str, String, f64)> = Vec::new();
     for ((attr, side), v) in ["lIns", "tIns", "rIns", "bIns"]
         .into_iter()

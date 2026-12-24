@@ -171,6 +171,7 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
 pub struct Transform {
     #[tag(
         json = "box",
+        type_ = "list of 4 lengths",
         doc = "[x, y, width, height] on the slide, in the plan's units, y down, before rotation."
     )]
     pub box_: Opt<[f64; 4]>,
@@ -252,9 +253,17 @@ pub struct AddSpec {
     pub start: Opt<String>,
     #[tag(json = "to_glue", doc = "The same for a connector's end.")]
     pub end: Opt<String>,
-    #[tag(json = "from", doc = "[x, y], a connector's start on the slide.")]
+    #[tag(
+        json = "from",
+        type_ = "list of 2 lengths",
+        doc = "[x, y], a connector's start on the slide."
+    )]
     pub from: Opt<[f64; 2]>,
-    #[tag(json = "to", doc = "[x, y], a connector's end on the slide.")]
+    #[tag(
+        json = "to",
+        type_ = "list of 2 lengths",
+        doc = "[x, y], a connector's end on the slide."
+    )]
     pub to: Opt<[f64; 2]>,
     #[tag(
         json = "first",
@@ -412,9 +421,17 @@ pub struct SetSpec {
     pub start: Opt<String>,
     #[tag(json = "to_glue", doc = "The same for a connector's end; give to too.")]
     pub end: Opt<String>,
-    #[tag(json = "from", doc = "[x, y], a connector's start on the slide.")]
+    #[tag(
+        json = "from",
+        type_ = "list of 2 lengths",
+        doc = "[x, y], a connector's start on the slide."
+    )]
     pub from: Opt<[f64; 2]>,
-    #[tag(json = "to", doc = "[x, y], a connector's end on the slide.")]
+    #[tag(
+        json = "to",
+        type_ = "list of 2 lengths",
+        doc = "[x, y], a connector's end on the slide."
+    )]
     pub to: Opt<[f64; 2]>,
     #[tag(
         json = "first",
@@ -424,6 +441,7 @@ pub struct SetSpec {
     pub first: Opt<String>,
     #[tag(
         json = "elbows",
+        type_ = "list of list of 2 lengths",
         doc = "The corners [x, y] of an elbow connector, as read shows elbows."
     )]
     pub elbows: Opt<Vec<[f64; 2]>>,
@@ -450,10 +468,11 @@ pub struct MoveSpec {
     pub target: String,
     #[tag(
         json = "dx",
+        type_ = "length",
         doc = "In the plan's units; with units emu a whole number. At most 2147483647 EMU either way."
     )]
     pub dx: Opt<f64>,
-    #[tag(json = "dy", doc = "As dx.")]
+    #[tag(json = "dy", type_ = "length", doc = "As dx.")]
     pub dy: Opt<f64>,
 }
 
@@ -497,9 +516,9 @@ pub struct DuplicateSpec {
         doc = "The copy's name; without it the copy has the original's."
     )]
     pub name: Opt<String>,
-    #[tag(json = "dx", doc = "As object.move's dx.")]
+    #[tag(json = "dx", type_ = "length", doc = "As object.move's dx.")]
     pub dx: Opt<f64>,
-    #[tag(json = "dy", doc = "As object.move's dy.")]
+    #[tag(json = "dy", type_ = "length", doc = "As object.move's dy.")]
     pub dy: Opt<f64>,
 }
 
@@ -888,12 +907,16 @@ mod tests {
                 r#"unknown field "text""#,
             ),
             (
-                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": {"rgb": "FF0000"}}]}"#,
-                r#"unknown field "rgb""#,
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": {"head": "oval"}}]}"#,
+                r#"unknown field "head""#,
             ),
             (
-                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": {"w": 1}}]}"#,
-                r#"unknown field "w""#,
+                r#"{"ops": [{"op": "object.move", "at": "slide1/s1", "dx": "2px"}]}"#,
+                r#""2px" is not a length"#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "crop": "2cm"}]}"#,
+                "expected a number for all four sides",
             ),
         ] {
             let err = parse_plan(plan.as_bytes())

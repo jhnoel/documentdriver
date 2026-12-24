@@ -87,8 +87,8 @@ fn page_add_to() {
     }
     for (rest, want) in [
         (
-            r#","at":"page0","position":"after""#,
-            r#"ops[0].at: unknown field "at""#,
+            r#","at":"page0","to":"page0","position":"after""#,
+            "ops[0].to",
         ),
         (r#","to":"page0""#, "to and position go together"),
         (r#","position":"after""#, "to and position go together"),

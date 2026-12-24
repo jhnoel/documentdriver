@@ -61,7 +61,7 @@ class TextReviseEdits(_TextReviseEditsRequired, total=False):
 # LineSpacing.
 LineSpacing = TypedDict("LineSpacing", {
     "mode": Literal["multiple", "exact", "at_least"],
-    "value": Union[float, Union[float, str]],
+    "value": Union[float, str],
 })
 
 
@@ -838,13 +838,13 @@ class Plan(_Plan):
         """
         return self._op("table.delete", ("at", at))
 
-    def table_format(self, *, at: str, width: Optional[Union[Union[float, str], str]] = None,
+    def table_format(self, *, at: str, width: Optional[Union[float, str]] = None,
                      column_widths: Optional[Sequence[Union[float, str]]] = None,
                      layout: Optional[Literal["autofit", "fixed"]] = None,
                      alignment: Optional[Literal["left", "center", "right"]] = None,
                      borders: Optional[TableFormatBorders] = None,
                      cell_spacing: Optional[Union[float, str]] = None,
-                     padding: Optional[Union[Union[float, str], Padding]] = None,
+                     padding: Optional[Union[float, str, Padding]] = None,
                      style: Optional[str] = None,
                      clear: Optional[Sequence[Literal["width", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]] = None) -> "Plan":
         r"""table.format
@@ -1072,9 +1072,9 @@ class Plan(_Plan):
         """
         return self._op("cell.split", ("at", at))
 
-    def cell_format(self, *, at: str, width: Optional[Union[Union[float, str], str]] = None,
+    def cell_format(self, *, at: str, width: Optional[Union[float, str]] = None,
                     borders: Optional[CellFormatBorders] = None, fill: Optional[str] = None,
-                    padding: Optional[Union[Union[float, str], Padding]] = None,
+                    padding: Optional[Union[float, str, Padding]] = None,
                     vertical_alignment: Optional[Literal["top", "center", "bottom"]] = None,
                     clear: Optional[Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]] = None) -> "Plan":
         r"""cell.format

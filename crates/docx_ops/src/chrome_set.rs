@@ -600,7 +600,7 @@ impl Env {
             }
         };
         let h = ws.core().part(&part)?;
-        let root = self.story_root(&part)?;
+        let root = self.settings_root(&part)?;
         let made = model::child_w(root, "evenAndOddHeaders").is_none();
         let e = h.ensure_in(root, &docx_edit::w("evenAndOddHeaders"))?;
         if made {
@@ -677,7 +677,7 @@ impl Env {
         let Some(part) = self.settings_part() else {
             return Ok(());
         };
-        let Ok(root) = self.story_root(&part) else {
+        let Ok(root) = self.settings_root(&part) else {
             // A part that does not parse holds no element an operation made.
             return Ok(());
         };

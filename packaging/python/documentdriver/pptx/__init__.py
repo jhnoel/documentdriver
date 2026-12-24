@@ -203,8 +203,9 @@ class Document(_Document):
           group_frame      (read) an object extends outside the frame of its group
           off_page         (read) an object lies outside its slide or page
                            outside       no part of it is on the slide or page
-                           crosses_edge  part of it is; only for an object the plan
-                                         changed, so not in read
+                           crosses_edge  part of it is; only where the plan changed
+                                         the object or the size of its slide or page,
+                                         so not in read
           text_overflow    an object the plan changed cannot hold its text
                            insets  the insets of its text box leave no room for text
                            box     inside its insets the box is lower than its
@@ -378,7 +379,8 @@ class Document(_Document):
         return self._bytes("xml", (), (address,))
 
     def render(self, slide: str, *, overlay: Optional[Union[str, Sequence[str]]] = None,
-               ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None) -> Output:
+               ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Literal["content"]] = None,
+               scale: Optional[float] = None) -> Output:
         r"""Rasterise a slide to a PNG, with optional overlays.
 
         Returns an Output: the result, with the bytes of the file made as content;
@@ -390,16 +392,21 @@ class Document(_Document):
         slides get numbers, listed in the result's key), sites dots each connection
         site with its index, glue rings each glued connector end. Marks come from the
         read model, so site labels equal the indices `read(detail="sites")` reports.
-        The result also has px, size (points), scale, hidden, key.
+        The result also has px, size (points; the slide's), region (with
+        `region="content"`), scale, hidden, key.
 
         Arguments:
           slide: str - the slide (required)
           overlay: Union[str, Sequence[str]] - marks to draw
           ids: Union[str, Sequence[str]] - limit the marks to these objects and
               their descendants
+          region: "content" - content: cut the picture to what is drawn, with a
+              small margin (default: the whole slide); the result's region [x, y,
+              width, height] says which part of the slide it is, in points
           scale: float - pixels per point (default 1.5)
         """
-        return self._file("render", (("--slide", slide), ("--overlay", overlay), ("--ids", ids), ("--scale", scale)))
+        return self._file("render", (("--slide", slide), ("--overlay", overlay), ("--ids", ids), ("--region", region),
+                          ("--scale", scale)))
 
 
 def open(source: Source, *, engine: Optional[Engine] = None) -> Document:

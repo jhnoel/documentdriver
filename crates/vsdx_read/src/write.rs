@@ -112,14 +112,18 @@ impl Pages<'_> {
         Ok(())
     }
 
-    /// text_overflows are the objects among ids on the page at address, but
-    /// its connectors, whose text box cannot hold their text: the address,
-    /// the reason (overflow) and the numbers in words. A page that is not there or cannot be read has none.
-    pub fn text_overflows(
+    /// changed_hazards are the hazards of the objects among ids on the page at
+    /// address, whose size changed when resized, that read does not show: the kind, the address, the reason and
+    /// the numbers in words. off_page is an object that crosses the page's
+    /// edge, whether or not it is among ids on a resized page, text_overflow one, but a connector, whose text box cannot hold
+    /// its text (overflow). A page that is not there or cannot be read has
+    /// none.
+    pub fn changed_hazards(
         &mut self,
         address: &str,
         ids: &HashSet<&str>,
-    ) -> Result<Vec<(String, &'static str, String)>> {
+        resized: bool,
+    ) -> Result<Vec<(&'static str, String, &'static str, String)>> {
         self.renew()?;
         let (d, r) = (&self.drawing.d, &self.drawing.r);
         let Ok(a) = vsdx_vsd::parse(address) else {
@@ -127,7 +131,7 @@ impl Pages<'_> {
         };
         let e = page_entry(d, a.container, a.page_dup);
         let o = vsdx_model::Options {
-            draw: true,
+            draw: !ids.is_empty(),
             release_nodes: true,
             ..Default::default()
         };
@@ -136,13 +140,20 @@ impl Pages<'_> {
         };
         let mut out = Vec::new();
         for o in p.objects.borrow().iter() {
-            if o.kind == vsdx_model::CONNECTOR || !ids.contains(o.id.as_str()) {
+            let changed = ids.contains(o.id.as_str());
+            if !changed && !resized {
+                continue;
+            }
+            if let Some((reason @ "crosses_edge", detail)) = p.beyond_edge(o) {
+                out.push(("off_page", o.id.clone(), reason, detail));
+            }
+            if !changed || o.kind == vsdx_model::CONNECTOR {
                 continue;
             }
             let drawing = o.draw.borrow().clone();
             let text = drawing.and_then(|d| d.text.borrow().clone());
             if let Some((reason, detail)) = text.and_then(|text| overflow(&text)) {
-                out.push((o.id.clone(), reason, detail));
+                out.push(("text_overflow", o.id.clone(), reason, detail));
             }
         }
         Ok(out)

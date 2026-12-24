@@ -112,3 +112,33 @@ fn in_html() {
     let err = run_plan(&src, &out, DIRECT, bad).unwrap_err().to_string();
     assert!(err.contains("break-before must be page or auto"), "{err}");
 }
+
+/// Read's markup sent back changes nothing, whatever form a paragraph
+/// stores its page break in; html that leaves break-before out removes the
+/// paragraph's own.
+#[test]
+fn read_and_sent_back() {
+    let (dir, src) = write_docx(BODY);
+    let out = dir.file("out.docx");
+    let replace = |id: &str, css: &str| {
+        format!(r#"[{{"op":"paragraph.replace","at":"{id}","html":"<p id=\"{id}\"{css}></p>"}}]"#)
+    };
+    let b = read_file(&src);
+    let res = docx_read::read(&b, "document", "", &docx_read::Options::default()).unwrap();
+    let markup = res.object()["markup"].as_str().unwrap().to_string();
+    for (id, css) in [
+        ("0000000A", ""),
+        ("0000000B", r#" style="break-before:page;""#),
+        ("0000000C", r#" style="break-before:auto;""#),
+    ] {
+        assert!(
+            markup.contains(&format!(r#"<p id="{id}"{css}>"#)),
+            "{markup}"
+        );
+        run_plan(&src, &out, DIRECT, &replace(id, &css.replace('"', "\\\""))).unwrap();
+        assert_eq!(read_file(&out), b, "{id} sent back");
+        run_plan(&src, &out, DIRECT, &replace(id, "")).unwrap();
+        let left = main_xml(&out).matches("pageBreakBefore").count();
+        assert_eq!(left, if id == "0000000A" { 2 } else { 1 }, "{id} left out");
+    }
+}

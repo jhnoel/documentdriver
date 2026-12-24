@@ -43,6 +43,15 @@ impl<'a> PageChanges<'a> {
         self.after.get(a).copied()
     }
 
+    /// The addresses of the pages both have whose size differs.
+    pub(crate) fn resized(&self) -> HashSet<&'a str> {
+        let differs = |(a, now): (&&'a str, &&PageEntry)| {
+            let was = self.before.get(a)?;
+            (was.size != now.size).then_some(*a)
+        };
+        self.after.iter().filter_map(differs).collect()
+    }
+
     /// Whether the page at address a is new or its entry differs, the number
     /// of its objects aside: they have addresses of their own.
     fn differs(&self, a: &str) -> bool {
@@ -198,11 +207,13 @@ pub(crate) fn in_order(
     addresses
 }
 
-/// text_overflows are the text_overflow hazards of the objects among
-/// addresses in the drawing input; one that is not there has none.
-pub(crate) fn text_overflows(
+/// changed_hazards are the hazards that are checked only where a plan changed
+/// something: on the objects among addresses in the drawing input, and on
+/// every object of a page among resized. One that is not there has none.
+pub(crate) fn changed_hazards(
     input: vsdx_read::Input,
     addresses: &[String],
+    resized: &HashSet<&str>,
 ) -> Result<Vec<plan::Hazard>> {
     let mut on_page: BTreeMap<String, HashSet<&str>> = BTreeMap::new();
     for a in addresses {
@@ -212,15 +223,20 @@ pub(crate) fn text_overflows(
             on_page.entry(container_of(&addr)).or_default().insert(a);
         }
     }
+    for page in resized {
+        on_page.entry(page.to_string()).or_default();
+    }
     let mut out = Vec::new();
     if on_page.is_empty() {
         return Ok(out);
     }
     let mut pages = vsdx_read::open_pages(input)?;
     for (page, ids) in on_page {
-        for (at, reason, detail) in pages.text_overflows(&page, &ids)? {
+        for (kind, at, reason, detail) in
+            pages.changed_hazards(&page, &ids, resized.contains(page.as_str()))?
+        {
             out.push(plan::Hazard {
-                kind: "text_overflow".into(),
+                kind: kind.into(),
                 at,
                 reason: reason.into(),
                 detail,

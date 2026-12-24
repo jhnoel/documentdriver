@@ -27,6 +27,9 @@ pub fn parse_create_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
     parse(text, true)
 }
 
+/// The hint for a plan that is a list of operations alone.
+const BARE_LIST_HINT: &str = r#"put the list in an object: {"change_mode":"direct","ops":[...]}, or for tracked changes {"author":"Your Name","change_mode":"track","ops":[...]}"#;
+
 /// parse is parse_plan, or with create parse_create_plan.
 fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     let (env, mut d) = cli::parse_plan(
@@ -56,12 +59,15 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     }
     match env.settings.get("change_mode") {
         None if create => p.change_mode = ChangeMode(MODE_DIRECT.into()),
-        None => d.fail(
-            cli::CODE_INVALID_PLAN,
-            "change_mode",
-            &*env.root,
-            "missing field \"change_mode\" (track or direct)",
-        ),
+        None => {
+            let msg = "missing field \"change_mode\" (track or direct)";
+            let mut e = cli::Error::new(cli::CODE_INVALID_PLAN, "change_mode", msg);
+            // A bare list of operations has no place for it.
+            if text.trim_ascii_start().starts_with(b"[") {
+                e = e.with_hint(BARE_LIST_HINT);
+            }
+            d.add(e, &*env.root);
+        }
         Some(m) => {
             let mut mode = String::new();
             d.value(m, "change_mode", &mut mode);
@@ -824,6 +830,29 @@ mod tests {
                 "invalid_plan ops[0].edits[0]",
             ),
         ]);
+    }
+
+    /// A list of operations alone is a whole plan for a new document; for
+    /// one that exists it lacks change_mode, and the hint shows the object.
+    #[test]
+    fn bare_list() {
+        let op = r#"{"op":"document.set_properties","title":"T"}"#;
+        let list = format!("[{op}]");
+        let (_, errs) = parse_plan(list.as_bytes());
+        assert_eq!(faults(&list), ["invalid_plan change_mode"]);
+        let hint = &errs[0].hint;
+        for form in [
+            r#"{"change_mode":"direct","ops":[...]}"#,
+            r#"{"author":"Your Name","change_mode":"track","ops":[...]}"#,
+        ] {
+            assert!(hint.contains(form), "{hint}");
+            assert_eq!(faults(&form.replace("[...]", &list)), [""; 0]);
+        }
+        let (_, errs) = parse_plan(format!(r#"{{"ops":{list}}}"#).as_bytes());
+        assert_eq!(errs[0].hint, "");
+        let (plan, errs) = parse_create_plan(list.as_bytes());
+        assert!(errs.is_empty());
+        assert_eq!(plan.unwrap().change_mode.0, MODE_DIRECT);
     }
 
     #[test]
