@@ -211,7 +211,7 @@ impl Resolver {
                 let reason = if doc.master(id).is_none() {
                     "no such master".to_string()
                 } else {
-                    format!("unreadable: {err}")
+                    format!("unreadable: {}", vsdx_doc::why(&err))
                 };
                 self.notes.borrow_mut().push(vsdx_doc::Note {
                     at: vsdx_vsd::master_id(id),

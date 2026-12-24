@@ -89,6 +89,14 @@ impl Op for DocumentSetProperties {
             t.ws.declare_part(name);
             ooxml_coreprops::relate(&t.pkg, &cw, rel, name)
         })?;
+        t.properties_set.set(true);
         Ok(())
+    }
+}
+
+impl Tx {
+    /// set_properties reports whether the plan set the deck's properties.
+    pub fn set_properties(&self) -> bool {
+        self.properties_set.get()
     }
 }

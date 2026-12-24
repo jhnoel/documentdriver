@@ -6,6 +6,6 @@ The result has dry_run, saved and new_base (the new file's hash); with a plan al
 
 flags:
   --dry-run                    check and write nothing
-  -o <file>                    write to this file (-o)
+  -o <file>                    write to this file
   --recalc                     compute formula values with LibreOffice, as apply --recalc
   --pretty                     indent the JSON

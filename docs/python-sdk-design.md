@@ -230,15 +230,16 @@ Added to `_run.py` (hand-written, RUNTIME):
 class EngineFailure(RuntimeError)        # outside the contract: a result over the size limit, no JSON, a program that cannot run
 class EngineTimeout(EngineFailure)       # the call ran past its time limit
 class EngineError(ValueError):           # unchanged, plus first-error properties, None when absent:
-    format   (= tool), message, hint, detail, matches, span
+    format   (= tool), message, hint, suggestions, detail, matches, span
 ```
 
 A method takes its address as `at=` too, and its `TypeError` for any other
 keyword it has not says what to write or do (`_names.py`).
 
-The hint of an `EngineError` names the SDK's calls and keywords where the
-program's names a command line or a flag (`_speech.py`); one that `run()`
-raises keeps the program's.
+The hint and the suggestions of an `EngineError` name the SDK's calls and
+keywords where the program's name a command line or a flag (`_speech.py`);
+one that `run()` raises keeps the program's. Its text has a line for each
+suggestion: the name, how it is used and what it is.
 
 `run()` raises the same classes it did (`EngineFailure` is a
 `RuntimeError`), and an `EngineError` of the first error's generated
@@ -606,7 +607,7 @@ format's `Document`.
 | all | `help`, `help <format> [<topic>]`, `<format> help [<command>\|<topic>\|<op>]`, `--help` | `documentdriver.help(format, topic)`, `D.help(topic)`, `<module>.help(topic)` |
 | all | format left out | `documentdriver.open`, `documentdriver.recognise` |
 | all | `--pretty` | not exposed: whitespace only |
-| docx | `read`, `find` `--plain` | not exposed: `result["markup"]` and the matches are the same text |
+| all | `read`, `find` `--format text` | not exposed: `result["markup"]` and the matches are the same text |
 | docx | `read [--kind] [--view]` | `D.read(kind=, view=)` |
 | docx | `find <query> [--ignore-case] [--limit]` | `D.find(query, ignore_case=, limit=)` |
 | docx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)`; `-o` is the new snapshot |
@@ -614,7 +615,7 @@ format's `Document`.
 | docx | `validate [--against]` | `D.validate(against=)` |
 | docx | `xml [<part\|address>]` | `D.xml(part_or_address=None)`, `D.xml_bytes(...)` |
 | docx | `create <doc.html\|-> [-o] [--dry-run]` | `docx.create(html, files=, engine=)`, `docx.create_dry_run(...)` |
-| docx | topics `html`, `ops`, `schema`, `<op>` | `docx.help("schema")` |
+| all | topics `ops`, `schema`, ..., `<op>` | `docx.help("schema")` |
 | pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `read --format svg` | `D.read_svg(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `find <query> [--ignore-case] [--slide] [--limit]` | `D.find(query, ignore_case=, slide=, limit=)` |
@@ -923,7 +924,7 @@ Owns `tools/release/**`, `packaging/python/smoke.py`,
     `media("page0/s1")` raises `NotFoundError`; vsdx
     `read()["pages"][0]` has `id "page0"`, `name "Page-1"`, `size [612,
     792]`, `objects 3`; `docx.help("schema")` parses as JSON;
-    `documentdriver.version()["contract"] == 1`.
+    `documentdriver.version()["version"]` is the release's.
 
 Integration (the dispatcher): merge PLANGEN, DOCGEN and RUNTIME into
 `wt/pysdk-int`, run `go run ./tools/pysdkgen`, `make check`, then merge

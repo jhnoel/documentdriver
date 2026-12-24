@@ -67,7 +67,8 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         view: view_flag(p, xlsx_model::VIEW_VALUES),
         limit,
     };
-    let res = xlsx_read::find(&input, &req, &Default::default())?;
+    let res = xlsx_read::find(&input, &req, &Default::default())
+        .map_err(|err| with_there_at_flag(p, err))?;
     if p.is_text() {
         let matches = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
         let cut = (res.truncated.as_ref()).map(|c| cli::Truncated::after(&c.after));

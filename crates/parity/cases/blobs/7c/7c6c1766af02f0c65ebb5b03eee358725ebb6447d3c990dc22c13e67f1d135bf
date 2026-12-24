@@ -1,0 +1,13 @@
+usage: documentdriver vsdx xml <drawing.vsdx> [<address>] [--page <pageN>] [--master <masterN>] [--pretty]
+
+Prints the exact source bytes of one shape, addressed as documentdriver vsdx read shows
+it (page0/s17, master2/s5), its nested shapes included, or of all that is
+on a page or in a master (page0, master2; --page and --master name one
+too). The output is XML, not JSON; --pretty sets each element that holds
+no text on a line of its own.
+
+flags:
+  <address>                    after the file: short for --page or --master
+  --page <pageN>               print all of the page
+  --master <masterN>           print all of the master
+  --pretty                     indent the output

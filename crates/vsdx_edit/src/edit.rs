@@ -8,7 +8,7 @@ use std::rc::Rc;
 gostd::sentinel! {
     /// ErrNotFound is returned (wrapped, with what is missing) for a page
     /// or shape the drawing does not have: not_found.
-    pub fn err_not_found = "vsdx edit: not found"
+    pub fn err_not_found = "not in the drawing"
 }
 
 gostd::sentinel! {
@@ -262,6 +262,7 @@ pub struct Workspace {
     /// left are the connector ends the plan left where they were though
     /// what they are glued to moved, each with the last reason (leave_end).
     pub(crate) left: RefCell<std::collections::BTreeMap<MovedEnd, &'static str>>,
+    pub(crate) layer_names: RefCell<LayerNames>,
 }
 
 impl plan::Workspace for Workspace {
@@ -350,6 +351,7 @@ pub(crate) fn open_workspace(
         inputs: RefCell::default(),
         grouped: RefCell::default(),
         left: RefCell::default(),
+        layer_names: RefCell::default(),
     }))
 }
 
@@ -451,7 +453,7 @@ impl Workspace {
         }
         let d = match self.core.tree(&entry.part) {
             Ok(d) => d,
-            Err(e) => return Err(unreadable(&target, &e.to_string())),
+            Err(e) => return Err(unreadable(&target, &vsdx_doc::why(&e))),
         };
         if !is_elem(d.root(), vsdx_vsd::ELEM_PAGE_CONTENTS) {
             return Err(unreadable(
@@ -879,7 +881,7 @@ impl Workspace {
             label = parent;
         }
         let nodes = self
-            .parse(container, frag)
+            .parse(container, &self.styled(frag)?)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment: {e}"))?;
         let u = match nodes[..] {
             [u] if is_elem(u, vsdx_vsd::ELEM_SHAPE) => u,
@@ -1099,7 +1101,7 @@ impl Workspace {
         let part = &self.pages_part;
         let d = match self.core.tree(part) {
             Ok(d) => d,
-            Err(e) => return Err(unreadable(at, &e.to_string())),
+            Err(e) => return Err(unreadable(at, &vsdx_doc::why(&e))),
         };
         let root = d.root();
         let Some(sheet) = root.and_then(|r| find_page_sheet(r, a.container, a.page_dup)) else {

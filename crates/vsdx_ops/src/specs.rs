@@ -151,7 +151,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "box,omitempty",
         plan = "optional",
-        doc = "[x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.",
+        doc = "[x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.",
         type_ = "list of 4 numbers"
     )]
     pub box_: Option<Vec<f64>>,
@@ -227,7 +227,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop."
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
     pub crop: Option<CropSpec>,
     #[tag(
@@ -356,7 +356,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop."
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
     pub crop: Option<CropSpec>,
     #[tag(
@@ -830,7 +830,7 @@ pub struct PageAddSpec {
     #[tag(
         json = "size,omitempty",
         plan = "optional",
-        doc = "[width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.",
+        doc = "[width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.",
         type_ = "list of 2 numbers"
     )]
     pub size: Option<Vec<f64>>,
@@ -932,7 +932,7 @@ pub struct PageSetSpec {
     #[tag(
         json = "layers,omitempty",
         plan = "optional",
-        doc = "The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer."
+        doc = "The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out."
     )]
     pub layers: Option<Vec<LayerSpec>>,
 }
@@ -955,7 +955,7 @@ impl Runner for PageSetSpec {
 pub(crate) fn object_add_rules() -> Vec<String> {
     let before = [
         "at must be a page or shape address or $name",
-        "as must match [A-Za-z_][A-Za-z0-9_]*",
+        cli::ALIAS_RULE,
         "kind must be connector or picture",
         "image and crop go with kind picture",
         "picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block",
@@ -1043,7 +1043,7 @@ pub(crate) static OBJECT_SET_REFUSES: &[&str] = &[
     "crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken",
     "line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows",
     "shadow on a connector, or with a field left out on an object that has none",
-    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; or bound to a formula",
+    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (read --detail full names hyperlinks in omitted)",
     "a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula",
 ];
 
@@ -1102,7 +1102,7 @@ pub(crate) static PROP_SET_REFUSES: &[&str] = &[
 /// order checkPageAdd and checkPageAddTogether return them. Chunk CC7.
 pub(crate) static PAGE_ADD_RULES: &[&str] = &[
     "name must not be empty",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
+    cli::ALIAS_RULE,
     "to must be a page address or $name",
     "orientation must be portrait or landscape",
     "size must be two positive numbers",

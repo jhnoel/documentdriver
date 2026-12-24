@@ -202,3 +202,94 @@ pub(crate) fn referenced_notes(roots: &[Node], ref_: &str, v: View) -> Vec<Strin
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// noted is a document whose header and footnote hold
+    /// paragraphs without a stored id; the header's first goes with the final
+    /// view and joins none.
+    fn noted() -> Vec<u8> {
+        let ns = format!(
+            r#"xmlns:w="{}" xmlns:w14="{}""#,
+            docx_model::NSW,
+            docx_model::NSW14
+        );
+        let run = |t: &str| format!("<w:r><w:t>{t}</w:t></w:r>");
+        let gone = r#"<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="A"/></w:rPr></w:pPr><w:del w:id="2" w:author="A"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>"#;
+        let header = format!(
+            r#"<w:hdr {ns}>{gone}<w:p>{}</w:p><w:p w14:paraId="0000000A">{}</w:p><w:p w14:paraId="00000001">{}</w:p></w:hdr>"#,
+            run("Acme header"),
+            run("stored"),
+            run("Acme shared")
+        );
+        let notes = format!(
+            r#"<w:footnotes {ns}><w:footnote w:id="1"><w:p>{}</w:p></w:footnote></w:footnotes>"#,
+            run("Acme note")
+        );
+        let rel = |id: &str, type_: &str, target: &str| {
+            format!(r#"<Relationship Id="{id}" Type="{type_}" Target="{target}"/>"#)
+        };
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}{}</Relationships>"#,
+            rel("rH", ooxml_ctypes::REL_HEADER, "header1.xml"),
+            rel("rN", ooxml_ctypes::REL_FOOTNOTES, "footnotes.xml")
+        );
+        let body = format!(
+            r#"<w:p w14:paraId="00000001">{}<w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rH" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></w:sectPr>"#,
+            run("body")
+        );
+        testdoc::doc(
+            &body,
+            &[
+                ("word/_rels/document.xml.rels", &rels),
+                ("word/header1.xml", &header),
+                ("word/footnotes.xml", &notes),
+            ],
+        )
+    }
+
+    /// id_before is the id of the paragraph of markup that holds text.
+    fn id_before(markup: &str, text: &str) -> String {
+        let at = markup
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {markup}"));
+        let p = &markup[markup[..at].rfind("<p id=\"").expect("an id") + 7..];
+        p[..p.find('"').expect("its end")].to_string()
+    }
+
+    /// A paragraph of a header or note without a stored id has one address,
+    /// the same in every view and in find, and is counted as a repair; one
+    /// with the stored id of a body paragraph has that id with ~2.
+    #[test]
+    fn every_story_paragraph_has_an_address() {
+        let b = noted();
+        let mut ids = Vec::new();
+        for view in ["markup", "final", "original"] {
+            let res = read(&b, "document", view, &Options::default()).expect("reads");
+            let o = res.object();
+            assert_eq!(o["id_repairs_needed"], 3i64.into(), "{view}");
+            let markup = o["markup"].as_str().expect("markup");
+            assert_eq!(id_before(markup, "stored"), "0000000A", "{view}");
+            ids.push([
+                id_before(markup, "Acme header"),
+                id_before(markup, "Acme shared"),
+                id_before(markup, "Acme note"),
+            ]);
+        }
+        assert!(ids[0] == ids[1] && ids[0] == ids[2], "{ids:?}");
+        assert_eq!(ids[0][1], "00000001~2");
+        let req = FindRequest {
+            query: "Acme".into(),
+            ..Default::default()
+        };
+        let res = find(&b, &req, &Options::default()).expect("finds");
+        let found = res.object()["matches"]
+            .as_array()
+            .expect("matches")
+            .to_vec();
+        let found: Vec<&str> = found.iter().filter_map(|m| m.get("at")?.as_str()).collect();
+        assert_eq!(found, ids[0]);
+    }
+}

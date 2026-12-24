@@ -6,8 +6,8 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// DEFAULT_LIMIT is find's default --limit.
-pub const DEFAULT_LIMIT: i64 = 10_000;
+/// DEFAULT_LIMIT is find's default --limit, the one of every format.
+pub use cli::DEFAULT_LIMIT;
 
 /// FindRequest is what find searches for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,7 +40,7 @@ pub fn find(
     if st.has_unstable_ids() {
         st.para_ids();
     }
-    docx_view::load_stories(&st.pkg);
+    docx_view::load_stories(&st);
     let mut s = Search {
         st: &st,
         query: fold(&req.query, req.ignore_case).into_owned(),
@@ -51,13 +51,13 @@ pub fn find(
         truncated: None,
     };
     for p in st.xml.paragraphs() {
-        if shown.rendered(p.node).is_some() && s.add(p.node, "index", p.index.into(), "") {
+        if shown.rendered(p.node).is_some() && s.add(p.node, "index", p.index.into()) {
             break;
         }
     }
     if s.truncated.is_none() {
         for p in shown_story_paragraphs(&st, &st.xml, View::All) {
-            if shown.rendered(p.node).is_some() && s.add(p.node, "story", p.story.into(), &p.part) {
+            if shown.rendered(p.node).is_some() && s.add(p.node, "story", p.story.into()) {
                 break;
             }
         }
@@ -100,9 +100,8 @@ struct Search<'a> {
 impl Search<'_> {
     /// add lists paragraph p, with extra as its member key, when its current
     /// text contains the query, and reports whether the limit cut the search
-    /// there. A paragraph without an address, which only one of a story other
-    /// than the body can be, is left out with a note at its part.
-    fn add(&mut self, p: Node, key: &str, extra: gostd::json::Value, part: &str) -> bool {
+    /// there.
+    fn add(&mut self, p: Node, key: &str, extra: gostd::json::Value) -> bool {
         let text = docx_model::paragraph_text(p, View::Current);
         let folded = fold(&text, self.ignore_case);
         if text.is_empty() || !folded.contains(&self.query) {
@@ -110,17 +109,13 @@ impl Search<'_> {
         }
         let ids = self.ids.get_or_init(|| addresses(self.st));
         let Some(at) = ids.get(&p) else {
-            self.st.pkg.note(part, "text that matches is in a paragraph without a w14:paraId: it has no address, and no operation changes it");
             return false;
         };
         let n = self.matches.len();
         if self.limit > 0 && n as i64 >= self.limit {
             let last = self.matches[n - 1].get("at").and_then(|at| at.as_str());
             let after = last.unwrap_or_default().to_string();
-            self.st.pkg.note(
-                &after,
-                &format!("search stopped after {n} matches at --limit"),
-            );
+            self.st.pkg.note(&after, &cli::cut_note(n, cli::AT_LIMIT));
             self.truncated = Some(after);
             return true;
         }

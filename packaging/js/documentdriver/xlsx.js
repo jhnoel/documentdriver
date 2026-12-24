@@ -113,11 +113,6 @@ options:
       formulas
   limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
-  { name: "findText", command: "find", shape: "text", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]], fixed: ["--format=text"],
-    help: `doc.findText(query, { ignoreCase?, sheet?, view?, limit? })
-
-The same as find, as TEXT text. See help("find").
-` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]],
     help: `doc.apply(plan, { changed?, recalc? })
 
@@ -131,9 +126,9 @@ hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
 parts that are as they were).
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-The plan envelope has ops, and optionally base (the hash read shows), author
-(the name comments are by; required when the plan adds one) and contract. A
-plan that fails changes nothing.
+The plan envelope has ops, and optionally base (the hash read shows) and
+author (the name comments are by; required when the plan adds one). A plan
+that fails changes nothing.
 
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
@@ -249,7 +244,6 @@ throws an EngineError with code, path and message.
 Methods, each giving a promise:
   doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
   doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
-  doc.findText(query, { ignoreCase?, sheet?, view?, limit? }) - The same as find, as TEXT text
   doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document
   xlsx.create(plan?, { recalc? }) - Make a new workbook, optionally with a plan applied
@@ -268,9 +262,21 @@ look up the fields of an operation before you use it. xlsx.help("read") explains
 method and its options.
 "values" lists the forms of a cell value.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["documentdriver xlsx help schema", "`xlsx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver xlsx help ops", "`xlsx.help(\"ops\")`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --sheet", "`read({ sheet })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "an .xlsx file is a zip: its images are under xl/media",

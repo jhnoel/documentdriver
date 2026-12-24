@@ -267,13 +267,13 @@ pub(crate) fn locate(
             continue; // an empty run inside the match: merged away
         }
         match sg.refused(its) {
-            REFUSED_PARAGRAPH_BREAK => bail!(wrap e; "{e}: it crosses a paragraph break"),
-            REFUSED_LINE_BREAK => bail!(wrap e; "{e}: it crosses a line break"),
-            REFUSED_EQUATION => bail!(wrap e; "{e}: it crosses an equation"),
-            REFUSED_ALTERNATE_CONTENT => {
+            plan::refused::PARAGRAPH_BREAK => bail!(wrap e; "{e}: it crosses a paragraph break"),
+            plan::refused::LINE_BREAK => bail!(wrap e; "{e}: it crosses a line break"),
+            plan::refused::EQUATION => bail!(wrap e; "{e}: it crosses an equation"),
+            plan::refused::ALTERNATE_CONTENT => {
                 bail!(wrap e; "{e}: it touches content in mc:AlternateContent")
             }
-            REFUSED_FIELD => {
+            plan::refused::FIELD => {
                 let it = &its[sg.para as usize][sg.item as usize];
                 let typ = it.el.attr("type").unwrap_or_default();
                 bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates; select only text beside it", q(&typ));

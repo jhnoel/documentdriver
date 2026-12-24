@@ -1,0 +1,3 @@
+input: b/sales.xlsx
+
+In sales.xlsx: change the note on the East Q1 cell to 'Verified' and then remove the note from that cell... actually keep it but with the text 'Verified'; change the name Reps so it also covers the header cell; delete the Archive table (keep its cells) and then delete the name Reps after all; un-merge the title on the Summary sheet; move the Summary sheet to be first; add a new sheet called 'Plan 2027' at the end. Save as out.xlsx.

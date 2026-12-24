@@ -683,11 +683,11 @@ class PlanTest(unittest.TestCase):
 
     def test_builder(self) -> None:
         """Fields left out are not sent, order is kept, and nested None is null."""
-        plan = DocxPlan(settings=(("author", "A"), ("styles", None)), base="b", contract=1)
+        plan = DocxPlan(settings=(("author", "A"), ("styles", None)), base="b")
         same = plan._op("x.y", ("at", "p"), ("with", None), ("values", [[None, 1]]))
         self.assertIs(same.add({"op": "z", "k": None}), plan)
         self.assertEqual((len(plan), plan.base), (2, "b"))
-        self.assertEqual(plan.to_json(), '{"base":"b","contract":1,"author":"A","ops":'
+        self.assertEqual(plan.to_json(), '{"base":"b","author":"A","ops":'
                                          '[{"op":"x.y","at":"p","values":[[null,1]]},{"op":"z","k":null}]}')
         self.assertEqual(json.loads(plan.to_json()), plan.to_dict())
         plan.ops[0]["at"] = "q"
@@ -829,7 +829,7 @@ class EngineTest(ScratchTest):
             doc.with_engine(self.engine.replace(max_result=10)).find("draft")
 
     def test_failures(self) -> None:
-        """What the contract does not allow is an EngineFailure, never an EngineError."""
+        """What is no result of the program is an EngineFailure, never an EngineError."""
         doc = Doc.open(b"x", engine=self.engine)
         for body in ("echo not json", "echo []", "echo oops >&2; exit 1", "exit 3", "kill -9 $$",
                      errors_script([], 1), errors_script([{"code": "io", "message": "m"}], 3)):

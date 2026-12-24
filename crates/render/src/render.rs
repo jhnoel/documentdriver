@@ -339,6 +339,62 @@ pub fn crop_to_page(img: Rgba, w: f64, h: f64, scale: f64) -> Rgba {
     out
 }
 
+/// crop_to_content cuts away the border of img that has the one colour of its
+/// top left pixel, all but margin pixels, and returns the picture with the
+/// place in img of its top left pixel. A picture of one colour is kept whole.
+pub fn crop_to_content(img: Rgba, margin: i64) -> (Rgba, [i64; 2]) {
+    let b = img.bounds();
+    let (w, h) = (b.dx(), b.dy());
+    let (Some(paper), true) = (img.pix.get(..4), w > 0 && h > 0) else {
+        return (img, [0, 0]);
+    };
+    let (mut left, mut right, mut top, mut bottom) = (w, -1, h, -1);
+    for (y, row) in (0..h).zip(img.pix.chunks_exact(w as usize * 4)) {
+        let mut inked = row.chunks_exact(4).enumerate().filter(|(_, p)| *p != paper);
+        let Some((first, _)) = inked.next() else {
+            continue;
+        };
+        let last = inked.next_back().map_or(first, |(x, _)| x);
+        (left, right) = (left.min(first as i64), right.max(last as i64));
+        (top, bottom) = (top.min(y), y);
+    }
+    if right < 0 {
+        return (img, [0, 0]);
+    }
+    let (x, y) = ((left - margin).max(0), (top - margin).max(0));
+    let (x1, y1) = ((right + 1 + margin).min(w), (bottom + 1 + margin).min(h));
+    let mut out = Rgba::new(rect(0, 0, x1 - x, y1 - y));
+    let row = (x1 - x) as usize * 4;
+    for (y, dst) in (y..).zip(out.pix.chunks_exact_mut(row)) {
+        let src = ((y * w + x) * 4) as usize;
+        dst.copy_from_slice(&img.pix[src..src + row]);
+    }
+    (out, [x, y])
+}
+
+/// CONTENT is the --region of a picture cut to what is drawn on the page.
+pub const CONTENT: &str = "content";
+
+/// REGION_HELP is the help of a render command's --region flag.
+pub const REGION_HELP: &str = "content: cut the picture to what is drawn, with a small margin (default: the whole page); the result's region [x, y, width, height] says which part of the page it is, in points";
+
+/// crop_region cuts img, a page drawn at scale, to what is drawn on it when
+/// region is CONTENT, and returns the part of the page it shows for the
+/// result's region, empty for the whole page.
+pub fn crop_region(img: Rgba, region: &str, scale: f64) -> (Rgba, Vec<gostd::json::Number>) {
+    if region != CONTENT {
+        return (img, Vec::new());
+    }
+    let margin = to_int((CONTENT_MARGIN * scale).ceil());
+    let (img, [x, y]) = crop_to_content(img, margin);
+    let b = img.bounds();
+    let shown = [x, y, b.dx(), b.dy()].map(|n| geom::format_num(n as f64 / scale).into());
+    (img, shown.into())
+}
+
+/// The margin crop_region leaves around what is drawn, in points.
+const CONTENT_MARGIN: f64 = 9.0;
+
 /// EncodePNG writes img as a PNG.
 pub fn encode_png(w: &mut dyn Write, img: &Rgba) -> Result<()> {
     w.write_all(&png::encode(img)?)?;

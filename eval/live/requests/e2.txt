@@ -1,0 +1,3 @@
+input: b/contract.docx
+
+In contract.docx: rewrite the first paragraph so it reads 'This agreement is made between Northwind Ltd (the Supplier) and Contoso GmbH (the Buyer).'; add the words ' in advance' at the end of the sentence about thirty days notice; delete the equation sentence's equation and put a new one in its place saying a squared plus b squared equals c squared; remove the bookmark on Prices. Leave earlier reviewer marks as they are and do not track my changes. Save as out.docx.

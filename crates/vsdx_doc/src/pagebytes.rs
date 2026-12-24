@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::{bail, errorf};
+use gostd::bail;
 
 impl Document {
     /// PageBytes returns the page part's original bytes as a string, and
@@ -20,12 +20,8 @@ impl Document {
         if part.is_empty() {
             bail!("vsdx: {} has no part", vsdx_vsd::page_id(e.id, 1));
         }
-        let pt = pkg
-            .part(part)
-            .map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))?;
-        let Some(s) =
-            original_text(pt.as_ref()).map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))?
-        else {
+        let pt = pkg.part(part)?;
+        let Some(s) = pt.original_string()? else {
             bail!("vsdx: {part} has no original bytes");
         };
         pt.forget();

@@ -2,5 +2,5 @@ arg vsdx
 arg help
 arg create
 exit 0
-stdout e395ca45aa57cc995d9c551ef5d5eccbfd5b69cd8e5ec5e6af426a1b39384f1a
+stdout 3b18fda4b0eefbdc43f2192bd283a0e9d1bfe56f41a9758415535475ea45be7d
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

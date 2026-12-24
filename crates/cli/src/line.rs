@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::fmt::{q, v_f64};
+use gostd::fmt::q;
 
 /// The fields of a line every format has.
 pub const LINE_FIELDS: [&str; 5] = ["width", "color", "dash", "begin", "end"];
@@ -17,7 +17,8 @@ pub enum PlanLine<'a> {
 /// The properties of a line a plan sets; one left out keeps its value.
 #[derive(Clone, Debug, Default)]
 pub struct LineParts<'a> {
-    /// The width, 0 or more, in the plan's units.
+    /// The width in the plan's units, of any sign: the format refuses a
+    /// negative one unless the line holds it.
     pub width: Option<f64>,
     pub color: Option<&'a Value>,
     pub dash: Option<&'a Value>,
@@ -47,7 +48,11 @@ impl Decoder {
             Kind::String if v.str == "none" => return Some(PlanLine::None),
             Kind::String => {
                 let msg = format!("line {}: want \"none\" or an object", q(&v.str));
-                self.fail(CODE_INVALID_OPERATION, path, v, msg);
+                let mut err = Error::new(CODE_INVALID_OPERATION, path, msg);
+                if hex_color(&v.str).is_some() {
+                    err = err.with_hint(format!(r#"write {{"color":"{}"}}"#, v.str));
+                }
+                self.add(err, v);
                 return None;
             }
             Kind::Object => {}
@@ -67,11 +72,6 @@ impl Decoder {
                     if self.errs().len() > faults {
                         continue;
                     }
-                    if w < 0.0 {
-                        let msg = format!("width {} is negative", v_f64(w));
-                        self.fail(CODE_INVALID_OPERATION, &at, &*m.value, msg);
-                        continue;
-                    }
                     out.width = Some(w);
                 }
                 "color" => out.color = Some(&m.value),
@@ -79,10 +79,7 @@ impl Decoder {
                 "begin" => out.begin = self.line_end(&m.value, &at),
                 "end" => out.end = self.line_end(&m.value, &at),
                 k if more.contains(&k) => out.more.push(m),
-                _ => {
-                    let hint = self.fields_hint(&m.key, &[&LINE_FIELDS[..], more].concat());
-                    self.unknown_field(m, &at, hint);
-                }
+                _ => self.unknown_field(m, &at, &[&LINE_FIELDS[..], more].concat()),
             }
         }
         Some(PlanLine::Parts(out))
@@ -115,10 +112,7 @@ impl Decoder {
                     arrow = Some(&*m.value);
                 }
                 "size" => size = Some(&*m.value),
-                _ => {
-                    let hint = self.fields_hint(&m.key, &["arrow", "size"]);
-                    self.unknown_field(m, &at, hint);
-                }
+                _ => self.unknown_field(m, &at, &["arrow", "size"]),
             }
         }
         let Some(arrow) = arrow else {

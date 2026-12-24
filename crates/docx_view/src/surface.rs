@@ -619,16 +619,18 @@ mod tests {
         ]
         .map(|(name, body)| opc::ZipMember { name: name.into(), body });
         let d = docx_model::open_document(&opc::build_zip(&members).unwrap()).unwrap();
-        for (stories_once, even, foot) in [
+        for (stories_once, empty, even, foot) in [
             (
                 false,
+                "<header></header>",
                 r#"<header data-kind="even">Head</header>"#,
                 "<footer>Foot</footer>",
             ),
             (
                 true,
+                r#"<header data-same-story="1"></header>"#,
                 r#"<header data-kind="even" data-same-story="2"></header>"#,
-                r#"<footer data-same-story="4"></footer>"#,
+                r#"<footer data-same-story="3"></footer>"#,
             ),
         ] {
             let opt = Options {
@@ -641,16 +643,21 @@ mod tests {
                 .iter()
                 .filter(|g| matches!(g.kind, RegionKind::RegionHeader | RegionKind::RegionFooter))
                 .map(|g| {
-                    r.html[g.start as usize..g.end as usize]
-                        .replace('\n', "")
-                        .replace("<p>", "")
-                        .replace("</p>", "")
+                    let html = r.html[g.start as usize..g.end as usize].replace('\n', "");
+                    // without the <p> of the one paragraph, which has an id
+                    match (html.split_once("<p id="), html.split_once("</p>")) {
+                        (Some((open, p)), Some((_, close))) => {
+                            let text = p.split_once('>').map_or(p, |(_, t)| t);
+                            format!("{open}{}{close}", text.replace(&format!("</p>{close}"), ""))
+                        }
+                        _ => html,
+                    }
                 })
                 .collect();
             let want = [
                 "<header></header>",
                 r#"<header data-kind="first">Head</header>"#,
-                "<header></header>",
+                empty,
                 even,
                 "<footer>Foot</footer>",
                 foot,

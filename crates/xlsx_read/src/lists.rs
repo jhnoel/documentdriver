@@ -40,7 +40,7 @@ pub struct StylesResult {
     /// Truncated is what of a sheet is left to read (with --detail styles)
     /// when the limit cut the read; the sheets after it are not read.
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<Truncated>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
 }
@@ -179,7 +179,7 @@ pub fn styles(
             }
             let id = xlsx_model::sheet_id(&sh.name);
             if limit > 0 && left == 0 {
-                res.truncated = Some(Truncated { next: id });
+                res.truncated = Some(cli::Truncated::next(&id));
                 break;
             }
             let req = CellsRequest {
@@ -219,7 +219,7 @@ pub fn styles(
         ];
         res.notes = b.notes.list();
         res.notes.retain(|n| told.contains(&n.kind.as_str()));
-        if let Some(Truncated { next }) = &res.truncated {
+        if let Some(cli::Truncated { next, .. }) = &res.truncated {
             res.notes.push(xlsx_model::Note {
                 kind: xlsx_model::NOTE_TRUNCATED.into(),
                 at: next.clone(),

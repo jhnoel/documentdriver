@@ -37,7 +37,7 @@ const WRITABLE: [&str; 18] = [
     "to",
     "first",
     "elbows",
-    "text",
+    "text_block",
 ];
 
 /// json is o's value under key as compact JSON text, "" when it has none.
@@ -84,7 +84,7 @@ fn codec_shows(h: &edit::Handle) -> BTreeMap<String, String> {
     shows(&mut out, h, "fill", prop::fill());
     shows(&mut out, h, "line", prop::line(&pt));
     shows(&mut out, h, "endpoints", prop::endpoints(&pt));
-    shows(&mut out, h, "text", prop::body(&pt));
+    shows(&mut out, h, "text_block", prop::body(&pt));
     shows(&mut out, h, "hidden", prop::hidden());
     shows(&mut out, h, "tx_box", prop::tx_box());
     for end in ["stCxn", "endCxn"] {
@@ -111,7 +111,7 @@ fn view_shows(o: &RawObj) -> BTreeMap<String, String> {
     let mut out: BTreeMap<String, String> = ["name", "descr", "title"]
         .map(|key| (key.into(), text(o, key)))
         .into();
-    for key in ["path", "custom", "fill", "line", "text"]
+    for key in ["path", "custom", "fill", "line", "text_block"]
         .into_iter()
         .filter(|key| o.contains_key(*key))
     {
@@ -256,7 +256,7 @@ fn change(o: &RawObj, rng: &mut Rand) -> Change {
         && !["", "custom"].contains(&&*preset)
         && !pptx_derive::is_connector_preset(&preset)
     {
-        same("geom", q("roundRect"));
+        same("geom", q("round_rect"));
         same("adj", r#"{"adj":12345}"#.into());
     }
     // The view may show more in these than was set.
@@ -270,28 +270,35 @@ fn change(o: &RawObj, rng: &mut Rand) -> Change {
             format!(r#"{{"scheme":"accent{}""#, rng.int_n(6) + 1),
         );
     }
-    if kind == "shape" && o.contains_key("text") {
-        let cur = gostd::json::raw_object(&o["text"]).unwrap();
+    if kind == "shape" && o.contains_key("text_block") {
+        let cur = gostd::json::raw_object(&o["text_block"]).unwrap();
         let other =
             |key: &str, a: &'static str, b: &'static str| if text(&cur, key) == a { b } else { a };
-        let (anchor, wrap) = (other("anchor", "b", "ctr"), other("wrap", "none", "square"));
+        let (valign, wrap) = (
+            other("valign", "bottom", "middle"),
+            other("wrap", "none", "square"),
+        );
         let (autofit, vert) = (
             other("autofit", "shape", "none"),
             other("vert", "vert", "horz"),
         );
-        let insets = format!("[{},1.5,2.25,{}]", rng.int_n(20), rng.int_n(10));
+        let insets = format!(
+            r#"{{"left":{},"top":1.5,"right":2.25,"bottom":{}}}"#,
+            rng.int_n(20),
+            rng.int_n(10)
+        );
         starts(
-            "text",
+            "text_block",
             format!(
-                r#"{{"anchor":"{anchor}","wrap":"{wrap}","insets":{insets},"autofit":"{autofit}","vert":"{vert}""#
+                r#"{{"valign":"{valign}","wrap":"{wrap}","insets":{insets},"autofit":"{autofit}","vert":"{vert}""#
             ),
         );
     }
     if ["shape", "connector", "picture"].contains(&&*kind) {
         let w = pptx_derive::format_num((rng.int_n(800) + 25) as f64 / 100.0);
-        let dash = ["dash", "sysDot", "lgDashDot", "solid"][rng.int_n(4) as usize];
-        let line = format!(r##"{{"w":{w},"color":{{"hex":"#12AB34"}},"dash":"{dash}""##);
-        set.push(("line", format!(r#"{line},"tail":"triangle w=sm len=lg"}}"#)));
+        let dash = ["dash", "sys_dot", "lg_dash_dot", "solid"][rng.int_n(4) as usize];
+        let line = format!(r##"{{"width":{w},"color":"#12AB34","dash":"{dash}""##);
+        set.push(("line", format!(r#"{line},"end":{{"arrow":"triangle","size":{{"width":"small","length":"large"}}}}}}"#)));
         expect.push(("line", line));
     }
     let fields: Vec<_> = set.into_iter().map(|(key, v)| (key, raw(v))).collect();
@@ -532,20 +539,16 @@ fn single_ops(src: &Source, o: &RawObj, c: &mut Counts) {
     if kind == "shape" {
         run(
             "set-fill",
-            op(
-                "object.set",
-                &at,
-                &[("fill", raw(r##"{"hex":"#ABCDEF"}"##))],
-            ),
+            op("object.set", &at, &[("fill", raw(r##""#ABCDEF""##))]),
             &[&at],
         );
-        if o.contains_key("text") {
+        if o.contains_key("text_block") {
             run(
                 "set-text-body",
                 op(
                     "object.set",
                     &at,
-                    &[("text", raw(r#"{"insets":[3,3,3,3],"anchor":"just"}"#))],
+                    &[("text_block", raw(r#"{"insets":3,"valign":"justify"}"#))],
                 ),
                 &[&at],
             );
@@ -557,7 +560,7 @@ fn single_ops(src: &Source, o: &RawObj, c: &mut Counts) {
             op(
                 "object.set",
                 &at,
-                &[("line", raw(r#"{"w":1.5,"color":{"scheme":"accent2"}}"#))],
+                &[("line", raw(r#"{"width":1.5,"color":{"scheme":"accent2"}}"#))],
             ),
             &[&at],
         );
@@ -579,11 +582,11 @@ fn single_ops(src: &Source, o: &RawObj, c: &mut Counts) {
         ),
         &[],
     );
-    let line = r##""line":{"w":1,"color":{"hex":"#000000"}}"##;
+    let line = r##""line":{"width":1,"color":"#000000"}"##;
     run(
         "add-connector",
         add(&format!(
-            r#""kind":"connector","name":"law","geom":"bentConnector3","first":"v","from":[10,10],"to":[40,80],{line}"#
+            r#""kind":"connector","name":"law","geom":"bent_connector3","first":"v","from":[10,10],"to":[40,80],{line}"#
         )),
         &[],
     );
@@ -717,10 +720,17 @@ fn set_laws() {
         "from_glue",
         "to_glue",
         "endpoints",
-        "text",
+        "text_block",
     ];
     let inverse = [
-        "descr", "tx_box", "fill", "to", "geom", "adj", "text", "line",
+        "descr",
+        "tx_box",
+        "fill",
+        "to",
+        "geom",
+        "adj",
+        "text_block",
+        "line",
     ];
     let plans = [
         "set-fill",

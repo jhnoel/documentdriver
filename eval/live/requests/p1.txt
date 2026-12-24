@@ -1,0 +1,3 @@
+input: none
+
+Make me a new PowerPoint deck.pptx from this outline: slide 1 title 'Warehouse Plan 2027' with subtitle 'Board meeting'; slide 2 'Goals' with three bullets; slide 3 comparing 'Today' and 'Target' side by side with two bullets each; slide 4 just the words 'Thank you'. Use a 4:3 slide size.

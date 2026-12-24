@@ -147,43 +147,6 @@ class Document(_Document):
         return self._json("find", (("--ignore-case", ignore_case), ("--sheet", sheet), ("--view", view),
                           ("--limit", limit)), (query,))
 
-    def find_text(self, query: str, *, ignore_case: bool = False, sheet: Optional[str] = None,
-                  view: Optional[Literal["values", "formulas"]] = None, limit: Optional[int] = None) -> str:
-        r"""The same as find, as TEXT text.
-
-        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
-        replaced. This document never changes. A refused call raises EngineError.
-
-        Returns {"base", "matches", "notes"}: one entry per cell whose value
-        (`view="values"`, the default) or formula (`view="formulas"`) contains the
-        query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
-        was found in, and the value as read shows it (a formula as "=..."). A match
-        with not_replaceable is one text.replace refuses, and why:
-          formula       a formula's result, or with `view="formulas"` the formula
-          not_text      a number, boolean, date, time or error
-          table_header  in the header row of a table
-          rich_text     a cell whose text has parts with formats of their own
-
-        Values match as read returns them: numbers in their shortest form (1200, 0.5),
-        dates and times as their ISO text (2024-03-01), booleans as true and false,
-        errors as #N/A. The empty query matches every cell with a value (or formula).
-        At most `limit` matches (default 10000; 0 is no limit); a cut search has
-        truncated.after, the last cell matched, and a note. Exactly `limit` matches
-        are not cut. A search also stops at 64 MiB of output. Hidden sheets are
-        searched.
-
-        Keyword arguments:
-          ignore_case: bool - match letters of either case (simple Unicode case
-              folding)
-          sheet: str - search one sheet, Budget or sheet:Budget (default every
-              worksheet, in tab order)
-          view: "values" | "formulas" - search the values (default) or the
-              formulas
-          limit: int - at most n matches (default 10000; 0 is no limit)
-        """
-        return self._text("find", (("--ignore-case", ignore_case), ("--sheet", sheet), ("--view", view),
-                          ("--limit", limit), ("--format", "text")), (query,))
-
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None, recalc: bool = False,
               files: Optional[Files] = None) -> "Applied[Document]":
         r"""Apply a plan of operations, all or nothing.
@@ -200,9 +163,9 @@ class Document(_Document):
         parts that are as they were).
 
         plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-        The plan envelope has ops, and optionally base (the hash read shows), author
-        (the name comments are by; required when the plan adds one) and contract. A
-        plan that fails changes nothing.
+        The plan envelope has ops, and optionally base (the hash read shows) and
+        author (the name comments are by; required when the plan adds one). A plan
+        that fails changes nothing.
 
         `apply_dry_run()` checks a plan and makes no document (with `recalc`
         LibreOffice still runs). `changed="ids"` returns each changed unit's id only;

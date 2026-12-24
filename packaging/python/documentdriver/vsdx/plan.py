@@ -173,7 +173,7 @@ class Hyperlink(TypedDict, total=False):
     r"""Hyperlink
 
     fields:
-      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
       address            string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
       sub_address        string, optional. A place in the target: a page, or page/shape.
       description        string, optional. What Visio shows for the link.
@@ -229,14 +229,13 @@ class Plan(_Plan):
     fields:
       units              pt|in, default pt. The unit of lengths in the plan and in its result.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "vsdx"
 
-    def __init__(self, *, units: Optional[Literal["pt", "in"]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
-        super().__init__(settings=(("units", units),), base=base, contract=contract)
+    def __init__(self, *, units: Optional[Literal["pt", "in"]] = None,
+                 base: Optional[str] = None) -> None:
+        super().__init__(settings=(("units", units),), base=base)
 
     def object_add(self, *, at: str, as_: Optional[str] = None,
                    kind: Optional[Literal["connector", "picture"]] = None,
@@ -273,7 +272,7 @@ class Plan(_Plan):
           paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
             paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
             paths[].closed   boolean, optional. The path returns to its first point.
-          box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+          box                list of 4 numbers, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
           pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
           name               string, optional. The shape's name, as read shows name.
           html               string, optional. The shape's text as HTML (help html), as read shows html.
@@ -301,7 +300,7 @@ class Plan(_Plan):
             shadow.transparency number, optional. 0, opaque, to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
           image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation.
-          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
             crop.left        number, optional. The left side.
             crop.top         number, optional. The top side.
             crop.right       number, optional. The right side.
@@ -315,7 +314,7 @@ class Plan(_Plan):
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
-            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
             hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
@@ -329,7 +328,7 @@ class Plan(_Plan):
 
         rules:
           at must be a page or shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           kind must be connector or picture
           image and crop go with kind picture
           picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block
@@ -366,6 +365,19 @@ class Plan(_Plan):
           from_glue must be s12:3, s12:top, s12 or $name:3
           to_glue must be s12:3, s12:top, s12 or $name:3
           html must be in the text grammar (help html)
+
+        refuses (operation_failed at at, unless said):
+          at a master shape: masters are read only, and so are stencils
+          at a container, list or callout
+          a page with a drawing scale
+          a master the drawing does not have: not_found; a name several masters have: ambiguous, the hint giving their addresses
+          a 1-D master with box or pin, or another master with from, to, from_glue or to_glue
+          a connector whose ends coincide
+          a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites
+          whole-shape glue, unless the connector is from a master with dynamic glue
+          hyperlinks on an instance of a master that has hyperlinks, but for the list the master has
+          a layer of another page (layers[i]); a layer the page does not have is not_found
+          a page on which no shape ID above those in use is left
         """
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("master", master),
                         ("geom", geom), ("points", points), ("closed", closed), ("paths", paths),
@@ -424,7 +436,7 @@ class Plan(_Plan):
             shadow.transparency number, optional. 0, opaque, to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
           image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing.
-          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
             crop.left        number, optional. The left side.
             crop.top         number, optional. The top side.
             crop.right       number, optional. The right side.
@@ -438,7 +450,7 @@ class Plan(_Plan):
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
           hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
-            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
             hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
@@ -458,6 +470,26 @@ class Plan(_Plan):
           from_glue must be s12:3, s12:top, s12, $name:3 or none
           to_glue must be s12:3, s12:top, s12, $name:3 or none
           object.set needs a field to set
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout; box, rot, flips and ends of a member of one
+          a page with a drawing scale, for box, rot, flips and ends
+          a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells
+          a box, or text_block.box, whose width or height is not positive, unless it is the one read shows: invalid_operation
+          box on a group with a child that follows its size in a way that cannot be computed; the message names the child
+          from, to or glue on an object that is not a connector; box, rot or flips on a connector
+          moving a connector glued at both ends: give from_glue or to_glue "none" first
+          a connector whose ends coincide
+          a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites
+          whole-shape glue, unless the connector is from a master with dynamic glue
+          on a picture, anything but box, rot, flips, name, image and crop; on an object of kind other, fill, line, text_block and shadow
+          image or crop on an object that is not a picture, or on a picture an instance has from its master
+          crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken
+          line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows
+          shadow on a connector, or with a field left out on an object that has none
+          hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (`read(detail="full")` names hyperlinks in omitted)
+          a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula
         """
         return self._op("object.set", ("at", at), ("box", box), ("rot", rot), ("flip_h", flip_h),
                         ("flip_v", flip_v), ("name", name), ("fill", fill), ("line", line),
@@ -483,6 +515,12 @@ class Plan(_Plan):
           at must be a shape address or $name
           delete must list field addresses or $name
           html must be in the text grammar (help html)
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          an object of kind picture or other
+          a field the text shows that is neither in html nor in delete
         """
         return self._op("text.set", ("at", at), ("html", html), ("delete", delete))
 
@@ -510,6 +548,11 @@ class Plan(_Plan):
           name must not be empty
           name must be ASCII letters, digits and _, not starting with a digit
           date value must be YYYY-MM-DDThh:mm:ss
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a name the shape already has a row of
         """
         return self._op("prop.add", ("at", at), ("name", name), ("label", label), ("type", type),
                         ("value", value), ("format", format))
@@ -529,6 +572,12 @@ class Plan(_Plan):
         rules:
           at must name a shape data row or $name
           date value must be YYYY-MM-DDThh:mm:ss
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a value bound to a formula the tool does not evaluate
+          a row linked to external data
         """
         return self._op("prop.set", ("at", at), ("value", value))
 
@@ -550,18 +599,23 @@ class Plan(_Plan):
           as                 string, optional. A name for the new page; later operations write $name for it.
           to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
           position           before|after, optional. Before or after to.
-          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.
+          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
           background         boolean, optional. true: a background page; false or left out: a foreground page.
           background_page    string, optional. A background page's address for this page to use, as read shows background_page.
 
         rules:
           name must not be empty
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           to must be a page address or $name
           orientation must be portrait or landscape
           size must be two positive numbers
           to and position go together: the page the new one goes next to, and before or after
+
+        refuses (operation_failed at at, unless said):
+          a name another page has
+          a place that would put a foreground page after a background page, or a background page before a foreground page (to)
+          background_page naming a foreground page (background_page); a page that is not there, or a master, is not_found
         """
         return self._op("page.add", ("name", name), ("as", as_), ("to", to), ("position", position),
                         ("size", size), ("orientation", orientation), ("background", background),
@@ -582,6 +636,9 @@ class Plan(_Plan):
         rules:
           at must be a page address or $name
           name must not be empty
+
+        refuses (operation_failed at at, unless said):
+          a name another page has
         """
         return self._op("page.rename", ("at", at), ("name", name))
 
@@ -602,7 +659,7 @@ class Plan(_Plan):
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
           background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
           background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
-          layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer.
+          layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out.
             layers[].id      string, optional. The address read shows; taken and not used.
             layers[].name    string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
             layers[].index   integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
@@ -618,6 +675,15 @@ class Plan(_Plan):
           orientation must be portrait or landscape
           size must be two positive numbers
           page.set needs orientation, size, background, background_page or layers
+
+        refuses (operation_failed at at, unless said):
+          a page with a drawing scale, for size and orientation
+          a size or orientation bound to a formula the tool does not evaluate
+          background_page naming a foreground page, the page itself, or a page that leads back to it (background_page); a page that is not there, or a master, is not_found
+          background false on a page another page uses as its background, and true on the last foreground page (background)
+          layers that delete a layer or change the order, when an object on it has its layers from its master or from a formula, or is a container, list or callout, or when an object names an index the page has no layer for
+          an index the page has no layer for: not_found (layers[i].index); a name another layer of the page has, in any case, or an empty one for a layer that has a name (layers[i].name)
+          layers on a page that stores layers read does not show, or whose layers are bound to formulas
         """
         return self._op("page.set", ("at", at), ("size", size), ("orientation", orientation),
                         ("background", background), ("background_page", background_page),
@@ -639,6 +705,14 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a page with a drawing scale
+          a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells (at)
+          a connector glued at both ends: give from_glue or to_glue "none" first, with object.set
+          a connector whose ends coincide
         """
         return self._op("object.move", ("at", at), ("dx", dx), ("dy", dy))
 
@@ -655,11 +729,16 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a shape an instance has from its master
         """
         return self._op("object.delete", ("at", at))
 
-    def object_duplicate(self, *, at: str, as_: Optional[str] = None, dx: Optional[float] = None,
-                         dy: Optional[float] = None) -> "Plan":
+    def object_duplicate(self, *, at: str, as_: Optional[str] = None, name: Optional[str] = None,
+                         dx: Optional[float] = None, dy: Optional[float] = None) -> "Plan":
         r"""object.duplicate
 
         copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy
@@ -668,16 +747,30 @@ class Plan(_Plan):
           plan.object_duplicate(at="page0/s5", dx=0, dy=108, as_="copy")
 
         fields:
-          at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
+          at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
           as                 string, optional. A name for the copy; later operations write $name for it.
+          name               string, optional. The copy's name, as read shows name; left out, the original's.
           dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
           dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
 
         rules:
           at must be a shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one, the shape or any shape inside it
+          a shape an instance has from its master: duplicate the instance
+          an embedded object or ink, the shape or any shape inside it
+          a shape whose ID another shape on the page has
+          a formula in the copy that names another shape by its name, which cannot follow the copy
+          glue from a copied shape to one that is not copied, by anything but a connector's ends
+          a page on which too few shape IDs above those in use are left
+          a shape with a defect that would be written twice: invalid_output
+          with dx or dy, what object.move refuses of the copy (at; the message names the copy)
         """
-        return self._op("object.duplicate", ("at", at), ("as", as_), ("dx", dx), ("dy", dy))
+        return self._op("object.duplicate", ("at", at), ("as", as_), ("name", name), ("dx", dx),
+                        ("dy", dy))
 
     def object_reorder(self, *, at: str, to: str,
                        position: Optional[Literal["before", "after"]] = None) -> "Plan":
@@ -690,14 +783,19 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
-          position           before|after, optional. Before or after the shape in to; with front or back it is refused.
+          to                 string, required. front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top.
+          position           before|after, optional. after: next in front of the shape in to; before: next behind it. With front or back it is refused.
 
         rules:
           at must be a shape address or $name
           to must be front, back or a shape address
           position goes with a shape in to, not front or back
           position (before or after) is needed with a shape in to
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a shape in to that is in another container, or is the shape itself
         """
         return self._op("object.reorder", ("at", at), ("to", to), ("position", position))
 
@@ -718,7 +816,16 @@ class Plan(_Plan):
         rules:
           at must list two or more shapes
           at must not name a shape twice
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
+
+        refuses (operation_failed at at, unless said):
+          shapes that are not all in one container (at[i])
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a shape an instance has from its master
+          a page with a drawing scale
+          a shape whose box read does not show
+          a page on which no shape ID above those in use is left
         """
         return self._op("object.group", ("at", at), ("as", as_), ("name", name))
 
@@ -735,6 +842,14 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
+
+        refuses (operation_failed at at, unless said):
+          a shape that is not a group, or an instance of a master
+          a group that holds text, shape data or a comment, which would be lost
+          a group a connector is glued to
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a page with a drawing scale
         """
         return self._op("object.ungroup", ("at", at))
 
@@ -748,17 +863,25 @@ class Plan(_Plan):
           plan.text_replace(at="page0/s5", select="Start", with_="Begin")
 
         fields:
-          at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
+          at                 string, required. A shape or page address as read shows it (page0/s1 or page0), $name, or "document": every page, in the order read lists them.
           select             string, required. Exact text to find, as read shows text.
           with               string, required. The replacement text.
-          occurrence         integer, optional. Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous.
+          occurrence         integer, optional. Which match, from 1, in paint order (over a document, page after page); not with all. With neither, several matches are refused as ambiguous.
           all                boolean, optional. Replace every match; not with occurrence.
 
         rules:
-          at must be a shape or page address or $name
+          at must be a shape or page address, $name or "document"
           select must not be empty
           occurrence is 1 or more
           occurrence and all exclude each other
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout named by at; on a page or in the document they are skipped, and when only they have a match it is not_found (select)
+          an object of kind picture or other
+          a match that crosses a paragraph or line break, or touches a field
+          a page that cannot be read, with at "document": unreadable_target
+          several matches with neither occurrence nor all: ambiguous (select)
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("occurrence", occurrence), ("all", all))
@@ -776,6 +899,11 @@ class Plan(_Plan):
 
         rules:
           at must be a shape data row address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a row linked to external data
         """
         return self._op("prop.delete", ("at", at))
 
@@ -792,6 +920,10 @@ class Plan(_Plan):
 
         rules:
           at must be a page address or $name
+
+        refuses (operation_failed at at, unless said):
+          the last foreground page
+          a page another page uses as its background, or belongs to as a reviewer's markup
         """
         return self._op("page.delete", ("at", at))
 
@@ -811,6 +943,10 @@ class Plan(_Plan):
         rules:
           at must be a page address or $name
           to must be a page address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master in at or to
+          a place that would put a foreground page after a background page, or a background page before a foreground page
         """
         return self._op("page.reorder", ("at", at), ("to", to), ("position", position))
 
@@ -843,6 +979,11 @@ class Plan(_Plan):
           description holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
           category holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
           content_status holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
+
+        refuses (operation_failed at at, unless said):
+          core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the drawing lacks): unreadable_target
+          a property stored twice or holding elements: unreadable_target at the field
+          a drawing without core properties whose /docProps/core.xml exists unrelated: operation_failed
         """
         return self._op("document.set_properties", ("title", title), ("subject", subject),
                         ("creator", creator), ("keywords", keywords), ("description", description),

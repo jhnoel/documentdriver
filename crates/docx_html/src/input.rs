@@ -130,7 +130,29 @@ pub(crate) fn parse_html(input: &str, document_html: bool) -> gostd::Result<Rc<h
         aside: document_html,
         ..Default::default()
     };
-    htmlx::parse_html(input, &opts).map_err(|err| html_error("invalid HTML: ", err))
+    htmlx::parse_html(input, &opts).map_err(|err| html_error(input, err))
+}
+
+/// syntax_error is what stops the HTML parse of input, a fragment, and the
+/// byte offset of the character at which it stopped; None for input that
+/// parses or is refused for what it holds.
+pub fn syntax_error(input: &str) -> Option<(gostd::Error, usize)> {
+    let opts = htmlx::Options {
+        strict: true,
+        ..Default::default()
+    };
+    let err = htmlx::parse_html(input, &opts).err()?;
+    let at = err.with_as(|e: &htmlx::SyntaxError| stopped_at(input, e))?;
+    Some((html_error(input, err), at))
+}
+
+/// stopped_at is the offset in input of the last character the parser read
+/// before error e.
+fn stopped_at(input: &str, e: &htmlx::SyntaxError) -> usize {
+    let end = usize::try_from(e.offset).unwrap_or(0).min(input.len());
+    let mut read = input.as_bytes()[..end].iter();
+    // The start of the character the last byte read is in.
+    read.rposition(|b| b & 0xC0 != 0x80).unwrap_or(0)
 }
 
 /// document reports whether input is a whole HTML document (it opens with
@@ -149,24 +171,35 @@ gostd::sentinel! {
     pub(crate) fn err_math_ml = "MathML is not supported: write an equation as <equation display=\"inline\">LaTeX</equation> (or display=\"block\")"
 }
 
-/// htmlError prefixes tokenizer errors and says where they are; unsupported
+/// htmlError names a tokenizer error and says where in input it is, line and
+/// column from 1, columns in characters; unsupported
 /// constructs keep their own message, except <math>, which points at
 /// <equation>.
-pub(crate) fn html_error(prefix: &str, err: gostd::Error) -> gostd::Error {
+pub(crate) fn html_error(input: &str, err: gostd::Error) -> gostd::Error {
     if let Some(at) = err.with_as(htmlx::SyntaxError::clone) {
-        let (code, line, column) = (at.code, at.line, at.column);
-        return gostd::errorf!("{prefix}{code} at line {line}, column {column}");
+        let before = &input.as_bytes()[..stopped_at(input, &at)];
+        let line = 1 + before.iter().filter(|b| **b == b'\n').count();
+        let in_line = before.rsplit(|b| *b == b'\n').next().unwrap_or(before);
+        let column = 1 + in_line.iter().filter(|b| **b & 0xC0 != 0x80).count();
+        let code = at.code;
+        return gostd::errorf!("invalid HTML: {code} at line {line}, column {column}");
     }
     if err.with_as(|u: &htmlx::UnsupportedError| u.msg == "unsupported HTML element <math>")
         == Some(true)
     {
         return err_math_ml();
     }
-    let element = err.with_as(|u: &htmlx::UnsupportedError| {
-        let name = u.msg.strip_prefix("unsupported HTML element <")?;
-        name.strip_suffix('>').map(unknown_element)
+    let named = err.with_as(|u: &htmlx::UnsupportedError| {
+        let u = u.msg.strip_suffix('>')?;
+        if let Some(name) = u.strip_prefix("unsupported HTML element <") {
+            return Some(unknown_element(name));
+        }
+        let (attr, name) = u
+            .strip_prefix("unknown HTML attribute ")?
+            .split_once(" on <")?;
+        Some(unknown_attribute(name, attr))
     });
-    element.flatten().unwrap_or(err)
+    named.flatten().unwrap_or(err)
 }
 
 /// lowerHTML parses and lowers input into dialect events (input.rs
@@ -288,15 +321,7 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
     ) {
         for a in &names {
             if one_of(a, TABLE_FORMATTING_ATTRS) && (a != "style" || !table_style) {
-                if document {
-                    return Err(table_attr_err(&name, a));
-                }
-                return Err(fault(
-                    format!("@{a}"),
-                    format!(
-                        "unsupported table formatting attribute {a} on <{name}>; set table formatting with table.format, row.format or cell.format"
-                    ),
-                ));
+                return Err(table_attr_err(&name, a, document));
             }
         }
     }

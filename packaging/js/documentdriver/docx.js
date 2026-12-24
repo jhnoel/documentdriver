@@ -10,8 +10,8 @@ Show the document, or one kind of thing in it.
 
 Returns the document as JSON: markup (HTML, with each paragraph's address in
 its id), and the tables, sections, styles, equations and comments the markup
-refers to. \`kind\` lists one kind of thing instead: comments, revisions,
-bookmarks, styles or assets. Read never writes.
+refers to. \`kind\` lists one kind of thing instead: sections, tables, comments,
+revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or the
 header, footer or note) that holds it, each with its id. data-box is the
@@ -34,11 +34,13 @@ lists the parts.
 result (a key with nothing to say is left out):
   base                      the file's hash, for a plan's base
   kind, view                document, and the \`view\` shown
-  markup                    the document as HTML (content_type,
-                            projection_version: its form)
+  markup                    the document as HTML
   properties                the document's properties the file stores (title,
                             creator, ...), as document.set_properties takes
                             them
+  even_and_odd              whether even pages have headers and footers of
+                            their own, as document.set_even_odd_headers takes
+                            it; missing when the file does not say
   tables[]                  id; grid_twips, the column widths in twips;
                             properties; rows[]
   tables[].rows[]           properties, cells[]; or same_as_row alone, the
@@ -53,9 +55,10 @@ result (a key with nothing to say is left out):
                             snake_case, with their attributes as stored (sz in
                             eighths of a point), enumerated values in
                             snake_case and colours as #RRGGBB:
-                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
-                            of a cell also an index from 0 into cell_properties
-  cell_properties[]         properties several cells share
+                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
+  shared_cell_properties[]  properties several cells have, once; such a cell
+                            has shared_properties, the index here from 0, in
+                            place of properties
   sections[]                id; index, from 1; final; implicit, when the file
                             stores no properties for it; boundary_after, the
                             paragraph that ends it; paragraph_start,
@@ -95,6 +98,9 @@ result (a key with nothing to say is left out):
   notes[]                   at, reason: each thing left out or not read
 
 result with another \`kind\` (and base, kind, notes):
+  sections[]                as above
+  tables[], shared_cell_properties[]
+                            as above; \`limit\` counts tables
   comments[]                id; status, open or resolved; root and replies[],
                             each author, date, text and the stored para_id and
                             durable_id, a reply also id
@@ -103,19 +109,22 @@ result with another \`kind\` (and base, kind, notes):
                             occurrence as a plan takes them; start and end, for
                             reading only; marked_text, when the marked text
                             holds deleted text
-  revisions[]               in the order body, headers and footers, notes: id;
-                            kind, the element's name (ins, del, moveFrom,
-                            moveTo, rPrChange, pPrChange, sectPrChange,
-                            tblPrChange, trPrChange, tcPrChange, cellIns,
-                            cellDel, cellMerge, ...); author; date; text;
-                            paragraph_index, from 0 in its part
-  revisions[].at            the table, row, cell or section a change of one is
-                            on
-  revisions[].paragraph     the id of the paragraph of a change in a text box,
-                            header, footer or note
+  revisions[]               in document order (a change of a paragraph's mark
+                            or format before those of its text), the body's
+                            first, then headers and footers, then notes: id;
+                            kind, the element's name (ins, del, move_from,
+                            move_to, r_pr_change, p_pr_change, sect_pr_change,
+                            tbl_pr_change, tr_pr_change, tc_pr_change,
+                            cell_ins, cell_del, cell_merge, ...); author; date
+  revisions[].at            the address of what it changes: a paragraph's id,
+                            or a table, row, cell or section; missing for what
+                            has no address
+  revisions[].target        what of it changed: text, paragraph_mark (its end:
+                            a paragraph split or joined), paragraph (its
+                            format), numbering, row, cell, table or section
+  revisions[].text          the text inserted, deleted, moved or reformatted;
+                            empty for another target
   revisions[].part          the part, when not the main one
-  revisions[].locator       where in the paragraph: p2:0-5, or what of it
-                            changed (numbering)
   bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
                             start and end, paragraph ids; text, at most 200
                             characters; part
@@ -125,12 +134,12 @@ result with another \`kind\` (and base, kind, notes):
   assets[]                  url; mime; size; parts; data_url, the image's bytes
 
 options:
-  kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
-      "assets" - what to list (default document)
+  kind: "document" | "sections" | "tables" | "comments" | "revisions" |
+      "bookmarks" | "styles" | "assets" - what to list (default document)
   view: "markup" | "final" | "original" - the text with tracked changes
       shown (markup, the default), accepted (final) or rejected (original)
   limit: number - at most n paragraphs of the document, or entries of
-      another \`kind\` (default 0, no limit)
+      another \`kind\` (default 10000; 0 is no limit)
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, limit? })
@@ -143,13 +152,20 @@ stands, tracked changes accepted. text.replace at that address takes the
 query, spelled as text shows it, as select. After "30 days" is found at
 0A1B2C3D:
   {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
-A match with not_replaceable is one text.replace refuses, and why: it touches
-a ruby, a field, a drawing, a note, a content_control or alternate_content
-(stored in several forms), crosses the edge of a comment or of a text
-direction, or is unreadable, in content no operation edits. With
-"change_mode": "direct" text in a tracked change or a comment is refused too.
-Matches in the body come first and have index, the paragraph's place in it;
-then those of its text boxes, then headers and footers, then footnotes and
+A match with not_replaceable is one text.replace refuses, and why:
+  field              it touches a field
+  ruby               it touches a ruby (text with a reading above it)
+  drawing            it touches a drawing
+  note               it touches a footnote's or endnote's mark
+  comment            it crosses the edge of a comment's range
+  content_control    it touches a content control
+  direction          it crosses the edge of a text direction
+  alternate_content  it touches content stored in several forms
+                     (mc:AlternateContent)
+  unreadable         it touches content no operation edits
+With "change_mode": "direct" text in a tracked change or a comment is refused
+too. Matches in the body come first and have index, the paragraph's place in
+it; then those of its text boxes, then headers and footers, then footnotes and
 endnotes, which have story (text_box, header, footer, footnote, endnote).
 Headers and footers are those the sections use, each once, in section order;
 notes those the text refers to, in that order. Comments are not searched. In
@@ -184,10 +200,11 @@ The result's document is a new one; this one never changes.
 Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
 changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
-section, a comment thread), deleted addresses, hazards, the parts changed and
-unchanged (how many paragraphs, tables, sections, comments and parts are as
-they were). \`applyDryRun()\` checks a plan and makes no document. A plan that
-fails changes nothing.
+section, a comment thread, a bookmark; a renamed one with was, its old
+address), deleted addresses, hazards, the parts changed and unchanged (how
+many paragraphs, tables, sections, comments, bookmarks and parts are as they
+were). \`applyDryRun()\` checks a plan and makes no document. A plan that fails
+changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -252,11 +269,15 @@ result:
   base, other               the two files' hashes
   changed[]                 every unit of other that is new or not as in the
                             first, as read shows it: a paragraph id and html,
-                            tables, sections and comments as in read
-  deleted[]                 the paragraphs and comment threads other lacks
+                            tables, sections, comments and bookmarks as in
+                            read; was, the old address of a bookmark that looks
+                            renamed: another name, but the id, part and
+                            paragraphs of one that is gone
+  deleted[]                 the paragraphs, comment threads and bookmarks other
+                            lacks
   parts[]                   the parts that differ, and those only one file has
-  unchanged                 how many paragraphs, tables, sections, comments and
-                            parts are the same
+  unchanged                 how many paragraphs, tables, sections, comments,
+                            bookmarks and parts are the same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -303,7 +324,7 @@ options:
   { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xml(partOrAddress?)
 
-List the parts, or get the XML of a part or a paragraph.
+List the parts, or get the XML of a part, a paragraph or a table.
 
 Without an argument, lists the package's parts as JSON text: the result below.
 With a part's name (/word/document.xml; the slash may be left out, case is
@@ -312,7 +333,9 @@ paragraph's address, the id \`read()\` shows in the main document, a header, a
 footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
 part writes it. A paragraph whose address the file does not hold yet is shown
 without w14:paraId; the tool writes it on the first save. The namespaces its
-prefixes stand for are declared on the part's root, not here.
+prefixes stand for are declared on the part's root, not here. The address of a
+table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+<w:tbl>, <w:tr> or <w:tc>.
 
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -360,13 +383,14 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding, border), and images (<img
-src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
-with neither size the image's own, with one its aspect), and footnotes and
-endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
-content, inline content without an image, is the note's text: a reference
-where it stands and a note in the "footnote text" or "endnote text" style). A
-top-level <equation display="block"> is a paragraph of its own.
+border-spacing, padding, border; \`docx.help("html")\` gives their values), and
+images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
+CSS pixels; with neither size the image's own, with one its aspect), and
+footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
+table cell; its content, inline content without an image, is the note's text:
+a reference where it stands and a note in the "footnote text" or "endnote
+text" style). A top-level <equation display="block"> is a paragraph of its
+own.
 
 read's markup of a whole document is accepted unchanged: its <section>
 wrappers and derived attributes (ids, data-section, the page attributes,
@@ -409,7 +433,7 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del, <format pending>),
+                           data-break-ins, data-break-del),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field
@@ -453,7 +477,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
-  doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
+  doc.xml(partOrAddress?) - List the parts, or get the XML of a part, a paragraph or a table
   docx.create(html) - Make a new document from HTML
   docx.createDryRun(html) - Checks what create would do and makes no document
 
@@ -470,10 +494,21 @@ look up the fields of an operation before you use it. docx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
+  ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver docx help ops", "`docx.help(\"ops\")`"],
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
 ], {
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",

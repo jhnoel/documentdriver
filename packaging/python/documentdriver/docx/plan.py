@@ -560,17 +560,15 @@ class Plan(_Plan):
         styles[].based_on string, optional. Existing or earlier style id of the same type.
         styles[].css     string, required. Paragraph and run CSS declarations.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
-      contract           integer, optional. The contract version the plan is written to.
     """
 
     format = "docx"
 
     def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None,
                  redline: Optional[Literal["auto", "exact"]] = None,
-                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None,
-                 contract: Optional[int] = None) -> None:
+                 styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None) -> None:
         super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
-                         base=base, contract=contract)
+                         base=base)
 
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None,
@@ -725,7 +723,7 @@ class Plan(_Plan):
           as                 string, optional. A name for what is new; later operations write $name for it.
 
         rules:
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           an html list must not be empty
         """
         return self._op("paragraph.insert", ("at", at), ("position", position), ("html", html),
@@ -749,9 +747,11 @@ class Plan(_Plan):
 
         rules:
           delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
-          refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
-          refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
-          refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
+
+        refuses (operation_failed at at, unless said):
+          a target that contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
+          a target that contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
+          a target that contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
         """
         return self._op("paragraph.replace", ("at", at), ("html", html), ("delete", delete),
                         ("redline", redline))
@@ -915,7 +915,7 @@ class Plan(_Plan):
 
         rules:
           table.insert dimensions must be 1..100
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           cells has at most rows rows
           each row of cells has at most columns cells
         """
@@ -1010,7 +1010,7 @@ class Plan(_Plan):
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           count must be 1..100
           cells needs count 1
         """
@@ -1081,7 +1081,7 @@ class Plan(_Plan):
 
         rules:
           at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           count must be 1..100
           cells needs count 1
         """
@@ -1336,7 +1336,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
 
         example:
           plan.document_set_properties(title="Supply agreement", creator="Legal")

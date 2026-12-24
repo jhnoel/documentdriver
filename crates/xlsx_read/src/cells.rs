@@ -313,7 +313,7 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
         let why = if cut.size_cut {
             format!("at the {} MiB output limit", opt.max_output() >> 20)
         } else {
-            "at --limit".to_string()
+            cli::AT_LIMIT.to_string()
         };
         let mut lists = listed_note(kept, total);
         if !lists.is_empty() {
@@ -327,7 +327,7 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
             &at,
             &format!("{over}read stopped at row {} of {end} after {cells} cells {why}{lists}; read {next} for the rest", cut.row),
         );
-        res.truncated = Some(Truncated { next });
+        res.truncated = Some(cli::Truncated::next(&next));
     }
     if let Some(styler) = &rd.styler {
         res.styles = Some(styler.finish(Some(&ix), c1, c2, cut.row));

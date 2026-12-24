@@ -10,4 +10,4 @@ arg value
 arg freeze
 exit 2
 stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-stderr 1b454f4a51cd0eb0299ff10274a5239529ead8e34bdd7cc1bb1107c5fa4f5fac
+stderr 8407c6271e7aadfc4d37e2f7d2bf231ee2f9ec323a3ed1ecba23f3a36fc682a8

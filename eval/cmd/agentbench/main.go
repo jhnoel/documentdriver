@@ -33,6 +33,21 @@ var tasksJSON []byte
 //go:embed fixtures.json
 var fixturesJSON []byte
 
+//go:embed coverage.json
+var coverageJSON []byte
+
+//go:embed coverage_fixtures.json
+var coverageFixturesJSON []byte
+
+// set is the tasks and the documents they are about.
+type set struct{ tasks, fixtures []byte }
+
+// sets are the sets of tasks by name.
+var sets = map[string]set{
+	"office":   {tasksJSON, fixturesJSON},
+	"coverage": {coverageJSON, coverageFixturesJSON},
+}
+
 // task is one request and the plan that fulfils it.
 type task struct {
 	ID    string `json:"id"`
@@ -49,6 +64,9 @@ type task struct {
 	// Same are formulas as good as the formula As; # is the row.
 	Same []string `json:"same"`
 	As   string   `json:"as"`
+	// Extra is a change the task does not ask for, where the format's one
+	// does not fit the document.
+	Extra json.RawMessage `json:"extra"`
 	// Notes say why the task was changed.
 	Notes string `json:"notes"`
 }
@@ -75,38 +93,43 @@ type bench struct {
 // main runs the command.
 func main() {
 	program := flag.String("program", "", "the documentdriver program to make and read documents with")
+	name := flag.String("set", "office", "the set of tasks: office or coverage")
 	flag.Parse()
-	if err := run(*program, flag.Args()); err != nil {
+	if err := run(*program, *name, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "agentbench:", err)
 		os.Exit(1)
 	}
 }
 
-// loadTasks returns the tasks in order.
-func loadTasks() ([]task, error) {
+// loadTasks returns the tasks of a set in order.
+func loadTasks(name string) ([]task, error) {
+	of, ok := sets[name]
+	if !ok {
+		return nil, fmt.Errorf("no set of tasks %q: office or coverage", name)
+	}
 	var tasks []task
-	if err := json.Unmarshal(tasksJSON, &tasks); err != nil {
-		return nil, fmt.Errorf("tasks.json: %w", err)
+	if err := json.Unmarshal(of.tasks, &tasks); err != nil {
+		return nil, fmt.Errorf("the tasks of %s: %w", name, err)
 	}
 	return tasks, nil
 }
 
-// newBench returns a bench that works in dir.
-func newBench(program, dir string) (*bench, error) {
+// newBench returns a bench for a set of tasks that works in dir.
+func newBench(program, name, dir string) (*bench, error) {
 	program, err := filepath.Abs(program)
 	if err != nil {
 		return nil, fmt.Errorf("find the program: %w", err)
 	}
 	b := &bench{program: program, dir: dir, made: map[string]string{}}
-	if err := json.Unmarshal(fixturesJSON, &b.fixtures); err != nil {
-		return nil, fmt.Errorf("fixtures.json: %w", err)
+	if err := json.Unmarshal(sets[name].fixtures, &b.fixtures); err != nil {
+		return nil, fmt.Errorf("the documents of %s: %w", name, err)
 	}
 	return b, nil
 }
 
 // run runs one command.
-func run(program string, args []string) (err error) {
-	tasks, err := loadTasks()
+func run(program, name string, args []string) (err error) {
+	tasks, err := loadTasks(name)
 	if err != nil {
 		return err
 	}
@@ -127,7 +150,7 @@ func run(program string, args []string) (err error) {
 		return fmt.Errorf("make a directory: %w", err)
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	b, err := newBench(program, dir)
+	b, err := newBench(program, name, dir)
 	if err != nil {
 		return err
 	}
@@ -168,7 +191,7 @@ func run(program string, args []string) (err error) {
 		fmt.Printf("%d tasks: each wanted document passes, and the input as it was and a further change fail\n", len(tasks))
 		return nil
 	}
-	return errors.New("usage: agentbench -program P list | fixtures DIR | grade TASK DIR | selftest | trials FLAGS")
+	return errors.New("usage: agentbench -program P [-set office|coverage] list | fixtures DIR | grade TASK DIR | selftest | trials FLAGS")
 }
 
 // call runs the program and returns its result.
@@ -234,7 +257,8 @@ func copyFile(from, to string) error {
 	return nil
 }
 
-// textAddress is a paragraph named by its text, or by its table cell.
+// textAddress is a paragraph named by its text, or by its table cell, or an
+// equation in it.
 var textAddress = regexp.MustCompile(`"@([^"]+)"`)
 
 // apply applies a plan whose addresses may be "@text", the paragraph that
@@ -243,8 +267,12 @@ var textAddress = regexp.MustCompile(`"@([^"]+)"`)
 func (b *bench) apply(format, in string, plan json.RawMessage, out string) error {
 	var fault error
 	plan = textAddress.ReplaceAllFunc(plan, func(m []byte) []byte {
-		id, err := b.paragraph(in, string(m[2:len(m)-1]))
+		text, equation, _ := bytes.Cut(m[2:len(m)-1], []byte("/equation:"))
+		id, err := b.paragraph(in, string(text))
 		fault = errors.Join(fault, err)
+		if len(equation) > 0 {
+			id += "/equation:" + string(equation)
+		}
 		return []byte(`"` + id + `"`)
 	})
 	if fault != nil {
@@ -371,7 +399,11 @@ func (b *bench) selftest(t task) error {
 		return err
 	}
 	more := filepath.Join(b.dir, "more-"+t.ID+"."+t.format())
-	if err := b.apply(t.format(), want, extra[t.format()], more); err != nil {
+	change := t.Extra
+	if change == nil {
+		change = extra[t.format()]
+	}
+	if err := b.apply(t.format(), want, change, more); err != nil {
 		return err
 	}
 	for _, c := range []struct {

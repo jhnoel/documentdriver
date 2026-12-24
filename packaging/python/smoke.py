@@ -4,7 +4,7 @@ Run with the interpreter of a venv the wheel was pip-installed into:
     python smoke.py <release version> <PEP 440 version>
 It checks the installed distribution's version, that binary() returns
 a runnable program reporting the release version, that run() round-trips
-results, outputs and the contract's errors, that the SDK creates, reads,
+results, outputs and the program's errors, that the SDK creates, reads,
 edits, renders and saves documents of every format, and that the SHA-256
 self-check refuses a binary whose recorded digest differs. Dev only; it
 is not part of the wheel.

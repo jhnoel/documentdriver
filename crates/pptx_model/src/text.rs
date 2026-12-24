@@ -20,15 +20,17 @@ impl Reader<'_> {
             return;
         };
         let mut t = Text::default();
-        let (html, levels) = self.html(o, body, &format!("{}/{}", self.s.name, o.id));
+        let (html, shown) = self.html(o, body, &format!("{}/{}", self.s.name, o.id));
         t.html = html;
+        t.plain = pptx_ops_text::plain(body);
+        let levels: BTreeSet<i64> = shown.paras.iter().map(|p| p.lvl).collect();
         t.levels = levels.into_iter().collect();
 
         // Body properties through the placeholder chain: the read half the
         // body codec shares.
         for (i, n) in ["lIns", "tIns", "rIns", "bIns"].into_iter().enumerate() {
             if let Some((v, org)) = pptx_derive::read_body_attr(chain, n) {
-                let prop = format!("text.insets.{n}");
+                let prop = format!("text_block.insets.{}", cli::SIDES[i]);
                 // ST_Coordinate32Unqualified
                 if let Ok(k) = strconv::parse_int(&v, 10, 64) {
                     t.insets[i] = Some(k as f64);
@@ -43,11 +45,11 @@ impl Reader<'_> {
         }
         if let Some((v, org)) = pptx_derive::read_body_attr(chain, "anchor") {
             t.anchor = v;
-            o.set_origin("text.anchor", &org);
+            o.set_origin("text_block.valign", &org);
         }
         if let Some((v, org)) = pptx_derive::read_body_attr(chain, "wrap") {
             t.wrap = v;
-            o.set_origin("text.wrap", &org);
+            o.set_origin("text_block.wrap", &org);
         }
         // The other body properties (the same read half: derive.ReadBodyAttr
         // and derive.ReadAutofit) and the autofit choice.
@@ -59,20 +61,45 @@ impl Reader<'_> {
             if let Some((v, org)) = pptx_derive::read_body_attr(chain, n) {
                 t.attrs.insert(n.to_string(), v);
                 if !n.ends_with("Ins") {
-                    o.set_origin(&format!("text.{n}"), &org);
+                    o.set_origin(&format!("text_block.{n}"), &org);
                 }
             }
         }
         t.autofit = pptx_derive::read_autofit(chain);
-        o.set_origin("text.autofit", &t.autofit.origin);
+        o.set_origin("text_block.autofit", &t.autofit.origin);
 
         // Resolved text defaults per level used.
         let srcs = self.text_sources(o, chain, style, ph_type);
         for lvl in &t.levels {
             self.level_props(o, *lvl, &srcs);
         }
+        t.min_size = min_size(o, &shown);
         *o.text.borrow_mut() = Some(Rc::new(t));
     }
+}
+
+/// min_size returns the smallest font size of the runs of b, the text of o,
+/// whose level defaults are read: None when it has no characters, or when
+/// the size of one of its runs is not known.
+fn min_size(o: &Object, b: &pptx_ops_text::Body) -> Option<f64> {
+    let props = o.props.borrow();
+    let mut min: Option<f64> = None;
+    for p in &b.paras {
+        let key = format!("text.lvl{}.size", p.lvl);
+        let default = props.iter().find(|d| d.key == key).map(|d| &*d.value);
+        for r in p.runs.iter().filter(|r| !r.br) {
+            if r.text.is_empty() || r.eq != 0 || !r.fmt.baseline.is_empty() {
+                return None;
+            }
+            let size = match &*r.fmt.size {
+                "" => default?,
+                size => size,
+            };
+            let size = strconv::parse_float(size, 64).ok().filter(|v| *v > 0.0)?;
+            min = Some(min.map_or(size, |m| m.min(size)));
+        }
+    }
+    min
 }
 
 /// textSrc is one source of level defaults: a list style (a:lstStyle,
@@ -214,16 +241,15 @@ impl Reader<'_> {
     /// show exactly what text.set reads back. Inherited formatting is not
     /// repeated in the HTML; it appears in the resolved level defaults.
     /// Equations show as placeholders under the address at of the text (the
-    /// object, or a table cell). It also returns the paragraph levels used.
-    pub(crate) fn html(&self, o: &Object, body: Node, at: &str) -> (String, BTreeSet<i64>) {
+    /// object, or a table cell). It also returns the text read.
+    pub(crate) fn html(&self, o: &Object, body: Node, at: &str) -> (String, pptx_ops_text::Body) {
         let b = pptx_ops_text::read_body_with(body, Some(&TextCtx { r: self, o }));
-        let levels = b.paras.iter().map(|p| p.lvl).collect();
         for p in body.elements_seq() {
             if pptx_derive::is(p, DML, "p") {
                 math_omissions(o, p);
             }
         }
-        (pptx_ops_text::render_at(&b, at), levels)
+        (pptx_ops_text::render_at(&b, at), b)
     }
 }
 

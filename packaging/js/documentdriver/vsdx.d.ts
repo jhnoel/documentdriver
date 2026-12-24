@@ -73,7 +73,7 @@ export class Document extends Base {
    *   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
    *   - dashes follow LibreOffice's LinePattern table, multiples of the line weight
    *   - arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note
-   *   - patterns 9 to 18, which the contract does not name, are drawn as dots
+   *   - patterns 9 to 18, which have no name in fill.pattern, are drawn as dots
    *   - PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points
    *   - a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied
    *   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
@@ -103,16 +103,17 @@ export class Document extends Base {
   find(query: string, options?: FindOptions): Promise<Result>;
 
   /**
-   * Get the source XML of one shape.
+   * Get the source XML of one shape, a page or a master.
    *
    * Returns the exact source bytes of one shape, addressed as `read()` shows it
-   * (page0/s17, master2/s5), its nested shapes included. The output is XML, not
-   * JSON.
+   * (page0/s17, master2/s5), its nested shapes included, or of all that is on a
+   * page or in a master (page0, master2; `page` and `master` name one too). The
+   * output is XML, not JSON.
    */
-  xml(address: string, options?: CallOptions): Promise<string>;
+  xml(...given: [options?: XmlOptions] | [pageOrMaster: string, options?: XmlOptions]): Promise<string>;
 
   /** The same as xml, as undecoded bytes. See {@link xml}. */
-  xmlBytes(address: string, options?: CallOptions): Promise<Uint8Array>;
+  xmlBytes(...given: [options?: XmlOptions] | [pageOrMaster: string, options?: XmlOptions]): Promise<Uint8Array>;
 
   /**
    * Get the bytes of one image.
@@ -134,13 +135,14 @@ export class Document extends Base {
    * The result's document is a new one; this one never changes.
    *
    * Applies a plan to the drawing and returns the edit result: base and new_base
-   * (the drawing's hash before and after), the addresses given to aliases, every
-   * changed object as `read()` shows it, deleted addresses, the hazards on the
-   * drawing after the plan (new marks those the plan introduced), the parts
-   * touched and unchanged ({"parts": n}, the parts that are as they were).
-   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
-   * nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
-   * read only.
+   * (the drawing's hash before and after), the addresses given to aliases,
+   * everything that is new or reads differently (pages, layers, objects, shape
+   * data, and the document for its properties), once, as `read()` shows it,
+   * deleted addresses, the hazards on the drawing after the plan (new marks those
+   * the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
+   * that are as they were). `applyDryRun()` checks a plan and makes no document. A
+   * plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
+   * stencils (.vssx, .vssm) are read only.
    *
    * plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -182,7 +184,15 @@ export class Document extends Base {
    *                    site_not_derived       the shape moved, and where on it the
    *                                           end is glued cannot be derived
    *   dangling_glue    (read) a connector is glued to an object that is not there
-   *   off_page         (read) an object lies wholly outside its page
+   *   off_page         (read) an object lies outside its slide or page
+   *                    outside       no part of it is on the slide or page
+   *                    crosses_edge  part of it is; only for an object the plan
+   *                                  changed, so not in read
+   *   text_overflow    an object the plan changed cannot hold its text
+   *                    insets  the insets of its text box leave no room for text
+   *                    box     inside its insets the box is lower than its
+   *                            smallest font size or, where text wraps, narrower
+   *                            than a quarter of that size
    *   dead_reference   a formula, a link or a form control still names a shape,
    *                    page or sheet the plan deleted; at is the object or cell
    *                    that names it, or the sheet of a drawing or form control
@@ -237,9 +247,10 @@ export class Document extends Base {
    * coordinates.
    *
    * The result: saved, px [width, height] in pixels, size [width, height] in
-   * points, scale, hidden, key [{n, id}] (the number each marked object has in the
-   * picture), renderer, notes [{at, reason}] (what svg left out; always empty for
-   * libreoffice).
+   * points (the page's), region [x, y, width, height] in points with
+   * `region: "content"`, scale, hidden, key [{n, id}] (the number each marked
+   * object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+   * always empty for libreoffice).
    */
   render(...given: [options: RenderOptions] | [page: string, options?: Omit<RenderOptions, "page">]): Promise<Output>;
 }
@@ -260,12 +271,13 @@ export * as vsdx from "./vsdx.js";
  *
  * The result's document is the new one.
  *
- * Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
- * masters, and applies the plan to it when one is given. Returns dry_run and
- * new_base, and with a plan its aliases, changed, deleted, hazards and parts,
- * and units when the plan sets it. The plan must not have base. The page is
+ * Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
+ * masters, and applies the plan to it when one is given. Returns what apply
+ * returns, without base and unchanged. The plan must not have base. The page is
  * page0; object.add with a master is not_found until there is one, which only a
- * drawing that has masters can give.
+ * drawing that has masters can give. A box is [x, y, width, height] in points
+ * (72 to an inch) from the page's top left corner, y down, unless the plan sets
+ * units.
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -296,6 +308,13 @@ export interface FindOptions extends CallOptions {
   limit?: number;
 }
 
+export interface XmlOptions extends CallOptions {
+  /** print all of the page */
+  page?: string;
+  /** print all of the master */
+  master?: string;
+}
+
 export interface ApplyOptions extends CallOptions {
   /** show changed units as addresses only, or as read shows them (default) */
   changed?: "ids" | "full";
@@ -317,6 +336,8 @@ export interface RenderOptions extends CallOptions {
   overlay?: string | readonly string[];
   /** limit the marks to these objects and their descendants */
   ids?: string | readonly string[];
+  /** content: cut the picture to what is drawn, with a small margin (default: the whole page); the result's region [x, y, width, height] says which part of the page it is, in points */
+  region?: "content";
   /** pixels per point (default 1.5) */
   scale?: number;
   /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the `readSvg()` drawing, which needs no other program) */
@@ -332,8 +353,6 @@ export interface Plan {
   units?: "pt" | "in";
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
-  /** The version of the contract the plan follows. */
-  contract?: number;
   ops: readonly Op[];
 }
 
@@ -378,7 +397,7 @@ export type Op =
  *   paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
  *     paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
  *     paths[].closed   boolean, optional. The path returns to its first point.
- *   box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+ *   box                list of 4 numbers, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
  *   pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
  *   name               string, optional. The shape's name, as read shows name.
  *   html               string, optional. The shape's text as HTML (help html), as read shows html.
@@ -406,7 +425,7 @@ export type Op =
  *     shadow.transparency number, optional. 0, opaque, to 100 percent.
  *     shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
  *   image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation.
- *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+ *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
  *     crop.left        number, optional. The left side.
  *     crop.top         number, optional. The top side.
  *     crop.right       number, optional. The right side.
@@ -420,7 +439,7 @@ export type Op =
  *       text_block.background.hex string, required. The colour, #RRGGBB.
  *       text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
  *   hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
- *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+ *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
  *     hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
  *     hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
  *     hyperlinks[].description string, optional. What Visio shows for the link.
@@ -434,7 +453,7 @@ export type Op =
  *
  * rules:
  *   at must be a page or shape address or $name
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
  *   kind must be connector or picture
  *   image and crop go with kind picture
  *   picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block
@@ -471,6 +490,19 @@ export type Op =
  *   from_glue must be s12:3, s12:top, s12 or $name:3
  *   to_glue must be s12:3, s12:top, s12 or $name:3
  *   html must be in the text grammar (help html)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   at a master shape: masters are read only, and so are stencils
+ *   at a container, list or callout
+ *   a page with a drawing scale
+ *   a master the drawing does not have: not_found; a name several masters have: ambiguous, the hint giving their addresses
+ *   a 1-D master with box or pin, or another master with from, to, from_glue or to_glue
+ *   a connector whose ends coincide
+ *   a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites
+ *   whole-shape glue, unless the connector is from a master with dynamic glue
+ *   hyperlinks on an instance of a master that has hyperlinks, but for the list the master has
+ *   a layer of another page (layers[i]); a layer the page does not have is not_found
+ *   a page on which no shape ID above those in use is left
  */
 export interface ObjectAdd {
   op: "object.add";
@@ -490,7 +522,7 @@ export interface ObjectAdd {
   closed?: boolean;
   /** Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads. */
   paths?: readonly Path[];
-  /** [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it. */
+  /** [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it. */
   box?: readonly number[];
   /** [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box. */
   pin?: readonly number[];
@@ -514,7 +546,7 @@ export interface ObjectAdd {
   shadow?: "none" | Shadow;
   /** A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. */
   image?: string;
-  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop. */
+  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop. */
   crop?: number | Sides;
   /** The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture. */
   text_block?: TextBlock;
@@ -629,7 +661,7 @@ export interface ClearColor {
 
 /** Hyperlink of object.add and others. */
 export interface Hyperlink {
-  /** The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. */
+  /** The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has. */
   name?: string;
   /** An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it. */
   address?: string;
@@ -690,7 +722,7 @@ export interface Hyperlink {
  *     shadow.transparency number, optional. 0, opaque, to 100 percent.
  *     shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
  *   image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing.
- *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+ *   crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
  *     crop.left        number, optional. The left side.
  *     crop.top         number, optional. The top side.
  *     crop.right       number, optional. The right side.
@@ -704,7 +736,7 @@ export interface Hyperlink {
  *       text_block.background.hex string, required. The colour, #RRGGBB.
  *       text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
  *   hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
- *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+ *     hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.
  *     hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
  *     hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
  *     hyperlinks[].description string, optional. What Visio shows for the link.
@@ -724,6 +756,26 @@ export interface Hyperlink {
  *   from_glue must be s12:3, s12:top, s12, $name:3 or none
  *   to_glue must be s12:3, s12:top, s12, $name:3 or none
  *   object.set needs a field to set
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout; box, rot, flips and ends of a member of one
+ *   a page with a drawing scale, for box, rot, flips and ends
+ *   a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells
+ *   a box, or text_block.box, whose width or height is not positive, unless it is the one read shows: invalid_operation
+ *   box on a group with a child that follows its size in a way that cannot be computed; the message names the child
+ *   from, to or glue on an object that is not a connector; box, rot or flips on a connector
+ *   moving a connector glued at both ends: give from_glue or to_glue "none" first
+ *   a connector whose ends coincide
+ *   a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites
+ *   whole-shape glue, unless the connector is from a master with dynamic glue
+ *   on a picture, anything but box, rot, flips, name, image and crop; on an object of kind other, fill, line, text_block and shadow
+ *   image or crop on an object that is not a picture, or on a picture an instance has from its master
+ *   crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken
+ *   line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows
+ *   shadow on a connector, or with a field left out on an object that has none
+ *   hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (`read({ detail: "full" })` names hyperlinks in omitted)
+ *   a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula
  */
 export interface ObjectSet {
   op: "object.set";
@@ -755,7 +807,7 @@ export interface ObjectSet {
   shadow?: "none" | Shadow;
   /** A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing. */
   image?: string;
-  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop. */
+  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop. */
   crop?: number | Sides;
   /** The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture. */
   text_block?: TextBlock;
@@ -782,6 +834,12 @@ export interface ObjectSet {
  *   at must be a shape address or $name
  *   delete must list field addresses or $name
  *   html must be in the text grammar (help html)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout
+ *   an object of kind picture or other
+ *   a field the text shows that is neither in html nor in delete
  */
 export interface TextSet {
   op: "text.set";
@@ -814,6 +872,11 @@ export interface TextSet {
  *   name must not be empty
  *   name must be ASCII letters, digits and _, not starting with a digit
  *   date value must be YYYY-MM-DDThh:mm:ss
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout
+ *   a name the shape already has a row of
  */
 export interface PropAdd {
   op: "prop.add";
@@ -846,6 +909,12 @@ export interface PropAdd {
  * rules:
  *   at must name a shape data row or $name
  *   date value must be YYYY-MM-DDThh:mm:ss
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout
+ *   a value bound to a formula the tool does not evaluate
+ *   a row linked to external data
  */
 export interface PropSet {
   op: "prop.set";
@@ -868,18 +937,23 @@ export interface PropSet {
  *   as                 string, optional. A name for the new page; later operations write $name for it.
  *   to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
  *   position           before|after, optional. Before or after to.
- *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.
+ *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
  *   background         boolean, optional. true: a background page; false or left out: a foreground page.
  *   background_page    string, optional. A background page's address for this page to use, as read shows background_page.
  *
  * rules:
  *   name must not be empty
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
  *   to must be a page address or $name
  *   orientation must be portrait or landscape
  *   size must be two positive numbers
  *   to and position go together: the page the new one goes next to, and before or after
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a name another page has
+ *   a place that would put a foreground page after a background page, or a background page before a foreground page (to)
+ *   background_page naming a foreground page (background_page); a page that is not there, or a master, is not_found
  */
 export interface PageAdd {
   op: "page.add";
@@ -891,7 +965,7 @@ export interface PageAdd {
   to?: string;
   /** Before or after to. */
   position?: "before" | "after";
-  /** [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given. */
+  /** [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given. */
   size?: readonly number[];
   /** portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. */
   orientation?: "portrait" | "landscape";
@@ -916,6 +990,9 @@ export interface PageAdd {
  * rules:
  *   at must be a page address or $name
  *   name must not be empty
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a name another page has
  */
 export interface PageRename {
   op: "page.rename";
@@ -939,7 +1016,7 @@ export interface PageRename {
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
  *   background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
  *   background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
- *   layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer.
+ *   layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out.
  *     layers[].id      string, optional. The address read shows; taken and not used.
  *     layers[].name    string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
  *     layers[].index   integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
@@ -955,6 +1032,15 @@ export interface PageRename {
  *   orientation must be portrait or landscape
  *   size must be two positive numbers
  *   page.set needs orientation, size, background, background_page or layers
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a page with a drawing scale, for size and orientation
+ *   a size or orientation bound to a formula the tool does not evaluate
+ *   background_page naming a foreground page, the page itself, or a page that leads back to it (background_page); a page that is not there, or a master, is not_found
+ *   background false on a page another page uses as its background, and true on the last foreground page (background)
+ *   layers that delete a layer or change the order, when an object on it has its layers from its master or from a formula, or is a container, list or callout, or when an object names an index the page has no layer for
+ *   an index the page has no layer for: not_found (layers[i].index); a name another layer of the page has, in any case, or an empty one for a layer that has a name (layers[i].name)
+ *   layers on a page that stores layers read does not show, or whose layers are bound to formulas
  */
 export interface PageSet {
   op: "page.set";
@@ -968,7 +1054,7 @@ export interface PageSet {
   background?: boolean;
   /** The address of the background page this page uses, as read shows background_page, or "none". Applied after background. */
   background_page?: string;
-  /** The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer. */
+  /** The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out. */
   layers?: readonly Layer[];
 }
 
@@ -1005,6 +1091,14 @@ export interface Layer {
  *
  * rules:
  *   at must be a shape address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout, or a member of one
+ *   a page with a drawing scale
+ *   a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells (at)
+ *   a connector glued at both ends: give from_glue or to_glue "none" first, with object.set
+ *   a connector whose ends coincide
  */
 export interface ObjectMove {
   op: "object.move";
@@ -1035,6 +1129,11 @@ export interface ObjectMove {
  *
  * rules:
  *   at must be a shape address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout, or a member of one
+ *   a shape an instance has from its master
  */
 export interface ObjectDelete {
   op: "object.delete";
@@ -1051,21 +1150,36 @@ export interface ObjectDelete {
  *   {"op": "object.duplicate", "at": "page0/s5", "dx": 0, "dy": 108, "as": "copy"}
  *
  * fields:
- *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
+ *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
  *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   name               string, optional. The copy's name, as read shows name; left out, the original's.
  *   dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
  *   dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
  *
  * rules:
  *   at must be a shape address or $name
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout, or a member of one, the shape or any shape inside it
+ *   a shape an instance has from its master: duplicate the instance
+ *   an embedded object or ink, the shape or any shape inside it
+ *   a shape whose ID another shape on the page has
+ *   a formula in the copy that names another shape by its name, which cannot follow the copy
+ *   glue from a copied shape to one that is not copied, by anything but a connector's ends
+ *   a page on which too few shape IDs above those in use are left
+ *   a shape with a defect that would be written twice: invalid_output
+ *   with dx or dy, what object.move refuses of the copy (at; the message names the copy)
  */
 export interface ObjectDuplicate {
   op: "object.duplicate";
-  /** A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is. */
+  /** A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is. */
   at: string;
   /** A name for the copy; later operations write $name for it. */
   as?: string;
+  /** The copy's name, as read shows name; left out, the original's. */
+  name?: string;
   /**
    * Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
    * Default: 0.
@@ -1088,22 +1202,27 @@ export interface ObjectDuplicate {
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
- *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
- *   position           before|after, optional. Before or after the shape in to; with front or back it is refused.
+ *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top.
+ *   position           before|after, optional. after: next in front of the shape in to; before: next behind it. With front or back it is refused.
  *
  * rules:
  *   at must be a shape address or $name
  *   to must be front, back or a shape address
  *   position goes with a shape in to, not front or back
  *   position (before or after) is needed with a shape in to
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout
+ *   a shape in to that is in another container, or is the shape itself
  */
 export interface ObjectReorder {
   op: "object.reorder";
   /** A shape address as read shows it (page0/s1), or $name. */
   at: string;
-  /** front, back, or a shape address of the same parent, as read shows paint order. */
+  /** front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top. */
   to: string;
-  /** Before or after the shape in to; with front or back it is refused. */
+  /** after: next in front of the shape in to; before: next behind it. With front or back it is refused. */
   position?: "before" | "after";
 }
 
@@ -1123,7 +1242,16 @@ export interface ObjectReorder {
  * rules:
  *   at must list two or more shapes
  *   at must not name a shape twice
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
+ *
+ * refuses (operation_failed at at, unless said):
+ *   shapes that are not all in one container (at[i])
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout, or a member of one
+ *   a shape an instance has from its master
+ *   a page with a drawing scale
+ *   a shape whose box read does not show
+ *   a page on which no shape ID above those in use is left
  */
 export interface ObjectGroup {
   op: "object.group";
@@ -1148,6 +1276,14 @@ export interface ObjectGroup {
  *
  * rules:
  *   at must be a shape address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a shape that is not a group, or an instance of a master
+ *   a group that holds text, shape data or a comment, which would be lost
+ *   a group a connector is glued to
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout, or a member of one
+ *   a page with a drawing scale
  */
 export interface ObjectUngroup {
   op: "object.ungroup";
@@ -1164,27 +1300,35 @@ export interface ObjectUngroup {
  *   {"op": "text.replace", "at": "page0/s5", "select": "Start", "with": "Begin"}
  *
  * fields:
- *   at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
+ *   at                 string, required. A shape or page address as read shows it (page0/s1 or page0), $name, or "document": every page, in the order read lists them.
  *   select             string, required. Exact text to find, as read shows text.
  *   with               string, required. The replacement text.
- *   occurrence         integer, optional. Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous.
+ *   occurrence         integer, optional. Which match, from 1, in paint order (over a document, page after page); not with all. With neither, several matches are refused as ambiguous.
  *   all                boolean, optional. Replace every match; not with occurrence.
  *
  * rules:
- *   at must be a shape or page address or $name
+ *   at must be a shape or page address, $name or "document"
  *   select must not be empty
  *   occurrence is 1 or more
  *   occurrence and all exclude each other
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout named by at; on a page or in the document they are skipped, and when only they have a match it is not_found (select)
+ *   an object of kind picture or other
+ *   a match that crosses a paragraph or line break, or touches a field
+ *   a page that cannot be read, with at "document": unreadable_target
+ *   several matches with neither occurrence nor all: ambiguous (select)
  */
 export interface TextReplace {
   op: "text.replace";
-  /** A shape or page address as read shows it (page0/s1 or page0), or $name. */
+  /** A shape or page address as read shows it (page0/s1 or page0), $name, or "document": every page, in the order read lists them. */
   at: string;
   /** Exact text to find, as read shows text. */
   select: string;
   /** The replacement text. */
   with: string;
-  /** Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous. */
+  /** Which match, from 1, in paint order (over a document, page after page); not with all. With neither, several matches are refused as ambiguous. */
   occurrence?: number;
   /** Replace every match; not with occurrence. */
   all?: boolean;
@@ -1203,6 +1347,11 @@ export interface TextReplace {
  *
  * rules:
  *   at must be a shape data row address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master shape, or a shape in a stencil: both are read only
+ *   a container, list or callout
+ *   a row linked to external data
  */
 export interface PropDelete {
   op: "prop.delete";
@@ -1223,6 +1372,10 @@ export interface PropDelete {
  *
  * rules:
  *   at must be a page address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   the last foreground page
+ *   a page another page uses as its background, or belongs to as a reviewer's markup
  */
 export interface PageDelete {
   op: "page.delete";
@@ -1246,6 +1399,10 @@ export interface PageDelete {
  * rules:
  *   at must be a page address or $name
  *   to must be a page address or $name
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a master in at or to
+ *   a place that would put a foreground page after a background page, or a background page before a foreground page
  */
 export interface PageReorder {
   op: "page.reorder";
@@ -1283,6 +1440,11 @@ export interface PageReorder {
  *   description holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
  *   category holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
  *   content_status holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the drawing lacks): unreadable_target
+ *   a property stored twice or holding elements: unreadable_target at the field
+ *   a drawing without core properties whose /docProps/core.xml exists unrelated: operation_failed
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";

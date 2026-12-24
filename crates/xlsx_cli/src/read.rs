@@ -221,7 +221,8 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     print(
         p,
         stdout,
-        &xlsx_read::cells(&input, &req, &Default::default())?,
+        &xlsx_read::cells(&input, &req, &Default::default())
+            .map_err(|err| with_there_at_flag(p, err))?,
     )
 }
 
@@ -240,10 +241,27 @@ pub(crate) fn run_read_kind(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<(
     let sheet = sheet_flag(p)?;
     let input = Rc::new(read_input(p)?);
     let opt = Default::default();
+    let there = |err| with_there_at_flag(p, err);
     match kind {
-        "names" => print(p, stdout, &xlsx_read::names(&input, &sheet, &opt)?),
-        "tables" => print(p, stdout, &xlsx_read::tables(&input, &sheet, &opt)?),
-        "styles" => print(p, stdout, &xlsx_read::styles(&input, &sheet, limit, &opt)?),
-        _ => print(p, stdout, &xlsx_read::comments(&input, &sheet, &opt)?),
+        "names" => print(
+            p,
+            stdout,
+            &xlsx_read::names(&input, &sheet, &opt).map_err(there)?,
+        ),
+        "tables" => print(
+            p,
+            stdout,
+            &xlsx_read::tables(&input, &sheet, &opt).map_err(there)?,
+        ),
+        "styles" => print(
+            p,
+            stdout,
+            &xlsx_read::styles(&input, &sheet, limit, &opt).map_err(there)?,
+        ),
+        _ => print(
+            p,
+            stdout,
+            &xlsx_read::comments(&input, &sheet, &opt).map_err(there)?,
+        ),
     }
 }

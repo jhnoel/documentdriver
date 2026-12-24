@@ -43,9 +43,11 @@ the edit result: base and new_base (the file's hash before and after), the
 addresses given to aliases, every changed unit as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
-paragraph as its id and html, a table, a section, a comment thread),
+paragraph as its id and html, a table, a section, a comment thread, a
+bookmark; a renamed one with was, its old address),
 deleted addresses, hazards, the parts changed and unchanged (how many
-paragraphs, tables, sections, comments and parts are as they were).
+paragraphs, tables, sections, comments, bookmarks and parts are as they
+were).
 Without -o the document is replaced in place, atomically; --dry-run prints
 the result and writes nothing. A plan that fails changes no file.
 
@@ -112,12 +114,12 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
                 rules.push(r.msg.clone());
             }
         }
-        rules.extend(d.refuses.iter().map(|r| r.help()));
         cli::OpDoc {
             name: d.name.clone(),
             summary: d.description(),
             fields: cli::field_docs(&*d.new_spec(), Some(&type_name)),
             rules,
+            refuses: d.refuses.iter().map(|r| r.help()).collect(),
             example: cli::example(docs::DOCX_EXAMPLES, &d.name),
         }
     };
@@ -189,7 +191,7 @@ pub(crate) struct ApplyResult {
 /// contract's; a code that is already the contract's passes through, and
 /// any other is operation_failed.
 pub(crate) fn contract_code(code: &str) -> &'static str {
-    const CONTRACT: [&str; 12] = [
+    const SHARED: [&str; 12] = [
         cli::CODE_NOT_FOUND,
         cli::CODE_AMBIGUOUS,
         cli::CODE_REFUSED_IN_MODE,
@@ -210,7 +212,7 @@ pub(crate) fn contract_code(code: &str) -> &'static str {
             cli::CODE_INVALID_DOCUMENT
         }
         "invalid_now" => cli::CODE_USAGE,
-        _ => CONTRACT
+        _ => SHARED
             .into_iter()
             .find(|c| *c == code)
             .unwrap_or(cli::CODE_OPERATION_FAILED),
@@ -329,6 +331,7 @@ pub(crate) fn run_apply(
         &res.changed,
         &res.deleted,
         &res.markup,
+        Some(&res.renamed),
         ids_only,
         Some(&same_section),
         &mut kept,

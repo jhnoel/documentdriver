@@ -6,25 +6,32 @@
 //! the read model, which internal/pptx/ops never sees. The transaction,
 //! dry run and result envelope are internal/plan's; this package adds the
 //! slide, the units and the read-model hazards (stale_connector,
-//! dangling_glue, group_frame), and inset_overflow and stale_picture on the
-//! objects it changed.
+//! dangling_glue, group_frame, off_page), and on the objects it changed also
+//! text_overflow, stale_picture and off_page across an edge.
 #![forbid(unsafe_code)]
 
 mod apply;
+mod box_hint;
 mod copies;
-mod table_equations;
+mod table_lines;
 
 pub use apply::*;
 pub(crate) use copies::*;
-pub use plan::hazards_help;
-pub(crate) use table_equations::*;
+pub use plan::{hazards_help, not_replaceable_help};
+pub(crate) use table_lines::*;
 
+#[cfg(test)]
+mod changed_test;
 #[cfg(test)]
 mod corpus_test;
 #[cfg(test)]
 mod deck_test;
 #[cfg(test)]
 mod field_test;
+#[cfg(test)]
+mod glue_test;
+#[cfg(test)]
+mod hazards_test;
 #[cfg(test)]
 mod laws_cross_test;
 #[cfg(test)]
@@ -50,6 +57,8 @@ mod laws_slide_duplicate_test;
 #[cfg(test)]
 mod laws_slide_test;
 #[cfg(test)]
+mod laws_table_add_test;
+#[cfg(test)]
 mod laws_table_shape_test;
 #[cfg(test)]
 mod laws_table_test;
@@ -60,11 +69,15 @@ mod laws_text_ops_test;
 #[cfg(test)]
 mod laws_text_test;
 #[cfg(test)]
+mod names_test;
+#[cfg(test)]
 mod read_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod slide_ids_test;
+#[cfg(test)]
+mod stored_test;
 #[cfg(test)]
 #[path = "../../opc/src/testdeck_test.rs"]
 mod testdeck_test;

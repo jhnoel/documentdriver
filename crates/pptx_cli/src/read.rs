@@ -27,12 +27,7 @@ pub(crate) fn read_command() -> cli::Command {
                 &[],
                 "show this slide's objects (a part name such as slide3)",
             ),
-            flag(
-                "format",
-                "json|svg",
-                &["json", "svg"],
-                "the view: JSON (default) or SVG",
-            ),
+            cli::format_flag(&["json", "svg"], "json (default), or svg: the slide drawn"),
             flag(
                 "detail",
                 "sites|full",
@@ -65,7 +60,25 @@ notes slide (slide.set_speaker_notes takes that value), and the slide layouts
 slide.add makes slides from. With --slide, prints the slide's objects in
 paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list,
-beside the slides). Read never writes."#
+beside the slides). Read never writes.
+
+The list: base, units, slides (id, index, part, title, objects, speaker_notes),
+layouts (id, part, name, type, master, placeholders), properties (the core
+properties the deck stores: title, subject, creator, keywords, description,
+category, content_status, last_modified_by, revision, created, modified),
+hazards (always empty here: a slide's come with --slide) and notes. A slide or layout that cannot be read is left out, with a note,
+and the others keep their index.
+
+A slide: base, slide, units, size, colors, fonts, objects, hazards, notes.
+An object has id, kind (shape, connector, picture, group, other), name and
+what applies of parent, ph, box, rot, flip_h, flip_v, geom, fill, line, html,
+text, from, to, from_glue, to_glue, from_side, to_side, image, crop, hidden.
+html is what text.set takes; text is the plain text text.replace searches.
+A table is kind other with cols, rows and cells: {"html"}, with column_span
+and row_span, {"merged": true} for a cell another covers, {} for one without
+text. A value the file stores outside its range is shown as stored. An
+object whose id is empty or holds /, #, : or ~ has no address and is left
+out, with a note."#
             .into(),
         ..Default::default()
     }
@@ -101,11 +114,65 @@ pub(crate) fn slides_hint(d: &Deck) -> String {
     cli::exist("slides", &names)
 }
 
-/// readSlide resolves and reads one slide of an open deck.
+/// The hint of an address that names nothing in the deck: its slides, or
+/// the objects of the slide it names. None for an address of another kind.
+pub(crate) fn there(d: &Deck, address: &str) -> Option<String> {
+    let (slide, object) = match address.split_once('/') {
+        Some((slide, rest)) => (slide, Some(rest.split('/').next().unwrap_or(rest))),
+        None => (address, None),
+    };
+    if !is_slide_name(slide) {
+        return None;
+    }
+    let Ok(part) = d.resolve_slide(slide) else {
+        return Some(slides_hint(d));
+    };
+    let object = object?;
+    let s = d.read_slide(&part).ok()?;
+    if s.objects.borrow().iter().any(|o| o.id == object) {
+        return None;
+    }
+    let name = pptx_model::short_name(&part);
+    let ids: Vec<String> = s
+        .objects
+        .borrow()
+        .iter()
+        .map(|o| format!("{name}/{}", o.id))
+        .collect();
+    Some(cli::exist_in(&name, "objects", &ids))
+}
+
+/// Fails when one of the ids that --ids gave, as shown (slide3/s12) or
+/// short (s12), is no object of the slide s.
+pub(crate) fn check_ids(d: &Deck, s: &Slide, ids: &[String]) -> gostd::Result<()> {
+    let name = pptx_model::short_name(&s.name);
+    let objects = s.objects.borrow();
+    for id in ids {
+        let short = id.strip_prefix(&format!("{name}/")).unwrap_or(id);
+        if !objects.iter().any(|o| o.id == short) {
+            let mut err = cli::err!(cli::CODE_NOT_FOUND, "--ids", "no object {id} on {name}");
+            err.hint = there(d, &format!("{name}/")).unwrap_or_default();
+            return Err(err.into());
+        }
+    }
+    Ok(())
+}
+
+/// Reports whether s is slide and a number.
+fn is_slide_name(s: &str) -> bool {
+    s.strip_prefix("slide").is_some_and(ascii::digits)
+}
+
+/// readSlide resolves and reads one slide of an open deck. A value that is
+/// neither a slide's name nor its form is a wrong command line.
 pub(crate) fn read_slide(d: &Deck, slide: &str, flag: &str) -> gostd::Result<Rc<Slide>> {
-    let part = d
-        .resolve_slide(slide)
-        .map_err(|err| cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(slides_hint(d)))?;
+    let part = d.resolve_slide(slide).map_err(|err| {
+        if is_slide_name(slide) {
+            return cli::err!(cli::CODE_NOT_FOUND, flag, "{err}").with_hint(slides_hint(d));
+        }
+        cli::err!(cli::CODE_USAGE, flag, "{} is not a slide address", q(slide))
+            .with_hint(format!("a slide is slide<n>; {}", slides_hint(d)))
+    })?;
     d.read_slide(&part).map_err(|err| {
         cli::because(
             cli::CODE_UNREADABLE_TARGET,
@@ -159,6 +226,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result
     }
     opt.base = base;
     let s = read_slide(&d, p.get("slide"), "--slide")?;
+    check_ids(&d, &s, &opt.ids)?;
     if p.get("format") == "svg" {
         stdout.write_all(&pptx_view::svg(&s, &opt)?)?;
         return Ok(());
@@ -206,7 +274,9 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
     let s = read_slide(&d, slide, "")?;
     let found = s.objects.borrow().iter().find(|o| o.id == id).cloned();
     let Some(o) = found else {
-        return Err(cli::err!(cli::CODE_NOT_FOUND, "", "no object {id} on {}", s.name).into());
+        let mut err = cli::err!(cli::CODE_NOT_FOUND, "", "no object {id} on {}", s.name);
+        err.hint = there(&d, &p.args[1]).unwrap_or_default();
+        return Err(err.into());
     };
     let mut xml = p.xml(o.xml());
     xml.push(b'\n');

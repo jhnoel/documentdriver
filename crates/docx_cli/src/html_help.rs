@@ -116,9 +116,17 @@ pub(crate) fn html_help() -> String {
         let text = format!("{}: {}", tags(&on), p.values);
         row(&mut out, &p.names.join(", "), &text);
     }
+    out.push_str(INSIDE_BORDERS);
     out.push_str(REST);
     out
 }
+
+/// INSIDE_BORDERS says where read shows the borders CSS has no property of.
+const INSIDE_BORDERS: &str = r#"
+A table's borders between its cells have no style property. read shows them
+beside the markup, in tables[].properties.tbl_borders (inside_h, inside_v);
+table.format sets them.
+"#;
 
 /// scope_tag is the element of a table style's scope.
 fn scope_tag(sc: Scope) -> &'static str {

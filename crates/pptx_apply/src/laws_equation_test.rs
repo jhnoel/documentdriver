@@ -273,7 +273,7 @@ fn stale_picture_copies() {
     let edit = || text_set("slide1/s5", &shown.replacen("<p>", "<p>Mass is ", 1));
     let dup = |at: &str, name: &str| op("object.duplicate", at, &[("as", name.into())]);
     let group = || {
-        r#"{"op":"group.create","name":"G","at":["slide1/s2","slide1/s5"],"as":"g"}"#.to_string()
+        r#"{"op":"object.group","name":"G","at":["slide1/s2","slide1/s5"],"as":"g"}"#.to_string()
     };
     let edit_copy = text_set(
         "$a",

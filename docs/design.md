@@ -438,10 +438,12 @@ specs and table in `plan.go`; see the pptx paragraph below). Decisions:
   added through the format's own part writer (the `coreprops.AddPart`
   callback), since only the formats' edit layers may add parts.
 - **Values.** Only title, subject, creator, keywords, description,
-  category and content_status are written; `created`, `modified`,
-  `last_modified_by` and `revision` are read only and never updated on
-  save (a tool that set `modified` would decide a fact; owner
-  question). `""` writes an empty element (Office's form for an unset
+  category and content_status are written by a plan; `created`,
+  `modified`, `last_modified_by` and `revision` are read only. A save
+  that changes the document sets `modified` to the time of the save
+  (owner decision; `docs/contract.md`, 5.7), in every format through
+  `ooxml_coreprops::stamp_modified`, called once the operations have run
+  and only when they changed a part; the other three are never updated. `""` writes an empty element (Office's form for an unset
   property); there is no removal. An unchanged value declares nothing,
   so identity writes no part.
 - **Defects.** A part that is not well formed, has another root, or a
@@ -1711,6 +1713,13 @@ PowerPoint; each says what it rests on.
   matches and touches nothing. Every branch must hold the same number of
   matches, but a picture fallback, which holds no text to match, is left
   alone and reported (`stale-picture`), as `text.set` does.
+- `at: "document"` takes the texts `pptx find` searches as one text, in
+  find's order: slide by slide, the shapes and table cells in paint order,
+  then the speaker notes. `occurrence`, `all` and the refusal of several
+  matches count through all of them, before anything is written. A text
+  find leaves out because it cannot be read is left as it is; a chosen
+  match that cannot be replaced in place refuses the plan, at `select`,
+  naming where it is.
 
 ### Wiring
 
@@ -2662,6 +2671,28 @@ by the owner 2026-12-16). Names and fields follow docx (`at`, `position`,
   vs 60.6MB (3.7x bytes throughout).
 - **Coverage.** Four operation-matrix rows on kind `other`, run on the
   merged table fixture (the probe deck's frame has no `a:tbl`).
+
+### New tables (2026-12-23)
+
+`table.add` writes a graphic frame trimmed from a file PowerPoint 16
+wrote: a header row, banded rows and the id of the default style, Medium
+Style 2 - Accent 1, whose definition is in the program and not in the
+deck. `column_widths` are shared out over the width of `box` in
+proportion.
+
+**Unconfirmed in PowerPoint.** LibreOffice and `render` draw the header
+row in the style's colours but not in bold. PowerPoint's own style makes
+it bold; that a table of ours shows so there has not been seen.
+
+A table counts as one object for `object.move`, `object.duplicate`,
+`object.reorder`, `object.delete` and the `box` of `object.set`, which
+scales the lines of each side whose size changes. Two hazards say what a
+new size did: `off_page` (`outside`, or `crosses_edge` by more than half
+a point, on objects the plan changed), and `text_overflow` with reason
+`box`: less height between the insets than the smallest font size of the
+text, or, where it wraps, less width than a quarter of that size. Both
+are lower bounds, so no line is laid out to find them. Text that
+PowerPoint shrinks to fit, turned text and table cells are not checked.
 
 ## Coverage tracker
 
@@ -5991,3 +6022,54 @@ Agents kept calling `pptx find`; the contract section is in section 8.
   `speaker_notes`: only `slide.set_speaker_notes` writes them.
 - **Not searched**: names, alternative text, charts, SmartArt, layouts and
   masters. `read` shows none of them as text a plan can change in place.
+
+## Aliases of spelling (all formats)
+
+A name that agents write for something there is, with one certain meaning,
+is taken without a word: `cli::Alias` rows in `crates/<format>_ops/src/aliases.rs`
+(`ALIASES`), one per operation, field, value, flag or command. The shared
+plan decoder and command grammar replace each by the standard name before
+anything else reads it, so results, errors and paths know the standard name
+only. A field row has a scope, the operation or the object it is in
+(`line`); a flag row its command, and it may give the flag's value
+(`--plain` is `format=text`). Without rows, any name may be written in other
+case or with `-` for `_`. Two spellings of one field together are
+invalid_plan. `help aliases` lists the rows from the tables; no other page
+shows one. `crates/documentdriver/tests/aliases.rs` compares every row and
+every spelling with its standard form, so a row needs no test of its own.
+A form that needs code, another shape or another address grammar is no
+alias.
+
+An operation that people look for and a format does not have (`text.delete`)
+is a row of the format's `NO_OPS` (`cli::NoOp`): `help` and the plan decoder
+answer it with the operations that do the work. It is no alias, because each
+of them means something else as well. A plan that is a list alone is the plan
+with those `ops`.
+
+The topics `plans`, `addresses`, `values`, `results`, `errors` and `aliases`
+are written once, in `crates/cli/src/topics.rs`; a format's own topic of the
+same name (xlsx `values`) follows the shared text. The codes in `help errors`
+are `cli::ERROR_CODES`, which the SDKs' types are generated from too.
+
+## Names near a wrong one (all formats)
+
+An unknown operation, field, flag, command or help topic gets up to five
+`suggestions`, by default three (`crates/cli/src/near.rs`, `suggest.rs`).
+Names are compared word by word: a word ends at a dot, a line, a blank or
+before a capital, and loses the s of a plural. A word is the same as another
+(1000), its synonym or spelt almost the same (750), or one that may stand for
+it (500, such as add and set); a longer word that holds a word of a name
+counts for the part it holds. Words weigh more the fewer names have them, so
+`comment` says little about which comment operation was meant and `reply` says
+nearly all. A name's score is the weight that both names share over the
+weight of both; what it covers is the share of the name asked for. For a name
+of one word, every name that covers at least 85% of the best is given, when
+the best covers half. For longer names the best must score 300, and those
+within 85% of it are given, or within 70% when they cover as much. A name
+that is all of what follows the first noun comes first (`table.insert_row` is
+`row.insert`). The numbers and the synonyms were set by hand on the names
+agents wrote in the trials (`eval/surfaces/usage-errors.md`); the test
+`names_agents_wrote` holds the first suggestion for each. A synonym only
+chooses what is suggested: no name is taken for another. The hidden option
+`--suggestions N`, before the format, sets how many there are (0 to 5) for
+the trials.

@@ -144,6 +144,11 @@ impl Workspace {
         {
             return Ok(());
         }
+        if self.pkg.rels(&self.doc).is_err() {
+            // Relationships that cannot be read name no notes part, and no
+            // operation can have made one: every note stays.
+            return Ok(());
+        }
         let mut parts = [String::new(), String::new()];
         for (part, k) in parts.iter_mut().zip(&NOTE_KINDS) {
             *part = self.notes_part(k.rel)?.unwrap_or_default();

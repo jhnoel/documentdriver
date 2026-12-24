@@ -1,0 +1,3 @@
+input: a/review.pptx
+
+In review.pptx on the Process slide: change the 'Build' box to green and its text to 'Deliver'; make a copy of the 'Plan' box, put it to the right of the others and label it 'Test'; make all three boxes the same height of 100 points; group the three boxes together; and make sure the group is behind the title. Save as out.pptx.

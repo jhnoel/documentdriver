@@ -10,14 +10,27 @@ use gostd::strconv::quote;
 ///
 /// Every fault that can be found without the document is returned
 /// together: the envelope's, then per operation its decoding faults
-/// (invalid_plan, or invalid_operation for a malformed address) or its
-/// first broken rule (invalid_operation), each with the path of the value
+/// (invalid_plan, or invalid_operation for a malformed address), its
+/// first broken rule or what is wrong with its html (invalid_operation), each with the path of the value
 /// at fault.
 ///
 /// A plan without a base has an empty Base: the caller fills in the
 /// document's hash, which is what "the file as it is" means.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &["author", "change_mode", "redline", "styles"]);
+    let (env, mut d) = cli::parse_plan(
+        text,
+        &cli::Grammar {
+            settings: &[
+                ("author", &[]),
+                ("change_mode", &["track", "direct"]),
+                ("redline", &["auto", "exact"]),
+                ("styles", &[]),
+            ],
+            aliases: ALIASES,
+            no_ops: NO_OPS,
+            fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
+        },
+    );
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
@@ -92,6 +105,9 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             d.fail(&code, &cli::join(&at, &path), &**op, msg);
             continue;
         }
+        if !fail_html(&mut d, &name, op, &at) {
+            continue;
+        }
         if let Some(normalize) = &def.normalize {
             normalize(&mut *spec);
         }
@@ -152,7 +168,7 @@ mod tests {
             for (field, want) in [
                 (r#","redline":"auto""#, vec![]),
                 (r#","redline":"exact""#, vec!["redline"]),
-                (r#","redline":"Exact""#, vec!["invalid_plan redline"]),
+                (r#","redline":"exactly""#, vec!["invalid_operation redline"]),
                 (r#","redline":true"#, vec!["invalid_plan redline"]),
                 (r#","redline":null"#, vec!["invalid_plan redline"]),
             ] {
@@ -160,7 +176,8 @@ mod tests {
                 let (on_plan, on_op) = (plan(mode, field, ""), plan(mode, "", field));
                 if bad {
                     assert_eq!(faults(&on_plan), want, "{on_plan}");
-                    assert_eq!(faults(&on_op), ["invalid_plan ops[0].redline"], "{on_op}");
+                    let code = want[0].replace(" ", " ops[0].");
+                    assert_eq!(faults(&on_op), [code], "{on_op}");
                     continue;
                 }
                 for text in [on_plan, on_op] {
@@ -460,11 +477,11 @@ mod tests {
                 "invalid_operation ops[0].count",
             ),
             (
-                r#"{"op":"paragraph.format","at":"0000000A","alignment":"JUSTIFY"}"#,
+                r#"{"op":"paragraph.format","at":"0000000A","alignment":"middle"}"#,
                 "invalid_operation ops[0].alignment",
             ),
             (
-                r#"{"op":"paragraph.format","at":"0000000A","alignment":"Center"}"#,
+                r#"{"op":"paragraph.format","at":"0000000A","alignment":"centred"}"#,
                 "invalid_operation ops[0].alignment",
             ),
             (
@@ -510,7 +527,7 @@ mod tests {
                 "invalid_operation ops[0].at",
             ),
             (
-                r#"{"op":"paragraph.insert","at":"$1x","position":"after","html":"x"}"#,
+                r#"{"op":"paragraph.insert","at":"$1.x","position":"after","html":"x"}"#,
                 "invalid_operation ops[0].at",
             ),
             (
@@ -754,12 +771,12 @@ mod tests {
                 &["invalid_plan change_mode"],
             ),
             (
-                r#"{"author":"Ann","change_mode":"direct","contract":2,"ops":[{"op":"revision.accept","all":true}]}"#,
-                &["invalid_plan contract"],
+                r#"{"author":"Ann","change_mode":"direct","contract":2,"ops":[{"op":"revision.accept","all":1}]}"#,
+                &["invalid_plan ops[0].all"],
             ),
             (
                 r##"{"author":"Ann","change_mode":"direct","ops":[
-                {"op":"replace_text","at":"0000000A","select":"a","with":"b"},
+                {"op":"text.swap","at":"0000000A","select":"a","with":"b"},
                 {"op":"text.replace","at":"0000000A","select":"","with":"b"},
                 {"op":"row.insert","at":"table:1/row:1","position":"sideways","count":1},
                 {"op":"cell.merge","at":"table:1/row:1/cell:1","row_span":1,"column_span":1},
@@ -768,7 +785,7 @@ mod tests {
                 &[
                     "invalid_plan ops[0].op",
                     "invalid_operation ops[1].select",
-                    "invalid_plan ops[2].position",
+                    "invalid_operation ops[2].position",
                     "invalid_operation ops[3].column_span",
                     "invalid_plan ops[4].colour",
                 ],
@@ -781,7 +798,7 @@ mod tests {
     #[test]
     fn nesting_limit() {
         for (depth, want) in [
-            (128, "invalid_plan "),
+            (128, "invalid_plan ops[0]"),
             (129, "invalid_json "),
             (100_000, "invalid_json "),
         ] {
@@ -828,6 +845,7 @@ mod tests {
                     assert!(errs.is_empty(), "{what}: refused with the plan");
                     continue;
                 }
+                assert!(!errs.is_empty(), "{what}: {plan} is accepted");
                 assert_eq!(
                     (errs.len(), errs[0].code.as_str()),
                     (1, r.code().as_str()),

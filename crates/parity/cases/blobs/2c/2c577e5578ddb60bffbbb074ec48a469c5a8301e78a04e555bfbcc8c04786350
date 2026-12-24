@@ -1,0 +1,1 @@
+{"ops":[{"as":"g","at":["slide1/s2","slide1/s3"],"name":"G","op":"object.group"},{"at":"$g","op":"object.ungroup"}]}

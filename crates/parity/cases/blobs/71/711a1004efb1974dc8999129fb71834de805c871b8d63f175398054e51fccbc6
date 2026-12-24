@@ -1,0 +1,1 @@
+{"ops": [{"op": "object.set", "at": "slide1/s3", "box": [50, 60, 600, 200]}, {"op": "object.move", "at": "slide1/s3", "dx": 5}]}

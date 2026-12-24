@@ -192,8 +192,8 @@ fn faults() {
         invalid_plan ops[0].rot: null is not a value; leave the field out; \
         invalid_plan ops[0].colors[0].hex: expected a string, found a number; \
         invalid_plan ops[0].fill: expected a string or an object, found a number; \
-        invalid_plan ops[0].position: \"x\" is not one of before, after; \
-        invalid_plan ops[0].rule: \"y\" is not one of auto, at_least; \
+        invalid_operation ops[0].position: \"x\" is not one of before, after; \
+        invalid_operation ops[0].rule: \"y\" is not one of auto, at_least; \
         invalid_plan ops[0].at: missing field \"at\"";
     assert_eq!(got, want);
     assert!(!s.transform.rot.set);

@@ -119,7 +119,8 @@ pub(crate) fn finish_units(
             UnitKind::UnitDocument => {
                 let was = xlsx_read::workbook(input, &opt)?.properties;
                 let mut properties = book()?.properties.clone();
-                properties.retain(|k, v| was.get(k) != Some(v));
+                // The time of the save is every changing plan's, not a change of this one.
+                properties.retain(|k, v| *k != "modified" && was.get(k) != Some(v));
                 if properties.is_empty() {
                     continue;
                 }
@@ -251,7 +252,7 @@ pub(crate) struct RangeUnit {
     #[tag(json = "hidden,omitempty")]
     pub hidden: Option<Vec<String>>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<xlsx_read::Truncated>,
+    pub truncated: Option<cli::Truncated>,
 }
 
 impl RangeUnit {
@@ -599,7 +600,7 @@ pub(crate) struct LinkRange {
     #[tag(json = "cells")]
     pub cells: Rc<xlsx_read::CellMap>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<xlsx_read::Truncated>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "hyperlinks")]
     pub hyperlinks: Vec<xlsx_read::HyperlinkEntry>,
 }

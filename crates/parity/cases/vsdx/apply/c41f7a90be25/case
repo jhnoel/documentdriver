@@ -1,0 +1,13 @@
+arg vsdx
+arg apply
+arg -o
+arg out.vsdx
+arg in.vsdx
+arg plan.json
+in c1eca0856b324abef17e375724a42f0422b118f8a2cca4a283e195a5f7e0a928 in.vsdx
+in feb379688ec5a5acb35a8fdd22448525586802c2b65cd8d339aa2e4efb443302 plan.json
+ops text.replace
+exit 0
+stdout ccd930d8b6ca619a3549b5846ca2befd55dd527b192dae25a06f17b540e9747a
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out a1514fa293e201e3754fd0f9badbb55cde7307c6f59c6fa17a3b613a2dc01a77 out.vsdx

@@ -73,6 +73,8 @@ pub(crate) fn create_command() -> cli::Command {
                 &[],
                 "compute formula values with LibreOffice, as apply --recalc",
             ),
+            hidden("seed", "n"),
+            hidden("clock", "rfc3339"),
         ],
         help: CREATE_HELP.into(),
         ..Default::default()
@@ -120,9 +122,23 @@ pub fn app(version: &str) -> Rc<cli::App> {
             .collect(),
         topic: Some(Rc::new(op_help)),
         ops: Some(xlsx_ops::op_names),
+        aliases: xlsx_ops::ALIASES,
+        no_ops: xlsx_ops::NO_OPS,
         op_docs: Some(crate::op_docs),
+        settings: Some(settings),
         debug: None,
     })
+}
+
+/// The fields of an xlsx plan besides those every plan has.
+pub fn settings() -> Vec<cli::FieldDoc> {
+    vec![cli::FieldDoc {
+        name: "author".into(),
+        type_: "string".into(),
+        doc: "The name new comments are by; not empty. Needed when the plan has a comment.add."
+            .into(),
+        ..Default::default()
+    }]
 }
 
 #[cfg(test)]

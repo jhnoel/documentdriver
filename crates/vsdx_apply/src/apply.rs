@@ -2,8 +2,9 @@ use crate::*;
 use gostd::json::{RawMessage, parse_string, raw_array, raw_object};
 use gostd::{Error, Result, errorf};
 use plan::{Hazard, PlanResult};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map};
+use std::collections::{BTreeMap, BTreeSet, HashMap, btree_map};
 use std::rc::Rc;
+use vsdx_edit::LayerNames;
 use vsdx_integrity::{Carried, Finding, ShapeRef};
 use vsdx_read::Input;
 use vsdx_vsd::Address;
@@ -55,7 +56,7 @@ pub fn run(path: &str, p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<Plan
         &input_findings,
     );
     tx.rollback();
-    res
+    res.map_err(coded_error)
 }
 
 /// The rest of run, inside the transaction, which run rolls back after it.
@@ -117,7 +118,7 @@ fn run_in(
             (as_addr, ch, del, stale) = runner.run(ws, &res.aliases, &p.units, tx.ids())?;
             Ok(())
         })
-        .map_err(|err| op_refusal(i, &unwrap_run(err)))?;
+        .map_err(|err| listed(&ws.doc(), op_refusal(i, &unwrap_run(err))))?;
         debug_assert_eq!(ws.index_fault(), None, "after op {i}, {name}");
         if !alias.is_empty() {
             if as_addr.is_empty() {
@@ -174,17 +175,20 @@ fn run_in(
     // earlier op changed and a later one restored (an object or page
     // made and deleted again) is not one, and a plan that leaves every
     // part as it was writes nothing.
+    if changed_parts(ws)?.is_empty() {
+        drop_aliases(&mut res.aliases, &dead);
+        return Ok(net_nothing(tx, res, input_pkg, opt));
+    }
+    ooxml_coreprops::stamp_modified(&ws.package(), &ws.core(), tx.ids().now())?;
     let mut parts: Vec<String> = changed_parts(ws)?
         .iter()
         .map(|part| opc::part_key(part))
         .collect();
-    if parts.is_empty() {
-        drop_aliases(&mut res.aliases, &dead);
-        return Ok(net_nothing(tx, res, input_pkg, opt));
-    }
     parts.sort();
     res.unchanged = Some(plan::Unchanged::of(&ws.package(), &parts));
     res.parts = parts.clone();
+    let layers = ws.layer_names();
+    deleted.retain(|a| !keeps_layer(&layers, a));
     res.deleted = input_deleted(Input::Package(input_pkg), &res.base, &p.units, &deleted)?;
     let copies =
         copy_pairs(ws, &parts).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "{err}"))?;
@@ -219,12 +223,6 @@ fn run_in(
         if !opt.dry_run {
             sealed_hash = cli::hash(sealed);
         }
-        res.deleted = output_lacks(
-            Input::Package(&sealed_pkg),
-            &res.base,
-            &p.units,
-            &res.deleted,
-        );
         let base = res.base.clone();
         finish_units(
             &mut res,
@@ -233,6 +231,7 @@ fn run_in(
             &p.units,
             &base,
             &changed,
+            &layers,
             opt.changed_ids,
             &made,
             &origins,
@@ -291,17 +290,15 @@ fn changed_parts(ws: &vsdx_edit::Workspace) -> Result<Vec<String>> {
 }
 
 /// ResultJSON writes res as the vsdx apply or create result JSON (chunk
-/// CC9, contract section 4): when units is the plan's units it is
-/// echoed after base, and for a create result (whose Base is empty)
-/// after new_base, as pptx does; with empty units it is res.JSON().
+/// CC9, contract section 4): units, the plan's or points when it has none,
+/// come after base, and for a create result (whose Base is empty) after
+/// new_base.
 pub fn result_json(res: &mut PlanResult, units: &str, create: bool) -> Result<Vec<u8>> {
     let field = |key: &str, value: &str| plan::Field {
         key: key.to_string(),
         value: Rc::new(value.to_string()),
     };
-    if units.is_empty() {
-        return res.json(&[]);
-    }
+    let units = if units.is_empty() { "pt" } else { units };
     if !create || res.new_base.is_empty() {
         return res.json(&[field("units", units)]);
     }
@@ -358,6 +355,43 @@ pub(crate) fn open_refusal(err: Error) -> Error {
     cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err)
 }
 
+/// listed is err, or unreadable_target at its path when it says that an
+/// address names nothing in a list of pages or masters that cannot be read.
+fn listed(d: &vsdx_doc::Document, err: Error) -> Error {
+    let Some(e) = err.with_as(cli::Error::clone) else {
+        return err;
+    };
+    if e.code != cli::CODE_NOT_FOUND {
+        return err;
+    }
+    let masters = e.path.ends_with(".master");
+    let Some(why) = d.unlisted(masters) else {
+        return err;
+    };
+    cli::err!(
+        cli::CODE_UNREADABLE_TARGET,
+        e.path,
+        "the {} cannot be read",
+        if masters { "master list" } else { "page list" }
+    )
+    .with_detail(why)
+    .into()
+}
+
+/// coded_error gives an error no operation reports its own code: a
+/// part of the input that cannot be read is invalid_document. One that has
+/// a code keeps it.
+fn coded_error(err: Error) -> Error {
+    if err.find::<cli::Error>().is_none()
+        && (err.find::<opc::PartError>().is_some()
+            || err.find::<opc::ContentTypesError>().is_some()
+            || err.is(&opc::err_limit()))
+    {
+        return cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err);
+    }
+    err
+}
+
 /// unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.
 pub(crate) fn unwrap_run(err: Error) -> Error {
     err
@@ -366,7 +400,8 @@ pub(crate) fn unwrap_run(err: Error) -> Error {
 /// opRefusal maps op i's error: a *cli.Error is the contract error at
 /// ops[i] or ops[i].<field>; an edit not-found or unreadable error is
 /// not_found or unreadable_target at ops[i], as is a content types
-/// stream an op must register a part in and cannot; a page with no free
+/// stream an op must register a part in and cannot, and any other part it
+/// must change that is damaged; a page with no free
 /// shape ID is operation_failed at ops[i]; anything else is internal.
 pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
     let path = cli::index("ops", i);
@@ -393,7 +428,11 @@ pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
             "addresses are as `{}` shows them, such as page0/s1",
             cli::spell("vsdx", "read")
         );
-        return cli::err!(cli::CODE_NOT_FOUND, path, "{err}")
+        let what = err.to_string();
+        let what = what
+            .rsplit_once("not in the drawing: ")
+            .map_or(&*what, |(_, what)| what);
+        return cli::err!(cli::CODE_NOT_FOUND, path, "the drawing has no {what}")
             .with_hint(hint)
             .into();
     }
@@ -417,6 +456,15 @@ pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
             "the package's content types cannot be edited safely"
         );
         return e.with_detail(ct.detail()).into();
+    }
+    if let Some(part) = err.with_as(|e: &opc::PartError| e.name.clone()) {
+        return cli::err!(
+            cli::CODE_UNREADABLE_TARGET,
+            path,
+            "{part} cannot be edited safely"
+        )
+        .with_detail(cli::explain(err))
+        .into();
     }
     if let Some(x) = err.with_as(vsdx_edit::ShapeIDsExhausted::clone) {
         return cli::err!(cli::CODE_OPERATION_FAILED, path, "{}", x.reason()).into();
@@ -582,7 +630,7 @@ pub(crate) fn invalid_output(introduced: &[Finding], first_op: &BTreeMap<String,
 }
 
 /// The string member key of a JSON object, "" when it has none.
-fn text_member(object: &BTreeMap<String, RawMessage>, key: &str) -> Result<String> {
+pub(crate) fn text_member(object: &BTreeMap<String, RawMessage>, key: &str) -> Result<String> {
     object
         .get(key)
         .map_or(Ok(String::new()), |b| parse_string(b))
@@ -608,8 +656,7 @@ fn hazard_json(b: &[u8]) -> Result<Hazard> {
 /// pageForChanged is the part of a page JSON the edit result reads: its
 /// objects and hazards, as raw messages so each keeps read's key order.
 struct PageForChanged {
-    /// The layers' ids.
-    layers: Vec<String>,
+    layers: Vec<RawMessage>,
     objects: Vec<RawMessage>,
     hazards: Vec<RawMessage>,
     /// The addresses the notes name.
@@ -620,17 +667,14 @@ impl PageForChanged {
     /// Reads a page's JSON.
     fn parse(b: &[u8]) -> Result<PageForChanged> {
         let page = raw_object(b)?;
-        let texts = |list: &str, key: &str| -> Result<Vec<String>> {
-            list_member(&page, list)?
-                .iter()
-                .map(|b| text_member(&raw_object(b)?, key))
-                .collect()
-        };
         Ok(PageForChanged {
-            layers: texts("layers", "id")?,
+            layers: list_member(&page, "layers")?,
             objects: list_member(&page, "objects")?,
             hazards: list_member(&page, "hazards")?,
-            notes: texts("notes", "at")?,
+            notes: list_member(&page, "notes")?
+                .iter()
+                .map(|b| text_member(&raw_object(b)?, "at"))
+                .collect::<Result<_>>()?,
         })
     }
 }
@@ -642,8 +686,9 @@ struct UnreadEntry<'a> {
     id: &'a str,
 }
 
-/// finishUnits fills res.Changed from changed, read back from sealed
-/// (the package as the plan leaves it), and res.Hazards from the hazards
+/// finishUnits fills res.Changed from changed and what else read shows
+/// differently (all_changed), read back from sealed (the package as the
+/// plan leaves it), and res.Hazards from the hazards
 /// of the changed pages in input and sealed, marked new with plan.MarkNew
 /// (every hazard on a shape of made, the shapes the plan created, is new)
 /// and, for the copies of origins, their source named by markCopies
@@ -656,20 +701,17 @@ pub(crate) fn finish_units(
     units: &str,
     base: &str,
     changed: &[String],
+    layers: &LayerNames,
     changed_ids: bool,
     made: &BTreeMap<String, bool>,
     origins: &BTreeMap<String, CopyOrigin>,
 ) -> Result<()> {
     res.changed.clear();
-    if changed.is_empty() {
-        res.hazards.clear();
-        return Ok(());
-    }
     let summary = vsdx_read::document(sealed, base)?;
-    let page_entries: BTreeMap<&str, &vsdx_read::PageEntry> =
-        summary.pages.iter().map(|e| (e.id.as_str(), e)).collect();
+    let before = vsdx_read::document(input, base)?;
     let pages: BTreeSet<String> = changed
         .iter()
+        .chain(&res.deleted)
         .filter_map(|a| vsdx_vsd::parse(a).ok())
         .map(|addr| container_of(&addr))
         .collect();
@@ -677,47 +719,62 @@ pub(crate) fn finish_units(
     let mut in_parts = BTreeMap::new();
     let mut unread_pages = BTreeSet::new();
     let (mut out_hazards, mut in_hazards) = (Vec::new(), Vec::new());
-    each_page(sealed, base, units, &pages, |page_addr, out| match out {
-        Ok(out) => {
-            out_hazards.extend_from_slice(&out.hazards);
-            out_parts.insert(page_addr.clone(), out);
-        }
-        Err(err) if !is_not_found(&err) => {
-            unread_pages.insert(page_addr.clone());
-        }
-        Err(_) => {}
-    })?;
-    each_page(input, base, units, &pages, |page_addr, in_| {
-        if let Ok(in_) = in_ {
-            in_hazards.extend_from_slice(&in_.hazards);
-            in_parts.insert(page_addr.clone(), in_);
-        }
-    })?;
+    if !pages.is_empty() {
+        each_page(sealed, base, units, &pages, |page_addr, out| match out {
+            Ok(out) => {
+                out_hazards.extend_from_slice(&out.hazards);
+                out_parts.insert(page_addr.clone(), out);
+            }
+            Err(err) if !is_not_found(&err) => {
+                unread_pages.insert(page_addr.clone());
+            }
+            Err(_) => {}
+        })?;
+        each_page(input, base, units, &pages, |page_addr, in_| {
+            if let Ok(in_) = in_ {
+                in_hazards.extend_from_slice(&in_.hazards);
+                in_parts.insert(page_addr.clone(), in_);
+            }
+        })?;
+    }
     res.hazards = plan::mark_new(&in_hazards, &out_hazards, made);
     mark_copies(&mut res.hazards, &in_hazards, origins);
-    for a in with_descendants(changed, &out_parts, &in_parts) {
+    let deleted = std::mem::take(&mut res.deleted);
+    res.deleted = in_order(deleted, &before.pages, &in_parts);
+    let pages = PageChanges::of(&before.pages, &summary.pages);
+    let changed = all_changed(changed, &pages, &out_parts, &in_parts, layers);
+    let changed = in_order(changed, &summary.pages, &out_parts);
+    let (had, has) = (
+        text_overflows(input, &changed)?,
+        text_overflows(sealed, &changed)?,
+    );
+    res.hazards.extend(plan::mark_new(&had, &has, made));
+    for a in changed {
         let Ok(addr) = vsdx_vsd::parse(&a) else {
             continue;
         };
-        let page = out_parts.get(&container_of(&addr));
+        let container = container_of(&addr);
+        let page = out_parts.get(&container);
         // The unit as read shows it, and the shape it is in.
         let (raw, shape) = match addr.kind {
             vsdx_vsd::KIND_PAGE => {
-                let Some(entry) = page_entries.get(a.as_str()) else {
-                    continue;
-                };
-                let raw = if changed_ids {
-                    cli::marshal(&a)?
-                } else {
-                    cli::marshal(*entry)?
-                };
-                res.changed.push(raw.into());
-                continue;
+                let raw = pages.entry(&a).map(cli::marshal).transpose()?;
+                (raw.map(RawMessage::from), a.clone())
             }
-            vsdx_vsd::KIND_SHAPE => (page.and_then(|pp| pp.objects.get(&a)), a.clone()),
+            vsdx_vsd::KIND_SHAPE => (page.and_then(|pp| pp.objects.get(&a)).cloned(), a.clone()),
             vsdx_vsd::KIND_PROP => {
-                let shape = vsdx_vsd::shape_id(&container_of(&addr), addr.shape, addr.dup);
-                (page.and_then(|pp| pp.props.get(&a)), shape)
+                let shape = vsdx_vsd::shape_id(&container, addr.shape, addr.dup);
+                (page.and_then(|pp| pp.props.get(&a)).cloned(), shape)
+            }
+            vsdx_vsd::KIND_LAYER => {
+                let raw = page.and_then(|pp| pp.layers.get(&a));
+                let was = layers
+                    .get(&container)
+                    .and_then(|names| names.get(&addr.name)?.as_ref())
+                    .filter(|was| **was != addr.name)
+                    .map(|was| vsdx_vsd::layer_id(&container, was));
+                let raw = raw.map(|raw| with_was(raw, &a, was.as_deref()));
+                (raw.transpose()?, a.clone())
             }
             _ => continue,
         };
@@ -725,8 +782,23 @@ pub(crate) fn finish_units(
             None if !unreadable(&a, &shape, &addr, &out_parts, &unread_pages) => {}
             None => res.changed.push(unread_entry(&a, changed_ids)?),
             Some(_) if changed_ids => res.changed.push(cli::marshal(&a)?.into()),
-            Some(raw) => res.changed.push(raw.clone()),
+            Some(raw) => res.changed.push(raw),
         }
+    }
+    let mut properties = summary.properties;
+    // The time of the save is every changing plan's, not a change of this one.
+    properties.retain(|key, value| key != "modified" && before.properties.get(key) != Some(value));
+    if !properties.is_empty() {
+        let entry = DocumentEntry {
+            id: plan::DOCUMENT,
+            properties,
+        };
+        let entry = if changed_ids {
+            cli::marshal(plan::DOCUMENT)?
+        } else {
+            cli::marshal(&entry)?
+        };
+        res.changed.insert(0, entry.into());
     }
     Ok(())
 }
@@ -837,14 +909,15 @@ pub(crate) fn container_of(addr: &Address) -> String {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PageParts {
     pub(crate) objects: HashMap<String, RawMessage>,
-    /// order is the object ids in read's paint order; parent maps an
-    /// object id to its group's id ("" at top level).
+    /// order is the object ids in read's paint order.
     pub(crate) order: Vec<String>,
-    pub(crate) parent: HashMap<String, String>,
     pub(crate) props: HashMap<String, RawMessage>,
+    pub(crate) prop_order: Vec<String>,
     pub(crate) hazards: Vec<Hazard>,
-    /// layers holds the page's layer addresses as read shows them.
-    pub(crate) layers: BTreeSet<String>,
+    /// layers holds the page's layers by address, layer_order their
+    /// addresses in read's order.
+    pub(crate) layers: HashMap<String, RawMessage>,
+    pub(crate) layer_order: Vec<String>,
     /// noted holds each address read's notes name: an object read
     /// left out is listed there.
     pub(crate) noted: BTreeSet<String>,
@@ -884,23 +957,26 @@ pub(crate) fn read_page_parts(
     )?;
     let page = PageForChanged::parse(&b)?;
     let mut out = PageParts {
-        layers: page.layers.into_iter().collect(),
         noted: page.notes.into_iter().collect(),
         ..Default::default()
     };
+    for raw in page.layers {
+        let id = text_member(&raw_object(&raw)?, "id")?;
+        out.layer_order.push(id.clone());
+        out.layers.insert(id, raw);
+    }
     for raw in page.objects {
         let Ok(object) = raw_object(&raw) else {
             continue;
         };
-        let (Ok(id), Ok(parent)) = (text_member(&object, "id"), text_member(&object, "parent"))
-        else {
+        let Ok(id) = text_member(&object, "id") else {
             continue;
         };
         out.objects.insert(id.clone(), raw);
-        out.order.push(id.clone());
-        out.parent.insert(id, parent);
+        out.order.push(id);
         for praw in list_member(&object, "props").unwrap_or_default() {
             if let Ok(pid) = raw_object(&praw).and_then(|prop| text_member(&prop, "id")) {
+                out.prop_order.push(pid.clone());
                 out.props.insert(pid, praw);
             }
         }
@@ -911,93 +987,6 @@ pub(crate) fn read_page_parts(
         .filter_map(|raw| hazard_json(raw).ok())
         .collect();
     Ok(out)
-}
-
-/// withDescendants returns changed with, after each changed group, every
-/// descendant of it whose read form differs between in and out (a box
-/// or move of a group carries its children; docs/contract.md §3, vsdx
-/// groups rule), in read's paint order, each listed once.
-pub(crate) fn with_descendants(
-    changed: &[String],
-    out: &BTreeMap<String, PageParts>,
-    in_: &BTreeMap<String, PageParts>,
-) -> Vec<String> {
-    let mut listed: HashSet<&str> = changed.iter().map(String::as_str).collect();
-    let mut res = Vec::with_capacity(changed.len());
-    let mut members: BTreeMap<String, Members> = BTreeMap::new();
-    for a in changed {
-        res.push(a.clone());
-        let Ok(addr) = vsdx_vsd::parse(a) else {
-            continue;
-        };
-        if addr.kind != vsdx_vsd::KIND_SHAPE {
-            continue;
-        }
-        let page = container_of(&addr);
-        let (Some(o), Some(i)) = (out.get(&page), in_.get(&page)) else {
-            continue;
-        };
-        for id in members
-            .entry(page)
-            .or_insert_with(|| Members::of(o))
-            .take_below(a)
-        {
-            if listed.contains(id) {
-                continue;
-            }
-            if i.objects
-                .get(id)
-                .is_some_and(|before| Some(before) == o.objects.get(id))
-            {
-                continue;
-            }
-            listed.insert(id);
-            res.push(id.to_string());
-        }
-    }
-    res
-}
-
-/// Members are the objects of a page and, by the group they are in, the
-/// places of a group's members in read's paint order. A group's members
-/// are taken out when they are walked, so walking every group of a page,
-/// however deep they nest, visits each object once.
-struct Members<'a> {
-    order: &'a [String],
-    of_group: HashMap<&'a str, Vec<usize>>,
-}
-
-impl<'a> Members<'a> {
-    /// The members of every group of page.
-    fn of(page: &'a PageParts) -> Members<'a> {
-        let mut of_group: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (i, id) in page.order.iter().enumerate() {
-            if let Some(group) = page.parent.get(id).filter(|p| !p.is_empty()) {
-                of_group.entry(group).or_default().push(i);
-            }
-        }
-        Members {
-            order: &page.order,
-            of_group,
-        }
-    }
-
-    /// take_below is every descendant of group, in read's paint order,
-    /// except those an earlier call already gave.
-    fn take_below(&mut self, group: &str) -> Vec<&'a str> {
-        let mut found = self.of_group.remove(group).unwrap_or_default();
-        let mut next = 0;
-        while let Some(&i) = found.get(next) {
-            found.extend(
-                self.of_group
-                    .remove(self.order[i].as_str())
-                    .unwrap_or_default(),
-            );
-            next += 1;
-        }
-        found.sort_unstable();
-        found.into_iter().map(|i| self.order[i].as_str()).collect()
-    }
 }
 
 #[cfg(test)]
@@ -1071,33 +1060,5 @@ mod tests {
                 "{address}"
             );
         }
-    }
-
-    /// The descendants of a group are found at any depth, in the page's
-    /// order, and an object is not its own.
-    #[test]
-    fn members_below() {
-        let parts = PageParts {
-            order: ["a", "d", "b", "c", "e"].map(String::from).to_vec(),
-            parent: [("a", ""), ("b", "a"), ("c", "b"), ("d", "b"), ("e", "")]
-                .map(|(k, v)| (k.into(), v.into()))
-                .into(),
-            ..Default::default()
-        };
-        for (group, want) in [
-            ("a", vec!["d", "b", "c"]),
-            ("b", vec!["d", "c"]),
-            ("c", vec![]),
-            ("", vec![]),
-            ("x", vec![]),
-        ] {
-            assert_eq!(Members::of(&parts).take_below(group), want, "{group}");
-        }
-        // Each descendant is given once, whichever group comes first.
-        let mut m = Members::of(&parts);
-        assert_eq!(
-            (m.take_below("b"), m.take_below("a"), m.take_below("a")),
-            (vec!["d", "c"], vec!["b"], vec![])
-        );
     }
 }

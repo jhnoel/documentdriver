@@ -28,7 +28,8 @@ pub struct PageInfo {
 /// at --page; a page whose size cannot be derived is an error; a page
 /// that cannot be read (its part is missing or not well formed) is
 /// unreadable_target at --page, as read refuses it, so a caller that
-/// renders the page refuses it before any rendering.
+/// renders the page refuses it before any rendering; a drawing that cannot
+/// be opened is invalid_document.
 pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
     let a = vsdx_vsd::parse(address)
         .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "--page", err.to_string()))?;
@@ -42,10 +43,11 @@ pub fn locate(input: &[u8], address: &str) -> Result<PageInfo> {
     if a.kind != vsdx_vsd::KIND_PAGE {
         return Err(not_found().into());
     }
-    let (_, d, r) = open_doc(input)?;
+    let (_, d, r) =
+        open_doc(input).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     let pages = d.pages.borrow();
     let index = page_index(&pages, a.container, a.page_dup)
-        .ok_or_else(|| not_found().with_hint(exist_in(&d, a.kind)))?;
+        .ok_or_else(|| absent(&d, a.kind, not_found()))?;
     let e = Some(&pages[index]);
     let p = vsdx_model::page_sheet(Some(&d), &r, e);
     if !p.has_size.get() {
@@ -90,6 +92,43 @@ pub fn glued_ends<'a>(
     Ok(ends.collect())
 }
 
+/// overflow is why the text block text cannot hold its text, and the numbers
+/// in words, or None when it can, has none or is written top to bottom:
+/// insets when they leave no room, else box when the room inside them is
+/// lower than the smallest font size or narrower than a quarter of it.
+pub(crate) fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
+    let shown = |run: &&vsdx_model::TextRun| !run.text.trim().is_empty() && run.style.size > 0.0;
+    let runs = text.paras.iter().flat_map(|para| &para.runs).filter(shown);
+    let size = runs.map(|run| run.style.size).fold(f64::INFINITY, f64::min);
+    if size == f64::INFINITY || text.vertical {
+        return None;
+    }
+    let n = geom::format_num;
+    let [left, top, right, bottom] = text.margin;
+    let (wide, high) = (text.w - left - right, text.h - top - bottom);
+    if wide <= 0.0 {
+        let (l, r, w) = (n(left), n(right), n(text.w));
+        let detail = format!("left and right insets {l} + {r} pt, text box {w} pt wide");
+        return Some(("insets", detail));
+    }
+    if high <= 0.0 {
+        let (t, b, h) = (n(top), n(bottom), n(text.h));
+        let detail = format!("top and bottom insets {t} + {b} pt, text box {h} pt high");
+        return Some(("insets", detail));
+    }
+    // Lengths are stored in inches: a last digit does not make it too small.
+    let below = |v: f64, least: f64| v < least - 1e-6;
+    let side = if below(high, size) {
+        format!("{} pt high", n(high))
+    } else if below(wide, size / 4.0) {
+        format!("{} pt wide", n(wide))
+    } else {
+        return None;
+    };
+    let detail = format!("room for text {side}, smallest font size {} pt", n(size));
+    Some(("box", detail))
+}
+
 /// PageModel returns the read model of one page (or master) of input,
 /// with its objects kept by o.IDs and o.Region, as Page shows them but
 /// without the JSON. An unknown address is not_found; a page that
@@ -115,6 +154,7 @@ pub fn page_model(input: &[u8], address: &str, o: &Options) -> Result<Rc<vsdx_mo
             "no page {address}: not found"
         )
     })?;
+    check_ids(&p, address, &o.ids)?;
     let kept = select_objects(&p, o);
     p.objects.replace(kept);
     Ok(p)
@@ -134,18 +174,14 @@ pub(crate) fn build_container(
 ) -> Result<Rc<vsdx_model::Page>> {
     if a.kind == vsdx_vsd::KIND_MASTER {
         let m = d.master(a.container).ok_or_else(|| {
-            cli::err!(
-                cli::CODE_NOT_FOUND,
-                "--master",
-                "no master {address}: not found"
-            )
-            .with_hint(exist_in(d, a.kind))
+            let path = "--master";
+            let err = cli::err!(cli::CODE_NOT_FOUND, path, "no master {address}: not found");
+            absent(d, a.kind, err)
         })?;
         return vsdx_model::build_master(Some(d), r, Some(&m), mo)
             .map_err(|err| unreadable("--master", "the master cannot be read", &err));
     }
-    let e = page_entry(d, a.container, a.page_dup)
-        .ok_or_else(|| no_page().with_hint(exist_in(d, a.kind)))?;
+    let e = page_entry(d, a.container, a.page_dup).ok_or_else(|| absent(d, a.kind, no_page()))?;
     vsdx_model::build_page(Some(d), r, Some(&e), mo)
         .map_err(|err| unreadable("--page", "the page cannot be read", &err))
 }

@@ -3,7 +3,7 @@
 import re
 from typing import Any, Dict, List
 
-__all__ = ["spoken"]
+__all__ = ["spoken", "suggested"]
 
 # A flag, with its value where one stands before the end of a command line.
 _FLAG = r"--[a-z][a-z-]*"
@@ -37,5 +37,19 @@ def _hint(text: str) -> str:
 
 
 def spoken(errors: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The errors of a refusal, each hint in the SDK's words."""
-    return [dict(e, hint=_hint(e["hint"])) if isinstance(e.get("hint"), str) else e for e in errors]
+    """The errors of a refusal, each hint and suggestion in the SDK's words."""
+    said = []
+    for e in errors:
+        e = dict(e)
+        if isinstance(e.get("hint"), str):
+            e["hint"] = _hint(e["hint"])
+        if isinstance(e.get("suggestions"), list):
+            e["suggestions"] = [{k: _hint(v) for k, v in s.items()} for s in e["suggestions"]]
+        said.append(e)
+    return said
+
+
+def suggested(error: Dict[str, Any]) -> str:
+    """The suggestions of an error, a line for each: its name, how it is used and what it is."""
+    return "".join("\n  " + ": ".join(filter(None, (s.get("name"), s.get("usage"), s.get("caption"))))
+                   for s in error.get("suggestions") or ())

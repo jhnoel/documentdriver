@@ -265,7 +265,7 @@ impl Svgw {
             }
             _ => {
                 self.attr("fill", "none");
-                self.attr("data-fill", &f.type_);
+                self.attr("data-fill", &cli::snake(&f.type_));
                 if self.o.full() && !f.xml.is_empty() {
                     self.attr("data-fill-xml", &f.xml);
                 }
@@ -292,7 +292,10 @@ impl Svgw {
             }
         } else if !l.fill_xml.is_empty() {
             self.attr("stroke", "none");
-            self.attr("data-stroke", &pptx_show::fill_type(&l.fill_xml));
+            self.attr(
+                "data-stroke",
+                &cli::snake(&pptx_show::fill_type(&l.fill_xml)),
+            );
             if self.o.full() {
                 self.attr("data-stroke-xml", &l.fill_xml);
             }
@@ -304,7 +307,7 @@ impl Svgw {
             self.num_attr("stroke-width", w);
         }
         if !l.dash.is_empty() {
-            self.attr("data-dash", &l.dash);
+            self.attr("data-dash", &pptx_show::token(pptx_show::DASH, &l.dash));
             if l.dash != "solid" {
                 self.attr("stroke-dasharray", "4 2");
             }
@@ -317,11 +320,11 @@ impl Svgw {
                 _ => "",
             };
             self.attr("stroke-linecap", linecap);
-            self.attr("data-cap", &l.cap);
+            self.attr("data-cap", &pptx_show::token(pptx_show::CAP, &l.cap));
         }
         for (a, marker, data) in [
-            (&l.head, "marker-start", "data-head"),
-            (&l.tail, "marker-end", "data-tail"),
+            (&l.head, "marker-start", "data-begin"),
+            (&l.tail, "marker-end", "data-end"),
         ] {
             let Some(a) = a else {
                 continue;
@@ -331,7 +334,7 @@ impl Svgw {
             if a.type_ != "none" {
                 self.attr(marker, &format!("url(#{id})"));
             }
-            self.attr(data, &arrow_string(a));
+            self.attr(data, &data_value(&pptx_show::arrow(a)));
         }
     }
 
@@ -340,7 +343,7 @@ impl Svgw {
         self.attr("id", &self.o.addr(&ob.id));
         self.attr("data-kind", &ob.kind);
         for (name, v) in [
-            ("data-type", &ob.type_),
+            ("data-type", &cli::snake(&ob.type_)),
             ("data-name", &ob.name),
             ("data-descr", &ob.descr),
             ("data-title", &ob.title),
@@ -360,17 +363,10 @@ impl Svgw {
             self.attr("data-tx-box", "1");
         }
         if let Some(ph) = &ob.ph {
-            self.attr("data-ph", &format!("{}:{}", ph.type_, ph.idx));
+            self.attr("data-ph", &format!("{}:{}", cli::snake(&ph.type_), ph.idx));
         }
         if let Some(g) = get(&ob.geom).as_deref() {
-            self.attr(
-                "data-geom",
-                if g.preset.is_empty() {
-                    "custom"
-                } else {
-                    &g.preset
-                },
-            );
+            self.attr("data-geom", &geom_name(g));
             if !g.adj.is_empty() {
                 let parts: Vec<String> = g
                     .adj
@@ -386,6 +382,11 @@ impl Svgw {
             }
             if let Some(g) = &c.end {
                 self.attr("data-to-glue", &glue_string(g));
+            }
+            for (name, g) in [("data-from-side", &c.start), ("data-to-side", &c.end)] {
+                if let Some(side) = glue_side(g.as_deref()) {
+                    self.attr(name, side);
+                }
             }
             let first = get(&c.first);
             if !first.is_empty() && first != "?" {
@@ -426,7 +427,7 @@ impl Svgw {
 
     /// pictureAttrs writes a picture's facts beyond its image part as data
     /// attributes, in the JSON view's values: data-svg, data-media and
-    /// data-svg-media (JSON), data-crop and data-fill-rect ("l t r b" in
+    /// data-svg-media (JSON), data-crop and data-fill-rect (JSON, in
     /// percent), data-fit and data-locks (JSON).
     pub(crate) fn picture_attrs(&mut self, p: &pptx_model::PicProps) -> gostd::Result<()> {
         if !p.svg.is_empty() {
@@ -440,7 +441,7 @@ impl Svgw {
                 );
             }
         }
-        let rect = |r: &[i64; 4]| r.map(pptx_show::percent).join(" ");
+        let rect = |r: &[i64; 4]| lossy(&pptx_show::rect(*r));
         if let Some(f) = &p.fill {
             if let Some(r) = &f.crop {
                 self.attr("data-crop", &rect(r));
@@ -668,6 +669,10 @@ impl Svgw {
             for s in &get(&ob.sites) {
                 self.b += "    <circle";
                 self.attr("data-site", &s.index.to_string());
+                let side = ob.side(s.pt);
+                if !side.is_empty() {
+                    self.attr("data-side", side);
+                }
                 self.num_attr("cx", s.pt.x);
                 self.num_attr("cy", s.pt.y);
                 self.b += " r=\"1.5\" fill=\"red\"/>\n";
@@ -771,27 +776,7 @@ impl Svgw {
             self.transform(b, false);
         }
         if self.o.full() {
-            if !t.anchor.is_empty() {
-                self.attr("data-anchor", &t.anchor);
-            }
-            if !t.wrap.is_empty() {
-                self.attr("data-wrap", &t.wrap);
-            }
-            if let Some(ins) = insets(t, &self.o) {
-                self.attr("data-insets", &ins.join(" "));
-            }
-            // The other body properties, as the JSON view's text object
-            // shows them.
-            let mut attrs = t.attrs.clone();
-            attrs.retain(|k, _| {
-                !["anchor", "wrap", "lIns", "tIns", "rIns", "bIns"].contains(&k.as_str())
-            });
-            let rest = pptx_show::Body {
-                attrs,
-                autofit: t.autofit.clone(),
-            };
-            let body = pptx_show::body_json(&rest, &mut |v| self.o.num(v));
-            self.attr("data-body", &lossy(&body));
+            self.attr("data-text-block", &lossy(&body_json(t, &self.o)));
         }
         self.b += ">";
         self.b += &t.html;
@@ -835,11 +820,13 @@ pub(crate) fn path_units(p: &str, o: &Options) -> String {
 }
 
 /// SlideList renders the deck summary as JSON: the deck's base hash
-/// (when given), the slides in presentation order, the slide layouts
+/// (when given), the units, the slides in presentation order, the slide layouts
 /// (model.Deck.Layouts), the core properties (model.Deck.Properties: an
 /// object of the keys present, in sorted order, {} when none) and, as
 /// notes, each slide whose notes slide's text cannot be shown and what
-/// else could not be read (omitted: masters, layouts, core properties).
+/// else could not be read (omitted: masters, layouts, core properties). Its
+/// hazards are what is known without reading the slides: none; a slide's come
+/// with the read of it.
 pub fn slide_list(
     list: &[pptx_model::SlideInfo],
     layouts: &[pptx_model::LayoutInfo],
@@ -851,6 +838,7 @@ pub fn slide_list(
     if !base.is_empty() {
         root.set("base", base);
     }
+    root.set("units", Options::default().unit_name());
     let note = |at: &str, reason: &str| Obj::default().with("at", at).with("reason", reason);
     let mut out = Vec::new();
     let mut notes = Vec::new();
@@ -870,6 +858,7 @@ pub fn slide_list(
         pj.set(k, v.as_str());
     }
     root.set("properties", pj);
+    root.set("hazards", Vec::<Obj>::new());
     notes.extend(omitted.iter().map(|x| note(&x.prop, &x.reason)));
     root.set("notes", notes);
     layout(&root)
@@ -881,13 +870,13 @@ pub fn slide_list(
 /// from it gets, each as read shows an object's ph.
 pub(crate) fn layout_entry(l: &pptx_model::LayoutInfo) -> Obj {
     let mut e = Obj::default()
-        .with("layout", pptx_model::short_name(&l.part))
+        .with("id", pptx_model::short_name(&l.part))
         .with("part", l.part.as_str());
     if l.has_name {
         e.set("name", l.name.as_str());
     }
     if l.has_type {
-        e.set("type", l.type_.as_str());
+        e.set("type", cli::snake(&l.type_));
     }
     e.set("master", l.master.as_str());
     e.with(
@@ -899,15 +888,15 @@ pub(crate) fn layout_entry(l: &pptx_model::LayoutInfo) -> Obj {
     )
 }
 
-/// slideEntry is one slide of the slide list: its 1-based index in
-/// presentation order, address, part, title and object count, and its
+/// slideEntry is one slide of the slide list: its address, 1-based index in
+/// presentation order, part, title and object count, and its
 /// speaker notes as HTML when it has a notes slide whose text can be
-/// shown. A slide that cannot be read shows only index, address and
+/// shown. A slide that cannot be read shows only address, index and
 /// part.
 pub(crate) fn slide_entry(index: i64, s: &pptx_model::SlideInfo) -> Obj {
     let mut e = Obj::default()
+        .with("id", s.name.as_str())
         .with("index", index)
-        .with("slide", s.name.as_str())
         .with("part", s.part.as_str());
     if s.unreadable {
         return e;
@@ -924,6 +913,20 @@ pub(crate) fn slide_entry(index: i64, s: &pptx_model::SlideInfo) -> Obj {
 /// 1-based index: the form of a moved slide in an edit result's changed.
 pub fn slide_entry_json(index: i64, s: &pptx_model::SlideInfo) -> gostd::Result<Vec<u8>> {
     marshal(&slide_entry(index, s).into())
+}
+
+/// document_entry_json renders the deck's own entry in an edit result's
+/// changed: the core properties the plan changed, as the summary shows them.
+pub fn document_entry_json(
+    props: &std::collections::BTreeMap<String, String>,
+) -> gostd::Result<Vec<u8>> {
+    let mut changed = Obj::default();
+    for (k, v) in props {
+        changed.set(k, v.as_str());
+    }
+    let mut e = Obj::default().with("id", "document");
+    e.set("properties", changed);
+    marshal(&e.into())
 }
 
 #[cfg(test)]

@@ -61,7 +61,7 @@ pub(crate) fn input_deleted(
 /// row or field a (parsed as addr).
 pub(crate) fn input_has(in_: &PageParts, addr: &Address, a: &str) -> bool {
     match addr.kind {
-        vsdx_vsd::KIND_LAYER => in_.layers.contains(a),
+        vsdx_vsd::KIND_LAYER => in_.layers.contains_key(a),
         vsdx_vsd::KIND_PROP => in_.props.contains_key(a),
         vsdx_vsd::KIND_FIELD => in_.objects.contains_key(&vsdx_vsd::shape_id(
             &container_of(addr),
@@ -70,44 +70,6 @@ pub(crate) fn input_has(in_: &PageParts, addr: &Address, a: &str) -> bool {
         )),
         _ => in_.objects.contains_key(a),
     }
-}
-
-/// outputLacks returns deleted without the layer addresses the output
-/// drawing (sealed) still has: a layer is addressed by its name, so a
-/// layer deleted or renamed and then added or renamed back under the
-/// same name is not deleted (docs/contract.md §4: addresses that no
-/// longer exist). Other addresses are kept as they are; an output page
-/// that cannot be read keeps its layer addresses. Only the pages of
-/// layer addresses are read, once each; a drawing that cannot be opened
-/// keeps them all.
-pub(crate) fn output_lacks(
-    sealed: Input,
-    base: &str,
-    units: &str,
-    deleted: &[String],
-) -> Vec<String> {
-    let mut out = Vec::new();
-    // A page that cannot be read is None: the deletion is kept.
-    let mut page_read = BTreeMap::new();
-    let mut drawing = None;
-    for a in deleted {
-        if let Ok(addr) = vsdx_vsd::parse(a)
-            && addr.kind == vsdx_vsd::KIND_LAYER
-        {
-            // None: the drawing cannot be opened.
-            let drawing = drawing.get_or_insert_with(|| vsdx_read::open_pages(sealed).ok());
-            let in_ = page_read
-                .entry(container_of(&addr))
-                .or_insert_with_key(|page| {
-                    read_page_parts(drawing.as_mut()?, base, page, units).ok()
-                });
-            if in_.as_ref().is_some_and(|in_| in_.layers.contains(a)) {
-                continue;
-            }
-        }
-        out.push(a.clone());
-    }
-    out
 }
 
 /// markDeadAliases marks, in dead, each alias of aliases whose address

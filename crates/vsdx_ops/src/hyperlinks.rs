@@ -39,7 +39,7 @@ impl HyperlinkSpec {
                 cli::field_doc(
                     "name",
                     "string",
-                    "The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.",
+                    "The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.",
                 ),
                 cli::field_doc(
                     "address",
@@ -131,7 +131,7 @@ pub(crate) fn decode_hyperlinks(
             match m.key.as_str() {
                 "name" => {
                     d.value(&m.value, &fp, &mut h.name);
-                    if (is_new || h.name.is_empty()) && !cli::valid_alias(&h.name) {
+                    if (is_new || h.name.is_empty()) && !cli::valid_name(&h.name) {
                         d.add(name_error(&fp, &h.name), &*m.value);
                     }
                 }
@@ -158,13 +158,7 @@ pub(crate) fn decode_hyperlinks(
                 "new_window" => d.value(&m.value, &fp, &mut h.new_window),
                 "default" => d.value(&m.value, &fp, &mut h.default),
                 "invisible" => d.value(&m.value, &fp, &mut h.invisible),
-                _ => {
-                    let e = cli::err!(cli::CODE_INVALID_PLAN, &fp, "unknown field {}", q(&m.key));
-                    d.add(
-                        e.with_hint(d.fields_hint(&m.key, HYPERLINK_FIELDS)),
-                        &*m.value,
-                    );
-                }
+                _ => d.unknown_field(m, &fp, HYPERLINK_FIELDS),
             }
         }
         let name = hyperlink_row_name(&h, i as i64);

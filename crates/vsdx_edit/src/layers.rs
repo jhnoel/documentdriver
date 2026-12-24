@@ -86,7 +86,7 @@ impl Workspace {
         let d = self
             .core
             .tree(&part)
-            .map_err(|err| unreadable(page, &err.to_string()))?;
+            .map_err(|err| unreadable(page, &vsdx_doc::why(&err)))?;
         let Some(ps) = d
             .root()
             .and_then(|root| find_page_sheet(root, a.container, a.page_dup))

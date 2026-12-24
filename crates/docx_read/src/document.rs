@@ -5,10 +5,6 @@ use ooxml_tree::Node;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// projectionVersion identifies the document shape with section layout in
-/// the inventory and table-local references for repeated row layouts.
-pub(crate) const PROJECTION_VERSION: i64 = 6;
-
 /// readDocument is the document read kind (api.rs typed_read "document"):
 /// the agent markup of the view, with the style catalog, tables, sections,
 /// equations, selections, assets and comment threads it refers to.
@@ -28,15 +24,16 @@ pub(crate) fn read_document(
     note_measure_faults(st);
     note_outside_runs(st);
     note_box_copies(st);
-    let mut value = inspection_header(st.para_ids().repairs);
+    let mut value = inspection_header(st.para_ids().repairs + story_id_repairs(st));
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
     };
     set("kind", "document".into());
     set("view", view_or(view_name).into());
-    set("projection_version", PROJECTION_VERSION.into());
-    set("content_type", "text/html".into());
     set("properties", properties(&st.pkg).into());
+    if let Some(on) = even_and_odd(st) {
+        set("even_and_odd", on.into());
+    }
 
     let styles = docx_view::load_styles(&st.pkg);
     let catalog = styles.catalog();
@@ -50,18 +47,11 @@ pub(crate) fn read_document(
             other.push(id.into());
         }
     }
-    set("tables", docx_view::agent_table_inventory(&st.xml).into());
-    for at in docx_view::hidden_tables(&st.xml) {
-        st.pkg.note(&at, "the table is inside a text box, which the markup shows without table addresses, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it");
-    }
-    share_cell_properties(&mut value)?;
+    value.extend(tables(st)?);
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
     };
-    set(
-        "sections",
-        docx_view::prune_empty(section_inventory(st, v == docx_view::View::Original).into()),
-    );
+    set("sections", sections(st, v == docx_view::View::Original));
     set("styles", kept.into());
     if let Some(def) = def {
         set("default_style", def.into());
@@ -108,6 +98,24 @@ pub(crate) fn read_document(
     Ok(value)
 }
 
+/// tables lists the tables of the body with their addresses (tables), and
+/// the properties their cells share (shared_cell_properties); a table it
+/// leaves out has a note.
+pub(crate) fn tables(st: &docx_model::Document) -> gostd::Result<Object> {
+    let mut value = object! { "tables" => docx_view::agent_table_inventory(&st.xml) };
+    for at in docx_view::hidden_tables(&st.xml) {
+        st.pkg.note(&at, "the table is inside a text box, which the markup shows without table addresses, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it");
+    }
+    share_cell_properties(&mut value)?;
+    Ok(value)
+}
+
+/// sections lists the sections with their addresses, as they are or, with
+/// original, as rejecting every tracked change leaves them.
+pub(crate) fn sections(st: &docx_model::Document, original: bool) -> Value {
+    docx_view::prune_empty(section_inventory(st, original).into())
+}
+
 /// mathErr maps the view's missing-converter error to the read side's.
 pub(crate) fn math_err(err: gostd::Error) -> gostd::Error {
     if err.is(&docx_view::err_no_equation()) {
@@ -126,6 +134,20 @@ pub(crate) fn view_or(v: &str) -> &str {
 /// are assigned, not yet stored in the file.
 pub(crate) fn inspection_header(repairs: i64) -> Object {
     object! { "id_repairs_needed" => repairs }
+}
+
+/// story_id_repairs is how many paragraphs of the headers, footers and notes
+/// have an id the file does not store, with a note for each whose stored one
+/// is not an id.
+fn story_id_repairs(st: &Rc<docx_model::Document>) -> i64 {
+    let mut n = 0;
+    for p in docx_view::story_paragraphs(st) {
+        n += i64::from(p.repaired || p.unstable);
+        if p.unstable {
+            st.note_unstable_id(p.node, &p.id);
+        }
+    }
+    n
 }
 
 /// selectionSpace returns the selection space descriptor object.

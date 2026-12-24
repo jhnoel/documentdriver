@@ -1,1 +1,0 @@
-{"format":"pptx","errors":[{"code":"not_found","path":"ops[0].layout","message":"the deck has no slide layout \"slideLayout3\"","hint":"layouts are as `documentdriver pptx read` lists them, such as slideLayout2"}]}

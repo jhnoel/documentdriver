@@ -35,9 +35,9 @@ pub(crate) fn off_page(p: &Page) {
         if wholly_outside(x, y, w, h, page_w, page_h) {
             hazards.push(Hazard {
                 kind: "off_page".into(),
+                reason: "outside".into(),
                 at: o.id.clone(),
                 detail: off_page_detail(x, y, w, h, page_w, page_h),
-                ..Hazard::default()
             });
         }
     }

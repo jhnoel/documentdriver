@@ -7,7 +7,9 @@ pub(crate) fn apply_command() -> cli::Command {
     let help = [
         "Applies a plan (a JSON file, or - for stdin) to the drawing and prints
 the edit result: base and new_base (the drawing's hash before and after),
-the addresses given to aliases, every changed object as ",
+the addresses given to aliases, everything that is new or reads
+differently (pages, layers, objects, shape data, and the document for its
+properties), once, as ",
         &cli::spell("vsdx", "read"),
         r#" shows
 it, deleted addresses, the hazards on the drawing after the plan (new
@@ -43,8 +45,7 @@ data row its entry in props. units is there when the plan sets it.
         &cli::spell("vsdx", "help ops"),
         "` lists the operations; `",
         &cli::spell("vsdx", "help <op>"),
-        "` gives one.
-See the contract: docs/contract.md, sections 3 and 4.",
+        "` gives one.",
     ]
     .concat();
     cli::Command {
@@ -95,17 +96,22 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         // Hidden: deterministic mode, as pptx apply's.
         ids: cli::seed_clock(p)?,
     };
-    let plan = parse_plan(&p.args[1])?;
-    let mut res = vsdx_apply::run(&p.args[0], plan.as_ref(), &opt)?;
+    let text = cli::read_plan(&p.args[1], &mut std::io::stdin())?;
+    let plan = parse_plan(&text)?;
+    let mut res = vsdx_apply::run(&p.args[0], plan.as_ref(), &opt).map_err(|err| {
+        let value = |path: &str| cli::plan_text(&text, path);
+        cli::with_existing(err, value, |_, address| {
+            vsdx_read::there(&crate::read_input(&p.args[0]).ok()?, address)
+        })
+    })?;
     let units = plan.map_or(String::new(), |plan| plan.units);
     let b = vsdx_apply::result_json(&mut res, &units, false)?;
     p.write_result(stdout, &compact_result(&b)?)
 }
 
-/// The plan in the file name, or on stdin when name is "-".
-pub(crate) fn parse_plan(name: &str) -> Result<Option<vsdx_ops::Plan>> {
-    let text = cli::read_plan(name, &mut std::io::stdin())?;
-    let (plan, errs) = vsdx_ops::parse_plan(&text);
+/// The plan that text holds.
+pub(crate) fn parse_plan(text: &[u8]) -> Result<Option<vsdx_ops::Plan>> {
+    let (plan, errs) = vsdx_ops::parse_plan(text);
     if !errs.is_empty() {
         return Err(errs.into());
     }

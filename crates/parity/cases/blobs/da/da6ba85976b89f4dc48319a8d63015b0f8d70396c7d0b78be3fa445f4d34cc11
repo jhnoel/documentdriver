@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","message":"vsdx xml: \"slide1/s2\" is not the address of a shape (page0/s5), a page (page0) or a master (master2)","hint":"`documentdriver vsdx read <file> <pageN>` shows the address of each object of a page"}]}

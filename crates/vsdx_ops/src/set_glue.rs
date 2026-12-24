@@ -112,12 +112,7 @@ pub(crate) fn set_ends(
     let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
     let loc = located.get(&shape_addr).ok_or_else(missing)?;
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{shape_addr} has no readable transform"
-        )
-        .into());
+        return Err(no_transform(&shape_addr, "at", &loc.gap));
     }
     let node = pg.shape(ws, &a).ok_or_else(missing)?;
     node_refusal(&r, node, &shape_addr, "at", false)?;
@@ -310,10 +305,8 @@ pub(crate) fn set_ends(
         .map_err(|e| {
             if e.is(&vsdx_edit::err_not_found()) {
                 cli::err!(cli::CODE_NOT_FOUND, "at", "{e}").into()
-            } else if e.find::<vsdx_edit::Unreadable>().is_some() {
-                e
             } else {
-                cli::err!(cli::CODE_INTERNAL, "", "{e}").into()
+                e
             }
         })?;
     let part = connector_page_part(ws, &d, &a)?;
@@ -599,13 +592,7 @@ pub(crate) fn glue_target<'a>(
         .into());
     };
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            field,
-            "{} has no readable transform",
-            g.target
-        )
-        .into());
+        return Err(no_transform(&g.target, field, &loc.gap));
     }
     Ok(loc)
 }

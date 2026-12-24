@@ -75,7 +75,7 @@ pub fn visit_page(
 /// fault found in the span otherwise.
 pub(crate) fn page_err(part: &str, src: &'static str, err: gostd::Error) -> gostd::Error {
     let err = ooxml_tree::parse_string(src).err().unwrap_or(err);
-    gostd::errorf!(wrap err; "vsdx: {part}: {err}")
+    vsdx_doc::part_error(part, err)
 }
 
 impl Walker<'_> {

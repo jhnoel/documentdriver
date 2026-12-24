@@ -1,1 +1,0 @@
-{"format":"pptx","errors":[{"code":"not_found","path":"ops[0].at","message":"slide1/s40~2 names nothing in the deck: slide1 has no object s40~2","hint":"addresses are as `documentdriver pptx read` shows them, such as slide3/s17"}]}

@@ -626,7 +626,8 @@ fn test_help_of_every_topic() {
                 c.name
             );
         }
-        for topic in a.commands.iter().map(|c| &c.name).chain(a.topics.keys()) {
+        let commands = a.commands.iter().map(|c| c.name.as_str());
+        for topic in commands.chain(a.topic_names()) {
             let one = exec(&["help", &a.tool, topic]);
             assert!(
                 one.0 == cli::EXIT_OK && !one.1.is_empty(),
@@ -645,7 +646,8 @@ fn test_help_of_every_topic() {
 /// One version, whichever format is named, with the formats.
 #[test]
 fn test_version() {
-    let want = r#"{"tool":"documentdriver","version":"0.0.0","contract":1,"formats":["docx","pptx","vsdx","xlsx"]}"#;
+    let want =
+        r#"{"tool":"documentdriver","version":"0.0.0","formats":["docx","pptx","vsdx","xlsx"]}"#;
     for args in [
         &["--version"][..],
         &["docx", "--version"],

@@ -265,8 +265,8 @@ export function defineFormat(format, methods, overview, words, instead = {}) {
 }
 
 /**
- * The texts of several help topics, in order. One there is no help on is a
- * line that says so; the refusal is thrown when there is none on any.
+ * The texts of several help topics, in order. When there is no help on one,
+ * only a refusal is thrown, with an error for each such topic.
  * @param {string[]} topics @param {(topic: string) => Promise<string>} help
  */
 async function pages(topics, help) {
@@ -278,10 +278,9 @@ async function pages(topics, help) {
     } catch (e) {
       if (!(e instanceof EngineError)) throw e;
       refused.push(e);
-      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
     }
   }
-  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  if (refused.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
   return texts.join("\n");
 }
 
@@ -324,7 +323,7 @@ export function shortcut(name) {
   };
 }
 
-/** A document's base, as the contract defines it. @param {Content} bytes */
+/** A document's base, the hash that results show. @param {Content} bytes */
 async function baseOf(bytes) {
   return "sha256:" + (await host.sha256(bytes));
 }
@@ -434,14 +433,23 @@ function checkFileName(name) {
 }
 
 /**
- * An error of the program with its hint in the SDK's words: a call for a
- * command line, an option for a flag.
+ * An error of the program with its hint and suggestions in the SDK's words: a
+ * call for a command line, an option for a flag.
  * @param {Record<string, any>} error @returns {Record<string, any>}
  */
 function spoken(error) {
-  if (typeof error.hint !== "string") return error;
+  const said = { ...error };
+  if (typeof error.hint === "string") said.hint = inWords(error.hint);
+  if (Array.isArray(error.suggestions)) {
+    said.suggestions = error.suggestions.map((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, inWords(v)])));
+  }
+  return said;
+}
+
+/** A text of the program with calls for its command lines and options for its flags. @param {string} text */
+function inWords(text) {
   const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
-  const hint = error.hint.replace(line, (/** @type {string[]} */ ...[, format, command, rest, topics]) => {
+  const said = text.replace(line, (/** @type {string[]} */ ...[, format, command, rest, topics]) => {
     const words = rest.split(" ").slice(1);
     // The document is what the method is called on.
     const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
@@ -454,7 +462,7 @@ function spoken(error) {
     const on = command === "help" || command === "create" ? format : "doc";
     return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
   });
-  return { ...error, hint: hint.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName) };
+  return said.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName);
 }
 
 /** The option of a flag: --ignore-case is ignoreCase. @param {string} flag */

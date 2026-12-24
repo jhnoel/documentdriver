@@ -1,0 +1,3 @@
+input: a/review.pptx
+
+In review.pptx: find every place that says 'sites' and change it to 'locations'; on the Risks slide add a table with columns Risk and Owner and two rows of entries, then add one more row to it; set the presentation's title property to 'Q3 Review'; and make a picture of the Risks slide so I can look at it (risks.png). Save the deck as out.pptx.

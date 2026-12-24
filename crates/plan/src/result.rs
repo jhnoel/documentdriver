@@ -7,7 +7,7 @@ use std::rc::Rc;
 /// itself: {"kind", "at", "new"}, with a reason where the kind has several
 /// causes and a detail for a reader, whose wording may change. Kinds are
 /// the format's (pptx: stale_connector, dangling_glue, group_frame,
-/// inset_overflow, stale_picture) but for DEFECT. At is an address, a part
+/// text_overflow, stale_picture) but for DEFECT. At is an address, a part
 /// name with its leading slash, or DOCUMENT. New is set when the output
 /// has an occurrence of the fault that the input did not have (mark_new).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]

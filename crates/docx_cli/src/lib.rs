@@ -16,11 +16,14 @@ mod html_help;
 mod instead;
 mod read;
 mod result_keys;
+mod settings;
 mod validate;
 mod xml;
 
 #[cfg(test)]
 mod result_keys_test;
+#[cfg(test)]
+mod text_test;
 
 pub use app::*;
 pub use apply::op_docs;
@@ -29,5 +32,6 @@ pub(crate) use create::*;
 pub(crate) use diff::*;
 pub(crate) use html_help::*;
 pub(crate) use read::*;
+pub use settings::settings;
 pub(crate) use validate::*;
 pub(crate) use xml::*;

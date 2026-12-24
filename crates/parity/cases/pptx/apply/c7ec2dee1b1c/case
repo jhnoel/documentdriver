@@ -7,8 +7,8 @@ arg plan.json
 arg -o
 arg out.pptx
 in 1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b in.pptx
-in 0c9d0995c3d05a66b968961884f53a405f8e625a8819d20c63b236e49f02107a plan.json
-ops group.create group.ungroup
+in 2c577e5578ddb60bffbbb074ec48a469c5a8301e78a04e555bfbcc8c04786350 plan.json
+ops object.group object.ungroup
 exit 0
 stdout 942c4f98d35c241f32bdf007551967bf4f1e928b33611e27b94519d7a45b04f8
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

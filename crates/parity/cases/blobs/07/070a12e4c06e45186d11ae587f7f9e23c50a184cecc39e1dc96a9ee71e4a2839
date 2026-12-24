@@ -1,0 +1,1 @@
+{"ops": [{"op": "table.add", "at": "slide1", "box": [0, 0, 90, 60], "cells": [["a", "<x>b</x>"]], "rows": 2}, {"op": "table.add", "at": "slide1/s2", "box": [0, 0, 90, 60], "rows": 2}, {"op": "table.add", "at": "slide1", "box": [0, 0, 90, 60], "rows": 1, "columns": 2, "column_widths": [40, 40]}]}

@@ -83,7 +83,7 @@ for (const [name, engine] of Object.entries(engines)) {
     it("reads and edits a deck, with a file the plan names", async () => {
       const deck = await pptx.open(await readFile(deckPath), { engine });
       const [first] = (await deck.read()).slides;
-      assert.equal(first.slide, "slide1");
+      assert.equal(first.id, "slide1");
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
       const plan = /** @type {const} */ ({ ops: [
         { op: "object.add", at: "slide1", kind: "shape", name: "Box", geom: "rect", box: [10, 10, 100, 50], fill: { hex: "#FF0000" }, as: "b" },
@@ -235,7 +235,10 @@ for (const [name, engine] of Object.entries(engines)) {
       const both = `${await docx.help("find", { engine })}\n${await docx.help("row.insert", { engine })}`;
       assert.equal(await docx.help("find", "row.insert", { engine }), both);
       assert.equal(await help("docx", "find", "row.insert", { engine }), both);
-      assert.match(await docx.help("rows.insert", "row.delete", { engine }), /^no help for "rows\.insert": did you mean row\.insert[^]*\n\nrow\.delete\n/);
+      await assert.rejects(docx.help("rows.insert", "row.delete", { engine }), (/** @type {any} */ e) => {
+        const [{ name, usage, caption }] = e.suggestions;
+        return e.errors.length === 1 && name === "row.insert" && caption && e.message.includes(`\n  row.insert: ${usage}: `);
+      });
       await assert.rejects(docx.help("nope", "neither", { engine }), (/** @type {any} */ e) => e.errors.length === 2);
     });
 

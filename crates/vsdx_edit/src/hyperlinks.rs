@@ -12,7 +12,7 @@ pub struct HyperlinkRow {
 impl Workspace {
     /// SetHyperlinks replaces the Hyperlink section of the shape at shape
     /// with rows: the shape's own section (whatever it holds, a Del
-    /// section included) is replaced by one holding rows in order, each
+    /// section included, and any further one) is replaced by one holding rows in order, each
     /// row with every cell of vsd.HyperlinkCells, or removed when rows is
     /// empty; a shape with no section gets one in schema order. It writes
     /// only the shape's own sheet: the caller refuses a shape whose master
@@ -27,11 +27,16 @@ impl Workspace {
         }
         let (part, shape_node) = self.shape_for_prop(shape)?;
         let h = self.core.target(&part, shape, &[shape_node]);
-        let old = find_child(
-            shape_node,
-            vsdx_vsd::ELEM_SECTION,
-            vsdx_vsd::SECTION_HYPERLINK,
-        );
+        let mut stored: Vec<_> = shape_node
+            .elements_seq()
+            .filter(|c| is_elem(*c, vsdx_vsd::ELEM_SECTION))
+            .filter(|c| c.attr("N").as_deref() == Some(vsdx_vsd::SECTION_HYPERLINK))
+            .collect();
+        let further = stored.split_off(stored.len().min(1));
+        for section in further {
+            h.remove_node(section).map_err(wrap_edit)?;
+        }
+        let old = stored.pop();
         if rows.is_empty() {
             return match old {
                 Some(old) => h.remove_node(old).map_err(wrap_edit),

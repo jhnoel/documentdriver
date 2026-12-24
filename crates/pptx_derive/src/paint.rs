@@ -447,13 +447,13 @@ impl ColorCtx {
             match strconv::parse_int(&v, 10, 64) {
                 Ok(i) => ln.w = Some(i as f64),
                 Err(_) => n.omit(
-                    "line.w",
+                    "line.width",
                     &format!("a:ln@w={} is not an integer", strconv::quote(&v)),
                 ),
             }
-            n.set("line.w", origin);
+            n.set("line.width", origin);
         } else if !ln.none {
-            n.omit("line.w", "not specified");
+            n.omit("line.width", "not specified");
         }
         if let Some((v, origin)) = attr("cap") {
             ln.cap = v;
@@ -470,8 +470,8 @@ impl ColorCtx {
             n.set("line.dash", origin);
         }
         for (prop, el, dst) in [
-            ("line.head", "headEnd", &mut ln.head),
-            ("line.tail", "tailEnd", &mut ln.tail),
+            ("line.begin", "headEnd", &mut ln.head),
+            ("line.end", "tailEnd", &mut ln.tail),
         ] {
             if let Some((ch, origin)) = first(&[el]) {
                 let mut a = Arrow {

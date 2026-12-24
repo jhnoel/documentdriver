@@ -3,7 +3,7 @@ arg find
 arg in.docx
 arg --ignore-case
 arg --
-arg 
+arg
 in fcab7fcc2b4cffd9bb45003bfc2e468a04ef6f77ca8200a7341f027631584d25 in.docx
 exit 1
 stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

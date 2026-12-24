@@ -13,6 +13,8 @@ pub struct OpDoc {
     pub fields: Vec<FieldDoc>,
     /// Its validation rules, as sentences.
     pub rules: Vec<String>,
+    /// What of a document it refuses, as [`Refusal::help`] says it.
+    pub refuses: Vec<String>,
     /// The operation as a plan holds it, or "".
     pub example: String,
 }
@@ -76,6 +78,20 @@ pub fn field_doc(name: &str, type_: &str, doc: &str) -> FieldDoc {
 }
 
 impl FieldDoc {
+    /// What the field takes: its values when they are enumerated, or its
+    /// type.
+    pub fn kind(&self) -> String {
+        if self.enum_.is_empty() {
+            return self.type_.clone();
+        }
+        let list = if self.type_.starts_with("list of ") {
+            "list of "
+        } else {
+            ""
+        };
+        format!("{list}{}", self.enum_.join("|"))
+    }
+
     /// The field with the object it holds: its kind's name, and its fields
     /// named from the object.
     pub fn holding(self, object: &'static str, fields: Vec<FieldDoc>) -> FieldDoc {
@@ -273,15 +289,28 @@ pub fn op_help(op: &OpDoc) -> String {
     if !op.fields.is_empty() {
         b += "\nfields:\n";
     }
-    let mut seen = HashMap::new();
-    for f in &op.fields {
-        write_field_help(&mut b, f, "  ", 18, &mut seen);
-    }
+    b += &fields_help(&op.fields);
     if !op.rules.is_empty() {
         b += "\nrules:\n";
         for r in &op.rules {
             b += &format!("  {r}\n");
         }
+    }
+    if !op.refuses.is_empty() {
+        b += "\nrefuses (operation_failed at at, unless said):\n";
+        for r in &op.refuses {
+            b += &format!("  {r}\n");
+        }
+    }
+    b
+}
+
+/// The lines of a reference for fields, one for each and for those of the
+/// objects they hold.
+pub(crate) fn fields_help(fields: &[FieldDoc]) -> String {
+    let (mut b, mut seen) = (String::new(), HashMap::new());
+    for f in fields {
+        write_field_help(&mut b, f, "  ", 18, &mut seen);
     }
     b
 }
@@ -308,16 +337,7 @@ fn write_field_help(
     width: usize,
     seen: &mut HashMap<String, String>,
 ) {
-    let list = if f.type_.starts_with("list of ") {
-        "list of "
-    } else {
-        ""
-    };
-    let kind = if f.enum_.is_empty() {
-        f.type_.clone()
-    } else {
-        format!("{list}{}", f.enum_.join("|"))
-    };
+    let kind = f.kind();
     let need = if f.required {
         "required".to_string()
     } else if !f.default.is_empty() {

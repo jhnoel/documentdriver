@@ -29,15 +29,9 @@ pub fn resolve_alias(
 /// alias name.
 pub(crate) fn split_alias(s: &str) -> Option<(&str, &str)> {
     let rest = s.strip_prefix('$')?;
-    let i = rest.bytes().take_while(|&c| alias_char(c)).count();
+    let i = rest.bytes().take_while(|&c| cli::alias_char(c)).count();
     let (name, suffix) = rest.split_at(i);
     cli::valid_alias(name).then_some((name, suffix))
-}
-
-/// aliasChar reports whether c may appear in an alias name:
-/// [A-Za-z0-9_], as cli.ValidAlias allows after the first letter.
-pub(crate) fn alias_char(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || c == b'_'
 }
 
 /// suffixValid reports whether suffix is a syntactically valid

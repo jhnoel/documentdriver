@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub struct ObjectDuplicateSpec {
     #[tag(
         json = "at",
-        doc = "A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is."
+        doc = "A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is."
     )]
     pub at: String,
     #[tag(
@@ -18,6 +18,12 @@ pub struct ObjectDuplicateSpec {
         doc = "A name for the copy; later operations write $name for it."
     )]
     pub as_: String,
+    #[tag(
+        json = "name,omitempty",
+        plan = "optional",
+        doc = "The copy's name, as read shows name; left out, the original's."
+    )]
+    pub name: Option<String>,
     #[tag(
         json = "dx",
         plan = "optional",
@@ -53,7 +59,7 @@ impl ObjectDuplicateSpec {
             v,
             path,
             d,
-            &[need("at"), may("as"), may("dx"), may("dy")],
+            &[need("at"), may("as"), may("name"), may("dx"), may("dy")],
             &mut |name, v, path, d| {
                 self.decode_field(name, v, path, d);
             },
@@ -78,10 +84,8 @@ impl Checker for ObjectDuplicateSpec {
 
 /// objectDuplicateRules are object.duplicate's document-independent
 /// checks, in the order its check returns them.
-pub(crate) static OBJECT_DUPLICATE_RULES: &[&str] = &[
-    "at must be a shape address or $name",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
-];
+pub(crate) static OBJECT_DUPLICATE_RULES: &[&str] =
+    &["at must be a shape address or $name", cli::ALIAS_RULE];
 
 /// objectDuplicateRefuses are object.duplicate's document-dependent
 /// refusals, one per line.

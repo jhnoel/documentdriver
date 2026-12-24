@@ -24,6 +24,7 @@ const SUITES: &[(&str, Deck, usize)] = &[
     ("picture", laws_picture_test::deck, 3),
     ("shape text", laws_shape_text_test::deck, 3),
     ("equation", laws_equation_test::deck, 3),
+    ("table objects", laws_table_add_test::deck, 2),
     ("table cells", laws_table_test::deck, 3),
     ("table shape", laws_table_shape_test::deck, 3),
     ("properties", laws_properties_test::deck, 3),

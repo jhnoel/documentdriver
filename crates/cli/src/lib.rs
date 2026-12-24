@@ -12,6 +12,7 @@
 
 extern crate self as cli;
 
+mod alias;
 mod app;
 mod args;
 mod chars;
@@ -24,22 +25,30 @@ mod exist;
 mod form;
 mod guide;
 mod help;
+mod length;
 mod line;
 mod near;
+mod no_op;
 mod ophelp;
 mod optable;
 mod output;
 mod plan;
+mod plan_schema;
 mod program;
+mod refusals;
 mod region;
 mod seed;
 mod sides;
 mod size;
 mod snake;
+mod suggest;
 mod token;
+mod topics;
 mod types;
 mod value;
+mod words;
 
+pub use alias::*;
 pub use app::*;
 pub use args::*;
 pub use chars::*;
@@ -53,21 +62,25 @@ pub use form::*;
 pub use godrive::{Plan, ToJson};
 pub use guide::*;
 pub use help::*;
+pub use length::*;
 pub use line::*;
 pub use near::*;
+pub use no_op::*;
 pub use ophelp::*;
 pub use optable::*;
 pub use output::*;
 pub use plan::*;
+pub use plan_schema::*;
 pub use program::*;
+pub use refusals::*;
 pub use region::*;
 pub use seed::*;
 pub use sides::*;
 pub use size::*;
 pub use snake::*;
+pub use suggest::*;
 pub use token::*;
+pub use topics::*;
 pub use types::*;
 pub use value::*;
-
-/// The contract version this code implements.
-pub const CONTRACT: i64 = 1;
+pub use words::*;

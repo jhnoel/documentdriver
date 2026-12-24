@@ -9,6 +9,7 @@ cli = { path = "../cli" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ids = { path = "../ids" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
 plan = { path = "../plan" }

@@ -1,0 +1,1391 @@
+[
+ {
+  "id": "cov-docx-revise",
+  "input": "report.docx",
+  "prompt": "In the results, sales rose by 14 percent and the margin by 4 percent. Correct both numbers.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.revise",
+     "at": "@Sales rose by",
+     "edits": [
+      {
+       "select": "12 percent",
+       "with": "14 percent"
+      },
+      {
+       "select": "3 percent",
+       "with": "4 percent"
+      }
+     ]
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-thanks",
+  "input": "report.docx",
+  "prompt": "The sentence that thanks the colleagues should read instead: The team thanks all colleagues in Berlin and Paris. Have it stand in the middle of the line.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "paragraph.replace",
+     "at": "@The team thanks",
+     "html": "<p>The team thanks all colleagues in Berlin and Paris.</p>"
+    },
+    {
+     "op": "paragraph.format",
+     "at": "@The team thanks",
+     "alignment": "center"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-formula",
+  "input": "report.docx",
+  "prompt": "The margin in the results is not p over s but p over s plus t. Correct the formula, as a real formula.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "equation.replace",
+     "at": "@The margin is/equation:1",
+     "latex": "\\frac{p}{s+t}",
+     "display": false
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-no-formula",
+  "input": "report.docx",
+  "prompt": "Take the formula out of the sentence about the margin in every table. The words around it stay as they are.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "equation.delete",
+     "at": "@The margin is/equation:1"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-drop",
+  "input": "report.docx",
+  "prompt": "The draft note near the end and the small table of open points under it are not for readers. Delete both.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "paragraph.delete",
+     "at": [
+      "@Draft note"
+     ]
+    },
+    {
+     "op": "table.delete",
+     "at": "table:2"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-new-table",
+  "input": "report.docx",
+  "prompt": "Below the sentence about the units add a table with two rows and two columns: Currency, Euro in the first row and Tax, 20 percent in the second. Put a line around every cell.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "table.insert",
+     "at": "@Figures are in",
+     "position": "after",
+     "rows": 2,
+     "columns": 2,
+     "cells": [
+      [
+       "Currency",
+       "Euro"
+      ],
+      [
+       "Tax",
+       "20 percent"
+      ]
+     ],
+     "as": "t"
+    },
+    {
+     "op": "table.format",
+     "at": "$t",
+     "format": {
+      "borders": {
+       "top": {
+        "style": "single",
+        "width": 0.5
+       },
+       "left": {
+        "style": "single",
+        "width": 0.5
+       },
+       "bottom": {
+        "style": "single",
+        "width": 0.5
+       },
+       "right": {
+        "style": "single",
+        "width": 0.5
+       },
+       "inside_horizontal": {
+        "style": "single",
+        "width": 0.5
+       },
+       "inside_vertical": {
+        "style": "single",
+        "width": 0.5
+       }
+      }
+     }
+    }
+   ]
+  },
+  "free": [
+   "borders"
+  ],
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-total-row",
+  "input": "report.docx",
+  "prompt": "Give the table of regions a title row that is repeated on every page, and delete the row for West.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "row.format",
+     "at": "table:1/row:1",
+     "format": {
+      "repeating_header": true
+     }
+    },
+    {
+     "op": "row.delete",
+     "at": "table:1/row:4"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-columns",
+  "input": "report.docx",
+  "prompt": "In the table of regions drop the column 2025 and add an empty column at the end with the title 2027.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "column.delete",
+     "at": "table:1/column:2"
+    },
+    {
+     "op": "column.insert",
+     "at": "table:1/column:2",
+     "position": "after",
+     "cells": [
+      "2027",
+      "",
+      "",
+      ""
+     ]
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-merge",
+  "input": "report.docx",
+  "prompt": "Add a row on top of the table of regions with one cell across all three columns that reads: Sales by region",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "row.insert",
+     "at": "table:1/row:1",
+     "position": "before",
+     "cells": [
+      "Sales by region",
+      "",
+      ""
+     ]
+    },
+    {
+     "op": "cell.merge",
+     "at": "table:1/row:1/cell:1",
+     "row_span": 1,
+     "column_span": 3
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-list",
+  "input": "report.docx",
+  "prompt": "Make the two sentences 'Figures are in thousand euros.' and 'We expect steady growth.' points of one numbered list, 1 and 2.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "list.set",
+     "at": [
+      "@Figures are in",
+      "@We expect"
+     ],
+     "format": "decimal"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-landscape",
+  "input": "report.docx",
+  "prompt": "The part from the heading Regions to the end should start on a new page and lie across, in landscape. What comes before it stays upright.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "section.set_boundary",
+     "at": "@The team thanks",
+     "break_type": "nextPage"
+    },
+    {
+     "op": "section.set_layout",
+     "at": "section:final",
+     "orientation": "landscape"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-margins",
+  "input": "report.docx",
+  "prompt": "Set all four page margins of the document to 2 cm.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "section.set_margins",
+     "at": "section:1",
+     "top": 56.7,
+     "right": 56.7,
+     "bottom": 56.7,
+     "left": 56.7
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-first-page",
+  "input": "marked.docx",
+  "prompt": "The first page should have no header text and no footer text of its own; from the second page on they stay as they are.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "section.set_first_page",
+     "at": "section:1",
+     "enabled": true
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-odd-even",
+  "input": "marked.docx",
+  "prompt": "The document will be printed on both sides. On left-hand (even) pages the header should read: Annual report. Odd pages keep the header they have.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "document.set_even_odd_headers",
+     "even_and_odd": true
+    },
+    {
+     "op": "header.set",
+     "at": "section:1",
+     "kind": "even",
+     "html": "<p>Annual report</p>"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-no-header",
+  "input": "marked.docx",
+  "prompt": "Remove the header, and let the footer read: Northwind Ltd, public",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "header.delete",
+     "at": "section:1"
+    },
+    {
+     "op": "footer.set",
+     "at": "section:1",
+     "html": "<p>Northwind Ltd, public</p>"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-no-footer",
+  "input": "marked.docx",
+  "prompt": "The footer is to go. The header stays.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "footer.delete",
+     "at": "section:1"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-comments",
+  "input": "marked.docx",
+  "prompt": "Answer the comment that asks for the year with: 2026. Then mark it as done. Delete the other comment.",
+  "plan": {
+   "change_mode": "direct",
+   "author": "Ada",
+   "ops": [
+    {
+     "op": "comment.reply",
+     "at": "comment:1",
+     "text": "2026"
+    },
+    {
+     "op": "comment.set_status",
+     "at": "comment:1",
+     "status": "resolved"
+    },
+    {
+     "op": "comment.delete",
+     "at": "comment:2"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-bookmarks",
+  "input": "marked.docx",
+  "prompt": "The bookmark Units should be named Currency, and the bookmark Outlook should mark the last sentence, 'End of the report.', instead.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "bookmark.rename",
+     "at": "bookmark:Units",
+     "name": "Currency"
+    },
+    {
+     "op": "bookmark.move",
+     "at": "bookmark:Outlook",
+     "to": "@End of the report"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-no-bookmark",
+  "input": "marked.docx",
+  "prompt": "Remove the bookmark Outlook; its text stays.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "bookmark.delete",
+     "at": "bookmark:Outlook"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-decide",
+  "input": "changes.docx",
+  "prompt": "Ben marked up two changes. Take the one about the growth, and turn down the one about the units.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "revision.reject",
+     "at": [
+      "@Figures are in"
+     ]
+    },
+    {
+     "op": "revision.accept",
+     "at": [
+      "@We expect"
+     ]
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-amendment",
+  "input": "changes.docx",
+  "prompt": "Show Ben's tracked changes as plain formatting instead, for a paper copy: what is new underlined, what is gone struck through, and nothing tracked any more.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "revision.convert_to_formatting",
+     "all": true
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-facts",
+  "input": "report.docx",
+  "prompt": "In the file's properties set the title to Annual report 2026 and the author to Northwind Ltd.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "document.set_properties",
+     "title": "Annual report 2026",
+     "creator": "Northwind Ltd"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-insert-row",
+  "input": "stock.xlsx",
+  "prompt": "Between Ink and Toner add an order: Tape, South, 6 each, 4 pieces, code T-2, with its total. The sum counts it too.",
+  "plan": {
+   "ops": [
+    {
+     "op": "row.insert",
+     "at": "Orders!3:3",
+     "position": "after"
+    },
+    {
+     "op": "range.set",
+     "at": "Orders!A4:F4",
+     "values": [
+      [
+       "Tape",
+       "South",
+       6,
+       4,
+       "T-2",
+       "=C4*D4"
+      ]
+     ]
+    },
+    {
+     "op": "cell.set",
+     "at": "Orders!F8",
+     "value": "=SUM(F2:F7)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-drop-column",
+  "input": "stock.xlsx",
+  "prompt": "The column with the old codes is no longer needed. Delete it, so that the totals move next to the quantities.",
+  "plan": {
+   "ops": [
+    {
+     "op": "column.delete",
+     "at": "Orders!E:E"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-tall-row",
+  "input": "stock.xlsx",
+  "prompt": "Make the title row of the orders 30 points high and hide the row for Glue.",
+  "plan": {
+   "ops": [
+    {
+     "op": "row.format",
+     "at": "Orders!1:1",
+     "height": 30
+    },
+    {
+     "op": "row.format",
+     "at": "Orders!6:6",
+     "hidden": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-links",
+  "input": "stock.xlsx",
+  "prompt": "Paper should no longer be a link. Ink should link to https://example.com/ink instead.",
+  "plan": {
+   "ops": [
+    {
+     "op": "range.delete_hyperlink",
+     "at": "Orders!A2"
+    },
+    {
+     "op": "range.set_hyperlink",
+     "at": "Orders!A3",
+     "url": "https://example.com/ink"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-rules",
+  "input": "stock.xlsx",
+  "prompt": "Any region may be typed into the orders now: take the list of choices off. The red marking of high prices goes too.",
+  "plan": {
+   "ops": [
+    {
+     "op": "range.delete_validation",
+     "at": "Orders!B2:B6"
+    },
+    {
+     "op": "range.delete_conditional_format",
+     "at": "Orders!C2:C6"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-quantity-check",
+  "input": "stock.xlsx",
+  "prompt": "Only whole numbers from 1 to 100 may be typed in as a quantity in the orders.",
+  "plan": {
+   "ops": [
+    {
+     "op": "range.set_validation",
+     "at": "Orders!D2:D6",
+     "type": "whole",
+     "operator": "between",
+     "formula1": "=1",
+     "formula2": "=100"
+    }
+   ]
+  },
+  "free": [
+   "allow_blank",
+   "error",
+   "prompt"
+  ]
+ },
+ {
+  "id": "cov-xlsx-filter",
+  "input": "stock.xlsx",
+  "prompt": "Put filter buttons on the title row of the orders, for the items without the sum.",
+  "plan": {
+   "ops": [
+    {
+     "op": "range.set_auto_filter",
+     "at": "Orders!A1:F6"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-merge",
+  "input": "stock.xlsx",
+  "prompt": "On the sheet Old join A1 to C1 into one cell and write in it: Archive",
+  "plan": {
+   "ops": [
+    {
+     "op": "cell.set",
+     "at": "Old!A1",
+     "value": "Archive"
+    },
+    {
+     "op": "cell.merge",
+     "at": "Old!A1:C1"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-sheets",
+  "input": "stock.xlsx",
+  "prompt": "Put the sheet Contacts first and delete the sheet Old.",
+  "plan": {
+   "ops": [
+    {
+     "op": "sheet.reorder",
+     "at": "sheet:Contacts",
+     "to": "sheet:Orders",
+     "position": "before"
+    },
+    {
+     "op": "sheet.delete",
+     "at": "sheet:Old"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-copy-sheet",
+  "input": "stock.xlsx",
+  "prompt": "Make a copy of the sheet Old named Old 2027 at the very end, and in the copy change 'Not used' to 'Not checked'.",
+  "plan": {
+   "ops": [
+    {
+     "op": "sheet.duplicate",
+     "at": "sheet:Old",
+     "name": "Old 2027",
+     "to": "sheet:Old",
+     "position": "after"
+    },
+    {
+     "op": "text.replace",
+     "at": "'Old 2027'!A1",
+     "select": "Not used",
+     "with": "Not checked"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-new-column",
+  "input": "stock.xlsx",
+  "prompt": "Put an empty column with the title Colour between Region and Price in the orders, 20 characters wide.",
+  "plan": {
+   "ops": [
+    {
+     "op": "column.insert",
+     "at": "Orders!B:B",
+     "position": "after"
+    },
+    {
+     "op": "cell.set",
+     "at": "Orders!C1",
+     "value": "Colour"
+    },
+    {
+     "op": "column.format",
+     "at": "Orders!C:C",
+     "width": 20
+    }
+   ]
+  },
+  "free": [
+   "bold"
+  ]
+ },
+ {
+  "id": "cov-xlsx-unmerge",
+  "input": "flat.xlsx",
+  "prompt": "The title of the plan stands in one wide cell. Make it separate cells again, with the title in the first, take the filter buttons off, and set the workbook's title property to Plan 2027.",
+  "plan": {
+   "ops": [
+    {
+     "op": "cell.split",
+     "at": "Plan!A1:C1"
+    },
+    {
+     "op": "range.delete_auto_filter",
+     "at": "Plan!A2:C5"
+    },
+    {
+     "op": "document.set_properties",
+     "title": "Plan 2027"
+    }
+   ]
+  },
+  "extra": {
+   "ops": [
+    {
+     "op": "range.format",
+     "at": "Plan!A3",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-names",
+  "input": "stock.xlsx",
+  "prompt": "The tax rate in the workbook's names is 19 percent now, and the name Unused can go. Add the name Discount with the value 5 percent.",
+  "plan": {
+   "ops": [
+    {
+     "op": "name.set",
+     "at": "name:TaxRate",
+     "refers_to": "=0.19"
+    },
+    {
+     "op": "name.delete",
+     "at": "name:Unused"
+    },
+    {
+     "op": "name.add",
+     "name": "Discount",
+     "refers_to": "=0.05"
+    }
+   ]
+  },
+  "same": [
+   "=19%",
+   "=5%"
+  ]
+ },
+ {
+  "id": "cov-xlsx-comments",
+  "input": "stock.xlsx",
+  "prompt": "On the sheet Contacts the note at Berlin should say: Moves to Hamburg in May. Delete the note at the phone number of Ben, and add one at Rome, signed Ada: New office",
+  "plan": {
+   "ops": [
+    {
+     "op": "comment.set",
+     "at": "Contacts!B2",
+     "text": "Moves to Hamburg in May"
+    },
+    {
+     "op": "comment.delete",
+     "at": "Contacts!C3"
+    },
+    {
+     "op": "comment.add",
+     "at": "Contacts!B4",
+     "text": "New office",
+     "author": "Ada"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-xlsx-table",
+  "input": "stock.xlsx",
+  "prompt": "The contacts should be plain cells again and no table. The orders without the sum should be a table named OrderList.",
+  "plan": {
+   "ops": [
+    {
+     "op": "table.delete",
+     "at": "table:People"
+    },
+    {
+     "op": "table.add",
+     "at": "Orders!A1:F6",
+     "name": "OrderList"
+    }
+   ]
+  },
+  "free": [
+   "style"
+  ]
+ },
+ {
+  "id": "cov-xlsx-clear",
+  "input": "stock.xlsx",
+  "prompt": "Empty the prices and quantities of the five orders, so that new ones can be typed in. How the cells look stays.",
+  "plan": {
+   "ops": [
+    {
+     "op": "range.clear",
+     "at": "Orders!C2:D6"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-group",
+  "input": "deck.pptx",
+  "prompt": "Group the ellipse and the box 'API Gateway', name the group Shapes, and move it 20 points down.",
+  "plan": {
+   "ops": [
+    {
+     "op": "group.create",
+     "at": [
+      "slide1/s7",
+      "slide1/s4"
+     ],
+     "name": "Shapes",
+     "as": "g"
+    },
+    {
+     "op": "object.move",
+     "at": "$g",
+     "dy": 20
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-ungroup",
+  "input": "deck.pptx",
+  "prompt": "Dissolve the group on the slide; the shapes in it stay where they are.",
+  "plan": {
+   "ops": [
+    {
+     "op": "group.ungroup",
+     "at": "slide1/s8"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-back",
+  "input": "deck.pptx",
+  "prompt": "Take the fill off the ellipse and send it behind everything else on the slide.",
+  "plan": {
+   "ops": [
+    {
+     "op": "object.set",
+     "at": "slide1/s7",
+     "fill": "none"
+    },
+    {
+     "op": "object.reorder",
+     "at": "slide1/s7",
+     "to": "back"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-copy-box",
+  "input": "deck.pptx",
+  "prompt": "Copy the ellipse 100 points to its right, and let the copy read: Second",
+  "plan": {
+   "ops": [
+    {
+     "op": "object.duplicate",
+     "at": "slide1/s7",
+     "dx": 100,
+     "dy": 0,
+     "as": "n"
+    },
+    {
+     "op": "text.replace",
+     "at": "$n",
+     "select": "Ellipse",
+     "with": "Second"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-notes",
+  "input": "talk.pptx",
+  "prompt": "Add these speaker notes to the slide with the results: Explain the costs first.",
+  "plan": {
+   "ops": [
+    {
+     "op": "slide.set_speaker_notes",
+     "at": "slide2",
+     "html": "<p>Explain the costs first.</p>"
+    }
+   ]
+  },
+  "extra": {
+   "ops": [
+    {
+     "op": "object.move",
+     "at": "slide1/s2",
+     "dx": 2
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-next-steps",
+  "input": "talk.pptx",
+  "prompt": "Add a slide after the results, laid out like it, with the title Next steps and two points: Hire two people; Open the Paris office",
+  "plan": {
+   "ops": [
+    {
+     "op": "slide.add",
+     "layout": "slideLayout2",
+     "as": "n",
+     "to": "slide2",
+     "position": "after"
+    },
+    {
+     "op": "text.set",
+     "at": "$n/s2",
+     "html": "<p>Next steps</p>"
+    },
+    {
+     "op": "text.set",
+     "at": "$n/s3",
+     "html": "<p>Hire two people</p><p>Open the Paris office</p>"
+    }
+   ]
+  },
+  "extra": {
+   "ops": [
+    {
+     "op": "object.move",
+     "at": "slide1/s2",
+     "dx": 2
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-order",
+  "input": "talk.pptx",
+  "prompt": "Move the slide with the backup figures to second place, before the results.",
+  "plan": {
+   "ops": [
+    {
+     "op": "slide.reorder",
+     "at": "slide3",
+     "to": "slide2",
+     "position": "before"
+    }
+   ]
+  },
+  "extra": {
+   "ops": [
+    {
+     "op": "object.move",
+     "at": "slide1/s2",
+     "dx": 2
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-cut",
+  "input": "talk.pptx",
+  "prompt": "Delete the slide with the backup figures, and set the file's title property to Quarterly report.",
+  "plan": {
+   "ops": [
+    {
+     "op": "slide.delete",
+     "at": "slide3"
+    },
+    {
+     "op": "document.set_properties",
+     "title": "Quarterly report"
+    }
+   ]
+  },
+  "extra": {
+   "ops": [
+    {
+     "op": "object.move",
+     "at": "slide1/s2",
+     "dx": 2
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-pptx-text",
+  "input": "deck.pptx",
+  "prompt": "The box 'API Gateway' should hold two lines: Gateway in bold, and below it: all requests",
+  "plan": {
+   "ops": [
+    {
+     "op": "text.set",
+     "at": "slide1/s4",
+     "html": "<p><b>Gateway</b></p><p>all requests</p>"
+    }
+   ]
+  },
+  "free": [
+   "html"
+  ]
+ },
+ {
+  "id": "cov-vsdx-group",
+  "input": "flow.vsdx",
+  "prompt": "Group 'Order' and 'Check stock' and move the group 40 points down.",
+  "plan": {
+   "ops": [
+    {
+     "op": "object.group",
+     "at": [
+      "page0/s1",
+      "page0/s2"
+     ],
+     "as": "g"
+    },
+    {
+     "op": "object.move",
+     "at": "$g",
+     "dy": 40
+    }
+   ]
+  },
+  "free": [
+   "name"
+  ]
+ },
+ {
+  "id": "cov-vsdx-text",
+  "input": "flow.vsdx",
+  "prompt": "The text of 'Ship' should be two lines: Ship in bold, and below it: within 3 days",
+  "plan": {
+   "ops": [
+    {
+     "op": "text.set",
+     "at": "page0/s3",
+     "html": "<p><b>Ship</b></p><p>within 3 days</p>"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-vsdx-pages",
+  "input": "flow.vsdx",
+  "prompt": "Name the page Flow, add a page Notes before it, and take the owner off 'Check stock'.",
+  "plan": {
+   "ops": [
+    {
+     "op": "page.rename",
+     "at": "page0",
+     "name": "Flow"
+    },
+    {
+     "op": "page.add",
+     "name": "Notes",
+     "to": "page0",
+     "position": "before"
+    },
+    {
+     "op": "prop.delete",
+     "at": "page0/s2/prop:Owner"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-vsdx-front",
+  "input": "flow.vsdx",
+  "prompt": "Copy 'Order' 20 points to the right and 20 points down, and put the copy behind all other shapes.",
+  "plan": {
+   "ops": [
+    {
+     "op": "object.duplicate",
+     "at": "page0/s1",
+     "dx": 20,
+     "dy": 20,
+     "as": "c"
+    },
+    {
+     "op": "object.reorder",
+     "at": "$c",
+     "to": "back"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-vsdx-facts",
+  "input": "flow.vsdx",
+  "prompt": "In the file's properties set the title to Order flow and the subject to Shipping.",
+  "plan": {
+   "ops": [
+    {
+     "op": "document.set_properties",
+     "title": "Order flow",
+     "subject": "Shipping"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-docx-unmerge",
+  "input": "merged.docx",
+  "prompt": "In the first row of the table the title stands in one wide cell. Split it into three cells again.",
+  "plan": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "cell.split",
+     "at": "table:1/row:1/cell:1"
+    }
+   ]
+  },
+  "extra": {
+   "change_mode": "direct",
+   "ops": [
+    {
+     "op": "text.format",
+     "at": "@Prepared by",
+     "select": "Prepared",
+     "italic": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "cov-vsdx-ungroup",
+  "input": "pages.vsdx",
+  "prompt": "On the first page dissolve the group. Then put the page Notes first and delete the page Old.",
+  "plan": {
+   "ops": [
+    {
+     "op": "object.ungroup",
+     "at": "page0/s3"
+    },
+    {
+     "op": "page.reorder",
+     "at": "page1",
+     "to": "page0",
+     "position": "before"
+    },
+    {
+     "op": "page.delete",
+     "at": "page2"
+    }
+   ]
+  }
+ }
+]

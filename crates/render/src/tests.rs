@@ -855,3 +855,24 @@ fn scenes_as_go() {
     }
     assert_eq!(hashes.map(|h| format!("{:016x}", h.sum())), GO_HASHES);
 }
+
+/// A picture is cut to what differs from its paper, less a margin, and its
+/// place is given in points; one of one colour is kept whole.
+#[test]
+fn a_picture_cut_to_its_content() {
+    let mut img = gostd::image::Rgba::new(gostd::image::rect(0, 0, 100, 60));
+    img.pix.fill(255);
+    let whole = crop_region(img.clone(), CONTENT, 2.0);
+    assert_eq!((whole.0.bounds().dx(), whole.0.bounds().dy()), (100, 60));
+    for (x, y) in [(40, 30), (45, 35)] {
+        img.pix[(y * 100 + x) * 4] = 0;
+    }
+    let (cut, region) = crop_region(img.clone(), CONTENT, 0.5);
+    // A margin of 9 points is 5 pixels here.
+    assert_eq!((cut.bounds().dx(), cut.bounds().dy()), (16, 16));
+    let region: Vec<&str> = region.iter().map(|n| n.0.as_str()).collect();
+    assert_eq!(region, ["70", "50", "32", "32"]);
+    assert_eq!(cut.pix[(5 * 16 + 5) * 4], 0);
+    let (same, none) = crop_region(img, "", 0.5);
+    assert_eq!((same.bounds().dx(), none.len()), (100, 0));
+}

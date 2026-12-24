@@ -108,9 +108,7 @@ pub(crate) fn scale_group(
             if gostd::strconv::parse_uint(c.attr("ID").as_deref().unwrap_or(""), 10, 32).is_err() {
                 continue;
             }
-            let child = ws
-                .shape_addr(&a, c)
-                .or_else(|e| move_edit_error(&e).and(Err(e)))?;
+            let child = ws.shape_addr(&a, c)?;
             let cshape = text_shape_of(c);
             let mut cells = Vec::new();
             // names are the cells written; settled adds the bound
@@ -156,11 +154,8 @@ pub(crate) fn scale_group(
             if cells.is_empty() {
                 continue;
             }
-            ws.set_cells(&child, &cells)
-                .or_else(|e| move_edit_error(&e))?;
-            let stale = ws
-                .recompute_shape_fixed(&child, &names, &settled)
-                .or_else(|e| move_edit_error(&e).map(|()| Vec::new()))?;
+            ws.set_cells(&child, &cells)?;
+            let stale = ws.recompute_shape_fixed(&child, &names, &settled)?;
             if !stale.is_empty() {
                 formula_refusal(
                     &child,

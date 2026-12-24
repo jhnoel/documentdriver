@@ -18,6 +18,7 @@ ooxml_edit = { path = "../ooxml_edit" }
 ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
+plan = { path = "../plan" }
 vsdx_doc = { path = "../vsdx_doc" }
 vsdx_edit = { path = "../vsdx_edit" }
 vsdx_emit = { path = "../vsdx_emit" }

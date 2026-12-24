@@ -5,16 +5,13 @@ COMMANDS maps a format and a command to its positional arguments (args,
 then optional), whether its result is JSON (json), whether it takes no
 document (no_document), and its flags by name without the dashes: value
 is what help calls the flag's value ("" for a flag that takes none), enum
-its allowed values (empty when they are not enumerated). Hidden flags are
-outside the contract. --pretty, which every JSON command takes, and
---help are not listed.
+its allowed values (empty when they are not enumerated). Hidden flags,
+--pretty, which every JSON command takes, and --help are not listed.
 """
 
 from typing import Any, Dict, Tuple
 
-__all__ = ["CONTRACT", "FORMATS", "ERROR_CODES", "COMMANDS", "TOPICS", "OPS"]
-
-CONTRACT: int = 1
+__all__ = ["FORMATS", "ERROR_CODES", "COMMANDS", "TOPICS", "OPS"]
 
 FORMATS: Tuple[str, ...] = ("docx", "pptx", "vsdx", "xlsx")
 
@@ -43,10 +40,10 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": False,
             "flags": {
-                "kind": {"value": "kind", "enum": ("document", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "plain": {"value": "", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "find": {
@@ -57,7 +54,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "flags": {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "plain": {"value": "", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "apply": {
@@ -132,6 +129,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "slide": {"value": "slideN", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "apply": {
@@ -154,7 +152,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": True,
             "flags": {
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
-                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "size": {"value": "16:9|4:3", "enum": ("16:9", "4:3"), "hidden": False, "required": False},
                 "accents": {"value": "colours", "enum": (), "hidden": False, "required": False},
                 "fonts": {"value": "names", "enum": (), "hidden": False, "required": False},
@@ -176,7 +174,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": False,
             "flags": {
                 "slide": {"value": "slideN", "enum": (), "hidden": False, "required": True},
-                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "overlay": {"value": "ids,sites,glue", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},
                 "scale": {"value": "n", "enum": (), "hidden": False, "required": False},
@@ -208,14 +206,18 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "page": {"value": "pageN", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
+                "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },
         "xml": {
-            "args": ("drawing.vsdx", "address"),
+            "args": ("drawing.vsdx",),
             "optional": (),
             "json": False,
             "no_document": False,
-            "flags": {},
+            "flags": {
+                "page": {"value": "pageN", "enum": (), "hidden": False, "required": False},
+                "master": {"value": "masterN", "enum": (), "hidden": False, "required": False},
+            },
         },
         "media": {
             "args": ("drawing.vsdx", "address"),
@@ -246,7 +248,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": True,
             "flags": {
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
-                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "seed": {"value": "n", "enum": (), "hidden": True, "required": False},
                 "clock": {"value": "rfc3339", "enum": (), "hidden": True, "required": False},
             },
@@ -261,6 +263,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "overlay": {"value": "ids,sites,glue", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},
+                "region": {"value": "content", "enum": ("content",), "hidden": False, "required": False},
                 "scale": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "renderer": {"value": "auto|libreoffice|svg", "enum": ("auto", "libreoffice", "svg"), "hidden": False, "required": False},
             },
@@ -318,16 +321,18 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "recalc": {"value": "", "enum": (), "hidden": False, "required": False},
+                "seed": {"value": "n", "enum": (), "hidden": True, "required": False},
+                "clock": {"value": "rfc3339", "enum": (), "hidden": True, "required": False},
             },
         },
     },
 }
 
 TOPICS: Dict[str, Tuple[str, ...]] = {
-    "docx": ("html", "ops", "schema"),
-    "pptx": ("html", "ops"),
-    "vsdx": ("fonts", "html", "ops"),
-    "xlsx": ("hazards", "ops", "values"),
+    "docx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "pptx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "vsdx": ("addresses", "errors", "fonts", "html", "ops", "plans", "results", "schema", "values"),
+    "xlsx": ("addresses", "errors", "hazards", "ops", "plans", "results", "schema", "values"),
 }
 
 OPS: Dict[str, Tuple[str, ...]] = {
@@ -385,9 +390,10 @@ OPS: Dict[str, Tuple[str, ...]] = {
         "object.reorder",
         "text.set",
         "text.replace",
-        "group.create",
-        "group.ungroup",
-        "group.fit",
+        "object.group",
+        "object.ungroup",
+        "object.fit",
+        "table.add",
         "row.insert",
         "row.delete",
         "column.insert",
