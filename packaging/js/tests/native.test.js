@@ -70,7 +70,8 @@ describe("native", () => {
 
   it("reports arguments the system does not take", async () => {
     const { document: doc } = await docx.create({ html: "<p>a</p>" });
-    await assert.rejects(doc.find("q".repeat(200_000)), (/** @type {any} */ e) => e instanceof EngineFailure || process.platform !== "linux");
+    // Linux takes 128 KiB in one argument, macOS 1 MiB in all.
+    await assert.rejects(doc.find("q".repeat(2_000_000)), (/** @type {any} */ e) => e instanceof EngineFailure || process.platform === "win32");
   });
 
   it("finds the WebAssembly build by file URL, as text too", async () => {
