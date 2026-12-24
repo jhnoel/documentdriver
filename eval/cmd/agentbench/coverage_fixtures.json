@@ -125,6 +125,7 @@
  },
  "stock.xlsx": {
   "plan": {
+   "author": "Ben",
    "ops": [
     {
      "op": "sheet.rename",
@@ -269,14 +270,12 @@
     {
      "op": "comment.add",
      "at": "Contacts!B2",
-     "text": "Moving soon",
-     "author": "Ben"
+     "text": "Moving soon"
     },
     {
      "op": "comment.add",
      "at": "Contacts!C3",
-     "text": "Old number",
-     "author": "Ben"
+     "text": "Old number"
     },
     {
      "op": "sheet.add",

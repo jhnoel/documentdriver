@@ -176,32 +176,30 @@
     {
      "op": "table.format",
      "at": "$t",
-     "format": {
-      "borders": {
-       "top": {
-        "style": "single",
-        "width": 0.5
-       },
-       "left": {
-        "style": "single",
-        "width": 0.5
-       },
-       "bottom": {
-        "style": "single",
-        "width": 0.5
-       },
-       "right": {
-        "style": "single",
-        "width": 0.5
-       },
-       "inside_horizontal": {
-        "style": "single",
-        "width": 0.5
-       },
-       "inside_vertical": {
-        "style": "single",
-        "width": 0.5
-       }
+     "borders": {
+      "top": {
+       "style": "single",
+       "width": 0.5
+      },
+      "left": {
+       "style": "single",
+       "width": 0.5
+      },
+      "bottom": {
+       "style": "single",
+       "width": 0.5
+      },
+      "right": {
+       "style": "single",
+       "width": 0.5
+      },
+      "inside_horizontal": {
+       "style": "single",
+       "width": 0.5
+      },
+      "inside_vertical": {
+       "style": "single",
+       "width": 0.5
       }
      }
     }
@@ -232,9 +230,7 @@
     {
      "op": "row.format",
      "at": "table:1/row:1",
-     "format": {
-      "repeating_header": true
-     }
+     "repeating_header": true
     },
     {
      "op": "row.delete",
@@ -987,6 +983,7 @@
   "input": "stock.xlsx",
   "prompt": "On the sheet Contacts the note at Berlin should say: Moves to Hamburg in May. Delete the note at the phone number of Ben, and add one at Rome, signed Ada: New office",
   "plan": {
+   "author": "Ada",
    "ops": [
     {
      "op": "comment.set",
@@ -1000,8 +997,7 @@
     {
      "op": "comment.add",
      "at": "Contacts!B4",
-     "text": "New office",
-     "author": "Ada"
+     "text": "New office"
     }
    ]
   }

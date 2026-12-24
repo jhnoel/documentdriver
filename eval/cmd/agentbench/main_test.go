@@ -86,7 +86,7 @@ func TestChecks(t *testing.T) {
 		"docx-term-tracked":    `{"author":"Ada","change_mode":"track","ops":[{"op":"text.revise","at":"@Invoices are due","edits":[{"select":"within 30 days","with":"within 60 days"},{"select":"After 30 days","with":"After 60 days"}]}]}`,
 		"xlsx-discount-column": `{"ops":[{"op":"range.set","at":"Orders!F1:F4","values":[["With tax"],["=E2+E2*TaxRate"],["=E3+E3*TaxRate"],["=E4+E4*TaxRate"]]},{"op":"range.format","at":"Orders!F1","bold":true}]}`,
 		"xlsx-dropdown":        `{"ops":[{"op":"range.set_validation","at":"Orders!B2:B4","type":"list","items":["North","South","West"],"allow_blank":true,"show_error_message":true,"error":{"style":"stop","title":"Region","text":"Choose one."}}]}`,
-		"vsdx-add-step":        `{"ops":[{"op":"object.add","at":"page0","as":"i","geom":"rect","name":"Step","box":[448,200,120,48],"html":"<p>Invoice</p>","fill":{"hex":"#DDEBF7"}},{"op":"object.add","at":"page0","kind":"connector","from":[508,148.2],"to":[508,200],"from_glue":"s3:3","to_glue":"$i:1","line":{"w":2,"end":"triangle"}}]}`,
+		"vsdx-add-step":        `{"ops":[{"op":"object.add","at":"page0","as":"i","geom":"rect","name":"Step","box":[448,200,120,48],"html":"<p>Invoice</p>","fill":{"hex":"#DDEBF7"}},{"op":"object.add","at":"page0","kind":"connector","from":[508,148.2],"to":[508,200],"from_glue":"s3:3","to_glue":"$i:1","line":{"width":2,"end":"triangle"}}]}`,
 		"pptx-add-box":         `{"ops":[{"op":"object.add","at":"slide1","kind":"shape","name":"Box 1","geom":"rect","box":[90,420,150,40],"html":"<p>Monitoring</p>","fill":{"scheme":"accent1"},"line":"none"}]}`,
 	}
 	for _, task := range tasks {
