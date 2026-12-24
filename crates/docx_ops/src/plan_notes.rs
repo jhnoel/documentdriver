@@ -86,12 +86,12 @@ pub(crate) fn kept_note_reference(
 impl Env {
     /// planNotes checks the notes of html value c (field) before anything is
     /// written: create's refusals of the notes themselves (build.NewReadNotes),
-    /// a paragraph style the document does not declare, and, for each note of
+    /// a paragraph style the document does not declare and Word does not have, and, for each note of
     /// a reference the html keeps (kept), content other than what read shows
     /// for that note. It returns the notes the html's references write (nil
     /// for none).
     pub(crate) fn plan_notes(
-        &self,
+        self: &Rc<Self>,
         c: &ParagraphHTML,
         field: &str,
         kept: &[KeptNote],
@@ -99,7 +99,8 @@ impl Env {
         if c.notes.is_empty() {
             return Ok(None);
         }
-        let (styles, fault) = self.read_styles();
+        let (_, fault) = self.read_styles();
+        let env = self.clone();
         let at = field.to_string();
         let para = move |a: &docx_html::ParaAttrs| {
             let id = docx_build::style_of(a);
@@ -111,15 +112,8 @@ impl Env {
             if !fault.is_empty() {
                 return Err(style_unreadable(&at, &id, &fault));
             }
-            if !paragraph_style_declared(styles.as_deref(), &id) {
-                return Err(reject(
-                    "not_found",
-                    &at,
-                    format!(
-                        "{attr} {} is not a declared paragraph style of the document",
-                        quote(&id)
-                    ),
-                ));
+            if !env.provide_style(&at, &id, "paragraph")? {
+                return Err(env.undeclared(&at, &id, ""));
             }
             Ok(())
         };

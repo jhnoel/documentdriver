@@ -18,6 +18,8 @@ pub struct Error {
     pub code: String,
     pub path: String,
     pub msg: String,
+    /// What to write instead, "" for nothing to say.
+    pub hint: &'static str,
 }
 
 impl gostd::ErrorValue for Error {
@@ -32,6 +34,7 @@ pub(crate) fn refuse(path: &str, msg: impl Into<String>) -> gostd::Error {
         code: "invalid_operation".into(),
         path: path.into(),
         msg: msg.into(),
+        hint: "",
     })
 }
 
@@ -88,10 +91,19 @@ pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
 pub struct Written {
     pub paragraphs: i64,
     pub tables: i64,
-    pub figures: i64,
+    pub pictures: i64,
 }
 
 impl Written {
+    /// of counts what the body of d holds.
+    pub fn of(d: &docx_model::Document) -> Written {
+        let mut w = Written::default();
+        if let Some(body) = d.xml.body() {
+            w.count(body);
+        }
+        w
+    }
+
     /// count counts what body holds.
     fn count(&mut self, body: Node) {
         body.walk(&mut |n| {
@@ -100,7 +112,7 @@ impl Written {
             } else if is_w(n, "tbl") {
                 self.tables += 1;
             } else if is_w(n, "drawing") {
-                self.figures += 1;
+                self.pictures += 1;
                 return false;
             }
             true
@@ -191,6 +203,7 @@ fn build_first(
             code: "invalid_output".into(),
             path: "html".into(),
             msg: err.to_string(),
+            hint: "",
         }));
     }
     Ok(out)
@@ -287,6 +300,23 @@ pub(crate) fn html_refusal(err: &gostd::Error) -> gostd::Error {
         return refuse("html<img>", err.to_string());
     }
     let path = docx_html::fault_path(err, "html");
+    let hint = match path.as_deref() {
+        Some("html<header>") => {
+            "move it there, or leave it out and give create a plan with header.set at section:1"
+        }
+        Some("html<footer>") => {
+            "move it there, or leave it out and give create a plan with footer.set at section:1"
+        }
+        _ => "",
+    };
+    if let Some(path) = path.as_deref().filter(|_| !hint.is_empty()) {
+        return gostd::Error::of(Error {
+            code: "invalid_operation".into(),
+            path: path.into(),
+            msg: err.to_string(),
+            hint,
+        });
+    }
     refuse(path.as_deref().unwrap_or("html"), err.to_string())
 }
 

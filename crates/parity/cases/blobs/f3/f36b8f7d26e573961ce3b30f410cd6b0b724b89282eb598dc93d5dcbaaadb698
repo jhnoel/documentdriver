@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_plan","path":"ops[0].format","message":"unknown field \"format\"","hint":"fields: at, width, borders, fill, padding, vertical_alignment, clear","span":{"line":1,"column":157,"end_line":1,"end_column":165}}]}

@@ -35,6 +35,8 @@ pub(crate) struct TextTarget {
     /// anchorAfter: text.insert's text goes after the text it is placed
     /// beside, not before it (anchorDirection).
     pub(crate) anchor_after: bool,
+    /// edge: where text.insert's text goes among the markers at its point.
+    pub(crate) edge: Edge,
 }
 
 impl Env {
@@ -51,6 +53,16 @@ impl Env {
         at: &ParagraphAddress,
     ) -> std::result::Result<TextTarget, gostd::Error> {
         let (part, p, id) = self.text_paragraph(at)?;
+        self.text_target(part, p, id)
+    }
+
+    /// text_target opens a region over paragraph p of part, id its address.
+    pub(crate) fn text_target(
+        &self,
+        part: String,
+        p: Node,
+        id: String,
+    ) -> std::result::Result<TextTarget, gostd::Error> {
         let h = self
             .work()
             .core()
@@ -64,6 +76,7 @@ impl Env {
             ids,
             beside: false,
             anchor_after: false,
+            edge: Edge::Joined,
         })
     }
 }
@@ -155,27 +168,69 @@ pub(crate) fn check_with(field: &str, with: &str) -> std::result::Result<(), gos
     Ok(())
 }
 
-/// commentSpans returns the all-view ranges of paragraph para the comment
-/// ranges in it cover (typed.rs comment_spans, at any depth).
-pub(crate) fn comment_spans(para: &docx_span::Para) -> Vec<[i64; 2]> {
+/// comment_spans returns the all-view range of each comment that starts and
+/// ends in paragraph para (at any depth), with the comment's number.
+pub(crate) fn comment_spans(para: &docx_span::Para) -> HashMap<String, [i64; 2]> {
     let mut rest = para.segs.iter().peekable();
-    let mut out = Vec::new();
+    let mut out = HashMap::new();
     let mut open: HashMap<String, i64> = HashMap::new();
     let mut off = 0;
     para.node.walk(&mut |n| {
         while let Some(s) = rest.next_if(|s| s.leaf == n) {
             off = s.end;
         }
+        let id = || docx_model::attr_or(n, "id").into_owned();
         if docx_model::is_w(n, "commentRangeStart") {
-            open.insert(docx_model::attr_or(n, "id").into_owned(), off);
+            open.insert(id(), off);
         } else if docx_model::is_w(n, "commentRangeEnd")
-            && let Some(s) = open.remove(&*docx_model::attr_or(n, "id"))
+            && let Some(s) = open.remove(&id())
         {
-            out.push([s, off]);
+            out.insert(id(), [s, off]);
         }
         true
     });
     out
+}
+
+/// comment_part is the number of the comment n, a unit of an isolated span,
+/// is a part of: an end of its range, or the run that holds its mark.
+fn comment_part(n: Node) -> Option<String> {
+    let part = if is_comment_mark(n) {
+        docx_model::child_w(n, "commentReference")?
+    } else {
+        n
+    };
+    ["commentRangeStart", "commentRangeEnd", "commentReference"]
+        .iter()
+        .any(|l| docx_model::is_w(part, l))
+        .then(|| docx_model::attr_or(part, "id").into_owned())
+}
+
+/// keep_comments moves the parts of comments among units, the content a
+/// change takes away, to its ends: the comments stay, on what replaces it.
+/// The result is the other units; none moved is None.
+fn keep_comments(
+    h: &ooxml_edit::Handle,
+    units: &[Node],
+) -> std::result::Result<Option<Vec<Node>>, gostd::Error> {
+    let (parts, rest): (Vec<Node>, Vec<Node>) =
+        units.iter().partition(|n| comment_part(**n).is_some());
+    let (Some(&first), Some(&last)) = (rest.first(), rest.last()) else {
+        return Ok(None);
+    };
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    let (starts, ends): (Vec<Node>, Vec<Node>) = parts
+        .into_iter()
+        .partition(|n| docx_model::is_w(*n, "commentRangeStart"));
+    for n in starts {
+        h.put_before(n, first)?;
+    }
+    for n in ends.into_iter().rev() {
+        h.put_after(n, last)?;
+    }
+    Ok(Some(rest))
 }
 
 /// What stops an operation, named by action, whose selection crosses a
@@ -193,34 +248,19 @@ pub(crate) fn crossing(label: &str, action: &str) -> String {
 }
 
 /// directGuard is the direct-mode refusal of a selection of para that
-/// overlaps a tracked change or a comment range (docxdriver's untracked
-/// replacement guards; OpDef.DirectGuards). comments are para's
-/// comment_spans.
+/// overlaps a tracked change (OpDef.DirectGuards).
 pub(crate) fn direct_guard(
     para: &docx_span::Para,
-    comments: &[[i64; 2]],
     id: &str,
     s: docx_span::Span,
     field: &str,
 ) -> std::result::Result<(), gostd::Error> {
     for g in &para.segs {
         if g.start < s.end && g.end > s.start && g.wrap != docx_model::RevWrap::WrapNone {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 field,
                 format!(
                     "blocked in paragraph {id}: the selection overlaps existing tracked changes — untracked replacement requires accepting or rejecting them first"
-                ),
-            ));
-        }
-    }
-    for c in comments {
-        if s.start < c[1] && s.end > c[0] {
-            return Err(reject(
-                "operation_failed",
-                field,
-                format!(
-                    "blocked in paragraph {id}: the selection intersects a comment range — untracked replacement requires deleting the comment first (comment.delete), or a selection outside it"
                 ),
             ));
         }
@@ -271,15 +311,16 @@ impl Env {
     /// checkSelection refuses a selection a replacement may not touch: a
     /// ruby's text, or an insertion point inside a ruby (rubyGuard), a
     /// blocking structure (a comment, field, drawing, note or content
-    /// control) in it, and in direct mode a tracked change or comment range
-    /// it overlaps. para is the reading of t's paragraph as it stands; the
-    /// result is the reading after the selection was isolated. comments are
-    /// its comment_spans, for direct mode.
+    /// control) in it, and in direct mode a tracked change it overlaps.
+    /// Direct mode takes a comment whose whole range the selection holds: it
+    /// stays on the new text (keep_comments). para is the reading of t's
+    /// paragraph as it stands; the result is the reading after the selection
+    /// was isolated. comments are its comment_spans, for direct mode.
     pub(crate) fn check_selection(
         &self,
         t: &TextTarget,
         para: docx_span::Para,
-        comments: &[[i64; 2]],
+        comments: &HashMap<String, [i64; 2]>,
         s: docx_span::Span,
         field: &str,
     ) -> std::result::Result<docx_span::Para, gostd::Error> {
@@ -288,9 +329,13 @@ impl Env {
             return Ok(para);
         }
         if self.mode.0 == MODE_DIRECT {
-            direct_guard(&para, comments, &t.id, s, field)?;
+            direct_guard(&para, &t.id, s, field)?;
         }
-        let (iso, para) = t.isolate_from(para, s, field)?;
+        let (mut iso, para) = t.isolate_from(para, s, field)?;
+        iso.units.retain(|n| {
+            let range = comment_part(*n).and_then(|id| comments.get(&id));
+            range.is_none_or(|c| c[0] < s.start || c[1] > s.end)
+        });
         if let Some((label, _)) = iso.blocker().or_else(|| iso.crossed()) {
             return Err(reject(
                 "operation_failed",
@@ -309,7 +354,7 @@ impl Env {
     /// paragraph as it stands). Edits
     /// that would leave the text as it is are dropped first, so a plan that
     /// changes nothing writes nothing; every other one's selection is checked
-    /// (checkSelection) before any is applied, right to left so the offsets
+    /// (checkSelection) before any is applied, both right to left so the offsets
     /// of those to the left stay valid. An exact redline is then made of all
     /// of them together (exactRedline).
     pub(crate) fn edit_text(
@@ -333,15 +378,17 @@ impl Env {
         let comments = if self.mode.0 == MODE_DIRECT && !live.is_empty() {
             comment_spans(&para)
         } else {
-            Vec::new()
+            HashMap::new()
         };
         let mut reading = docx_span::Reading::new(para);
+        // From the end: a run is split at each selection, and what follows the
+        // selection moves to a run of its own, which is then short.
+        gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in &live {
             let para = reading.window(docx_model::View::Current, e.cs, e.ce);
             let s = selection_of(&para, e);
             reading.put(self.check_selection(t, para, &comments, s, &e.sel)?);
         }
-        gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in &live {
             self.replace_range(t, &mut reading, e)?;
         }
@@ -427,7 +474,12 @@ impl Env {
         let mut like = typing_r_pr(&para, a, a < b);
         let (point, link, join) = if a < b {
             let s = para.select(docx_model::View::Current, a, b)?;
-            let (iso, cut) = t.isolate_from(para, s, field)?;
+            let (mut iso, mut cut) = t.isolate_from(para, s, field)?;
+            if let Some(rest) = keep_comments(&t.h, &iso.units)? {
+                iso.units = rest;
+                *reading = docx_span::Reading::new(docx_span::read(t.p));
+                cut = reading.window(docx_model::View::Current, a, b);
+            }
             let unknown = iso.unknown();
             if let Some(u) = unknown.first()
                 && text_under(&cut, &unknown)
@@ -497,6 +549,14 @@ impl Env {
         if text.is_empty() {
             return Ok(());
         }
+        // Text added before what stays of the replaced text goes right
+        // before it, in the ranges that start there.
+        let edge = if a == b && a == e.cs && a < e.ce {
+            Edge::Leading
+        } else {
+            t.edge
+        };
+        let t = &TextTarget { edge, ..t.clone() };
         self.insert_text(t, reading, point, link, text, like, join, field)
     }
 }
@@ -849,7 +909,9 @@ impl Env {
                 isolation_fault(&err),
             )
         })?;
-        let (parent, before) = self.placement(t, &para, off, stay.into())?;
+        let stay = stay.into();
+        let place = self.placement(t, &para, off, stay)?;
+        let (parent, before) = beside_markers(t.p, place, stay, t.edge);
         let mut runs = Vec::with_capacity(pieces.len());
         for pc in pieces {
             let mut frag = b"<w:r>".to_vec();

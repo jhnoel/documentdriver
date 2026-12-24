@@ -250,10 +250,10 @@ export * as pptx from "./pptx.js";
  * {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
  * ]}
  */
-export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
+export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 
 /** Checks what create would do and makes no document. See {@link create}. */
-export function createDryRun(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
+export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
   /** show this slide's objects (a part name such as slide3) */

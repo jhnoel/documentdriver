@@ -24,6 +24,9 @@ pub struct Para {
     pub(crate) shown: Vec<[bool; 3]>,
     /// per view, the characters of the paragraph before segs
     pub(crate) base: [i64; 3],
+    /// The run split last, and its properties: a run split again and again
+    /// from its end is searched for them once.
+    pub(crate) split: Option<(Node, Vec<Node>)>,
 }
 
 /// Read reads paragraph p (a w:p of a working tree or of the read model).
@@ -35,6 +38,7 @@ pub fn read(p: Node) -> Para {
         segs,
         shown,
         base: [0; 3],
+        split: None,
     }
 }
 

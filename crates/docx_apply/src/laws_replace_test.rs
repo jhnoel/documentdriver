@@ -23,7 +23,9 @@ pub(crate) fn replace_op(at: &str, html: &str, del: &[String]) -> String {
 fn check_replace(name: String, ops: &str, input: &str) {
     let mut s = joined_suite(format!("paragraph.replace {name}"), ops);
     s.guarded = Some(Box::new(|mode, e| {
-        mode == laws::TRACK && refusal(e).is_some_and(|d| d.message.contains("direct only"))
+        let only = ["direct only", "contains a tracked change"];
+        mode == laws::TRACK
+            && refusal(e).is_some_and(|d| only.iter().any(|only| d.message.contains(only)))
     }));
     s.check(input);
 }
@@ -135,9 +137,17 @@ fn replace_paragraph_laws() {
             let out = dir.file("out.docx");
             if let Err(e) = run_plan(&doc.path, &out, laws::DIRECT, &same) {
                 let d = refusal(&e).unwrap_or_else(|| panic!("{input} {id}: {e}"));
+                // A tracked change is no target's fault, but its tags are
+                // not content.
+                let tags = d.message.contains("tag is not content")
+                    || d.message.starts_with("revision tags");
+                let want = match tags {
+                    true => ("invalid_operation", "ops[0].html"),
+                    false => ("operation_failed", "ops[0].at"),
+                };
                 assert_eq!(
                     (&*d.code, &*d.path),
-                    ("operation_failed", "ops[0].at"),
+                    want,
                     "{input} {id}: read's markup refused: {}\n{m}",
                     d.message
                 );

@@ -16,6 +16,7 @@ mod reviser;
 mod select;
 mod settle;
 mod text;
+mod whole;
 
 pub(crate) use content::*;
 pub use convert::*;
@@ -27,3 +28,4 @@ pub(crate) use props::*;
 pub use reviser::*;
 pub use select::*;
 pub use settle::*;
+pub use whole::*;

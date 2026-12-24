@@ -91,13 +91,16 @@ impl Reviser {
     /// insertion gets a nested w:del (Word's edit within an edit), and the
     /// author's own pending insertion is removed outright. Existing deletions
     /// are left as they are, and so are range markers, properties and content
-    /// the engine does not know. The paragraph mark is not touched.
+    /// the engine does not know. The paragraph mark is not touched. In
+    /// direct mode the content goes with the tracked changes it holds
+    /// (settle_whole).
     pub fn delete_content(
         &self,
         h: &Rc<ooxml_edit::Handle>,
         p: Node,
     ) -> std::result::Result<(), gostd::Error> {
         content_blocker(p)?;
+        self.settle_whole(h, p)?;
         self.delete_in(h, p)
     }
 

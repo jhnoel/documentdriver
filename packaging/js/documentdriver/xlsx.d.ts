@@ -189,15 +189,13 @@ export * as xlsx from "./xlsx.js";
  * The result's document is the new one.
  *
  * Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
- * when one is given (a plan of apply's form, without base).
- *
- * The result has dry_run, saved and new_base (the new file's hash); with a plan
- * also its aliases, changed, deleted and hazards, as apply returns them.
+ * when one is given. Returns the edit result without base: dry_run, new_base,
+ * aliases, changed, deleted, hazards and parts. The plan must not have base.
  */
-export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
+export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 
 /** Checks what create would do and makes no document. See {@link create}. */
-export function createDryRun(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
+export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
   /** read a sheet's used range (Budget or sheet:Budget) */

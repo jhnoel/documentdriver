@@ -1,5 +1,5 @@
 //! The redlines of a tracked replacement (docs/contract.md, section 3,
-//! redline): what exact writes, and its laws beside auto's.
+//! redline): what exact writes, and its laws beside diff's.
 use crate::laws_replace_test::{document_markup, element};
 use crate::laws_test::*;
 use crate::laws_text_test::span_suite;
@@ -123,16 +123,16 @@ fn exact_marks_the_whole_text() {
         };
         assert_eq!(redlined(&content, "exact", op), want, "{name}");
         assert_eq!(
-            redlined(&content, "auto", &own("exact")),
+            redlined(&content, "diff", &own("exact")),
             want,
             "{name}: the operation's"
         );
-        let auto = redlined(&content, "auto", op);
-        assert_ne!(auto, want, "{name}: the row proves nothing");
+        let diff = redlined(&content, "diff", op);
+        assert_ne!(diff, want, "{name}: the row proves nothing");
         assert_eq!(
-            redlined(&content, "exact", &own("auto")),
-            auto,
-            "{name}: the operation's auto"
+            redlined(&content, "exact", &own("diff")),
+            diff,
+            "{name}: the operation's diff"
         );
     }
 }
@@ -155,7 +155,7 @@ fn without_ids(s: &str) -> String {
 /// revision gives the same. op has REDLINE where its redline field goes.
 fn exact_laws(input: &str, name: &str, op: &str, suite: fn(String, String) -> ModeSuite<'static>) {
     let mut found = Vec::new();
-    for redline in ["auto", "exact"] {
+    for redline in ["diff", "exact"] {
         let plan = format!(
             "[{}]",
             op.replace("REDLINE", &format!(r#""redline":"{redline}","#))
@@ -195,7 +195,7 @@ fn exact_laws(input: &str, name: &str, op: &str, suite: fn(String, String) -> Mo
         }
         found.push(results);
     }
-    assert_eq!(found[0], found[1], "{name}: {input}: auto and exact");
+    assert_eq!(found[0], found[1], "{name}: {input}: diff and exact");
 }
 
 /// The laws of both redlines on the law inputs: whole paragraphs one word

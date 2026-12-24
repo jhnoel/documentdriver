@@ -24,7 +24,7 @@ pub struct InsertColumns {
     #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs."
+        doc = "A name for what is new; later operations write $name/row:1/cell:1 for its first cell or that cell's paragraph."
     )]
     pub alias: Option<String>,
 }
@@ -126,7 +126,7 @@ impl InsertColumns {
     /// cells like its cell in that column, and the grid copies of its
     /// w:gridCol. cells fills the one new column. Direct only. With `as`,
     /// "$as/row:N/cell:M" names the new cells (M counting the new cells of row
-    /// N) and "$as_rNcM" the cell's paragraph.
+    /// N).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         env.refuse_tracked("column.insert")?;
         let t = env.resolve_table(&self.at)?;
@@ -144,9 +144,6 @@ impl InsertColumns {
         }
         let rows = g.rows.len() as i64;
         let contents = line_html(self.cells.as_deref(), "column", rows)?;
-        if let Some(alias) = &self.alias {
-            env.cell_aliases_free("column", alias, rows, count)?;
-        }
         let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();
         let place = |anchor: Node,
@@ -179,18 +176,11 @@ impl InsertColumns {
                 paras.extend(docx_model::child_w(c, "p"));
             }
         }
-        let ids = match self.alias {
-            Some(_) => env.cell_ids(&h, &main, &paras)?,
-            None => Vec::new(),
-        };
+        env.cell_ids(&h, &main, &paras)?;
         env.fill_line(&h, &paras, &contents)?;
         let gc = g.cols[col];
         place(gc, &|| core.copy(gc))?;
         env.refresh_tables()?;
-        env.bind_inserted(self.alias.as_ref(), &bound)?;
-        match &self.alias {
-            Some(alias) => env.name_cells(alias, &ids, count),
-            None => Ok(()),
-        }
+        env.bind_inserted(self.alias.as_ref(), &bound)
     }
 }

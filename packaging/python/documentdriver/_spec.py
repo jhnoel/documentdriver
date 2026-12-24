@@ -95,13 +95,15 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "flags": {},
         },
         "create": {
-            "args": ("doc.html|-",),
-            "optional": (),
+            "args": (),
+            "optional": ("plan.json|-",),
             "json": True,
             "no_document": True,
             "flags": {
-                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
+                "html": {"value": "doc.html|-", "enum": (), "hidden": False, "required": False},
+                "clock": {"value": "rfc3339", "enum": (), "hidden": True, "required": False},
             },
         },
     },

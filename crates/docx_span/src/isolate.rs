@@ -146,21 +146,44 @@ pub(crate) fn is_r_pr(n: Node) -> bool {
     docx_model::is_w(n, "rPr")
 }
 
-/// splittable checks that splitting run before child index at rewrites
+/// splittable checks that splitting run before its child first rewrites
 /// only known content: no element the taxonomy does not name encloses the
 /// run (below the paragraph), and the run's properties, if any, come before
-/// at so both halves keep them.
-pub(crate) fn splittable(run: Node, p: Node, at: usize) -> std::result::Result<(), gostd::Error> {
+/// first so both halves keep them.
+pub(crate) fn splittable(
+    run: Node,
+    p: Node,
+    first: Option<Node>,
+) -> std::result::Result<(), gostd::Error> {
     if in_alternate(run, p) {
         return Err(err_alternate_content());
     }
     if above(run, p).any(|a| docx_model::classify(a) == LeafKind::KindUnknown) {
         return Err(err_unknown());
     }
-    if run.children().into_iter().skip(at).any(is_r_pr) {
+    if std::iter::successors(first, |c| c.next_sibling()).any(is_r_pr) {
         return Err(err_run_order());
     }
     Ok(())
+}
+
+/// split_run splits run before its child first, both halves with its
+/// properties, and returns the second half.
+fn split_run(
+    h: &Handle,
+    ids: Ids,
+    para: &mut Para,
+    run: Node,
+    first: Option<Node>,
+) -> std::result::Result<Node, gostd::Error> {
+    if para.split.as_ref().is_none_or(|(r, _)| *r != run) {
+        let props = run.elements_seq().filter(|&c| is_r_pr(c)).collect();
+        para.split = Some((run, props));
+    }
+    let props = para.split.as_ref().map_or(&[][..], |(_, props)| props);
+    let right = h.split_before(run, first, props)?;
+    renumber_copy(h, ids, right)?;
+    Ok(right)
 }
 
 /// runChild returns the child of run that holds leaf.
@@ -194,28 +217,30 @@ pub(crate) fn split_around(
     let Some(run) = s.run else {
         return Ok(());
     };
-    let child = run_child(run, s.leaf);
-    let kids = run.children();
-    let Some(i) = kids.iter().position(|&k| Some(k) == child) else {
+    let Some(child) = run_child(run, s.leaf) else {
         return Ok(());
     };
-    let (rest, at) = if after {
-        (&kids[i + 1..], i + 1)
-    } else {
-        (&kids[..i], i)
+    let step = |c: &Node| {
+        if after {
+            c.next_sibling()
+        } else {
+            c.prev_sibling()
+        }
     };
-    if !rest
-        .iter()
-        .any(|&c| docx_model::is_element(c) && !is_r_pr(c))
-    {
+    let mut rest = std::iter::successors(step(&child), step);
+    if !rest.any(|c| docx_model::is_element(c) && !is_r_pr(c)) {
         return Ok(());
     }
-    splittable(run, para.node, at)?;
+    let first = if after {
+        child.next_sibling()
+    } else {
+        Some(child)
+    };
+    splittable(run, para.node, first)?;
     if dry {
         return Ok(());
     }
-    let right = h.split_at(run, at as i64, Some(&mut is_r_pr))?;
-    renumber_copy(h, ids, right)?;
+    let right = split_run(h, ids, para, run, first)?;
     take_run(&mut para.segs, seg + usize::from(after), run, right);
     Ok(())
 }
@@ -244,9 +269,8 @@ pub(crate) fn split_inside(
     else {
         return Err(err_nested_leaf());
     };
-    let index_in_run = |n: Node| run.children().iter().position(|&k| k == n).unwrap_or(0);
     // The run splits right after the leaf's left half.
-    splittable(run, p, index_in_run(s.leaf) + 1)?;
+    splittable(run, p, s.leaf.next_sibling())?;
     if dry {
         return Ok(());
     }
@@ -261,8 +285,7 @@ pub(crate) fn split_inside(
     for half in [leaf, right] {
         preserve_space(h, half)?;
     }
-    let half = h.split_at(run, index_in_run(right) as i64, Some(&mut is_r_pr))?;
-    renumber_copy(h, ids, half)?;
+    let half = split_run(h, ids, para, run, Some(right))?;
     let shown = para.shown[seg];
     let left = &mut para.segs[seg];
     let rest = Segment {

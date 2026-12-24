@@ -134,7 +134,11 @@ pub const FORMATS: [Format; 4] = [
         base: || {
             created(
                 "docx",
-                &["create", &temp_file("body.html", b"<p>Hello body</p>")],
+                &[
+                    "create",
+                    "--html",
+                    &temp_file("body.html", b"<p>Hello body</p>"),
+                ],
             )
         },
         main: ("word/document.xml", "document", "document"),

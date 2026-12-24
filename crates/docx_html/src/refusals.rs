@@ -30,7 +30,7 @@ fn table_attr_instead(tag: &str, attr: &str) -> &'static str {
         "border" | "rules" | "frame" => {
             "write border:0.5pt solid #000000 in the style of the <table> (table.format borders) or of each <td> or <th> (cell.format borders)"
         }
-        "cellpadding" => "write padding in the style of the <table> (table.format padding)",
+        "cellpadding" => "write it on the <table>, or padding in its style (table.format padding)",
         "cellspacing" => {
             "write border-collapse:separate;border-spacing:2pt in the style of the <table> (table.format cell_spacing)"
         }
@@ -114,7 +114,10 @@ impl Refusals<'_> {
         let table = cells || one_of(tag, &["tbody", "thead", "tfoot"]);
         if table {
             for a in &n.attrs {
-                if one_of(&a.name, TABLE_FORMATTING_ATTRS) && (a.name != "style" || !styled) {
+                if one_of(&a.name, TABLE_FORMATTING_ATTRS)
+                    && (a.name != "style" || !styled)
+                    && !(self.document && is_cell_padding(tag, &a.name))
+                {
                     self.add(tag, [table_attr_err(tag, &a.name, self.document)]);
                 }
             }

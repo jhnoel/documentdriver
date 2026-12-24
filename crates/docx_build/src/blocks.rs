@@ -330,7 +330,7 @@ pub(crate) fn check_atom(a: &Atom, document: bool) -> std::result::Result<(), go
     }
     match a.kind {
         AtomKind::AtomImage if !document => Err(unsupported("img")),
-        AtomKind::AtomMilestone => Err(unsupported("comment-start")),
+        AtomKind::AtomMilestone => Err(comment_mark_err(a)),
         _ => Ok(()),
     }
 }

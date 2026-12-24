@@ -9,6 +9,8 @@ pub(crate) static DIRECT_PARAGRAPH_ATTRS: LazyLock<
     std::collections::BTreeMap<&'static str, (&'static str, &'static [&'static str])>,
 > = LazyLock::new(|| {
     std::collections::BTreeMap::from([
+        // Without w:val it is on.
+        ("break-before", ("pageBreakBefore", &["val"][..])),
         ("line-height", ("spacing", &["line"][..])),
         ("margin-bottom", ("spacing", &["after"][..])),
         (
@@ -68,7 +70,9 @@ pub(crate) fn sets_directly(ppr: impl Into<Option<Node>>, name: &str) -> bool {
         .get(name)
         .zip(ppr.into())
         .and_then(|((el, attrs), ppr)| Some((docx_model::child_w(ppr, el)?, attrs)));
-    el.is_some_and(|(el, attrs)| attrs.iter().any(|a| docx_model::attr(el, a).is_some()))
+    el.is_some_and(|(el, attrs)| {
+        name == "break-before" || attrs.iter().any(|a| docx_model::attr(el, a).is_some())
+    })
 }
 
 /// sameParagraphCSS reports whether values a and b of paragraph CSS

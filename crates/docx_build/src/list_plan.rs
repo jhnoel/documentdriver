@@ -2,19 +2,10 @@ use crate::*;
 use gostd::fmt::q;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// ownKey is the definition key of a list without a data-list: its list
-/// element.
+/// ownKey is the definition key of a list that is a definition of its own:
+/// its list element.
 pub(crate) fn own_key(a: &docx_html::ListAttrs) -> String {
     format!("#{}", a.id)
-}
-
-/// planKey is the definition key of a list in a plan: its data-list, or
-/// its own.
-pub(crate) fn plan_key(a: &docx_html::ListAttrs) -> String {
-    if a.key.ok {
-        return format!("={}", a.key.v);
-    }
-    own_key(a)
 }
 
 /// planLevel is one level of a planned definition.
@@ -53,101 +44,178 @@ impl Lists {
         stories: &[Vec<docx_html::ListAttrs>],
     ) -> std::result::Result<(), gostd::Error> {
         let mut defs: BTreeMap<String, PlanDef> = BTreeMap::new();
-        let mut order: Vec<String> = Vec::new();
-        for a in stories.iter().flatten() {
-            if a.continuation {
-                continue;
-            }
+        for a in stories.iter().flatten().filter(|a| !a.continuation) {
             if a.level >= MAX_LEVELS {
                 return Err(content_err("DOCX lists support at most nine levels"));
             }
-            let d = defs.entry(plan_key(a)).or_insert_with_key(|key| {
-                order.push(key.clone());
-                PlanDef {
-                    kind: a.format.clone(),
-                    ..Default::default()
-                }
-            });
-            let lv = &mut d.levels[a.level as usize];
-            if !lv.set {
-                (lv.set, lv.format, lv.start) = (true, a.format.clone(), a.start);
-            } else if lv.format != a.format {
-                let msg = format!(
-                    "{}: level {} of this list is {} in an earlier list and {} here; a level of one list has one format",
-                    q(&a.key.v),
-                    a.level + 1,
-                    lv.format,
-                    a.format
-                );
-                return Err(AttributeError {
-                    attr: "data-list".into(),
-                    msg,
-                    source: String::new(),
-                }
-                .into());
+            if a.key.ok {
+                let def = defs.entry(format!("={}", a.key.v));
+                named_level(def.or_insert_with(|| PlanDef::of(a)), a)?;
             }
-            if !a.level_text.ok {
-                continue;
-            }
-            if !lv.text.ok {
-                lv.text = a.level_text.clone();
-            } else if lv.text.v != a.level_text.v {
-                let msg = format!(
-                    "{}: level {} of data-list {} has the level text {} in an earlier list; a level of one list has one level text (list.set changes a list's levels)",
-                    q(&a.level_text.v),
-                    a.level + 1,
-                    q(&a.key.v),
-                    q(&lv.text.v)
-                );
-                return Err(AttributeError {
-                    attr: "data-level-text".into(),
-                    msg,
-                    source: String::new(),
-                }
-                .into());
-            }
+        }
+        // The levels the lists with a data-list set: they stay as written.
+        let named: HashSet<(String, u32)> = (defs.iter())
+            .flat_map(|(key, d)| {
+                let set = (0..).zip(&d.levels).filter(|(_, lv)| lv.set);
+                set.map(|(level, _)| (key.clone(), level))
+            })
+            .collect();
+        let mut homes = HashMap::new();
+        let mut order = Vec::new();
+        for story in stories {
+            count(story, &named, &mut defs, &mut homes, &mut order)?;
         }
         for d in defs.values_mut() {
             for lv in d.levels.iter_mut().filter(|lv| !lv.set) {
                 (lv.format, lv.start) = (d.kind.clone(), UNUSED_START);
             }
         }
-        for story in stories {
-            count(story, &defs)?;
-        }
         self.plan = Some(
             defs.iter()
                 .map(|(key, d)| (key.clone(), definition_levels(d)))
                 .collect(),
         );
+        self.homes = homes.into_iter().map(|(id, h)| (id, h.key)).collect();
         self.order = order;
         Ok(())
     }
 }
 
-/// count counts the items of one story as read will, checking each list's
-/// start against the number its definition continues with.
-pub(crate) fn count(
-    story: &[docx_html::ListAttrs],
-    defs: &BTreeMap<String, PlanDef>,
-) -> std::result::Result<(), gostd::Error> {
-    // The number last counted at each level of a definition, none where
-    // the level is to start again.
-    let mut counters: HashMap<String, [Option<i64>; MAX_LEVELS as usize]> = HashMap::new();
-    let mut seen = HashSet::new();
-    for a in story {
-        if a.continuation {
-            continue;
+impl PlanDef {
+    /// of is the definition whose first list is a's, without its levels.
+    fn of(a: &docx_html::ListAttrs) -> PlanDef {
+        PlanDef {
+            kind: a.format.clone(),
+            ..Default::default()
         }
-        let key = plan_key(a);
+    }
+}
+
+/// named_level sets the level of d that a, a list with a data-list, is at,
+/// or checks that an earlier list set it the same.
+fn named_level(d: &mut PlanDef, a: &docx_html::ListAttrs) -> std::result::Result<(), gostd::Error> {
+    let lv = &mut d.levels[a.level as usize];
+    if !lv.set {
+        (lv.set, lv.format, lv.start) = (true, a.format.clone(), a.start);
+    } else if lv.format != a.format {
+        let msg = format!(
+            "{}: level {} of this list is {} in an earlier list and {} here; a level of one list has one format",
+            q(&a.key.v),
+            a.level + 1,
+            lv.format,
+            a.format
+        );
+        return Err(AttributeError {
+            attr: "data-list".into(),
+            msg,
+            source: String::new(),
+        }
+        .into());
+    }
+    if !a.level_text.ok {
+        return Ok(());
+    }
+    if !lv.text.ok {
+        lv.text = a.level_text.clone();
+    } else if lv.text.v != a.level_text.v {
+        let msg = format!(
+            "{}: level {} of data-list {} has the level text {} in an earlier list; a level of one list has one level text (list.set changes a list's levels)",
+            q(&a.level_text.v),
+            a.level + 1,
+            q(&a.key.v),
+            q(&lv.text.v)
+        );
+        return Err(AttributeError {
+            attr: "data-level-text".into(),
+            msg,
+            source: String::new(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+/// Home is where a list element is: the key of its definition, and its level.
+struct Home {
+    key: String,
+    level: u32,
+}
+
+/// Counters are the number last counted at each level of a definition, None
+/// where the level is to start again.
+type Counters = [Option<i64>; MAX_LEVELS as usize];
+
+/// inherits reports whether a, the first item of a list without a data-list,
+/// can be a level of d, its parent's definition: a level no list is at yet,
+/// or one of the same format and text whose next number is a's.
+fn inherits(d: &PlanDef, a: &docx_html::ListAttrs, counted: Option<&Counters>) -> bool {
+    let level = a.level as usize;
+    let lv = &d.levels[level];
+    let start = i64::from(lv.start);
+    let next = counted.and_then(|c| c[level]).map_or(start, |n| n + 1);
+    !lv.set
+        || lv.format == a.format
+            && (!a.level_text.ok || a.level_text == lv.text)
+            && (a.format == "bullet" || next == i64::from(a.start))
+}
+
+/// count gives each list of one story its home, adding to defs the
+/// definitions and levels of the lists without a data-list, and to order the
+/// keys as they come. It counts the items as read will, checking each list's
+/// start against the number its definition continues with. named are the
+/// levels lists with a data-list set.
+fn count(
+    story: &[docx_html::ListAttrs],
+    named: &HashSet<(String, u32)>,
+    defs: &mut BTreeMap<String, PlanDef>,
+    homes: &mut HashMap<u32, Home>,
+    order: &mut Vec<String>,
+) -> std::result::Result<(), gostd::Error> {
+    let mut counters: HashMap<String, Counters> = HashMap::new();
+    let mut ordered: HashSet<String> = order.iter().cloned().collect();
+    let mut seen = HashSet::new();
+    for a in story.iter().filter(|a| !a.continuation) {
         let level = a.level as usize;
+        let first = seen.insert(a.id);
+        if first {
+            let parent = homes.get(&a.parent).filter(|h| h.level < a.level);
+            let key = if a.key.ok {
+                format!("={}", a.key.v)
+            } else {
+                parent
+                    .filter(|h| !named.contains(&(h.key.clone(), a.level)))
+                    .filter(|h| {
+                        let d = defs.get(&h.key);
+                        d.is_some_and(|d| inherits(d, a, counters.get(&h.key)))
+                    })
+                    .map_or_else(|| own_key(a), |h| h.key.clone())
+            };
+            let d = defs.entry(key.clone()).or_insert_with(|| PlanDef::of(a));
+            let lv = &mut d.levels[level];
+            if !lv.set {
+                (lv.set, lv.format, lv.start) = (true, a.format.clone(), a.start);
+                lv.text = a.level_text.clone();
+            }
+            if ordered.insert(key.clone()) {
+                order.push(key.clone());
+            }
+            homes.insert(
+                a.id,
+                Home {
+                    key,
+                    level: a.level,
+                },
+            );
+        }
+        let Some(home) = homes.get(&a.id) else {
+            continue;
+        };
         let start = defs
-            .get(&key)
-            .and_then(|d| d.levels.get(level))
-            .map_or(0, |lv| i64::from(lv.start));
-        let c = counters.entry(key).or_default();
+            .get(&home.key)
+            .map_or(0, |d| i64::from(d.levels[level].start));
+        let c = counters.entry(home.key.clone()).or_default();
         let next = c[level].map_or(start, |n| n + 1);
-        if seen.insert(a.id) && a.start_set && i64::from(a.start) != next {
+        if first && a.start_set && i64::from(a.start) != next {
             let msg = format!(
                 "{}: this list continues data-list {}, whose next number at level {} is {next}: write start=\"{next}\" or leave start out",
                 a.start,

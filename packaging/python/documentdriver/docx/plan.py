@@ -5,15 +5,13 @@ from typing import List, Literal, Optional, Sequence, Tuple, TypedDict, Union
 
 from .._plan import Plan as _Plan
 
-__all__ = ["Plan", "PlanStyles", "TextReviseEdits", "LineSpacing", "ListSetLevels", "Width",
-           "TableFormatFormatBordersTop", "TableFormatFormatBordersLeft",
-           "TableFormatFormatBordersBottom", "TableFormatFormatBordersRight",
-           "TableFormatFormatBordersInsideHorizontal", "TableFormatFormatBordersInsideVertical",
-           "TableFormatFormatBorders", "TableFormatFormatPadding", "TableFormatFormat",
-           "RowFormatFormat", "CellFormatFormatBordersTop", "CellFormatFormatBordersLeft",
-           "CellFormatFormatBordersBottom", "CellFormatFormatBordersRight",
-           "CellFormatFormatBordersInsideHorizontal", "CellFormatFormatBordersInsideVertical",
-           "CellFormatFormatBorders", "CellFormatFormatPadding", "CellFormatFormat"]
+__all__ = ["Plan", "PlanStyles", "TextReviseEdits", "LineSpacing", "ListSetLevels",
+           "TableFormatBordersTop", "TableFormatBordersLeft", "TableFormatBordersBottom",
+           "TableFormatBordersRight", "TableFormatBordersInsideHorizontal",
+           "TableFormatBordersInsideVertical", "TableFormatBorders", "Padding",
+           "CellFormatBordersTop", "CellFormatBordersLeft", "CellFormatBordersBottom",
+           "CellFormatBordersRight", "CellFormatBordersInsideHorizontal",
+           "CellFormatBordersInsideVertical", "CellFormatBorders"]
 
 
 _PlanStylesRequired = TypedDict("_PlanStylesRequired", {
@@ -25,13 +23,13 @@ _PlanStylesRequired = TypedDict("_PlanStylesRequired", {
 class PlanStyles(_PlanStylesRequired, total=False):
     r"""One object of styles in a plan
 
-    New Word styles a direct plan defines before its operations.
+    New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
 
     fields:
-      id                 string, required. A new style id, also used as its name.
-      type               paragraph|character, optional. Style type, paragraph by default.
-      based_on           string, optional. Existing or earlier style id of the same type.
-      css                string, required. Paragraph and run CSS declarations.
+      id                 string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
+      type               paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+      based_on           string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
+      css                string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
     """
 
     type: Literal["paragraph", "character"]
@@ -63,12 +61,12 @@ class TextReviseEdits(_TextReviseEditsRequired, total=False):
 # LineSpacing.
 LineSpacing = TypedDict("LineSpacing", {
     "mode": Literal["multiple", "exact", "at_least"],
-    "value": float,
+    "value": Union[float, str],
 })
 
 
 _ListSetLevelsRequired = TypedDict("_ListSetLevelsRequired", {
-    "format": Literal["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"],
+    "format": Literal["bullet", "decimal", "lower_letter", "upper_letter", "lower_roman", "upper_roman"],
     "label": str,
 })
 
@@ -79,176 +77,160 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
     A new list with a format of its own for each level, the first item for level 1; in place of format.
 
     fields:
-      format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
+      format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
       label              string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
-      start              integer, optional. The level's first number.
-      restart_after      integer, optional. Restart after an item of this level, one above its own; omitted uses Word's default.
-      indent_left        points, optional. From the left margin, -1584 to 1584.
-      indent_right       points, optional. From the right margin, -1584 to 1584.
-      first_line_indent  points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
+      start              integer, optional. The level's first number, 0 to 2147483647.
+      restart_after      integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
+      indent_left        length, optional. From the left margin, -1584 to 1584.
+      indent_right       length, optional. From the right margin, -1584 to 1584.
+      first_line_indent  length, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
       marker_bold        boolean, optional. The marker is bold.
       marker_italic      boolean, optional. The marker is italic.
       marker_font        string, optional. The marker's font.
-      marker_color       string, optional. RRGGBB, without #.
+      marker_color       string, optional. #RRGGBB, RRGGBB or #RGB.
     """
 
     start: int
     restart_after: int
-    indent_left: float
-    indent_right: float
-    first_line_indent: float
+    indent_left: Union[float, str]
+    indent_right: Union[float, str]
+    first_line_indent: Union[float, str]
     marker_bold: bool
     marker_italic: bool
     marker_font: str
     marker_color: str
 
 
-_WidthRequired = TypedDict("_WidthRequired", {
-    "unit": Literal["auto", "points", "percent"],
+_TableFormatBordersTopRequired = TypedDict("_TableFormatBordersTopRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class Width(_WidthRequired, total=False):
-    r"""Width
-
-    fields:
-      unit               auto|points|percent, required. What value counts; auto lets Word choose the width.
-      value              number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-    """
-
-    value: float
-
-
-_TableFormatFormatBordersTopRequired = TypedDict("_TableFormatFormatBordersTopRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
-})
-
-
-class TableFormatFormatBordersTop(_TableFormatFormatBordersTopRequired, total=False):
-    r"""The object format.borders.top in table.format
+class TableFormatBordersTop(_TableFormatBordersTopRequired, total=False):
+    r"""The object borders.top in table.format
 
     The top edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_TableFormatFormatBordersLeftRequired = TypedDict("_TableFormatFormatBordersLeftRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_TableFormatBordersLeftRequired = TypedDict("_TableFormatBordersLeftRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class TableFormatFormatBordersLeft(_TableFormatFormatBordersLeftRequired, total=False):
-    r"""The object format.borders.left in table.format
+class TableFormatBordersLeft(_TableFormatBordersLeftRequired, total=False):
+    r"""The object borders.left in table.format
 
     The left edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_TableFormatFormatBordersBottomRequired = TypedDict("_TableFormatFormatBordersBottomRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_TableFormatBordersBottomRequired = TypedDict("_TableFormatBordersBottomRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class TableFormatFormatBordersBottom(_TableFormatFormatBordersBottomRequired, total=False):
-    r"""The object format.borders.bottom in table.format
+class TableFormatBordersBottom(_TableFormatBordersBottomRequired, total=False):
+    r"""The object borders.bottom in table.format
 
     The bottom edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_TableFormatFormatBordersRightRequired = TypedDict("_TableFormatFormatBordersRightRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_TableFormatBordersRightRequired = TypedDict("_TableFormatBordersRightRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class TableFormatFormatBordersRight(_TableFormatFormatBordersRightRequired, total=False):
-    r"""The object format.borders.right in table.format
+class TableFormatBordersRight(_TableFormatBordersRightRequired, total=False):
+    r"""The object borders.right in table.format
 
     The right edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_TableFormatFormatBordersInsideHorizontalRequired = TypedDict("_TableFormatFormatBordersInsideHorizontalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_TableFormatBordersInsideHorizontalRequired = TypedDict("_TableFormatBordersInsideHorizontalRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class TableFormatFormatBordersInsideHorizontal(_TableFormatFormatBordersInsideHorizontalRequired, total=False):
-    r"""The object format.borders.inside_horizontal in table.format
+class TableFormatBordersInsideHorizontal(_TableFormatBordersInsideHorizontalRequired, total=False):
+    r"""The object borders.inside_horizontal in table.format
 
     The lines between rows.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_TableFormatFormatBordersInsideVerticalRequired = TypedDict("_TableFormatFormatBordersInsideVerticalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_TableFormatBordersInsideVerticalRequired = TypedDict("_TableFormatBordersInsideVerticalRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class TableFormatFormatBordersInsideVertical(_TableFormatFormatBordersInsideVerticalRequired, total=False):
-    r"""The object format.borders.inside_vertical in table.format
+class TableFormatBordersInsideVertical(_TableFormatBordersInsideVerticalRequired, total=False):
+    r"""The object borders.inside_vertical in table.format
 
     The lines between columns.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-class TableFormatFormatBorders(TypedDict, total=False):
-    r"""The object format.borders in table.format
+class TableFormatBorders(TypedDict, total=False):
+    r"""The object borders in table.format
 
     The sides given are set, the others stay.
 
     fields:
       top                object, optional. The top edge.
-        top.style        nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        top.color        string, optional. #RRGGBB.
-        top.width        points, optional. 0.25 to 12, in steps of 0.25.
+        top.style        nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+        top.color        string, optional. #RRGGBB, RRGGBB or #RGB.
+        top.width        length, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge. Its fields are those of top.
       bottom             object, optional. The bottom edge. Its fields are those of top.
       right              object, optional. The right edge. Its fields are those of top.
@@ -256,225 +238,160 @@ class TableFormatFormatBorders(TypedDict, total=False):
       inside_vertical    object, optional. The lines between columns. Its fields are those of top.
     """
 
-    top: TableFormatFormatBordersTop
-    left: TableFormatFormatBordersLeft
-    bottom: TableFormatFormatBordersBottom
-    right: TableFormatFormatBordersRight
-    inside_horizontal: TableFormatFormatBordersInsideHorizontal
-    inside_vertical: TableFormatFormatBordersInsideVertical
+    top: TableFormatBordersTop
+    left: TableFormatBordersLeft
+    bottom: TableFormatBordersBottom
+    right: TableFormatBordersRight
+    inside_horizontal: TableFormatBordersInsideHorizontal
+    inside_vertical: TableFormatBordersInsideVertical
 
 
-class TableFormatFormatPadding(TypedDict, total=False):
-    r"""The object format.padding in table.format
-
-    The space inside every cell; the sides given are set.
+class Padding(TypedDict, total=False):
+    r"""Padding
 
     fields:
-      top                points, optional. 0 to 1584.
-      right              points, optional. 0 to 1584.
-      bottom             points, optional. 0 to 1584.
-      left               points, optional. 0 to 1584.
+      left               length, optional. 0 to 1584.
+      top                length, optional. 0 to 1584.
+      right              length, optional. 0 to 1584.
+      bottom             length, optional. 0 to 1584.
     """
 
-    top: float
-    right: float
-    bottom: float
-    left: float
+    left: Union[float, str]
+    top: Union[float, str]
+    right: Union[float, str]
+    bottom: Union[float, str]
 
 
-class TableFormatFormat(TypedDict, total=False):
-    r"""The object format in table.format
-
-    The properties to set; those left out keep their value.
-
-    fields:
-      width              object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-        width.unit       auto|points|percent, required. What value counts; auto lets Word choose the width.
-        width.value      number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-      column_widths      list of points, optional. One width for each column of the grid.
-      layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
-      alignment          left|center|right, optional. Where the table stands between the margins.
-      borders            object, optional. The sides given are set, the others stay.
-        borders.top      object, optional. The top edge.
-          borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.top.color string, optional. #RRGGBB.
-          borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-        borders.left     object, optional. The left edge. Its fields are those of borders.top.
-        borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
-        borders.right    object, optional. The right edge. Its fields are those of borders.top.
-        borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
-        borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
-      cell_spacing       points, optional. The space between cells.
-      padding            object, optional. The space inside every cell; the sides given are set.
-        padding.top      points, optional. 0 to 1584.
-        padding.right    points, optional. 0 to 1584.
-        padding.bottom   points, optional. 0 to 1584.
-        padding.left     points, optional. 0 to 1584.
-      style              string, optional. The id of a table style of the document.
-      clear              list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
-    """
-
-    width: Width
-    column_widths: Sequence[float]
-    layout: Literal["autofit", "fixed"]
-    alignment: Literal["left", "center", "right"]
-    borders: TableFormatFormatBorders
-    cell_spacing: float
-    padding: TableFormatFormatPadding
-    style: str
-    clear: Sequence[Literal["width", "column_widths", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]
-
-
-class RowFormatFormat(TypedDict, total=False):
-    r"""The object format in row.format
-
-    The properties to set; those left out keep their value.
-
-    fields:
-      height             points, optional. The height height_rule speaks of.
-      height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
-      repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
-      allow_split        boolean, optional. The row may break across pages.
-      clear              list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
-    """
-
-    height: float
-    height_rule: Literal["auto", "at_least", "exact"]
-    repeating_header: bool
-    allow_split: bool
-    clear: Sequence[Literal["height", "height_rule", "repeating_header", "allow_split"]]
-
-
-_CellFormatFormatBordersTopRequired = TypedDict("_CellFormatFormatBordersTopRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_CellFormatBordersTopRequired = TypedDict("_CellFormatBordersTopRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class CellFormatFormatBordersTop(_CellFormatFormatBordersTopRequired, total=False):
-    r"""The object format.borders.top in cell.format
+class CellFormatBordersTop(_CellFormatBordersTopRequired, total=False):
+    r"""The object borders.top in cell.format
 
     The top edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_CellFormatFormatBordersLeftRequired = TypedDict("_CellFormatFormatBordersLeftRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_CellFormatBordersLeftRequired = TypedDict("_CellFormatBordersLeftRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class CellFormatFormatBordersLeft(_CellFormatFormatBordersLeftRequired, total=False):
-    r"""The object format.borders.left in cell.format
+class CellFormatBordersLeft(_CellFormatBordersLeftRequired, total=False):
+    r"""The object borders.left in cell.format
 
     The left edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_CellFormatFormatBordersBottomRequired = TypedDict("_CellFormatFormatBordersBottomRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_CellFormatBordersBottomRequired = TypedDict("_CellFormatBordersBottomRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class CellFormatFormatBordersBottom(_CellFormatFormatBordersBottomRequired, total=False):
-    r"""The object format.borders.bottom in cell.format
+class CellFormatBordersBottom(_CellFormatBordersBottomRequired, total=False):
+    r"""The object borders.bottom in cell.format
 
     The bottom edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_CellFormatFormatBordersRightRequired = TypedDict("_CellFormatFormatBordersRightRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_CellFormatBordersRightRequired = TypedDict("_CellFormatBordersRightRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class CellFormatFormatBordersRight(_CellFormatFormatBordersRightRequired, total=False):
-    r"""The object format.borders.right in cell.format
+class CellFormatBordersRight(_CellFormatBordersRightRequired, total=False):
+    r"""The object borders.right in cell.format
 
     The right edge.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_CellFormatFormatBordersInsideHorizontalRequired = TypedDict("_CellFormatFormatBordersInsideHorizontalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_CellFormatBordersInsideHorizontalRequired = TypedDict("_CellFormatBordersInsideHorizontalRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class CellFormatFormatBordersInsideHorizontal(_CellFormatFormatBordersInsideHorizontalRequired, total=False):
-    r"""The object format.borders.inside_horizontal in cell.format
+class CellFormatBordersInsideHorizontal(_CellFormatBordersInsideHorizontalRequired, total=False):
+    r"""The object borders.inside_horizontal in cell.format
 
     The lines between rows.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-_CellFormatFormatBordersInsideVerticalRequired = TypedDict("_CellFormatFormatBordersInsideVerticalRequired", {
-    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"],
+_CellFormatBordersInsideVerticalRequired = TypedDict("_CellFormatBordersInsideVerticalRequired", {
+    "style": Literal["nil", "none", "single", "double", "dotted", "dashed", "dot_dash", "dot_dot_dash", "triple", "wave", "double_wave"],
 })
 
 
-class CellFormatFormatBordersInsideVertical(_CellFormatFormatBordersInsideVerticalRequired, total=False):
-    r"""The object format.borders.inside_vertical in cell.format
+class CellFormatBordersInsideVertical(_CellFormatBordersInsideVerticalRequired, total=False):
+    r"""The object borders.inside_vertical in cell.format
 
     The lines between columns.
 
     fields:
-      style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+      color              string, optional. #RRGGBB, RRGGBB or #RGB.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
-class CellFormatFormatBorders(TypedDict, total=False):
-    r"""The object format.borders in cell.format
+class CellFormatBorders(TypedDict, total=False):
+    r"""The object borders in cell.format
 
     The sides given are set, the others stay.
 
     fields:
       top                object, optional. The top edge.
-        top.style        nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        top.color        string, optional. #RRGGBB.
-        top.width        points, optional. 0.25 to 12, in steps of 0.25.
+        top.style        nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+        top.color        string, optional. #RRGGBB, RRGGBB or #RGB.
+        top.width        length, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge. Its fields are those of top.
       bottom             object, optional. The bottom edge. Its fields are those of top.
       right              object, optional. The right edge. Its fields are those of top.
@@ -482,67 +399,12 @@ class CellFormatFormatBorders(TypedDict, total=False):
       inside_vertical    object, optional. The lines between columns. Its fields are those of top.
     """
 
-    top: CellFormatFormatBordersTop
-    left: CellFormatFormatBordersLeft
-    bottom: CellFormatFormatBordersBottom
-    right: CellFormatFormatBordersRight
-    inside_horizontal: CellFormatFormatBordersInsideHorizontal
-    inside_vertical: CellFormatFormatBordersInsideVertical
-
-
-class CellFormatFormatPadding(TypedDict, total=False):
-    r"""The object format.padding in cell.format
-
-    The space inside the cell; the sides given are set.
-
-    fields:
-      top                points, optional. 0 to 1584.
-      right              points, optional. 0 to 1584.
-      bottom             points, optional. 0 to 1584.
-      left               points, optional. 0 to 1584.
-    """
-
-    top: float
-    right: float
-    bottom: float
-    left: float
-
-
-class CellFormatFormat(TypedDict, total=False):
-    r"""The object format in cell.format
-
-    The properties to set; those left out keep their value.
-
-    fields:
-      width              object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-        width.unit       auto|points|percent, required. What value counts; auto lets Word choose the width.
-        width.value      number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-      borders            object, optional. The sides given are set, the others stay.
-        borders.top      object, optional. The top edge.
-          borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.top.color string, optional. #RRGGBB.
-          borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-        borders.left     object, optional. The left edge. Its fields are those of borders.top.
-        borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
-        borders.right    object, optional. The right edge. Its fields are those of borders.top.
-        borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
-        borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
-      fill               string, optional. #RRGGBB.
-      padding            object, optional. The space inside the cell; the sides given are set.
-        padding.top      points, optional. 0 to 1584.
-        padding.right    points, optional. 0 to 1584.
-        padding.bottom   points, optional. 0 to 1584.
-        padding.left     points, optional. 0 to 1584.
-      vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
-      clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
-    """
-
-    width: Width
-    borders: CellFormatFormatBorders
-    fill: str
-    padding: CellFormatFormatPadding
-    vertical_alignment: Literal["top", "center", "bottom"]
-    clear: Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]
+    top: CellFormatBordersTop
+    left: CellFormatBordersLeft
+    bottom: CellFormatBordersBottom
+    right: CellFormatBordersRight
+    inside_horizontal: CellFormatBordersInsideHorizontal
+    inside_vertical: CellFormatBordersInsideVertical
 
 
 class Plan(_Plan):
@@ -553,45 +415,48 @@ class Plan(_Plan):
     fields:
       change_mode        track|direct, required. track records revisions; direct changes the document without them.
       author             string, optional. The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.
-      redline            auto|exact, default auto. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. An operation's own redline overrides it. No effect in direct mode.
-      styles             list of object, optional. New Word styles a direct plan defines before its operations.
-        styles[].id      string, required. A new style id, also used as its name.
-        styles[].type    paragraph|character, optional. Style type, paragraph by default.
-        styles[].based_on string, optional. Existing or earlier style id of the same type.
-        styles[].css     string, required. Paragraph and run CSS declarations.
+      redline            diff|exact, default diff. How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.
+      styles             list of object, optional. New Word styles, which the operations can use; made with them or not at all. Refused in a plan that tracks changes, which uses only the styles the document has.
+        styles[].id      string, required. A new style id, also its name: letters, digits and _, not first a digit, at most 253 characters, and no id or name the document has in any case.
+        styles[].type    paragraph|character, default paragraph. A paragraph style, for paragraph.format style and <p data-style>, or a character style, for text.format style and <span data-style>.
+        styles[].based_on string, optional. The style of the same type it inherits from: one of the document, or one before it in styles.
+        styles[].css     string, required. CSS declarations: a paragraph style takes those of a paragraph and of text, but not white-space; a character style those of text alone.
       base               string, optional. The base hash of the document the plan was written for; the plan is refused on any other.
     """
 
     format = "docx"
 
     def __init__(self, *, change_mode: Literal["track", "direct"], author: Optional[str] = None,
-                 redline: Optional[Literal["auto", "exact"]] = None,
+                 redline: Optional[Literal["diff", "exact"]] = None,
                  styles: Optional[Sequence[PlanStyles]] = None, base: Optional[str] = None) -> None:
         super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
                          base=base)
 
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None,
-                     redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
+                     redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""text.replace
 
-        Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
+        Replace the selected text with `with`, which takes its place in the comments and bookmarks around it. A selection that crosses one end of a comment is refused; one that holds a whole comment is taken in direct mode, and the comment stays on the new text. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
 
         example:
           plan.text_replace(at="0A1B2C3D", select="30 days", with_="45 days")
 
         fields:
-          at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
           select             string, required. The exact text, as read shows it.
           with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
-          occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
-          all                boolean, default false. Replace every match of `select` in the paragraph. Not with `occurrence`.
-          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
+          occurrence         integer, optional. Which match of select in at, counting from 1; needed when select is there more than once.
+          all                boolean, default false. Replace every match of `select` in `at`. Not with `occurrence`.
+          redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
 
         rules:
           select must be non-empty
           occurrence must be positive
           occurrence and all exclude each other
+          select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          refused when change_mode is direct: a selection overlapping a tracked change
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("occurrence", occurrence), ("all", all), ("redline", redline))
@@ -599,16 +464,16 @@ class Plan(_Plan):
     def text_revise(self, *, edits: Sequence[TextReviseEdits], at: Optional[str] = None,
                     all: Optional[bool] = None, within: Optional[str] = None,
                     occurrence: Optional[int] = None,
-                    redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
+                    redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""text.revise
 
-        Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
+        Make several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
 
         example:
           plan.text_revise(at="0A1B2C3D", edits=[{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}])
 
         fields:
-          at                 address, optional. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, optional. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           all                boolean, default false. The whole body, in place of at.
           within             string, optional. The text to look in: only matches inside it count. Left out: all of at.
           occurrence         integer, optional. Which match of within, counting from 1.
@@ -617,7 +482,7 @@ class Plan(_Plan):
             edits[].with     string, required. The new text; "" deletes. Plain text: a tab is \t, a line break \n.
             edits[].occurrence integer, optional. 1-based match within the scope; omit when `select` is unique there.
             edits[].all      boolean, default false. Replace every match within the scope.
-          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
+          redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
 
         rules:
           give at (a paragraph) or all: true (the whole body)
@@ -627,6 +492,9 @@ class Plan(_Plan):
           occurrence picks a within match; it requires within
           edits must list at least one replacement
           each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence
+          select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          refused when change_mode is direct: a selection overlapping a tracked change
         """
         return self._op("text.revise", ("at", at), ("all", all), ("within", within),
                         ("occurrence", occurrence), ("edits", edits), ("redline", redline))
@@ -636,13 +504,13 @@ class Plan(_Plan):
                     with_: Optional[str] = None, html: Optional[str] = None) -> "Plan":
         r"""text.insert
 
-        Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
+        Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Beside `select` the new text joins no comment or bookmark that starts or ends there: before the text it stands before what starts with it, after the text after what ends with it. Tracked: w:ins. Direct: inserted, no revision.
 
         example:
           plan.text_insert(at="0A1B2C3D", select="the Supplier", position="after", with_=" and its agents")
 
         fields:
-          at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -655,6 +523,9 @@ class Plan(_Plan):
           select must be non-empty; omit it to insert at the start or end of the paragraph
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          a <footnote> or <endnote> goes only into a paragraph of the body outside text boxes; elsewhere invalid_operation
         """
         return self._op("text.insert", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("position", position), ("with", with_), ("html", html))
@@ -664,40 +535,42 @@ class Plan(_Plan):
                     italic: Optional[bool] = None, underline: Optional[bool] = None,
                     strike: Optional[bool] = None, superscript: Optional[bool] = None,
                     subscript: Optional[bool] = None, color: Optional[str] = None,
-                    highlight: Optional[Literal["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "darkBlue", "darkCyan", "darkGreen", "darkMagenta", "darkRed", "darkYellow", "darkGray", "lightGray", "none"]] = None,
-                    font_size: Optional[float] = None,
+                    highlight: Optional[Literal["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "dark_blue", "dark_cyan", "dark_green", "dark_magenta", "dark_red", "dark_yellow", "dark_gray", "light_gray", "none"]] = None,
+                    font_size: Optional[Union[float, str]] = None,
                     clear: Optional[Sequence[Literal["bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"]]] = None) -> "Plan":
         r"""text.format
 
-        Tracked: w:rPrChange. Direct: applied, no revision.
+        Change the formatting of the selected text; what is left out stays. Tracked: a formatting change (w:rPrChange).
 
         example:
           plan.text_format(at="0A1B2C3D", select="30 days", bold=True, color="#C00000")
 
         fields:
-          at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           select             string, required. The exact text, as read shows it.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
-          style              string, optional. Declared character style id.
+          style              string, optional. The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it.
           bold               boolean, optional. true sets it, false turns it off, also where the style has it.
           italic             boolean, optional. true sets it, false turns it off, also where the style has it.
           underline          boolean, optional. true sets it, false turns it off, also where the style has it.
           strike             boolean, optional. true sets it, false turns it off, also where the style has it.
           superscript        boolean, optional. true sets it, false turns it off, also where the style has it.
           subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
-          color              string, optional. #RRGGBB.
-          highlight          black|blue|cyan|green|magenta|red|yellow|white|darkBlue|darkCyan|darkGreen|darkMagenta|darkRed|darkYellow|darkGray|lightGray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
-          font_size          points, optional. 1 to 1638, in steps of 0.5.
+          color              string, optional. #RRGGBB, RRGGBB or #RGB.
+          highlight          black|blue|cyan|green|magenta|red|yellow|white|dark_blue|dark_cyan|dark_green|dark_magenta|dark_red|dark_yellow|dark_gray|light_gray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
+          font_size          length, optional. 1 to 1638, in steps of 0.5.
           clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
 
         rules:
           font_size must be a multiple of 0.5 between 1 and 1638 points
           select must be non-empty
           occurrence must be positive
-          superscript and subscript cannot both be enabled
-          color must be #RRGGBB
+          superscript and subscript cannot both be true
           text.format requires a property
           text.format clear contains an unknown property
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          a style the document does not have is not_found
         """
         return self._op("text.format", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("style", style), ("bold", bold), ("italic", italic),
@@ -710,43 +583,51 @@ class Plan(_Plan):
                          style: Optional[str] = None, as_: Optional[str] = None) -> "Plan":
         r"""paragraph.insert
 
-        One paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>_N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
+        Insert one paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`; a built-in one of Word the document lacks is added) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. A new equation is LaTeX in an element of its own: `html` `Let <equation display="inline">x^2</equation> be the area.` With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
 
         example:
           plan.paragraph_insert(at="0A1B2C3D", position="after", html="<p>Payment is due <b>within 45 days</b>.</p>")
 
         fields:
-          at                 address, required. A paragraph or a body table (table:1) to insert beside, as read shows it, or $name.
+          at                 address, required. A paragraph (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1) or a table that is not inside another (table:1) to insert beside, as read shows it, or $name.
           position           before|after, required. Before or after at.
           html               html, or a list of html, default "". The paragraph as read shows one, or its content alone; a list gives one paragraph per item.
-          style              string, optional. The id of a paragraph style of the document. Left out: that of the paragraph beside it.
-          as                 string, optional. A name for what is new; later operations write $name for it.
+          style              string, optional. The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it. Left out: that of the paragraph beside it.
+          as                 string, optional. A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second.
 
         rules:
           as is letters, digits, _ and -
           an html list must not be empty
+          a style the document does not have is not_found
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
         """
         return self._op("paragraph.insert", ("at", at), ("position", position), ("html", html),
                         ("style", style), ("as", as_))
 
     def paragraph_replace(self, *, at: str, html: str,
                           delete: Optional[Union[List[str], Tuple[str, ...]]] = None,
-                          redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
+                          redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""paragraph.replace
 
-        Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
+        Replace the content of the paragraph `at` with `html`. Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
 
         example:
           plan.paragraph_replace(at="0A1B2C3D", html="<p>Payment is due <b>within 45 days</b>.</p>")
 
         fields:
-          at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           html               string, required. The paragraph as read shows it, or its content alone.
           delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
-          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
+          redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
 
         rules:
           delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+          an equation or placeholder of the paragraph that is neither in html nor in delete is operation_failed
+          a data-ref in html that names nothing in the paragraph is not_found
+          refused when change_mode is track: moving an equation or placeholder to another place in the paragraph
+          refused when change_mode is track: deleting a content control, ruby, alternate content or unknown element
+          refused when change_mode is direct: a selection overlapping a tracked change
 
         refuses (operation_failed at at, unless said):
           a target that contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
@@ -756,49 +637,53 @@ class Plan(_Plan):
         return self._op("paragraph.replace", ("at", at), ("html", html), ("delete", delete),
                         ("redline", redline))
 
-    def paragraph_delete(self, *, at: Union[List[str], Tuple[str, ...]]) -> "Plan":
+    def paragraph_delete(self, *, at: Union[str, Sequence[str]]) -> "Plan":
         r"""paragraph.delete
 
-        Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
+        Delete the paragraphs `at`, of the body, a header, a footer or a table cell, which keeps at least one. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header, a footer or a cell, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
 
         example:
-          plan.paragraph_delete(at=["0A1B2C3D"])
+          plan.paragraph_delete(at="0A1B2C3D")
 
         fields:
-          at                 list of address, required. The paragraphs, always a list: ["0A1B2C3D"].
+          at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
 
         rules:
-          at must not be empty
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
         """
         return self._op("paragraph.delete", ("at", at))
 
     def paragraph_format(self, *, at: Union[str, Sequence[str]], style: Optional[str] = None,
                          alignment: Optional[Literal["left", "center", "right", "justify"]] = None,
-                         indent_left: Optional[float] = None, indent_right: Optional[float] = None,
-                         first_line_indent: Optional[float] = None,
-                         space_before: Optional[float] = None, space_after: Optional[float] = None,
+                         indent_left: Optional[Union[float, str]] = None,
+                         indent_right: Optional[Union[float, str]] = None,
+                         first_line_indent: Optional[Union[float, str]] = None,
+                         space_before: Optional[Union[float, str]] = None,
+                         space_after: Optional[Union[float, str]] = None,
                          line_spacing: Optional[LineSpacing] = None,
-                         clear: Optional[Sequence[Literal["style", "alignment", "indent_left", "indent_right", "first_line_indent", "space_before", "space_after", "line_spacing"]]] = None) -> "Plan":
+                         page_break_before: Optional[bool] = None,
+                         clear: Optional[Sequence[Literal["style", "alignment", "indent_left", "indent_right", "first_line_indent", "space_before", "space_after", "line_spacing", "page_break_before"]]] = None) -> "Plan":
         r"""paragraph.format
 
-        Tracked: w:pPrChange. Direct: applied, no revision.
+        Change the style, alignment, spacing, indents and page break before of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).
 
         example:
           plan.paragraph_format(at="0A1B2C3D", alignment="center", space_after=12)
 
         fields:
-          at                 address or list of addresses, required. One address or a nonempty list. Group aliases expand in a list.
-          style              string, optional. The id of a paragraph style of the document.
+          at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
+          style              string, optional. The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it.
           alignment          left|center|right|justify, optional. Where the lines stand.
-          indent_left        points, optional. From the left margin, -1584 to 1584.
-          indent_right       points, optional. From the right margin, -1584 to 1584.
-          first_line_indent  points, optional. Signed first-line offset: negative means hanging; zero explicitly disables it.
-          space_before       points, optional. 0 to 1584.
-          space_after        points, optional. 0 to 1584.
+          indent_left        length, optional. From the left margin, -1584 to 1584.
+          indent_right       length, optional. From the right margin, -1584 to 1584.
+          first_line_indent  length, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
+          space_before       length, optional. 0 to 1584.
+          space_after        length, optional. 0 to 1584.
           line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
             line_spacing.mode multiple|exact|at_least, required. What value counts.
-            line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
-          clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing, default []. Properties to remove from the paragraph, so that it has its style's.
+            line_spacing.value number or length, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
+          page_break_before  boolean, optional. Whether the paragraph starts a new page; false also where its style says so.
+          clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing|page_break_before, default []. Properties to remove from the paragraph, so that it has its style's.
 
         rules:
           space_before and space_after must be between 0 and 1584 points
@@ -806,19 +691,22 @@ class Plan(_Plan):
           an exact or at_least line_spacing must be between 0 and 1584 points
           a multiple line_spacing must be greater than 0 (at least 1/240, what a document stores) and at most 132 lines
           style must be non-empty
-          alignment must be justify, not both
-          invalid alignment
+          alignment is left, center, right or justify
           paragraph.format requires a property
+          a style the document does not have is not_found
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          a value out of range that the document already has there is kept when it is sent back
+          takes paragraphs of the body, headers, footers, footnotes and endnotes; operation_failed for one of a comment
         """
         return self._op("paragraph.format", ("at", at), ("style", style), ("alignment", alignment),
                         ("indent_left", indent_left), ("indent_right", indent_right),
                         ("first_line_indent", first_line_indent), ("space_before", space_before),
                         ("space_after", space_after), ("line_spacing", line_spacing),
-                        ("clear", clear))
+                        ("page_break_before", page_break_before), ("clear", clear))
 
-    def list_set(self, *, at: Union[List[str], Tuple[str, ...]],
+    def list_set(self, *, at: Union[str, Sequence[str]],
                  levels: Optional[Sequence[ListSetLevels]] = None, num_id: Optional[int] = None,
-                 format: Optional[Literal["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"]] = None,
+                 format: Optional[Literal["bullet", "decimal", "lower_letter", "upper_letter", "lower_roman", "upper_roman"]] = None,
                  level: Optional[int] = None, start: Optional[int] = None,
                  remove: Optional[bool] = None) -> "Plan":
         r"""list.set
@@ -826,35 +714,36 @@ class Plan(_Plan):
         Assign selected paragraphs to a new or existing list. `remove` explicitly suppresses inherited numbering. Tracked: w:pPrChange; rejecting it also removes the list definitions it added once nothing refers to them (definitions the input already left unreferenced stay). Direct: applied, no revision.
 
         example:
-          plan.list_set(at=["0A1B2C3D", "0A1B2C3E"], levels=[{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}])
+          plan.list_set(at=["0A1B2C3D", "0A1B2C3E"], format="decimal")
 
         fields:
           levels             list of object, optional. A new list with a format of its own for each level, the first item for level 1; in place of format.
-            levels[].format  bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, required. Bullets, or numbers of this kind.
+            levels[].format  bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
             levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
-            levels[].start   integer, optional. The level's first number.
-            levels[].restart_after integer, optional. Restart after an item of this level, one above its own; omitted uses Word's default.
-            levels[].indent_left points, optional. From the left margin, -1584 to 1584.
-            levels[].indent_right points, optional. From the right margin, -1584 to 1584.
-            levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
+            levels[].start   integer, optional. The level's first number, 0 to 2147483647.
+            levels[].restart_after integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
+            levels[].indent_left length, optional. From the left margin, -1584 to 1584.
+            levels[].indent_right length, optional. From the right margin, -1584 to 1584.
+            levels[].first_line_indent length, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
             levels[].marker_bold boolean, optional. The marker is bold.
             levels[].marker_italic boolean, optional. The marker is italic.
             levels[].marker_font string, optional. The marker's font.
-            levels[].marker_color string, optional. RRGGBB, without #.
-          at                 list of address, required. The body paragraphs that become list items, in order.
+            levels[].marker_color string, optional. #RRGGBB, RRGGBB or #RGB.
+          at                 address or list of addresses, required. The body paragraphs that become list items, in order: one address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
           num_id             integer, optional. An existing list to join: the number in read's data-list.
-          format             bullet|decimal|lowerLetter|upperLetter|lowerRoman|upperRoman, optional. A new list: bullets, or numbers of this kind.
+          format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, optional. A new list: bullets, or numbers of this kind.
           level              integer, default 1. The level of the items, 1 to 9.
           start              integer, optional. The number the list starts at.
           remove             boolean, default false. Take the paragraphs out of their list; with at alone.
 
         rules:
-          levels requires a new list with 1..9 definitions covering the selected level
-          each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color
-          list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647
-          list.set remove cannot be combined with list settings
-          unsupported list.set format
-          format cannot restyle an existing list; create a new list
+          levels makes a new list: it has 1 to 9 items, as many as level at least, and stands without num_id, format and remove
+          each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty
+          level is from 1 to 9, start from 0 to 2147483647 and num_id from 1 to 2147483647
+          remove stands with at alone: without num_id, format, levels, start and level
+          format makes a new list and num_id joins an existing one: give one of them
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("list.set", ("levels", levels), ("at", at), ("num_id", num_id),
                         ("format", format), ("level", level), ("start", start), ("remove", remove))
@@ -875,6 +764,7 @@ class Plan(_Plan):
         rules:
           latex is LaTeX the equation converter reads (display math unless display is false)
           equation must be positive (1-based)
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("equation.replace", ("at", at), ("latex", latex), ("display", display))
 
@@ -891,36 +781,45 @@ class Plan(_Plan):
 
         rules:
           equation must be positive (1-based)
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("equation.delete", ("at", at))
 
-    def table_insert(self, *, at: str, position: Literal["before", "after"], rows: int,
-                     columns: int,
+    def table_insert(self, *, at: str, position: Literal["before", "after"],
                      cells: Optional[Sequence[Union[List[str], Tuple[str, ...]]]] = None,
-                     as_: Optional[str] = None) -> "Plan":
+                     rows: Optional[int] = None, columns: Optional[int] = None,
+                     column_widths: Optional[Sequence[Union[float, str]]] = None,
+                     header: Optional[bool] = None, as_: Optional[str] = None) -> "Plan":
         r"""table.insert
 
-        A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, cell row N column M is the paragraph alias `$<as>_rNcM` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
+        Insert a table. `cells` gives its rows, each a list of cells with the inline content `paragraph.insert`'s `html` accepts, and the table has as many rows and columns as they need. For an empty table give `rows` and `columns` instead. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. Without `column_widths` each column is 120 points wide and Word fits it to its content. The table has no borders: table.format `borders` gives it some.
 
         example:
-          plan.table_insert(at="0A1B2C3D", position="after", rows=2, columns=2, cells=[["Item", "Cost"], ["Rent", "1200"]])
+          plan.table_insert(at="0A1B2C3D", position="after", cells=[["Item", "Cost"], ["Rent", "1200"]], header=True)
 
         fields:
-          at                 address, required. The paragraph to insert beside, by the id read shows, or $name.
+          at                 address, required. The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           position           before|after, required. Before or after at.
-          rows               integer, required. 1 to 100.
-          columns            integer, required. 1 to 100.
-          cells              list of list of string, optional. The cells' content, a list for each row: inline HTML. Cells left out are empty.
-          as                 string, optional. A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ...
+          cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
+          rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
+          columns            integer, optional. The number of columns of an empty table, 1 to 100. Leave it out with cells.
+          column_widths      list of length, optional. One width for each column, above 0, at most 1584.
+          header             boolean, optional. Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header).
+          as                 string, optional. A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph.
 
         rules:
-          table.insert dimensions must be 1..100
+          table.insert needs cells, or rows and columns for an empty table: 1 to 100 of each
           as is letters, digits, _ and -
-          cells has at most rows rows
-          each row of cells has at most columns cells
+          rows and columns, when given with cells, are the numbers of rows and columns cells has
+          column_widths has one width, above 0 and at most 1584 points, for each column
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused when change_mode is track: inserting after the last block of a table cell
         """
-        return self._op("table.insert", ("at", at), ("position", position), ("rows", rows),
-                        ("columns", columns), ("cells", cells), ("as", as_))
+        return self._op("table.insert", ("at", at), ("position", position), ("cells", cells),
+                        ("rows", rows), ("columns", columns), ("column_widths", column_widths),
+                        ("header", header), ("as", as_))
 
     def table_delete(self, *, at: str) -> "Plan":
         r"""table.delete
@@ -935,60 +834,71 @@ class Plan(_Plan):
 
         rules:
           at is a table:N address (N from 1), or $name with an alias an earlier as defined
+          operation_failed for a table in a text box
         """
         return self._op("table.delete", ("at", at))
 
-    def table_format(self, *, at: str, format: TableFormatFormat) -> "Plan":
+    def table_format(self, *, at: str, width: Optional[Union[float, str]] = None,
+                     column_widths: Optional[Sequence[Union[float, str]]] = None,
+                     layout: Optional[Literal["autofit", "fixed"]] = None,
+                     alignment: Optional[Literal["left", "center", "right"]] = None,
+                     borders: Optional[TableFormatBorders] = None,
+                     cell_spacing: Optional[Union[float, str]] = None,
+                     padding: Optional[Union[float, str, Padding]] = None,
+                     style: Optional[str] = None,
+                     clear: Optional[Sequence[Literal["width", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]] = None) -> "Plan":
         r"""table.format
 
-        Tracked: w:tblPrChange. Direct: applied, no revision.
+        Change the table's width, columns, borders, padding, alignment and style; what is left out stays. Tracked: a formatting change (w:tblPrChange).
 
         example:
-          plan.table_format(at="table:1", format={"alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}})
+          plan.table_format(at="table:1", alignment="center", borders={"top": {"style": "single", "color": "#1F4E79", "width": 1}})
 
         fields:
           at                 string, required. The table, table:1 as read shows it, or $name.
-          format             object, required. The properties to set; those left out keep their value.
-            format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-              format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
-              format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-            format.column_widths list of points, optional. One width for each column of the grid.
-            format.layout    autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
-            format.alignment left|center|right, optional. Where the table stands between the margins.
-            format.borders   object, optional. The sides given are set, the others stay.
-              format.borders.top object, optional. The top edge.
-                format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.top.color string, optional. #RRGGBB.
-                format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-              format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
-              format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
-              format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
-              format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
-              format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
-            format.cell_spacing points, optional. The space between cells.
-            format.padding   object, optional. The space inside every cell; the sides given are set.
-              format.padding.top points, optional. 0 to 1584.
-              format.padding.right points, optional. 0 to 1584.
-              format.padding.bottom points, optional. 0 to 1584.
-              format.padding.left points, optional. 0 to 1584.
-            format.style     string, optional. The id of a table style of the document.
-            format.clear     list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
+          width              length or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+          column_widths      list of length, optional. One width for each column of the grid, above 0, at most 1584.
+          layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
+          alignment          left|center|right, optional. Where the table stands between the margins.
+          borders            object, optional. The sides given are set, the others stay.
+            borders.top      object, optional. The top edge.
+              borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+              borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
+              borders.top.width length, optional. 0.25 to 12, in steps of 0.25.
+            borders.left     object, optional. The left edge. Its fields are those of borders.top.
+            borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
+            borders.right    object, optional. The right edge. Its fields are those of borders.top.
+            borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
+            borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
+          cell_spacing       length, optional. The space between cells, 0 to 1584.
+          padding            length or object, optional. The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+            padding.left     length, optional. 0 to 1584.
+            padding.top      length, optional. 0 to 1584.
+            padding.right    length, optional. 0 to 1584.
+            padding.bottom   length, optional. 0 to 1584.
+          style              string, optional. The id of a table style of the document.
+          clear              list of width|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's; the column widths cannot be removed.
 
         rules:
           at is a table:N address (N from 1), or $name with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
-          column_widths cannot be cleared: the grid must retain its dimensions
           table percentage width must be > 0 and <= 100
-          unsupported table border style
-          border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
-          format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
+          clear lists only width, layout, alignment, borders, cell_spacing, padding, style
           layout must be autofit or fixed
           table alignment must be left, center or right
           column_widths must contain positive point widths
           table.format requires a property
+          a style the document does not have is not_found
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          a value out of range that the document already has there is kept when it is sent back
+          operation_failed for a table in a text box
         """
-        return self._op("table.format", ("at", at), ("format", format))
+        return self._op("table.format", ("at", at), ("width", width),
+                        ("column_widths", column_widths), ("layout", layout),
+                        ("alignment", alignment), ("borders", borders),
+                        ("cell_spacing", cell_spacing), ("padding", padding), ("style", style),
+                        ("clear", clear))
 
     def row_insert(self, *, at: str, position: Literal["before", "after"],
                    count: Optional[int] = None,
@@ -996,7 +906,7 @@ class Plan(_Plan):
                    as_: Optional[str] = None) -> "Plan":
         r"""row.insert
 
-        Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, the rows are the group `$<as>`, and cell M of new row N is the paragraph alias `$<as>_rNcM`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
+        Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision. A new row takes the row properties of the row `at` (its height, repeating as a header) and its cells' widths, columns spanned, shading, borders and vertical alignment. Refused where cells merged down cross the place, and beside a row that leaves out cells at its start or end.
 
         example:
           plan.row_insert(at="table:1/row:2", position="after", count=1)
@@ -1006,13 +916,16 @@ class Plan(_Plan):
           position           before|after, required. Before or after at.
           count              integer, default 1. 1 to 100.
           cells              list of string, optional. The new row's content, inline HTML for each cell from the left; with count 1.
-          as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs.
+          as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name/row:1/cell:1 for a cell or its paragraph.
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           as is letters, digits, _ and -
           count must be 1..100
           cells needs count 1
+          operation_failed for a table in a text box
+          more cells than the row at has is operation_failed
+          a new <footnote> or <endnote> in it is invalid_operation
         """
         return self._op("row.insert", ("at", at), ("position", position), ("count", count),
                         ("cells", cells), ("as", as_))
@@ -1032,34 +945,41 @@ class Plan(_Plan):
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           count must be 1..100
+          operation_failed for a table in a text box
         """
         return self._op("row.delete", ("at", at), ("count", count))
 
-    def row_format(self, *, at: str, format: RowFormatFormat) -> "Plan":
+    def row_format(self, *, at: str, height: Optional[Union[float, str]] = None,
+                   height_rule: Optional[Literal["auto", "at_least", "exact"]] = None,
+                   repeating_header: Optional[bool] = None, allow_split: Optional[bool] = None,
+                   clear: Optional[Sequence[Literal["height", "height_rule", "repeating_header", "allow_split"]]] = None) -> "Plan":
         r"""row.format
 
-        Tracked: w:trPrChange. Direct: applied, no revision.
+        Change the row's height, repetition as a header and page breaks; what is left out stays. Tracked: a formatting change (w:trPrChange).
 
         example:
-          plan.row_format(at="table:1/row:1", format={"repeating_header": True})
+          plan.row_format(at="table:1/row:1", repeating_header=True)
 
         fields:
           at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
-          format             object, required. The properties to set; those left out keep their value.
-            format.height    points, optional. The height height_rule speaks of.
-            format.height_rule auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
-            format.repeating_header boolean, optional. The row is repeated at the top of each page (with the rows above it).
-            format.allow_split boolean, optional. The row may break across pages.
-            format.clear     list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
+          height             length, optional. The height height_rule speaks of, 0 to 1584.
+          height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
+          repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
+          allow_split        boolean, optional. The row may break across pages.
+          clear              list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
-          format.clear lists only height, height_rule, repeating_header, allow_split
-          height_rule must be auto, at_least or exact
+          clear lists only height, height_rule, repeating_header, allow_split
           row.format requires a property
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          a value out of range that the document already has there is kept when it is sent back
+          operation_failed for a table in a text box
         """
-        return self._op("row.format", ("at", at), ("format", format))
+        return self._op("row.format", ("at", at), ("height", height), ("height_rule", height_rule),
+                        ("repeating_header", repeating_header), ("allow_split", allow_split),
+                        ("clear", clear))
 
     def column_insert(self, *, at: str, position: Literal["before", "after"],
                       count: Optional[int] = None,
@@ -1067,7 +987,7 @@ class Plan(_Plan):
                       as_: Optional[str] = None) -> "Plan":
         r"""column.insert
 
-        Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.
+        Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Each new column is as wide as the column `at`, and the others keep their widths, so the table can become wider than the text: table.format `column_widths` sets them. Direct only.
 
         example:
           plan.column_insert(at="table:1/column:2", position="after", count=1)
@@ -1077,13 +997,17 @@ class Plan(_Plan):
           position           before|after, required. Before or after at.
           count              integer, default 1. 1 to 100.
           cells              list of string, optional. The new column's content, inline HTML for each cell from the top; with count 1.
-          as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs.
+          as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell or that cell's paragraph.
 
         rules:
           at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
           as is letters, digits, _ and -
           count must be 1..100
           cells needs count 1
+          operation_failed for a table in a text box
+          more cells than the column at has is operation_failed
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("column.insert", ("at", at), ("position", position), ("count", count),
                         ("cells", cells), ("as", as_))
@@ -1091,7 +1015,7 @@ class Plan(_Plan):
     def column_delete(self, *, at: str, count: Optional[int] = None) -> "Plan":
         r"""column.delete
 
-        Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.
+        Delete `count` columns from the column `at`. Direct only.
 
         example:
           plan.column_delete(at="table:1/column:2", count=1)
@@ -1103,13 +1027,15 @@ class Plan(_Plan):
         rules:
           at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
           count must be 1..100
+          operation_failed for a table in a text box
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("column.delete", ("at", at), ("count", count))
 
     def cell_merge(self, *, at: str, row_span: int, column_span: int) -> "Plan":
         r"""cell.merge
 
-        Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Refused in track mode: Word does not track it. Direct only.
+        Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). The merged cell holds the paragraphs of all the cells, empty ones too. Direct only.
 
         example:
           plan.cell_merge(at="table:1/row:1/cell:1", row_span=1, column_span=2)
@@ -1122,6 +1048,8 @@ class Plan(_Plan):
         rules:
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
           row_span and column_span must be positive and cover more than one cell
+          operation_failed for a table in a text box
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("cell.merge", ("at", at), ("row_span", row_span),
                         ("column_span", column_span))
@@ -1129,7 +1057,7 @@ class Plan(_Plan):
     def cell_split(self, *, at: str) -> "Plan":
         r"""cell.split
 
-        Split the merged cell `at`. Refused in track mode: Word does not track it. Direct only.
+        Split the merged cell `at`. Direct only.
 
         example:
           plan.cell_split(at="table:1/row:1/cell:1")
@@ -1139,82 +1067,93 @@ class Plan(_Plan):
 
         rules:
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
+          operation_failed for a table in a text box
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("cell.split", ("at", at))
 
-    def cell_format(self, *, at: str, format: CellFormatFormat) -> "Plan":
+    def cell_format(self, *, at: str, width: Optional[Union[float, str]] = None,
+                    borders: Optional[CellFormatBorders] = None, fill: Optional[str] = None,
+                    padding: Optional[Union[float, str, Padding]] = None,
+                    vertical_alignment: Optional[Literal["top", "center", "bottom"]] = None,
+                    clear: Optional[Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]] = None) -> "Plan":
         r"""cell.format
 
-        Tracked: w:tcPrChange. Direct: applied, no revision.
+        Change the cell's width, borders, fill, padding and alignment; what is left out stays. Tracked: a formatting change (w:tcPrChange).
 
         example:
-          plan.cell_format(at="table:1/row:1/cell:1", format={"fill": "#DDEBF7", "vertical_alignment": "center"})
+          plan.cell_format(at="table:1/row:1/cell:1", fill="#DDEBF7", vertical_alignment="center")
 
         fields:
           at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
-          format             object, required. The properties to set; those left out keep their value.
-            format.width     object, optional. {"unit": "points", "value": 200}, {"unit": "percent", "value": 50} or {"unit": "auto"}.
-              format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
-              format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
-            format.borders   object, optional. The sides given are set, the others stay.
-              format.borders.top object, optional. The top edge.
-                format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.top.color string, optional. #RRGGBB.
-                format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
-              format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
-              format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
-              format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
-              format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
-              format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
-            format.fill      string, optional. #RRGGBB.
-            format.padding   object, optional. The space inside the cell; the sides given are set.
-              format.padding.top points, optional. 0 to 1584.
-              format.padding.right points, optional. 0 to 1584.
-              format.padding.bottom points, optional. 0 to 1584.
-              format.padding.left points, optional. 0 to 1584.
-            format.vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
-            format.clear     list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
+          width              length or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+          borders            object, optional. The sides given are set, the others stay.
+            borders.top      object, optional. The top edge.
+              borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
+              borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
+              borders.top.width length, optional. 0.25 to 12, in steps of 0.25.
+            borders.left     object, optional. The left edge. Its fields are those of borders.top.
+            borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
+            borders.right    object, optional. The right edge. Its fields are those of borders.top.
+            borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
+            borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
+          fill               string, optional. #RRGGBB, RRGGBB or #RGB.
+          padding            length or object, optional. The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+            padding.left     length, optional. 0 to 1584.
+            padding.top      length, optional. 0 to 1584.
+            padding.right    length, optional. 0 to 1584.
+            padding.bottom   length, optional. 0 to 1584.
+          vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
+          clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
 
         rules:
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
           table, row and cell lengths must be between 0 and 1584 points
           table percentage width must be > 0 and <= 100
-          unsupported table border style
-          border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
-          format.clear lists only width, borders, fill, padding, vertical_alignment
-          cell fill must be #RRGGBB
+          clear lists only width, borders, fill, padding, vertical_alignment
           vertical_alignment must be top, center or bottom
           cell.format requires a property
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          a value out of range that the document already has there is kept when it is sent back
+          operation_failed for a table in a text box
         """
-        return self._op("cell.format", ("at", at), ("format", format))
+        return self._op("cell.format", ("at", at), ("width", width), ("borders", borders),
+                        ("fill", fill), ("padding", padding),
+                        ("vertical_alignment", vertical_alignment), ("clear", clear))
 
-    def section_set_margins(self, *, at: Optional[str] = None, top: Optional[float] = None,
-                            right: Optional[float] = None, bottom: Optional[float] = None,
-                            left: Optional[float] = None, header: Optional[float] = None,
-                            footer: Optional[float] = None,
-                            gutter: Optional[float] = None) -> "Plan":
+    def section_set_margins(self, *, at: Optional[str] = None,
+                            top: Optional[Union[float, str]] = None,
+                            right: Optional[Union[float, str]] = None,
+                            bottom: Optional[Union[float, str]] = None,
+                            left: Optional[Union[float, str]] = None,
+                            header: Optional[Union[float, str]] = None,
+                            footer: Optional[Union[float, str]] = None,
+                            gutter: Optional[Union[float, str]] = None) -> "Plan":
         r"""section.set_margins
 
-        Tracked: w:sectPrChange. Direct: applied, no revision.
+        Change the section's margins; what is left out stays. Tracked: a formatting change (w:sectPrChange).
 
         example:
           plan.section_set_margins(at="section:1", top=72, bottom=72)
 
         fields:
-          at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
-          top                points, optional. From the page's edge to the text.
-          right              points, optional. From the page's edge to the text.
-          bottom             points, optional. From the page's edge to the text.
-          left               points, optional. From the page's edge to the text.
-          header             points, optional. From the page's top edge to the header.
-          footer             points, optional. From the page's bottom edge to the footer.
-          gutter             points, optional. Extra space for the binding.
+          at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
+          top                length, optional. From the page's edge to the text.
+          right              length, optional. From the page's edge to the text.
+          bottom             length, optional. From the page's edge to the text.
+          left               length, optional. From the page's edge to the text.
+          header             length, optional. From the page's top edge to the header.
+          footer             length, optional. From the page's bottom edge to the footer.
+          gutter             length, optional. Extra space for the binding.
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           page margins must be between 0 and 1584 points
           section.set_margins requires a margin
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          margins that leave no room for text, left and right together or top and bottom, are invalid_operation
+          refused when change_mode is track: a pending section property change by another author
         """
         return self._op("section.set_margins", ("at", at), ("top", top), ("right", right),
                         ("bottom", bottom), ("left", left), ("header", header), ("footer", footer),
@@ -1222,34 +1161,36 @@ class Plan(_Plan):
 
     def section_set_layout(self, *, at: Optional[str] = None,
                            page_size: Optional[Literal["letter", "legal", "a4", "a3", "a5"]] = None,
-                           width: Optional[float] = None, height: Optional[float] = None,
+                           width: Optional[Union[float, str]] = None,
+                           height: Optional[Union[float, str]] = None,
                            orientation: Optional[Literal["portrait", "landscape"]] = None,
-                           columns: Optional[int] = None, column_spacing: Optional[float] = None,
-                           column_widths: Optional[Sequence[float]] = None,
+                           columns: Optional[int] = None,
+                           column_spacing: Optional[Union[float, str]] = None,
+                           column_widths: Optional[Sequence[Union[float, str]]] = None,
                            column_separator: Optional[bool] = None,
-                           break_type: Optional[Literal["nextPage", "continuous", "oddPage", "evenPage", "nextColumn"]] = None,
-                           page_number_format: Optional[Literal["decimal", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter"]] = None,
+                           break_type: Optional[Literal["next_page", "continuous", "odd_page", "even_page", "next_column"]] = None,
+                           page_number_format: Optional[Literal["decimal", "upper_roman", "lower_roman", "upper_letter", "lower_letter"]] = None,
                            page_number_start: Optional[int] = None,
                            page_number_continue: Optional[bool] = None) -> "Plan":
         r"""section.set_layout
 
-        Tracked: w:sectPrChange. Direct: applied, no revision.
+        Change the section's page size, columns, start and page numbers; what is left out stays. Tracked: a formatting change (w:sectPrChange).
 
         example:
           plan.section_set_layout(at="section:1", page_size="a4", orientation="landscape")
 
         fields:
-          at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+          at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
           page_size          letter|legal|a4|a3|a5, optional. In place of width and height.
-          width              points, optional. The page's width; with height.
-          height             points, optional. The page's height; with width.
+          width              length, optional. The page's width; with height.
+          height             length, optional. The page's height; with width.
           orientation        portrait|landscape, optional. landscape is wider than high: the page's sides change places when they must.
           columns            integer, optional. The number of text columns, 1 to 45.
-          column_spacing     points, optional. The space between columns.
-          column_widths      list of points, optional. A width for each column, when they differ.
+          column_spacing     length, optional. The space between columns.
+          column_widths      list of length, optional. A width for each column, when they differ.
           column_separator   boolean, optional. A line between the columns.
-          break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional. Where the section starts.
-          page_number_format decimal|upperRoman|lowerRoman|upperLetter|lowerLetter, optional. How page numbers are written.
+          break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section starts.
+          page_number_format decimal|upper_roman|lower_roman|upper_letter|lower_letter, optional. How page numbers are written.
           page_number_start  integer, optional. The section's first page number.
           page_number_continue boolean, optional. Only true: numbering goes on from the section before.
 
@@ -1264,12 +1205,13 @@ class Plan(_Plan):
           column_spacing must be between 0 and 1584 points
           column_widths requires 1..45 positive widths of at most 1584 points
           columns must match column_widths length
-          unsupported section break_type
-          unsupported page_number_format
           page_number_continue only accepts true; use page_number_start to restart
           page_number_start must be between 1 and 2147483647
           page_number_start conflicts with page_number_continue
           section.set_layout requires a property
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
+          refused when change_mode is track: a pending section property change by another author
+          refused when change_mode is direct: a pending section property change
         """
         return self._op("section.set_layout", ("at", at), ("page_size", page_size),
                         ("width", width), ("height", height), ("orientation", orientation),
@@ -1280,22 +1222,23 @@ class Plan(_Plan):
                         ("page_number_continue", page_number_continue))
 
     def section_set_boundary(self, *, at: str, remove: Optional[bool] = None,
-                             break_type: Optional[Literal["nextPage", "continuous", "oddPage", "evenPage", "nextColumn"]] = None) -> "Plan":
+                             break_type: Optional[Literal["next_page", "continuous", "odd_page", "even_page", "next_column"]] = None) -> "Plan":
         r"""section.set_boundary
 
-        Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.
+        Make a paragraph end a section, or stop it ending one. A new section starts as a copy of the one it was split from, its headers and footers included; a section taken away joins the one after it, which keeps its own properties. Direct only.
 
         example:
-          plan.section_set_boundary(at="0A1B2C3D", break_type="nextPage")
+          plan.section_set_boundary(at="0A1B2C3D", break_type="next_page")
 
         fields:
           at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
           remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
-          break_type         nextPage|continuous|oddPage|evenPage|nextColumn, optional. Where the next page or column of text starts.
+          break_type         next_page|continuous|odd_page|even_page|next_column, optional. How the section after the boundary starts: on a new page, on the same page (continuous), and so on. Left out, as the section it was split from does. The section before the boundary starts as it did.
 
         rules:
           removing a boundary cannot set break_type
-          unsupported section break_type
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("section.set_boundary", ("at", at), ("remove", remove),
                         ("break_type", break_type))
@@ -1303,30 +1246,35 @@ class Plan(_Plan):
     def section_set_first_page(self, *, enabled: bool, at: Optional[str] = None) -> "Plan":
         r"""section.set_first_page
 
-        Tracked: w:sectPrChange. Direct: applied, no revision.
+        Give the section's first page its own header and footer, or not. Tracked: a formatting change (w:sectPrChange).
 
         example:
           plan.section_set_first_page(at="section:1", enabled=True)
 
         fields:
-          at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+          at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
           enabled            boolean, required. Whether the section's first page has its own header and footer (w:titlePg).
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+          refused when change_mode is track: a pending section property change by another author
+          refused when change_mode is direct: a pending section property change
         """
         return self._op("section.set_first_page", ("at", at), ("enabled", enabled))
 
     def document_set_even_odd_headers(self, *, even_and_odd: bool) -> "Plan":
         r"""document.set_even_odd_headers
 
-        Refused in track mode: a document setting (settings.xml) Word records no revision for. Direct only.
+        Give even pages headers and footers of their own, or not, in the whole document. Direct only.
 
         example:
           plan.document_set_even_odd_headers(even_and_odd=True)
 
         fields:
           even_and_odd       boolean, required. Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings).
+
+        rules:
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("document.set_even_odd_headers", ("even_and_odd", even_and_odd))
 
@@ -1352,6 +1300,7 @@ class Plan(_Plan):
 
         rules:
           a property value XML can store; at least one property
+          unreadable_target when the document's properties part, or the property given, cannot be read
         """
         return self._op("document.set_properties", ("title", title), ("subject", subject),
                         ("creator", creator), ("keywords", keywords), ("description", description),
@@ -1360,10 +1309,10 @@ class Plan(_Plan):
     def header_set(self, *, at: str, html: str,
                    kind: Optional[Literal["default", "first", "even"]] = None,
                    delete: Optional[Union[List[str], Tuple[str, ...]]] = None,
-                   redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
+                   redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""header.set
 
-        Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
+        Set the content of a section's header of one kind, making the header if the section has none of its own. Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
 
         example:
           plan.header_set(at="section:1", html="<p>Confidential</p>")
@@ -1373,11 +1322,15 @@ class Plan(_Plan):
           kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
           html               string, required. The whole header, as read shows it: one or more paragraphs.
           delete             list of string, default []. Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.
-          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
+          redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused_in_mode when change_mode is track: kind even while even and odd headers are off
+          refused when change_mode is track: a story holding a table or content control
+          refused when change_mode is track: keeping a placeholder in a story it cannot edit paragraph by paragraph
         """
         return self._op("header.set", ("at", at), ("kind", kind), ("html", html),
                         ("delete", delete), ("redline", redline))
@@ -1386,7 +1339,7 @@ class Plan(_Plan):
                       kind: Optional[Literal["default", "first", "even"]] = None) -> "Plan":
         r"""header.delete
 
-        Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
+        Delete a section's own header of one kind; the section then shows the header of the section before it, if any. Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
 
         example:
           plan.header_delete(at="section:1", kind="first")
@@ -1397,16 +1350,18 @@ class Plan(_Plan):
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+          refused_in_mode when change_mode is track: a section after the first
+          refused when change_mode is track: a story holding a table or content control
         """
         return self._op("header.delete", ("at", at), ("kind", kind))
 
     def footer_set(self, *, at: str, html: str,
                    kind: Optional[Literal["default", "first", "even"]] = None,
                    delete: Optional[Union[List[str], Tuple[str, ...]]] = None,
-                   redline: Optional[Literal["auto", "exact"]] = None) -> "Plan":
+                   redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""footer.set
 
-        Tracked and direct as `header.set`.
+        Set the content of a section's footer of one kind, making the footer if the section has none of its own. Tracked and direct as `header.set`.
 
         example:
           plan.footer_set(at="section:1", html="<p>Page <page-number/> of <page-count/></p>")
@@ -1416,11 +1371,15 @@ class Plan(_Plan):
           kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
           html               string, required. The whole footer, as read shows it: one or more paragraphs.
           delete             list of string, default []. Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.
-          redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
+          redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused_in_mode when change_mode is track: kind even while even and odd headers are off
+          refused when change_mode is track: a story holding a table or content control
+          refused when change_mode is track: keeping a placeholder in a story it cannot edit paragraph by paragraph
         """
         return self._op("footer.set", ("at", at), ("kind", kind), ("html", html),
                         ("delete", delete), ("redline", redline))
@@ -1429,7 +1388,7 @@ class Plan(_Plan):
                       kind: Optional[Literal["default", "first", "even"]] = None) -> "Plan":
         r"""footer.delete
 
-        Tracked and direct as `header.delete`.
+        Delete a section's own footer of one kind. Tracked and direct as `header.delete`.
 
         example:
           plan.footer_delete(at="section:1", kind="first")
@@ -1440,6 +1399,8 @@ class Plan(_Plan):
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+          refused_in_mode when change_mode is track: a section after the first
+          refused when change_mode is track: a story holding a table or content control
         """
         return self._op("footer.delete", ("at", at), ("kind", kind))
 
@@ -1447,13 +1408,13 @@ class Plan(_Plan):
                     occurrence: Optional[int] = None) -> "Plan":
         r"""comment.add
 
-        Applied directly in both change modes: Word does not track comments.
+        Comment on the paragraph or the selected text. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_add(at="0A1B2C3D", select="30 days", text="Check with finance.")
 
         fields:
-          at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           text               string, required. The comment, plain text; \n starts a new paragraph.
@@ -1462,6 +1423,9 @@ class Plan(_Plan):
           comment text must be non-empty
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("comment.add", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("text", text))
@@ -1469,7 +1433,7 @@ class Plan(_Plan):
     def comment_reply(self, *, at: str, text: str) -> "Plan":
         r"""comment.reply
 
-        Applied directly in both change modes: Word does not track comments.
+        Answer a comment, in its thread. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_reply(at="comment:3", text="Done.")
@@ -1487,7 +1451,7 @@ class Plan(_Plan):
     def comment_set_status(self, *, at: str, status: Literal["open", "resolved"]) -> "Plan":
         r"""comment.set_status
 
-        Applied directly in both change modes: Word does not track comments.
+        Mark a comment thread open or resolved. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_set_status(at="comment:3", status="resolved")
@@ -1504,7 +1468,7 @@ class Plan(_Plan):
     def comment_delete(self, *, at: str) -> "Plan":
         r"""comment.delete
 
-        Applied directly in both change modes: Word does not track comments.
+        Delete a comment and its replies. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_delete(at="comment:3")
@@ -1521,13 +1485,13 @@ class Plan(_Plan):
                      occurrence: Optional[int] = None) -> "Plan":
         r"""bookmark.add
 
-        Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). Body paragraphs only.
+        Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). A paragraph of a header, footer or note is taken too.
 
         example:
           plan.bookmark_add(at="0A1B2C3D", name="Payment", select="30 days")
 
         fields:
-          at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           name               string, required. A letter, then letters, digits or _, 40 characters at most; not one the document has.
           select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
@@ -1537,6 +1501,8 @@ class Plan(_Plan):
           select must be non-empty; omit it to bookmark the whole paragraph
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
         """
         return self._op("bookmark.add", ("at", at), ("name", name), ("select", select),
                         ("occurrence", occurrence))
@@ -1544,13 +1510,13 @@ class Plan(_Plan):
     def bookmark_rename(self, *, at: str, name: str) -> "Plan":
         r"""bookmark.rename
 
-        Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).
+        Rename a bookmark. Applied directly in both change modes (Word does not track bookmarks).
 
         example:
           plan.bookmark_rename(at="bookmark:Payment", name="Terms")
 
         fields:
-          at                 address, required. The bookmark, bookmark:Name as `read(kind="bookmarks")` shows it.
+          at                 address, required. The bookmark, bookmark:Name as `read(kind="bookmarks")` shows it; upper and lower case are not told apart, as in Word.
           name               string, required. The new name.
 
         rules:
@@ -1563,13 +1529,13 @@ class Plan(_Plan):
                       occurrence: Optional[int] = None) -> "Plan":
         r"""bookmark.move
 
-        Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).
+        Move a bookmark to other text; its name and links to it stay. Applied directly in both change modes (Word does not track bookmarks).
 
         example:
           plan.bookmark_move(at="bookmark:Payment", to="0A1B2C3E")
 
         fields:
-          at                 address, required. The bookmark, bookmark:Name as `read(kind="bookmarks")` shows it.
+          at                 address, required. The bookmark, bookmark:Name as `read(kind="bookmarks")` shows it; upper and lower case are not told apart, as in Word.
           to                 address, required. The paragraph the bookmark moves to.
           select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
@@ -1579,6 +1545,8 @@ class Plan(_Plan):
           select must be non-empty; omit it to bookmark the whole paragraph
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
         """
         return self._op("bookmark.move", ("at", at), ("to", to), ("select", select),
                         ("occurrence", occurrence))
@@ -1586,13 +1554,13 @@ class Plan(_Plan):
     def bookmark_delete(self, *, at: str) -> "Plan":
         r"""bookmark.delete
 
-        Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).
+        Remove a bookmark; the text stays. Applied directly in both change modes (Word does not track bookmarks).
 
         example:
           plan.bookmark_delete(at="bookmark:Payment")
 
         fields:
-          at                 address, required. The bookmark, bookmark:Name as `read(kind="bookmarks")` shows it.
+          at                 address, required. The bookmark, bookmark:Name as `read(kind="bookmarks")` shows it; upper and lower case are not told apart, as in Word.
 
         rules:
           at must name an existing bookmark as bookmark:Name; `read(kind="bookmarks")` lists them
@@ -1609,8 +1577,8 @@ class Plan(_Plan):
           plan.revision_accept(at="revision:7")
 
         fields:
-          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
-          all                boolean, default false. Every revision of the document.
+          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.
+          all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
         rules:
@@ -1631,8 +1599,8 @@ class Plan(_Plan):
           plan.revision_reject(all=True, author="Ann")
 
         fields:
-          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
-          all                boolean, default false. Every revision of the document.
+          at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.
+          all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
         rules:
@@ -1654,8 +1622,8 @@ class Plan(_Plan):
           plan.revision_convert_to_formatting(at="revision:7")
 
         fields:
-          at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.
-          all                boolean, default false. Every revision of the document.
+          at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraph, or list of them, whose revisions are converted. Not with `all`.
+          all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
         rules:

@@ -399,6 +399,10 @@ fn open_bytes_cannot_save() {
     for err in [p.save(), p.save_as("out.zip"), p.save_and_close()] {
         assert!(err.unwrap_err().is(&err_in_memory()));
     }
+    let sealed = p.seal().unwrap();
+    assert!(!sealed.changed());
+    let err = p.commit_sealed(&sealed, "out.zip").unwrap_err();
+    assert!(err.is(&err_in_memory()));
 }
 
 /// The same edit gives the same bytes, however often it is saved.

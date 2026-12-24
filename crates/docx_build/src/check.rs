@@ -77,11 +77,7 @@ pub(crate) fn inline_atoms_(
             AtomKind::AtomBr | AtomKind::AtomTab | AtomKind::AtomOpaque => link.note(&a.link)?,
             AtomKind::AtomEquation | AtomKind::AtomNote => link.note(&unlinked)?,
             AtomKind::AtomImage => return Err(content_err("images are not inline content")),
-            AtomKind::AtomMilestone => {
-                return Err(content_err(
-                    "comment markers are not content: comments are separate operations",
-                ));
-            }
+            AtomKind::AtomMilestone => return Err(comment_mark_err(a)),
         }
         atoms.push(a.clone());
     }

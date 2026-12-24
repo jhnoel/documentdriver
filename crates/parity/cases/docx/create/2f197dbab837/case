@@ -1,0 +1,12 @@
+arg docx
+arg create
+arg --html
+arg in.html
+arg -o
+arg out.docx
+arg --clock
+arg 2000-01-01T00:00:00Z
+in 34989672f06b3c1cfd57a539588a175f4983b6194cf9fb672a8213babbe6cc49 in.html
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 48af1d2e7aa44e89721320019ed0d7b996aa48534ce29ff325ffa8fb039ab59b
