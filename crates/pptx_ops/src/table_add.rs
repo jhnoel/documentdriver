@@ -48,6 +48,7 @@ pub struct TableAddSpec {
     pub name: Opt<String>,
     #[tag(
         json = "box",
+        type_ = "list of 4 lengths",
         plan = "needed",
         doc = "[x, y, width, height] on the slide, in the plan's units. The rows share the height; PowerPoint draws a row higher when its text needs it."
     )]
@@ -69,6 +70,7 @@ pub struct TableAddSpec {
     pub columns: Opt<i64>,
     #[tag(
         json = "column_widths",
+        type_ = "list of length",
         doc = "The width of each column. Widths that do not add up to the width of box are scaled to it, so they may be plain proportions; changed shows the widths stored. Left out, the columns are equally wide."
     )]
     pub column_widths: Opt<Vec<f64>>,

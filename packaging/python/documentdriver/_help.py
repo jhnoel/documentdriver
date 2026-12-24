@@ -79,7 +79,7 @@ OVERVIEWS: Dict[str, str] = {
         "  pptx.create(plan=None, *, size, accents, fonts, files, engine) - Make a new deck, optionally with a plan applied\n"
         "  pptx.create_dry_run(plan=None, *, size, accents, fonts, files, engine) - Check what create would do, without making a document\n"
         "  doc.xml(address) - Get the source XML of one object\n"
-        "  doc.render(slide, *, overlay, ids, scale) - Rasterise a slide to a PNG, with optional overlays\n"
+        "  doc.render(slide, *, overlay, ids, region, scale) - Rasterise a slide to a PNG, with optional overlays\n"
         "\n"
         "Common operations:\n"
         "  change text: text.replace, text.set (html)\n"
