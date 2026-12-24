@@ -81,7 +81,7 @@ class DocxTest(unittest.TestCase):
         self.assertTrue(res.written)
         self.assertEqual(list(res.aliases), ["note"])
         targets = [op["at"] for op in plan.to_dict()["ops"][:2]]
-        self.assertEqual(res.changed, targets + [res.aliases["note"], "section:final", "comment:0"])
+        self.assertEqual(res.changed, targets + ["comment:0", res.aliases["note"]])
 
         edited = res.document
         self.addCleanup(edited.close)

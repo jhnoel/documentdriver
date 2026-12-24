@@ -1,6 +1,5 @@
 //! text.replace at "document": the text of every paragraph read shows.
 use crate::boxcopies_test::two_copies;
-use crate::damaged_packages_test::{open, with};
 use crate::laws_test::{main_xml, read_file, refusal, run_plan, write_docx};
 use laws::{DIRECT, TRACK};
 
@@ -174,34 +173,3 @@ const BODY_REST: &str = concat!(
     r#"<w:p w14:paraId="0000000B"><w:r><w:t>old b</w:t></w:r></w:p>"#,
     r#"<w:p w14:paraId="0000000C"><w:r><w:t>last</w:t></w:r></w:p>"#,
 );
-
-/// Text in a paragraph stored without an id, which find lists no match in,
-/// refuses the whole replacement and names the part; other text does not.
-#[test]
-fn paragraphs_without_an_id() {
-    let (dir, src) = write_docx(r#"<w:p w14:paraId="0000000A"><w:r><w:t>old a</w:t></w:r></w:p>"#);
-    let out = dir.file("out.docx");
-    let head = r#"[{"op":"header.set","at":"section:1","html":"<p>old head, own</p>"}]"#;
-    run_plan(&src, &src, DIRECT, head).unwrap();
-    let pkg = open(&src);
-    let name = pkg.names().into_iter().find(|n| n.contains("header"));
-    let name = name.unwrap();
-    let xml = String::from_utf8(pkg.part(&name).unwrap().bytes().unwrap()).unwrap();
-    let (before, rest) = xml.split_once(r#" w14:paraId=""#).unwrap();
-    let xml = format!("{before}{}", &rest[9..]);
-    let (_dir, src) = with(&src, &name[1..], xml.as_bytes());
-    let op = |select: &str| {
-        format!(r#"[{{"op":"text.replace","at":"document","select":"{select}","with":"new"}}]"#)
-    };
-    for mode in [DIRECT, TRACK] {
-        for select in ["old", "own"] {
-            let err = run_plan(&src, &out, mode, &op(select)).unwrap_err();
-            let d = refusal(&err).unwrap();
-            assert_eq!((&*d.code, &*d.path), ("operation_failed", "ops[0].at"));
-            assert!(err.to_string().contains(&name), "{err}");
-        }
-    }
-    run_plan(&src, &out, DIRECT, &op("a")).unwrap_err(); // "head" has it
-    run_plan(&src, &out, DIRECT, &op("ld a")).unwrap();
-    assert!(main_xml(&out).contains("new"));
-}

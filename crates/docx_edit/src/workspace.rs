@@ -13,11 +13,14 @@ pub struct Workspace {
     /// main document part name
     pub(crate) doc: String,
     pub(crate) opt: Options,
-    /// ids is the identity of every paragraph of the main document part,
-    /// resolved when the workspace opened and bound to its node; repaired
+    /// ids is the identity of every paragraph of every story, resolved when
+    /// the workspace opened and bound to its node; repaired
     /// marks those whose id is not (yet) in the document.
     pub(crate) ids: RefCell<HashMap<Node, docx_model::ParaID>>,
     pub(crate) repaired: RefCell<HashMap<Node, bool>>,
+    /// stories is the part and the node of each paragraph outside the main
+    /// document part, by its address when the workspace opened.
+    pub(crate) stories: RefCell<HashMap<String, (String, Node)>>,
     pub(crate) alloc: RefCell<AllocState>,
     /// dangling are the ids used without a definition, once read
     /// (danglingIDs).
@@ -72,6 +75,7 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         opt,
         ids: Default::default(),
         repaired: Default::default(),
+        stories: Default::default(),
         alloc: Default::default(),
         dangling: Default::default(),
         comment_para_ids: Default::default(),

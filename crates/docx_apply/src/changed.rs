@@ -122,10 +122,9 @@ fn cut(html: &str, start: i64, end: i64) -> &[u8] {
 /// paragraph outside its own element), then the read of each note it
 /// references outside the note's addressed paragraphs (noteReads): a
 /// change in content with no address of its own is listed under the
-/// nearest address read shows it under (ruling B38), so a note paragraph
-/// with no stored id is judged with the paragraph holding its reference,
-/// and a header or footer paragraph with none with its section; the text
-/// boxes that follow a note, header or footer count as part of it. The
+/// nearest address read shows it under (ruling B38): that of a note with
+/// the paragraph holding its reference, and that of a header or footer with
+/// its section; the text boxes that follow a note, header or footer count as part of it. The
 /// markup is parsed once by the shared HTML front end (htmlx, Aside for
 /// the notes), and each piece is the markup between a node's Start and
 /// its End or Off, so the tree needs no text nodes. A repeated address

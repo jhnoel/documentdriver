@@ -226,9 +226,7 @@ fn copy_content(h: &ooxml_edit::Handle, to: Node, from: Node) -> Result<()> {
 /// host_address is the address of paragraph p of part, or the part's name
 /// when it has none.
 fn host_address(ws: &docx_edit::Workspace, part: &str, p: Node) -> String {
-    if part == ws.document_part()
-        && let Some(id) = ws.para_id(p)
-    {
+    if let Some(id) = ws.para_id(p) {
         return id.id;
     }
     docx_model::attr(p, "paraId")

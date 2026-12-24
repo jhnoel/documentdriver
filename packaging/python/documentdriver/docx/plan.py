@@ -456,7 +456,6 @@ class Plan(_Plan):
           occurrence and all exclude each other
           select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
           operation_failed for text of a ruby, which read shows as one placeholder
-          at "document" is operation_failed when text select matches is in a paragraph stored without an id (find notes it): nothing is replaced
           refused when change_mode is direct: a selection overlapping a tracked change
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
