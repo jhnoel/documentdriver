@@ -38,14 +38,15 @@ still a rule; when you automate one, change its mark.
   dependencies, the generated SDK files, and the tools that are still Go.
 - `make ci` before merging to main **[enforced: `.githooks/pre-push`]**:
   `tools/ci.sh` runs every step of `tools/rust-check.sh` (its header lists
-  them), both SDK suites, `go-tools` and, last and alone, `make scaling`.
+  them), both SDK suites and `go-tools`.
 - A change of behaviour changes the program's recorded cases. Record them
   again with `parity --update`, which shows each difference: read them all.
   A new command, operation or flag gets a case of its own
   (`crates/parity/README.md`) **[review]**.
-- Manual only: `make fuzz` (a longer run of the `fuzz` step), `make corpus`
-  (pptx laws on the corpus; `SHARD=i/n` splits it over machines), `make
-  conformance`, and the Office smoke targets.
+- Manual only: `make scaling` (time; before each release), `make fuzz` (a
+  longer run of the `fuzz` step), `make corpus` (pptx laws on the corpus;
+  `SHARD=i/n` splits it over machines), `make conformance`, and the Office
+  smoke targets.
 - `make conformance` is the OOXML conformance gate (ECMA-376 schemas,
   package integrity, Open XML SDK validator;
   `tools/conformance/README.md`) on the built program. It needs `uv` and
@@ -155,8 +156,8 @@ Measure before and after; do not optimise by intuition.
 
 - Cost is linear in the document. On an input of four times the units, an
   operation may need at most 5.5 times the peak memory (`make test`, on
-  Linux) and 8 times the time (`make scaling`, alone on an idle machine)
-  **[enforced: `laws::scales`, `laws::time_scales`]**. Add a case for a new
+  Linux) **[enforced: `laws::scales`]** and 8 times the time (`make scaling`,
+  by hand, alone on an idle machine) **[review]**. Add a case for a new
   command or operation family. Budgets and numbers are in
   `docs/design.md` (Scaling and memory budget).
 - Never build a list of a node's children, scan every relationship, or
@@ -458,7 +459,7 @@ specific to this repository:
   test fixtures come from the format's test helper module.
 - Scaling cases use `laws::scales` and `laws::time_scales`; never
   hand-write a timing loop. Fly Sprites (dd-ci) are not valid for time
-  verdicts: run `make scaling` and `make ci` on an idle Mac. Sprites are
+  verdicts: run `make scaling` on an idle Mac. Sprites are
   fine for memory on Linux and corpus runs.
 - Corpora are fetched by `eval/corpus/fetch-*.sh` at pinned commits into
   the gitignored `corpus/` (`PPTX_CORPUS`, `DOCX_CORPUS`, `XLSX_CORPUS`,

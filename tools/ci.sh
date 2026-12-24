@@ -5,9 +5,9 @@
 #   tools/ci.sh passed REV  succeeds when REV's tree passed with these tools
 #
 # Steps that share the target directory run one after another, as cargo
-# locks it; recycle and repro have directories of their own. scaling
-# measures time, so it runs last and alone. Every step runs even after a
-# failure. Logs are in target/ci.
+# locks it; recycle and repro have directories of their own. Every step runs
+# even after a failure. Logs are in target/ci. Time is not judged here: make
+# scaling does that, by hand, on an idle machine.
 #
 # A pass on a clean tree that is still the same afterwards is recorded as
 # "<tree> <rustc version> <go version>" in documentdriver-ci-passed in the
@@ -62,7 +62,6 @@ targets() { for t in "$@"; do step "$t" make --no-print-directory "$t"; done; }
 (rust repro) &
 (targets recipes go-tools; rust deps hygiene) &
 wait
-targets scaling
 
 if [ -s "$bad" ]; then echo "make ci FAILED: $(tr '\n' ' ' <"$bad")"; exit 1; fi
 echo "make ci OK ($SECONDS s)"

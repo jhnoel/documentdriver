@@ -177,7 +177,8 @@ HEAD is kept and wheels already on PyPI are skipped. It does not run
 
 The steps one by one:
 
-1. Merge everything for the release to `main` and run `make ci` there. It
+1. Merge everything for the release to `main`. Run `make scaling` there, alone
+   on an idle machine: `make ci` does not judge time. Then run `make ci`. It
    includes `make pysdk`: the SDK's tests under Python 3.8 and the newest
    Python uv has, and `mypy --strict`.
 2. Build and check, from a clean checkout of the commit:
