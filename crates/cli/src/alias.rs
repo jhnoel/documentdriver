@@ -410,10 +410,10 @@ mod tests {
         field_alias("line", "w", "width", "0.4.1"),
         field_alias("plan", "mode", "units", "trials"),
         value_alias("valign", "ctr", "middle", "pptx"),
+        value_alias("size", "med", "medium", "0.4.1"),
         value_alias_in("object.add", "valign", "start", "top", "trials"),
         value_alias_in("object.set", "valign", "end", "top", "trials"),
         value_alias_in("object.add", "dash", "dots", "dot", "trials"),
-        value_alias("size", "med", "medium", "0.4.1"),
     ];
 
     /// The fields of the only operation.

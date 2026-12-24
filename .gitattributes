@@ -1,0 +1,2 @@
+# A blob is named by its hash: git must never merge the contents of two.
+crates/parity/cases/blobs/** -merge

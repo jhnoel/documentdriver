@@ -175,3 +175,25 @@ fn delete_even_header_damaged_settings() {
     assert!(!part(&path, "/word/document.xml").contains("headerReference"));
     assert_eq!(part(&path, "/word/settings.xml"), "<w:settings");
 }
+
+/// An even-page header turns the document's even and odd headers on, in a
+/// settings part it has or gets; a tracked one is refused only while they
+/// are off.
+#[test]
+fn even_page_header() {
+    const EVEN: &str =
+        r#"{"op":"header.set","at":"section:final","kind":"even","html":"<p>Even</p>"}"#;
+    const ON: &str = "w:evenAndOddHeaders";
+    let (_dir, path) = write_docx("<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr/>");
+    let settings = |path: &str| part(path, "/word/settings.xml");
+    assert_ne!(refused(&path, TRACK, EVEN), "", "tracked while off");
+    assert_eq!(refused(&path, DIRECT, EVEN), "");
+    assert!(settings(&path).contains(ON), "{}", settings(&path));
+    assert_eq!(refused(&path, DIRECT, EVEN), "", "with the setting on");
+    assert_eq!(refused(&path, TRACK, EVEN), "", "tracked while on");
+    // Off by the document's own word, and on again.
+    let off = r#"{"op":"document.set_even_odd_headers","even_and_odd":false}"#;
+    assert_eq!(refused(&path, DIRECT, off), "");
+    assert_eq!(refused(&path, DIRECT, EVEN), "", "settings part present");
+    assert!(settings(&path).contains(ON), "{}", settings(&path));
+}
