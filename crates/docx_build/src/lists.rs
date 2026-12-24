@@ -38,8 +38,8 @@ impl ListLevel {
     }
 }
 
-/// TemplateLevels are the nine levels docxdriver's create writes for a list
-/// of format starting at start.
+/// TemplateLevels are the nine levels of a new list of format starting at
+/// start: those of a list in html, and of list.set with format.
 pub fn template_levels(format: &str, start: u32) -> Vec<ListLevel> {
     (0..i64::from(MAX_LEVELS))
         .map(|i| ListLevel {

@@ -298,8 +298,8 @@ impl Env {
 
 impl SetList {
     /// newLevels are the levels of a new definition (lists.rs): levels as
-    /// given, or nine of format (decimal by default) labelled "•" or "%N.",
-    /// the selected level starting at start.
+    /// given, or the template's nine of format (decimal by default), the
+    /// selected level starting at start.
     pub(crate) fn new_levels(&self) -> Vec<docx_build::ListLevel> {
         let selected = |i: usize| self.start.filter(|_| i as i64 + 1 == self.level.int());
         if let Some(levels) = &self.levels {
@@ -328,24 +328,12 @@ impl SetList {
                 .collect();
         }
         let format = self.format.as_ref().map_or("decimal", |f| &f.0);
-        (0..9)
-            .map(|i| {
-                let label = if format == "bullet" {
-                    "•".to_string()
-                } else {
-                    format!("%{}.", i + 1)
-                };
-                let mut b = docx_build::ListLevel {
-                    format: format.to_string(),
-                    label,
-                    restart_after: -1,
-                    ..Default::default()
-                };
-                if let Some(start) = selected(i) {
-                    b.set_start(start.0 as u32);
-                }
-                b
-            })
-            .collect()
+        let mut levels = docx_build::template_levels(format, 1);
+        for (i, level) in levels.iter_mut().enumerate() {
+            if let Some(start) = selected(i) {
+                level.set_start(start.0 as u32);
+            }
+        }
+        levels
     }
 }
