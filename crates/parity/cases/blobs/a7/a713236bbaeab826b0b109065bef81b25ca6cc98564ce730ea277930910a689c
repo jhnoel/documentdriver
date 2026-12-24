@@ -1,0 +1,5 @@
+{"units":"pt","ops":[
+{"op":"object.add","at":"slide1","kind":"shape","geom":"roundRect","box":["2cm","1in",100,"20mm"],"as":"a","alt_text":"x","html":"Hi","line":{"w":"2pt","color":{"rgb":"#112233"},"cap":"round"},"text_block":{"anchor":"ctr","insets":{"l_ins":"1mm","t_ins":3}},"fill":{"rgb":"AABBCC"}},
+{"op":"object.add","at":"slide1","kind":"connector","geom":"line","from":["1cm",20],"to":[100,"2in"],"line":{"begin":{"arrow":"triangle","size":"med"},"end":{"arrow":"oval","size":{"width":"sm","length":"lg"}}}},
+{"op":"object.move","at":"$a","dx":"1.1cm"},
+{"op":"object.set","at":"$a","text_block":{"insets":"5mm"}}]}

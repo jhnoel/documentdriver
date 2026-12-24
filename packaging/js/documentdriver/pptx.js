@@ -317,8 +317,8 @@ output is XML, not JSON.
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
-  { name: "render", command: "render", shape: "file", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
-    help: `doc.render(slide?, { overlay?, ids?, scale? })
+  { name: "render", command: "render", shape: "file", args: [["slide", "place", true]], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["region", "region", "string"], ["scale", "scale", "number"]],
+    help: `doc.render(slide?, { overlay?, ids?, region?, scale? })
 
 Rasterise a slide to a PNG, with optional overlays.
 
@@ -333,7 +333,9 @@ reports.
 
 result:
   px          [width, height] of the picture, in pixels
-  size        [width, height] of what is drawn, in points
+  size        [width, height] of what is drawn, in points: the slide's
+  region      with \`region: "content"\`: [x, y, width, height] of what the picture
+              shows, in points
   scale       pixels for a point
   hidden      true when the slide is hidden
   key         the numbers drawn, each {"n", "id"}
@@ -343,6 +345,9 @@ options:
   overlay: string | readonly string[] - marks to draw
   ids: string | readonly string[] - limit the marks to these objects and
       their descendants
+  region: "content" - content: cut the picture to what is drawn, with a
+      small margin (default: the whole slide); the result's region [x, y,
+      width, height] says which part of the slide it is, in points
   scale: number - pixels per point (default 1.5)
 ` },
 ], `pptx reads, edits and creates PowerPoint decks. What an edit does not target stays as it was.
@@ -371,7 +376,7 @@ Methods, each giving a promise:
   pptx.create(plan?, { size?, accents?, fonts? }) - Make a new deck, optionally with a plan applied
   pptx.createDryRun(plan?, { size?, accents?, fonts? }) - Checks what create would do and makes no document
   doc.xml(address) - Get the source XML of one object
-  doc.render(slide?, { overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
+  doc.render(slide?, { overlay?, ids?, region?, scale? }) - Rasterise a slide to a PNG, with optional overlays
 
 Common operations:
   change text: text.replace, text.set (html)

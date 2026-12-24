@@ -94,6 +94,36 @@ impl Sides {
     }
 }
 
+/// Insets are Sides that are lengths: each may be written with its unit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, godrive::Plan)]
+pub struct Insets {
+    #[tag(json = "-")]
+    pub sides: Sides,
+}
+
+impl Insets {
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        "length or object".into()
+    }
+
+    /// Its fields in help.
+    pub fn help_object(&self) -> ObjectHelp {
+        ObjectHelp {
+            name: "Insets",
+            fields: SIDES
+                .map(|s| field_doc(s, "length", &format!("The {s} side.")))
+                .to_vec(),
+            forms: &[],
+        }
+    }
+
+    /// Decodes either form, as [`Sides`] does.
+    pub fn decode_plan(&mut self, v: &Value, path: &str, d: &mut Decoder) {
+        self.sides.decode_plan(v, path, d);
+    }
+}
+
 /// SidesShown is the form results show: all four sides, each as T writes
 /// itself.
 #[derive(Clone, Debug, Default, PartialEq)]

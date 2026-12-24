@@ -195,7 +195,7 @@ fn check_field(formats: &Formats, f: &Format, a: &Alias, what: &str) {
                 Of::Value
                     if own == a.within
                         && (a.op.is_empty() || a.op == op.name)
-                        && field.enum_.iter().any(|v| v == a.standard) =>
+                        && field.values().any(|v| v == a.standard) =>
                 {
                     let [other, standard] = [a.name, a.standard].map(|v| {
                         let one = FieldDoc {

@@ -26,6 +26,8 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::field_alias("inside_vertical", "size", "width", "trials"),
     cli::value_alias("redline", "auto", "diff", "0.5.2"),
     cli::value_alias("alignment", "both", "justify", "trials"),
+    cli::value_alias_in("text.insert", "position", "end", "after", "trials"),
+    cli::value_alias_in("text.insert", "position", "start", "before", "trials"),
     cli::flag_alias("find", "plain", "format=text", "0.4.1"),
     cli::flag_alias("read", "plain", "format=text", "0.4.1"),
     cli::address_alias(

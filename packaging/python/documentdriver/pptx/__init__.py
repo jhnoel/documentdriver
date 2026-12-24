@@ -432,7 +432,8 @@ class Document(_Document):
         return self._bytes("xml", (), (address,))
 
     def render(self, slide: str, *, overlay: Optional[Union[str, Sequence[str]]] = None,
-               ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None) -> Output:
+               ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Literal["content"]] = None,
+               scale: Optional[float] = None) -> Output:
         r"""Rasterise a slide to a PNG, with optional overlays.
 
         Returns an Output: the result, with the bytes of the file made as content;
@@ -447,7 +448,9 @@ class Document(_Document):
 
         result:
           px          [width, height] of the picture, in pixels
-          size        [width, height] of what is drawn, in points
+          size        [width, height] of what is drawn, in points: the slide's
+          region      with `region="content"`: [x, y, width, height] of what the picture
+                      shows, in points
           scale       pixels for a point
           hidden      true when the slide is hidden
           key         the numbers drawn, each {"n", "id"}
@@ -457,9 +460,13 @@ class Document(_Document):
           overlay: Union[str, Sequence[str]] - marks to draw
           ids: Union[str, Sequence[str]] - limit the marks to these objects and
               their descendants
+          region: "content" - content: cut the picture to what is drawn, with a
+              small margin (default: the whole slide); the result's region [x, y,
+              width, height] says which part of the slide it is, in points
           scale: float - pixels per point (default 1.5)
         """
-        return self._file("render", (("--slide", slide), ("--overlay", overlay), ("--ids", ids), ("--scale", scale)))
+        return self._file("render", (("--slide", slide), ("--overlay", overlay), ("--ids", ids), ("--region", region),
+                          ("--scale", scale)))
 
 
 def open(source: Source, *, engine: Optional[Engine] = None) -> Document:

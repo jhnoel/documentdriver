@@ -995,7 +995,7 @@ export interface LineSpacing {
   /** What value counts. */
   mode: "multiple" | "exact" | "at_least";
   /** Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least. */
-  value: number | number | string;
+  value: number | string;
 }
 
 /**
@@ -1256,7 +1256,7 @@ export interface TableFormat {
   /** The table, table:1 as read shows it, or $name. */
   at: string;
   /** Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose. */
-  width?: number | string | string;
+  width?: number | string;
   /** One width for each column of the grid, above 0, at most 1584. */
   column_widths?: readonly (number | string)[];
   /** fixed keeps the column widths; autofit lets Word fit them to the content. */
@@ -1648,7 +1648,7 @@ export interface CellFormat {
   /** The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1. */
   at: string;
   /** Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose. */
-  width?: number | string | string;
+  width?: number | string;
   /** The sides given are set, the others stay. */
   borders?: CellFormatBorders;
   /** #RRGGBB, RRGGBB or #RGB. */

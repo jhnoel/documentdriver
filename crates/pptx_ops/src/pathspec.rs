@@ -163,25 +163,25 @@ pub struct CustomSpec {
 pub struct RectSpec {
     #[tag(
         json = "left",
-        type_ = "number or string",
+        type_ = "length or string",
         doc = "The left side's place, or a guide's name."
     )]
     pub left: RawMessage,
     #[tag(
         json = "top",
-        type_ = "number or string",
+        type_ = "length or string",
         doc = "The same for the top side."
     )]
     pub top: RawMessage,
     #[tag(
         json = "right",
-        type_ = "number or string",
+        type_ = "length or string",
         doc = "The same for the right side, from the left of box too."
     )]
     pub right: RawMessage,
     #[tag(
         json = "bottom",
-        type_ = "number or string",
+        type_ = "length or string",
         doc = "The same for the bottom side, from the top of box too."
     )]
     pub bottom: RawMessage,

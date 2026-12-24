@@ -3,5 +3,5 @@ arg render
 arg -h
 arg --bogus
 exit 0
-stdout af08c77e6788957e3d3496e9f6d2758b95f55bddae4ed98f9cfbbce87fef3e9c
+stdout 1b6d9becfc1f210fbf44721c94851df42a2d8ff166f90d167f1e1afcdb6b4ed0
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -11,7 +11,14 @@ const RENDER_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
     keys: &[
         cli::key("saved", "the file written"),
         cli::key("px", "[width, height] of the picture, in pixels"),
-        cli::key("size", "[width, height] of what is drawn, in points"),
+        cli::key(
+            "size",
+            "[width, height] of what is drawn, in points: the slide's",
+        ),
+        cli::maybe(
+            "region",
+            "with --region content: [x, y, width, height] of what the picture shows, in points",
+        ),
         cli::key("scale", "pixels for a point"),
         cli::key("hidden", "true when the slide is hidden"),
         cli::key("key", "the numbers drawn, each {\"n\", \"id\"}"),
@@ -39,6 +46,12 @@ pub(crate) fn render_command() -> cli::Command {
                 "ids",
                 &[],
                 "limit the marks to these objects and their descendants",
+            ),
+            flag(
+                "region",
+                render::CONTENT,
+                &[render::CONTENT],
+                &render::REGION_HELP.replace("page", "slide"),
             ),
             flag("scale", "n", &[], "pixels per point (default 1.5)"),
         ],
@@ -104,11 +117,12 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     drop(r.close());
     let (res, key) = done?;
     let mut buf = Vec::new();
-    pptx_render::encode_png(&mut buf, &res.image)?;
+    let (image, region) = render::crop_region(res.image, p.get("region"), scale);
+    pptx_render::encode_png(&mut buf, &image)?;
     opc::write_file(out, &buf, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
-    let b = res.image.bounds();
+    let b = image.bounds();
     let result = render::RenderResult {
-        region: Vec::new(),
+        region,
         saved: out.into(),
         px: [b.dx(), b.dy()],
         size: [

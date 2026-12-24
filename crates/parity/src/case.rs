@@ -194,8 +194,16 @@ impl Store {
 
     /// A blob's bytes.
     pub fn blob(&self, hash: &str) -> io::Result<Vec<u8>> {
-        fs::read(self.blob_path(hash))
-            .map_err(|e| io::Error::new(e.kind(), format!("blob {hash}: {e}")))
+        let data = fs::read(self.blob_path(hash))
+            .map_err(|e| io::Error::new(e.kind(), format!("blob {hash}: {e}")))?;
+        if sha256_hex(&data) != hash {
+            // A merge by git can edit a blob it takes for a renamed file.
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("blob {hash}: its content is not what its name says"),
+            ));
+        }
+        Ok(data)
     }
 
     /// Writes a blob, unless it is there, and returns its hash.
