@@ -2,5 +2,5 @@ arg pptx
 arg create
 arg --help
 exit 0
-stdout 82d4089af4da1dc323d96205a6e834d6a0dd30ac1d762fa70f2f3f43fd1a034e
+stdout 25bdd53a4cc11e97500dad12031ceab54f083e487ba708cd4cd0bafcfc7f0a7a
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

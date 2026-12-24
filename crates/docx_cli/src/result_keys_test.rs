@@ -31,12 +31,15 @@ fn keys(v: &Value, opaque: &[&str], out: &mut BTreeSet<String>) {
     }
 }
 
+/// The keys the commands share.
+const SHARED: [cli::ResultKey; 3] = [cli::BASE, cli::NOTES, cli::TRUNCATED];
+
 /// check fails when result v has a key that rows does not name.
 fn check(command: &str, v: &Value, rows: &[Keys]) {
     let page: String = rows
         .iter()
         .flat_map(|r| r.iter())
-        .map(|(k, text)| format!("{k} {text} "))
+        .map(|k| format!("{} {} ", k.name, k.doc))
         .collect();
     let words: BTreeSet<&str> = page
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
@@ -66,7 +69,7 @@ fn help_names_every_key_read_and_find_print() {
         check(
             &format!("read --kind {kind}"),
             &res.object().into(),
-            &[READ, READ_KINDS],
+            &[&SHARED, READ, READ_KINDS],
         );
     }
     let req = docx_read::FindRequest {
@@ -75,7 +78,7 @@ fn help_names_every_key_read_and_find_print() {
         limit: 1,
     };
     let res = docx_read::find(&input, &req, &opt).expect("finds");
-    check("find", &res.object().into(), &[FIND]);
+    check("find", &res.object().into(), &[&SHARED, FIND]);
 }
 
 /// run is the JSON a command line prints.
@@ -107,11 +110,12 @@ fn help_names_every_key_diff_validate_and_xml_print() {
     let diff = run(&["diff", &a, &b]);
     assert!(count(&diff, "changed") > 3 && count(&diff, "deleted") > 0);
     // A changed unit is as read shows it.
-    check("diff", &diff, &[DIFF, READ, &[("html", "")]]);
+    const HTML_KEY: Keys = &[cli::key("html", "")];
+    check("diff", &diff, &[&SHARED, DIFF, READ, HTML_KEY]);
 
     let xml = run(&["xml", &a]);
     assert!(count(&xml, "parts") > 1);
-    check("xml", &xml, &[XML]);
+    check("xml", &xml, &[&SHARED, XML]);
 
     // A bold that is no boolean, and a file that is no package.
     let mut parts = laws::parts(&a).expect("opens");
@@ -129,6 +133,6 @@ fn help_names_every_key_diff_validate_and_xml_print() {
         run(&["validate", &file("text.docx", b"text")]),
     ] {
         assert!(count(&v, "findings") > 0);
-        check("validate", &v, &[VALIDATE]);
+        check("validate", &v, &[&SHARED, VALIDATE]);
     }
 }

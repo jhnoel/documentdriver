@@ -9,16 +9,16 @@ pub(crate) fn diff_command() -> cli::Command {
         name: "diff".into(),
         args: vec!["file.docx".into(), "other.docx".into()],
         json: true,
+        results: crate::result_keys::DIFF_RESULTS,
         summary: "show what turns one document into the other".into(),
         flags: vec![changed_flag()],
         help: [
             "Compares two documents and prints what turns the first into the second,
-in the edit result's fields. Tables and sections are matched by position,
+as apply prints what it did. Tables and sections are matched by position,
 paragraphs by address: the copy apply writes keeps them, and so does Word,
 so diff of a document and its edited copy lists exactly what changed.
 A paragraph that only gained its address counts as unchanged. diff never
 writes.",
-            &crate::help_rows::result("result:", crate::result_keys::DIFF),
         ]
         .concat(),
         ..Default::default()

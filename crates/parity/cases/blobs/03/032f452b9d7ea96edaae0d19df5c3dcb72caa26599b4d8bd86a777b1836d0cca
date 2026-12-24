@@ -1,0 +1,26 @@
+usage: documentdriver docx diff <file.docx> <other.docx> [--changed ids|full] [--pretty]
+
+Compares two documents and prints what turns the first into the second,
+as apply prints what it did. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word,
+so diff of a document and its edited copy lists exactly what changed.
+A paragraph that only gained its address counts as unchanged. diff never
+writes.
+
+flags:
+  --changed ids|full           show changed units as addresses only, or as read shows them (default)
+  --pretty                     indent the JSON
+
+result:
+  base, other  the two files' hashes
+  changed[]    every thing with an address that is new or not as in the first,
+               once, as read shows it: a paragraph's id and html; tables,
+               sections, comments and bookmarks as in read; a style the first
+               does not define, id style: and its id, with type, name, based_on,
+               next, default and css; id document, with what changed of the
+               properties; was, the old address of a renamed bookmark
+  deleted[]    the addresses only the first has; a row, column or table stands
+               for what it held
+  parts[]      the parts that differ, and those only one file has
+  unchanged    how many paragraphs, tables, sections, comments, bookmarks and
+               parts are the same

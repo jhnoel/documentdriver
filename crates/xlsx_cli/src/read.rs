@@ -4,6 +4,106 @@ use gostd::errors::path_error;
 use std::io::{Read, Write};
 use std::rc::Rc;
 
+/// The keys of what read prints.
+const READ_RESULTS: &[cli::ResultForm] = &[
+    cli::ResultForm {
+        of: "without --sheet or --range",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::key(
+                "hazards",
+                "what is wrong with it, each {\"kind\", \"at\", \"detail\"}",
+            ),
+            cli::key(
+                "sheets",
+                "the sheets in order, each {\"id\", \"name\", \"state\", \"dimension\", \"freeze\", \"tables\"}",
+            ),
+            cli::key(
+                "names",
+                "the defined names, each {\"name\", \"scope\", \"refers_to\"}",
+            ),
+            cli::key(
+                "tables",
+                "the tables, each {\"name\", \"sheet\", \"ref\", \"columns\"}",
+            ),
+            cli::key(
+                "properties",
+                "title, author and the other document properties",
+            ),
+        ],
+    },
+    cli::ResultForm {
+        of: "with --sheet or --range",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::key(
+                "hazards",
+                "what is wrong with it, each {\"kind\", \"at\", \"detail\"}",
+            ),
+            cli::key("sheet", "the sheet"),
+            cli::maybe("range", "the range read"),
+            cli::maybe("used_range", "with --sheet: the range that holds cells"),
+            cli::key("view", "cells, values or formulas"),
+            cli::key("cells", "the cells by address, {\"B2\": 1200}"),
+            cli::maybe(
+                "groups",
+                "with --group: the shared formulas, each {\"at\", \"f\"}",
+            ),
+            cli::key("merges", "the merged ranges"),
+            cli::key("hyperlinks", "the links, as range.set_hyperlink takes them"),
+            cli::key(
+                "validations",
+                "the data validations, as range.set_validation takes them",
+            ),
+            cli::key(
+                "conditional_formats",
+                "the conditional formats, as range.set_conditional_format takes them",
+            ),
+            cli::maybe("auto_filter", "the filter of the sheet, when it has one"),
+            cli::key("comments", "the comments, as with --kind comments"),
+            cli::key("hidden", "the hidden rows and columns"),
+            cli::maybe(
+                "columns",
+                "with --detail styles: the columns whose width is set by hand",
+            ),
+            cli::maybe(
+                "rows",
+                "with --detail styles: the rows whose height is set by hand",
+            ),
+            cli::maybe(
+                "styles",
+                "with --detail styles: the formats, as range.format takes them",
+            ),
+            cli::maybe(
+                "truncated",
+                "when --limit cut the output: {\"next\"}, the range to read next",
+            ),
+        ],
+    },
+    cli::ResultForm {
+        of: "with another --kind, which has its own of these",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::maybe("names", "the defined names, as without --kind"),
+            cli::maybe("tables", "the tables, as without --kind"),
+            cli::maybe("styles", "the formats in use"),
+            cli::maybe(
+                "columns",
+                "with --kind styles: the columns whose width is set by hand",
+            ),
+            cli::maybe(
+                "rows",
+                "with --kind styles: the rows whose height is set by hand",
+            ),
+            cli::maybe(
+                "comments",
+                "the comments, each with its cell, author and text",
+            ),
+            cli::maybe("truncated", "when --limit cut the output"),
+        ],
+    },
+];
+
 /// kinds are the --kind values.
 pub(crate) const KINDS: &[&str] = &["workbook", "names", "tables", "styles", "comments"];
 
@@ -18,6 +118,7 @@ pub(crate) fn read_command() -> cli::Command {
             flag: place_flag,
         }),
         json: true,
+        results: READ_RESULTS,
         summary: "show the workbook, or the cells of a sheet or range".into(),
         flags: vec![
             flag(

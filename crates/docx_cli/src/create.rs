@@ -5,6 +5,24 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::rc::Rc;
 
+/// The keys of what create prints.
+const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::CREATE_KEYS,
+    keys: &[
+        cli::maybe(
+            "author",
+            "the name on tracked changes and comments, when the plan gives one",
+        ),
+        cli::key("change_mode", "track or direct, as the plan says"),
+        cli::maybe("redline", "diff or exact, when the plan sets it"),
+        cli::key(
+            "contents",
+            "how much the body holds: {\"paragraphs\", \"tables\", \"pictures\"}",
+        ),
+    ],
+}];
+
 /// createCommand is the grammar and help of docx create.
 pub(crate) fn create_command() -> cli::Command {
     let flag = |name: &str, value: &str, help: &str| cli::Flag {
@@ -18,6 +36,7 @@ pub(crate) fn create_command() -> cli::Command {
         no_document: true,
         optional: vec!["plan.json|-".into()],
         json: true,
+        results: CREATE_RESULTS,
         summary: "write a new document, optionally with a plan applied".into(),
         flags: vec![
             flag("dry-run", "", "check and write nothing"),
@@ -41,9 +60,6 @@ document has one empty paragraph, {BLANK_PARAGRAPH}, on Letter paper with margin
 of 72 points, or with --html the body the HTML gives. The plan must not have
 base, and may leave change_mode out: it is then direct.
 
-Prints the edit result without base (author, change_mode, redline,
-new_base, dry_run, saved, aliases, changed, deleted, hazards, parts) and contents,
-which counts what the body holds: {{"paragraphs", "tables", "pictures"}}.
 changed is what the plan changed, not what the HTML gave.
 
 A plan for a new document:

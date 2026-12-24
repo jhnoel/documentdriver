@@ -64,6 +64,51 @@ Every result starts with base, the file's hash, and has notes
 ({"at","reason"}, at most 1,000): what could not be read or shown. Read never
 writes.
 
+every result:
+  base        the hash of the file read, for a plan's base
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+
+result without \`sheet\` or \`range\`, also:
+  hazards     what is wrong with it, each {"kind", "at", "detail"}
+  sheets      the sheets in order, each {"id", "name", "state", "dimension",
+              "freeze", "tables"}
+  names       the defined names, each {"name", "scope", "refers_to"}
+  tables      the tables, each {"name", "sheet", "ref", "columns"}
+  properties  title, author and the other document properties
+
+result with \`sheet\` or \`range\`, also:
+  hazards              what is wrong with it, each {"kind", "at", "detail"}
+  sheet                the sheet
+  range                the range read
+  used_range           with \`sheet\`: the range that holds cells
+  view                 cells, values or formulas
+  cells                the cells by address, {"B2": 1200}
+  groups               with \`group\`: the shared formulas, each {"at", "f"}
+  merges               the merged ranges
+  hyperlinks           the links, as range.set_hyperlink takes them
+  validations          the data validations, as range.set_validation takes them
+  conditional_formats  the conditional formats, as range.set_conditional_format
+                       takes them
+  auto_filter          the filter of the sheet, when it has one
+  comments             the comments, as with \`kind: "comments"\`
+  hidden               the hidden rows and columns
+  columns              with \`detail: "styles"\`: the columns whose width is set by
+                       hand
+  rows                 with \`detail: "styles"\`: the rows whose height is set by
+                       hand
+  styles               with \`detail: "styles"\`: the formats, as range.format takes
+                       them
+  truncated            when \`limit\` cut the output: {"next"}, the range to read
+                       next
+
+result with another \`kind\`, which has its own of these, also:
+  names       the defined names, as without \`kind: "tables"\`      the tables, as without \`kind: "styles"\`      the formats in use
+  columns     with \`kind: "styles"\`: the columns whose width is set by hand
+  rows        with \`kind: "styles"\`: the rows whose height is set by hand
+  comments    the comments, each with its cell, author and text
+  truncated   when \`limit\` cut the output
+
 options:
   sheet: string - read a sheet's used range (Budget or sheet:Budget)
   range: string - read a range: Budget!A1:D10, Budget!5:7, Budget!C:E,
@@ -104,6 +149,13 @@ truncated.after, the last cell matched, and a note. Exactly \`limit\` matches
 are not cut. A search also stops at 64 MiB of output. Hidden sheets are
 searched.
 
+result:
+  base        the hash of the file read, for a plan's base
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+  truncated   when \`limit\` cut the output: {"after"}, the last match shown
+  matches     the cells that hold the query, each {"cell", "value"}
+
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
       folding)
@@ -120,10 +172,7 @@ Apply a plan of operations, all or nothing.
 
 The result's document is a new one; this one never changes.
 
-Applies a plan to the workbook and returns the edit result: base and new_base
-(the file's hash before and after), dry_run, aliases, changed, deleted,
-hazards, parts (the parts the plan changed) and unchanged ({"parts": n}, the
-parts that are as they were).
+Applies a plan to the workbook and returns what it did.
 
 plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
 The plan envelope has ops, and optionally base (the hash read shows) and
@@ -188,6 +237,19 @@ the input had it. read lists those marked (read) too, without new.
 \`xlsx.help("ops")\` lists the operations; \`xlsx.help("values")\` lists the cell
 value forms.
 
+result:
+  base        the hash of the file read, for a plan's base
+  new_base    the hash of the new document: the base of the next plan
+  dry_run     true when nothing was to be written
+  aliases     each as name and the address it got
+  changed     everything the plan made or changed, as it is now, in the form
+              read shows it; with \`changed: "ids"\` the addresses alone
+  deleted     the addresses of what the plan removed
+  hazards     what is wrong with the document or may surprise its reader, each
+              {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts       the parts of the file whose bytes differ; [] when nothing changed
+  unchanged   how many parts are as they were
+
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
       read shows them (default)
@@ -209,8 +271,20 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given. Returns the edit result without base: dry_run, new_base,
-aliases, changed, deleted, hazards and parts. The plan must not have base.
+when one is given. Returns the edit result without base: dry_run, saved,
+new_base, aliases, changed, deleted, hazards and parts. The plan must not have
+base.
+
+result:
+  new_base    the hash of the new document: the base of the next plan
+  dry_run     true when nothing was to be written
+  aliases     each as name and the address it got
+  changed     everything the plan made or changed, as it is now, in the form
+              read shows it
+  deleted     the addresses of what the plan removed
+  hazards     what is wrong with the document or may surprise its reader, each
+              {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts       the parts of the file whose bytes differ; [] when nothing changed
 
 options:
   recalc: boolean - compute formula values with LibreOffice, as
@@ -264,7 +338,9 @@ method and its options.
   ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
   ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
   ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["The help of a command lists the keys of its result.", "The documentation of a method lists the keys of its result."],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
+  ["the hash of the file written: the base", "the hash of the new document: the base"],
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
   ["documentdriver xlsx help schema", "`xlsx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],

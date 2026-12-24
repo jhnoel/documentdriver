@@ -3,6 +3,29 @@ use gostd::image::RGBA;
 use gostd::{Error, Result, errorf};
 use std::io::Write;
 
+/// The keys of what render prints.
+const RENDER_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[],
+    keys: &[
+        cli::key("saved", "the file written"),
+        cli::key("px", "[width, height] of the picture, in pixels"),
+        cli::key("size", "[width, height] in points: the page's"),
+        cli::maybe(
+            "region",
+            "with --region content: [x, y, width, height] of what the picture shows, in points",
+        ),
+        cli::key("scale", "pixels for a point"),
+        cli::key("hidden", "true when the page is hidden"),
+        cli::key("key", "the numbers drawn, each {\"n\", \"id\"}"),
+        cli::key("renderer", "libreoffice or svg: what drew it"),
+        cli::key(
+            "notes",
+            "what the picture leaves out or approximates, each {\"at\", \"reason\"}",
+        ),
+    ],
+}];
+
 /// renderCommand is the grammar and help of vsdx render.
 pub(crate) fn render_command() -> cli::Command {
     let help = [
@@ -62,6 +85,7 @@ empty for libreoffice).",
             cli::Flag { name: "renderer".into(), value: "auto|libreoffice|svg".into(), enum_: vec!["auto".into(), "libreoffice".into(), "svg".into()], help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)".into(), ..Default::default() },
         ],
         json: true,
+        results: RENDER_RESULTS,
         summary: "rasterise a page to a PNG, with optional overlays".into(),
         help,
         ..Default::default()

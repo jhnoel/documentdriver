@@ -5,6 +5,52 @@ use pptx_model::{Deck, Slide};
 use std::io::{Read, Write};
 use std::rc::Rc;
 
+/// The keys of what read prints.
+const READ_RESULTS: &[cli::ResultForm] = &[
+    cli::ResultForm {
+        of: "without --slide",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::key("units", "the unit of lengths"),
+            cli::key(
+                "hazards",
+                "what is wrong with it, each {\"kind\", \"at\", \"detail\"}",
+            ),
+            cli::key(
+                "slides",
+                "the slides in order, each {\"index\", \"slide\", \"part\", \"title\", \"objects\"}, with its speaker_notes",
+            ),
+            cli::key(
+                "layouts",
+                "the layouts slide.add takes, each with its placeholders",
+            ),
+            cli::key(
+                "properties",
+                "title, author and the other document properties",
+            ),
+        ],
+    },
+    cli::ResultForm {
+        of: "with --slide",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::key("slide", "the slide"),
+            cli::key("units", "the unit of lengths"),
+            cli::maybe("size", "[width, height] of the slide"),
+            cli::key("colors", "the colours of the theme, by name"),
+            cli::maybe("fonts", "the fonts of the theme, by name"),
+            cli::key(
+                "objects",
+                "the objects, first at the bottom, in the form object.add and object.set take",
+            ),
+            cli::key(
+                "hazards",
+                "what may surprise its reader, each {\"kind\", \"at\", \"detail\"}",
+            ),
+        ],
+    },
+];
+
 /// The argument that is short for --slide.
 pub(crate) const SLIDE_PLACE: cli::Place = cli::Place {
     name: "slideN",
@@ -19,6 +65,7 @@ pub(crate) fn read_command() -> cli::Command {
         args: vec!["deck.pptx".into()],
         place: Some(SLIDE_PLACE),
         json: true,
+        results: READ_RESULTS,
         summary: "list the slides, or show one slide's objects".into(),
         flags: vec![
             flag(

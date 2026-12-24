@@ -2,6 +2,16 @@ use crate::*;
 use pptx_apply::Opened;
 use std::io::Write;
 
+/// The keys of what find prints.
+const FIND_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::BASE, cli::NOTES, cli::TRUNCATED],
+    keys: &[cli::key(
+        "matches",
+        "the texts that hold the query, each {\"at\", \"text\"}, with not_replaceable when text.replace refuses it",
+    )],
+}];
+
 /// findCommand is the grammar and help of pptx find.
 pub(crate) fn find_command() -> cli::Command {
     cli::Command {
@@ -12,6 +22,7 @@ pub(crate) fn find_command() -> cli::Command {
             cli::spell("pptx", "find <file> <text>")
         ),
         json: true,
+        results: FIND_RESULTS,
         summary: "list the shapes, table cells and speaker notes whose text contains the query"
             .into(),
         flags: vec![

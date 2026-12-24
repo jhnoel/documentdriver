@@ -9,6 +9,7 @@ pub(crate) fn validate_command() -> cli::Command {
         name: "validate".into(),
         args: vec!["file.docx".into()],
         json: true,
+        results: crate::result_keys::VALIDATE_RESULTS,
         summary: "list every fault in the document".into(),
         flags: vec![cli::Flag {
             name: "against".into(),
@@ -33,7 +34,6 @@ other means, such as its XML by hand, can be repaired there.
 
 validate never writes and exits 0 whether or not the file is valid.
 A file that is not a package at all is a finding too.",
-            &crate::help_rows::result("result:", crate::result_keys::VALIDATE),
         ]
         .concat(),
         ..Default::default()

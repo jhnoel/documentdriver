@@ -22,7 +22,7 @@ pub fn shared(app: &App, topic: &str) -> Option<String> {
         "aliases" => aliases_help(&app.tool, app.aliases),
         "errors" => errors(app),
         "plans" => plans(app),
-        "results" => results(app),
+        "results" => results(),
         "schema" => plan_schema(app),
         "values" => values(app),
         _ => return None,
@@ -150,35 +150,32 @@ fn has_length(fields: &[FieldDoc]) -> bool {
 }
 
 /// `help results`: what every result holds.
-fn results(app: &App) -> String {
+fn results() -> String {
     format!(
         "A command prints one JSON object on one line; --pretty indents it. Ignore
-keys you do not know.
+keys you do not know. The help of a command lists the keys of its result.
 
 every result:
-  format      {tool}
-  base        the hash of the file read
-  notes       read and find: what was left out or could not be read, each
-              {{\"at\", \"reason\"}}; [] means the output is complete
-  truncated   the output was cut: where to go on reading
-  id, at      id is an entry's own address, at the address of what it is about
-
+{every}
 apply prints:
-  saved       the file written; absent on a dry run or when nothing changed
-  dry_run     true when nothing was to be written
-  new_base    the hash of the file written: the base of the next plan
-  aliases     each as name and the address it got
-  changed     everything the plan made or changed, as it is now, in the form
-              read shows it. --changed ids gives the addresses alone
-  deleted     the addresses of what the plan removed
-  hazards     what is wrong with the document or may surprise its reader, each
-              {{\"kind\", \"at\", \"detail\"}}; \"new\": true when the plan brought it
-  parts       the parts of the file whose bytes differ; [] when nothing changed
-
+{apply}
 changed is read back from the document: compare it with what was asked. A field
 that cannot be told is left out, not guessed.
 ",
-        tool = app.tool,
+        every = keys_help(&[
+            key("format", "the format of the file"),
+            BASE,
+            key(
+                "notes",
+                "read and find: what was left out or could not be read, each {\"at\", \"reason\"}; [] means the output is complete",
+            ),
+            maybe("truncated", "the output was cut: where to go on reading"),
+            key(
+                "id, at",
+                "id is an entry's own address, at the address of what it is about",
+            ),
+        ]),
+        apply = keys_help(&APPLY_KEYS),
     )
 }
 

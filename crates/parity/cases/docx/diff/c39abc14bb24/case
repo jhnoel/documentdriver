@@ -3,5 +3,5 @@ arg diff
 arg -h
 arg --bogus
 exit 0
-stdout 349765eeb294d3b821fe806ae5edb56b9be1dea7680d17cc80896d858bbcada7
+stdout 032f452b9d7ea96edaae0d19df5c3dcb72caa26599b4d8bd86a777b1836d0cca
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

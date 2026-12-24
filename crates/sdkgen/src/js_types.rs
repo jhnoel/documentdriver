@@ -39,7 +39,11 @@ pub fn method_doc(m: &Method, link: bool) -> String {
             format!("{summary} See help({:?}).", m.see)
         };
     }
-    [&summary, shape_doc(m.shape), &m.help]
+    let help = match m.shape {
+        "text" | "bytes" => speech::without_keys(&m.help),
+        _ => &m.help,
+    };
+    [&summary, shape_doc(m.shape), help]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()

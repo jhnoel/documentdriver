@@ -34,6 +34,7 @@ pub fn inside_p_pr(n: Node, p: Node) -> bool {
 /// effective branch), but never into paragraphs, tables or properties. It
 /// recurses only over a tree the tokenizer built.
 pub fn effective_story_children(container: Node, names: &[&str]) -> Vec<Node> {
+    /// collect adds the ones under n to out.
     fn collect(n: Node, names: &[&str], out: &mut Vec<Node>) {
         for c in n.children_seq() {
             if is_any_w(c, names) {

@@ -2,6 +2,54 @@ use gostd::fmt::q;
 use gostd::{Error, Result};
 use std::io::{BufWriter, Write};
 
+/// The keys of what read prints.
+const READ_RESULTS: &[cli::ResultForm] = &[
+    cli::ResultForm {
+        of: "without --page or --master",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::key("units", "the unit of lengths"),
+            cli::key(
+                "hazards",
+                "what is wrong with it, each {\"kind\", \"at\", \"detail\"}",
+            ),
+            cli::key(
+                "pages",
+                "the pages in stored order, each {\"id\", \"name\", \"size\", \"orientation\", \"objects\"}",
+            ),
+            cli::key("masters", "the masters, as object.add takes them"),
+            cli::key(
+                "properties",
+                "title, author and the other document properties",
+            ),
+        ],
+    },
+    cli::ResultForm {
+        of: "with --page or --master",
+        shared: &[cli::BASE, cli::NOTES],
+        keys: &[
+            cli::key("page", "the page or master"),
+            cli::key("name", "its name"),
+            cli::key("units", "the unit of lengths"),
+            cli::maybe("size", "[width, height]"),
+            cli::maybe("orientation", "portrait or landscape, by its size"),
+            cli::maybe("print_orientation", "portrait or landscape, as it prints"),
+            cli::maybe("background", "true for a background page"),
+            cli::maybe("background_page", "the page shown behind it"),
+            cli::key("layers", "the layers, as page.set takes them"),
+            cli::key(
+                "objects",
+                "the objects, first at the bottom, in the form object.add and object.set take",
+            ),
+            cli::key("connections", "what the connectors are glued to"),
+            cli::key(
+                "hazards",
+                "what may surprise its reader, each {\"kind\", \"at\", \"detail\"}",
+            ),
+        ],
+    },
+];
+
 /// readCommand is the grammar and help of vsdx read.
 pub(crate) fn read_command() -> cli::Command {
     let help = [
@@ -126,6 +174,7 @@ The drawing's limits:
             },
         ],
         json: true,
+        results: READ_RESULTS,
         summary: "list the pages and masters, or show one page's objects".into(),
         help,
         ..Default::default()

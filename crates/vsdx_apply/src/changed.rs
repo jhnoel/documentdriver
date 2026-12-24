@@ -24,6 +24,7 @@ pub(crate) struct PageChanges<'a> {
 }
 
 impl<'a> PageChanges<'a> {
+    /// of compares the pages of the document before and after the plan.
     pub(crate) fn of(before: &'a [PageEntry], after: &'a [PageEntry]) -> PageChanges<'a> {
         let by_id = |pages: &'a [PageEntry]| -> HashMap<&'a str, &'a PageEntry> {
             pages.iter().map(|e| (e.id.as_str(), e)).collect()

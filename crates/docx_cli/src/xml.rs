@@ -7,6 +7,7 @@ pub(crate) fn xml_command() -> cli::Command {
     cli::Command {
         name: "xml".into(),
         xml: true,
+        results: crate::result_keys::XML_RESULTS,
         args: vec!["file.docx".into()],
         optional: vec!["part|address".into()],
         summary: "list the parts, or print the XML of a part, a paragraph or a table".into(),
@@ -30,7 +31,6 @@ table:1/row:2/cell:3) prints its <w:tbl>, <w:tr> or <w:tc>.
 paragraph here, so a fact read leaves out can be looked up in the XML
 without unzipping the file. The output is the XML itself, not JSON;
 --pretty sets each element that holds no text on a line of its own.",
-            &crate::help_rows::result("result with the file alone:", crate::result_keys::XML),
         ]
         .concat(),
         ..Default::default()

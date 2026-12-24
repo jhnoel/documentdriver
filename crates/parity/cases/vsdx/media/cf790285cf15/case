@@ -1,0 +1,11 @@
+arg vsdx
+arg media
+arg in.vsdx
+arg page1/s1
+arg -o
+arg out.png
+in 5265d7719aaa048f9eac15b0ab23be2e7270372c7ea4933fe127eef063ab3fa4 in.vsdx
+exit 0
+stdout 2d2f965896fbf1bc5afcef706dce6bb03ba7dfb3d1a5a8e034c98ec6f9d8cada
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0 out.png

@@ -1,0 +1,12 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --sheet
+arg Sheet1
+arg --view
+arg formulas
+arg --group
+in c592e8d5abb31cee9f76a872548602e946b6eefed723a90296717333aeb9360c in.xlsx
+exit 0
+stdout b1b6c9bbd2b10b9a8ed086c0d85857d1d62db9e8362a9e47d218d6d5cbe5ce2a
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

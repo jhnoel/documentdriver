@@ -3,10 +3,23 @@ use gostd::Result;
 use gostd::errors::io_text;
 use std::io::Write;
 
+/// The keys of what media prints.
+const MEDIA_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &[cli::BASE],
+    keys: &[
+        cli::key("saved", "the file written"),
+        cli::key("image", "the part that holds the image"),
+        cli::key("type", "its content type"),
+        cli::key("bytes", "its size"),
+        cli::key("sha256", "its hash"),
+        cli::maybe("px", "[width, height] in pixels, when they can be told"),
+    ],
+}];
+
 /// mediaCommand is the grammar and help of vsdx media.
 pub(crate) fn media_command() -> cli::Command {
-    let help = r#"Writes the bytes of one image to the file named by -o (required) and
-prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
+    let help = r#"Writes the bytes of one image to the file named by -o (required).
 address is a picture (page0/s5) or a media part as read shows it in
 image (/visio/media/image1.png); anything else is not_found, and a
 picture whose image is missing or cannot be read unreadable_target. It is the
@@ -22,6 +35,7 @@ writes only -o."#
         ),
         flags: vec![cli::required_out_flag()],
         json: true,
+        results: MEDIA_RESULTS,
         summary: "write the bytes of one image to a file".into(),
         help,
         ..Default::default()

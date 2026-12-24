@@ -2,6 +2,13 @@ use crate::*;
 use pptx_create::{LAYOUTS, Look, Size};
 use std::io::Write;
 
+/// The keys of what create prints.
+const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::CREATE_KEYS,
+    keys: &[cli::maybe("units", "the unit of lengths, with a plan")],
+}];
+
 /// create_command is the grammar and help of pptx create.
 pub(crate) fn create_command() -> cli::Command {
     let hidden = |name, value| cli::Flag {
@@ -36,6 +43,7 @@ pub(crate) fn create_command() -> cli::Command {
             hidden("clock", "rfc3339"),
         ],
         json: true,
+        results: CREATE_RESULTS,
         no_document: true,
         summary: "write a new deck, optionally with a plan applied".into(),
         help: create_help(),

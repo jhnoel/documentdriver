@@ -2,6 +2,16 @@ use crate::*;
 use gostd::Result;
 use std::io::Write;
 
+/// The keys of what create prints.
+const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
+    of: "",
+    shared: &cli::CREATE_KEYS,
+    keys: &[cli::maybe(
+        "units",
+        "the unit of lengths, when the plan sets it",
+    )],
+}];
+
 /// createCommand is the grammar and help of vsdx create.
 pub(crate) fn create_command() -> cli::Command {
     let help = "Writes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt),
@@ -36,6 +46,7 @@ corner, y down, unless the plan sets units."
             },
         ],
         json: true,
+        results: CREATE_RESULTS,
         no_document: true,
         summary: "write a new drawing, optionally with a plan applied".into(),
         help,

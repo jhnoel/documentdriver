@@ -1,0 +1,28 @@
+usage: documentdriver pptx render <deck.pptx> (<slideN> | --slide <slideN>) -o <file> [--overlay <ids,sites,glue>] [--ids <ids>] [--region content] [--scale <n>] [--pretty]
+
+Rasterises one slide through headless LibreOffice to the PNG named by -o
+(required). Overlays are drawn in slide coordinates: ids tags each object
+(dense slides get numbers, listed in the result's key), sites dots each
+connection site with its index, glue rings each glued connector end. Marks
+come from the read model, so site labels equal the indices documentdriver pptx read
+--detail sites reports.
+
+flags:
+  <slideN>                     after the file: short for --slide
+  --slide <slideN>             the slide (required)
+  -o <file>                    write to this file
+  --overlay <ids,sites,glue>   marks to draw
+  --ids <ids>                  limit the marks to these objects and their descendants
+  --region content             content: cut the picture to what is drawn, with a small margin (default: the whole slide); the result's region [x, y, width, height] says which part of the slide it is, in points
+  --scale <n>                  pixels per point (default 1.5)
+  --pretty                     indent the JSON
+
+result:
+  saved       the file written
+  px          [width, height] of the picture, in pixels
+  size        [width, height] of what is drawn, in points: the slide's
+  region      with --region content: [x, y, width, height] of what the picture
+              shows, in points
+  scale       pixels for a point
+  hidden      true when the slide is hidden
+  key         the numbers drawn, each {"n", "id"}

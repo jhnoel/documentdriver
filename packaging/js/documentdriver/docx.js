@@ -31,21 +31,24 @@ read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
 lists the parts.
 
-result (a key with nothing to say is left out):
-  base                      the file's hash, for a plan's base
+every result:
+  base        the hash of the file read, for a plan's base
+  notes       what was left out or could not be read, each {"at", "reason"}; []
+              means the output is complete
+
+result of the document, also:
   kind, view                document, and the \`view\` shown
   markup                    the document as HTML
   properties                the document's properties the file stores (title,
-                            creator, ...), as document.set_properties takes
-                            them
-  even_and_odd              whether even pages have headers and footers of
-                            their own, as document.set_even_odd_headers takes
-                            it; missing when the file does not say
+                            creator, ...), as document.set_properties takes them
+  even_and_odd              whether even pages have headers and footers of their
+                            own, as document.set_even_odd_headers takes it;
+                            missing when the file does not say
   tables[]                  id; grid_twips, the column widths in twips;
                             properties; rows[]
   tables[].rows[]           properties, cells[]; or same_as_row alone, the
-                            number of an earlier row of this table with the
-                            same layout
+                            number of an earlier row of this table with the same
+                            layout
   tables[].rows[].cells[]   grid_column, its first grid column from 1;
                             grid_span, when over 1; vertical_merge, restart or
                             continue; logical, false for a cell merged into the
@@ -53,20 +56,20 @@ result (a key with nothing to say is left out):
   properties (of a table, row or cell)
                             the stored properties by their OOXML names in
                             snake_case, with their attributes as stored (sz in
-                            eighths of a point), enumerated values in
-                            snake_case and colours as #RRGGBB:
+                            eighths of a point), enumerated values in snake_case
+                            and colours as #RRGGBB:
                             {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
-  shared_cell_properties[]  properties several cells have, once; such a cell
-                            has shared_properties, the index here from 0, in
-                            place of properties
+  shared_cell_properties[]  properties several cells have, once; such a cell has
+                            shared_properties, the index here from 0, in place
+                            of properties
   sections[]                id; index, from 1; final; implicit, when the file
                             stores no properties for it; boundary_after, the
                             paragraph that ends it; paragraph_start,
                             paragraph_end, its body paragraphs, from 0, the end
                             not in it
   sections[].page_size      w and h in points; orient
-  sections[].margins        top, right, bottom, left, header, footer, gutter,
-                            in points
+  sections[].margins        top, right, bottom, left, header, footer, gutter, in
+                            points
   sections[].columns        num; space, in points; sep; equal_width;
                             definitions[]: width and spacing of each column, in
                             points
@@ -76,8 +79,9 @@ result (a key with nothing to say is left out):
   sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
                             (default, first, even), part, and explicit, false
                             for one inherited
-  styles, default_style     the styles the markup names and the default, by id,
+  styles                    the styles the markup names and the default, by id,
                             each its resolved CSS
+  default_style             the default style's id
   other_styles[]            the ids of the others; \`kind: "styles"\` describes them
   equations[]               id; at, its paragraph; display, true for a block;
                             editable, whether equation.replace takes it
@@ -92,12 +96,14 @@ result (a key with nothing to say is left out):
                             unicode_scalar
   id_repairs_needed         how many paragraphs have an id the file does not
                             store yet; the first apply stores them
-  truncated.after           the last paragraph with an address, or the last
-                            entry of another \`kind\`, when \`limit\` cut the
-                            result
-  notes[]                   at, reason: each thing left out or not read
+  truncated.after           the last paragraph with an address, when \`limit\` cut
+                            the result
 
-result with another \`kind\` (and base, kind, notes):
+result with another \`kind\`, which has its own of these, also:
+  kind                      the kind
+  id_repairs_needed         as above
+  selection_space           as above
+  truncated.after           the last entry, when \`limit\` cut the result
   sections[]                as above
   tables[], shared_cell_properties[]
                             as above; \`limit\` counts tables
@@ -105,32 +111,31 @@ result with another \`kind\` (and base, kind, notes):
                             each author, date, text and the stored para_id and
                             durable_id, a reply also id
   comments[].anchor.ranges[]
-                            the text the thread is on: at, select and
-                            occurrence as a plan takes them; start and end, for
-                            reading only; marked_text, when the marked text
-                            holds deleted text
-  revisions[]               in document order (a change of a paragraph's mark
-                            or format before those of its text), the body's
-                            first, then headers and footers, then notes: id;
-                            kind, the element's name (ins, del, move_from,
-                            move_to, r_pr_change, p_pr_change, sect_pr_change,
-                            tbl_pr_change, tr_pr_change, tc_pr_change,
-                            cell_ins, cell_del, cell_merge, ...); author; date
-  revisions[].at            the address of what it changes: a paragraph's id,
-                            or a table, row, cell or section; missing for what
-                            has no address
-  revisions[].target        what of it changed: text, paragraph_mark (its end:
-                            a paragraph split or joined), paragraph (its
-                            format), numbering, row, cell, table or section
+                            the text the thread is on: at, select and occurrence
+                            as a plan takes them; start and end, for reading
+                            only; marked_text, when the marked text holds
+                            deleted text
+  revisions[]               in document order (a change of a paragraph's mark or
+                            format before those of its text), the body's first,
+                            then headers and footers, then notes: id; kind, the
+                            element's name (ins, del, move_from, move_to,
+                            r_pr_change, p_pr_change, sect_pr_change,
+                            tbl_pr_change, tr_pr_change, tc_pr_change, cell_ins,
+                            cell_del, cell_merge, ...); author; date
+  revisions[].at            the address of what it changes: a paragraph's id, or
+                            a table, row, cell or section; missing for what has
+                            no address
+  revisions[].target        what of it changed: text, paragraph_mark (its end: a
+                            paragraph split or joined), paragraph (its format),
+                            numbering, row, cell, table or section
   revisions[].text          the text inserted, deleted, moved or reformatted;
                             empty for another target
   revisions[].part          the part, when not the main one
   bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
                             start and end, paragraph ids; text, at most 200
                             characters; part
-  styles[]                  id; type; name; based_on; next; default, when it
-                            is; css, resolved, of a paragraph or character
-                            style
+  styles[]                  id; type; name; based_on; next; default, when it is;
+                            css, resolved, of a paragraph or character style
   assets[]                  url; mime; size; parts; data_url, the image's bytes
 
 options:
@@ -174,7 +179,11 @@ content is not searched; a text.replace across one keeps that character in
 with. The empty query matches every paragraph with text.
 
 result:
-  base                      the file's hash
+  base                      the hash of the file read, for a plan's base
+  notes                     what was left out or could not be read, each {"at",
+                            "reason"}; [] means the output is complete
+  truncated                 when \`limit\` cut the output: {"after"}, the last
+                            match shown
   matches[].at              the paragraph's address
   matches[].text            its whole text
   matches[].index           a body paragraph's place, from 1
@@ -182,8 +191,6 @@ result:
                             footnote or endnote
   matches[].not_replaceable
                             why text.replace would refuse the match
-  truncated.after           the last at, when \`limit\` cut the search
-  notes[]                   at, reason: each thing not searched
 
 options:
   ignoreCase: boolean - match letters of either case (simple Unicode case
@@ -197,15 +204,11 @@ Apply a plan of operations, all or nothing.
 
 The result's document is a new one; this one never changes.
 
-Applies a plan to the document and returns the edit result: base and new_base
-(the file's hash before and after), the addresses given to aliases, every
-thing that is new or changed, once, as \`read()\` shows it (a paragraph as its
-id and html, a table, section, comment or bookmark, a new style as style: and
-its id, and id document with the properties that changed; was is the old
-address of a renamed bookmark), the addresses that are gone (a row, column or
-table stands for what it held), hazards, the parts changed and unchanged (how
-many paragraphs, tables, sections, comments, bookmarks and parts are as they
-were). \`applyDryRun()\` checks a plan and makes no document. A plan that fails
+Applies a plan to the document and returns what it did, each thing that is new
+or changed once: a paragraph as its id and html, a new style as style: and its
+id, and id document with the properties that changed. A renamed bookmark has
+was, its old address. A row, column or table that is gone stands for what it
+held. \`applyDryRun()\` checks a plan and makes no document. A plan that fails
 changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
@@ -248,6 +251,23 @@ Formatting on the text itself wins over its style.
 \`docx.help("ops")\` lists the operations; \`docx.help(op)\` gives one;
 \`docx.help("schema")\` returns the plan's JSON Schema.
 
+result:
+  base         the hash of the file read, for a plan's base
+  new_base     the hash of the new document: the base of the next plan
+  dry_run      true when nothing was to be written
+  aliases      each as name and the address it got
+  changed      everything the plan made or changed, as it is now, in the form
+               read shows it; with \`changed: "ids"\` the addresses alone
+  deleted      the addresses of what the plan removed
+  hazards      what is wrong with the document or may surprise its reader, each
+               {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts        the parts of the file whose bytes differ; [] when nothing changed
+  unchanged    how many paragraphs, tables, sections, comments, bookmarks and
+               parts are as they were
+  author       the name on tracked changes and comments, when the plan gives one
+  change_mode  track or direct, as the plan says
+  redline      diff or exact, when the plan sets it
+
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
       read shows them (default)
@@ -264,27 +284,25 @@ Checks what apply would do and makes no document. See help("apply").
 
 Show what turns one document into the other.
 
-Compares two documents and returns what turns the first into the second, in
-the edit result's fields. Tables and sections are matched by position,
+Compares two documents and returns what turns the first into the second, as
+apply returns what it did. Tables and sections are matched by position,
 paragraphs by address: the copy apply writes keeps them, and so does Word, so
 diff of a document and its edited copy lists exactly what changed. A paragraph
 that only gained its address counts as unchanged. diff never writes.
 
 result:
-  base, other               the two files' hashes
-  changed[]                 every thing with an address that is new or not as
-                            in the first, once, as read shows it: a paragraph's
-                            id and html; tables, sections, comments and
-                            bookmarks as in read; a style the first does not
-                            define, id style: and its id, with type, name,
-                            based_on, next, default and css; id document, with
-                            what changed of the properties; was, the old
-                            address of a renamed bookmark
-  deleted[]                 the addresses only the first has; a row, column or
-                            table stands for what it held
-  parts[]                   the parts that differ, and those only one file has
-  unchanged                 how many paragraphs, tables, sections, comments,
-                            bookmarks and parts are the same
+  base, other  the two files' hashes
+  changed[]    every thing with an address that is new or not as in the first,
+               once, as read shows it: a paragraph's id and html; tables,
+               sections, comments and bookmarks as in read; a style the first
+               does not define, id style: and its id, with type, name, based_on,
+               next, default and css; id document, with what changed of the
+               properties; was, the old address of a renamed bookmark
+  deleted[]    the addresses only the first has; a row, column or table stands
+               for what it held
+  parts[]      the parts that differ, and those only one file has
+  unchanged    how many paragraphs, tables, sections, comments, bookmarks and
+               parts are the same
 
 options:
   changed: "ids" | "full" - show changed units as addresses only, or as
@@ -313,16 +331,16 @@ A file that is not valid is no error: the result says so. A file that is not a
 package at all is a finding too.
 
 result:
-  base                      the file's hash
-  valid                     true when there is no finding
-  findings[].part           the part; empty for the package as a whole
-  findings[].message        what is wrong
-  findings[].count          how often it occurs in the part
-  findings[].at[]           up to five places: element (empty for XML that does
-                            not parse) and offset, in bytes; none for a fault
-                            of a whole part or the package
-  findings[].new            with \`against\`: true when the file has more of it
-                            than the original
+  base                the hash of the file read, for a plan's base
+  valid               true when there is no finding
+  findings[].part     the part; empty for the package as a whole
+  findings[].message  what is wrong
+  findings[].count    how often it occurs in the part
+  findings[].at[]     up to five places: element (empty for XML that does not
+                      parse) and offset, in bytes; none for a fault of a whole
+                      part or the package
+  findings[].new      with \`against\`: true when the file has more of it than the
+                      original
 
 options:
   against: Document | Source - mark the faults the file has more of than
@@ -347,12 +365,6 @@ table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
 \`read()\` is a projection of this XML: each id in its markup is a paragraph
 here, so a fact read leaves out can be looked up in the XML without unzipping
 the file. The output is the XML itself, not JSON.
-
-result with the file alone:
-  base                      the file's hash
-  parts[].name              with its leading slash
-  parts[].content_type      empty when the package gives none
-  parts[].size              in bytes
 ` },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
     help: `doc.xmlBytes(partOrAddress?)
@@ -371,10 +383,7 @@ document has one empty paragraph, 00000001, on Letter paper with margins of 72
 points, or with \`html\` the body the HTML gives. The plan must not have base,
 and may leave change_mode out: it is then direct.
 
-Returns the edit result without base (author, change_mode, redline, new_base,
-dry_run, aliases, changed, deleted, hazards, parts) and contents, which counts
-what the body holds: {"paragraphs", "tables", "pictures"}. changed is what the
-plan changed, not what the HTML gave.
+changed is what the plan changed, not what the HTML gave.
 
 A plan for a new document:
 {"ops": [
@@ -468,6 +477,21 @@ refused):
                            parse (strict HTML5: \`docx.help("html")\`), and no
                            paragraph at all.
 
+result:
+  new_base     the hash of the new document: the base of the next plan
+  dry_run      true when nothing was to be written
+  aliases      each as name and the address it got
+  changed      everything the plan made or changed, as it is now, in the form
+               read shows it
+  deleted      the addresses of what the plan removed
+  hazards      what is wrong with the document or may surprise its reader, each
+               {"kind", "at", "detail"}; "new": true when the plan brought it
+  parts        the parts of the file whose bytes differ; [] when nothing changed
+  author       the name on tracked changes and comments, when the plan gives one
+  change_mode  track or direct, as the plan says
+  redline      diff or exact, when the plan sets it
+  contents     how much the body holds: {"paragraphs", "tables", "pictures"}
+
 options:
   html: string | Uint8Array - the body of the new document
   files: { [name]: source } - The files the input names, by plain file
@@ -524,7 +548,9 @@ method and its options.
   ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
   ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
   ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["The help of a command lists the keys of its result.", "The documentation of a method lists the keys of its result."],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
+  ["the hash of the file written: the base", "the hash of the new document: the base"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
   ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],

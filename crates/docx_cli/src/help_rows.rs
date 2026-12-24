@@ -46,15 +46,3 @@ pub(crate) fn fill(out: &mut String, start: &str, indent: usize, text: &str) {
     out.push_str(&line);
     out.push('\n');
 }
-
-/// result is the part of a command's help that names the keys of its
-/// result: a title, then a row for each key.
-pub(crate) fn result(title: &str, keys: &[(&str, &str)]) -> String {
-    let mut out = String::from("\n");
-    section(&mut out, title);
-    for (key, text) in keys {
-        row(&mut out, key, text);
-    }
-    out.truncate(out.trim_end().len());
-    out
-}

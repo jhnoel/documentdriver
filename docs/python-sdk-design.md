@@ -359,7 +359,6 @@ both SDKs; words may be joined by ` or ` and put in parentheses:
 | words that are bare names joined by `\|` (`before\|after`, `default\|first\|even`, `open\|resolved`) | `Literal[...]` of the names |
 | `workbook\|sheet:Name` | `str` |
 | `T or U` | `Union[T, U]`; `address or list of addresses` and `html, or a list of html` are `Union[str, Sequence[str]]` |
-| `arrowhead` (pptx `line.head`, `line.tail`) | `str` (TypeScript: a template literal type of its forms) |
 | `value` | `Json` |
 | `rows of values` | `Sequence[Sequence[Json]]` |
 | `object` with `Fields` | the generated `TypedDict` |

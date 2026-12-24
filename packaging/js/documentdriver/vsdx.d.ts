@@ -79,6 +79,34 @@ export class Document extends Base {
    *   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
    *   - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
    *   - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
+   *
+   * every result:
+   *   base        the hash of the file read, for a plan's base
+   *   notes       what was left out or could not be read, each {"at", "reason"}; []
+   *               means the output is complete
+   *
+   * result without `page` or `master`, also:
+   *   units       the unit of lengths
+   *   hazards     what is wrong with it, each {"kind", "at", "detail"}
+   *   pages       the pages in stored order, each {"id", "name", "size",
+   *               "orientation", "objects"}
+   *   masters     the masters, as object.add takes them
+   *   properties  title, author and the other document properties
+   *
+   * result with `page` or `master`, also:
+   *   page               the page or master
+   *   name               its name
+   *   units              the unit of lengths
+   *   size               [width, height]
+   *   orientation        portrait or landscape, by its size
+   *   print_orientation  portrait or landscape, as it prints
+   *   background         true for a background page
+   *   background_page    the page shown behind it
+   *   layers             the layers, as page.set takes them
+   *   objects            the objects, first at the bottom, in the form object.add
+   *                      and object.set take
+   *   connections        what the connectors are glued to
+   *   hazards            what may surprise its reader, each {"kind", "at", "detail"}
    */
   read(...given: [options?: ReadOptions] | [pageOrMaster: string, options?: ReadOptions]): Promise<Result>;
 
@@ -99,6 +127,13 @@ export class Document extends Base {
    * list or a callout too), a picture or an object of kind other, or is shape_data
    * (prop.set writes that). A cut search has truncated.after, the last match
    * returned.
+   *
+   * result:
+   *   base        the hash of the file read, for a plan's base
+   *   notes       what was left out or could not be read, each {"at", "reason"}; []
+   *               means the output is complete
+   *   truncated   when `limit` cut the output: {"after"}, the last match shown
+   *   matches     the texts that hold the query, each {"at", "text"}
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
@@ -120,12 +155,19 @@ export class Document extends Base {
    *
    * The result's content is the file made.
    *
-   * Gives the bytes of one image as the result's content, beside {"base", "image",
-   * "type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
-   * part as read shows it in image (/visio/media/image1.png); anything else is
-   * not_found, and a picture whose image is missing or cannot be read
-   * unreadable_target. It is the only way vsdx gives out image bytes: read never
-   * inlines them.
+   * Gives the bytes of one image as the result's content. address is a picture
+   * (page0/s5) or a media part as read shows it in image
+   * (/visio/media/image1.png); anything else is not_found, and a picture whose
+   * image is missing or cannot be read unreadable_target. It is the only way vsdx
+   * gives out image bytes: read never inlines them.
+   *
+   * result:
+   *   base        the hash of the file read, for a plan's base
+   *   image       the part that holds the image
+   *   type        its content type
+   *   bytes       its size
+   *   sha256      its hash
+   *   px          [width, height] in pixels, when they can be told
    */
   media(address: string, options?: CallOptions): Promise<Output>;
 
@@ -134,15 +176,9 @@ export class Document extends Base {
    *
    * The result's document is a new one; this one never changes.
    *
-   * Applies a plan to the drawing and returns the edit result: base and new_base
-   * (the drawing's hash before and after), the addresses given to aliases,
-   * everything that is new or reads differently (pages, layers, objects, shape
-   * data, and the document for its properties), once, as `read()` shows it,
-   * deleted addresses, the hazards on the drawing after the plan (new marks those
-   * the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
-   * that are as they were). `applyDryRun()` checks a plan and makes no document. A
-   * plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
-   * stencils (.vssx, .vssm) are read only.
+   * Applies a plan to the drawing and returns what it did. `applyDryRun()` checks
+   * a plan and makes no document. A plan that fails changes nothing. .vsdx, .vsdm,
+   * .vstx and .vstm are edited; stencils (.vssx, .vssm) are read only.
    *
    * plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -208,6 +244,20 @@ export class Document extends Base {
    *                               missing or wrong
    *
    * `vsdx.help("ops")` lists the operations; `vsdx.help(op)` gives one.
+   *
+   * result:
+   *   base        the hash of the file read, for a plan's base
+   *   new_base    the hash of the new document: the base of the next plan
+   *   dry_run     true when nothing was to be written
+   *   aliases     each as name and the address it got
+   *   changed     everything the plan made or changed, as it is now, in the form
+   *               read shows it; with `changed: "ids"` the addresses alone
+   *   deleted     the addresses of what the plan removed
+   *   hazards     what is wrong with the document or may surprise its reader, each
+   *               {"kind", "at", "detail"}; "new": true when the plan brought it
+   *   parts       the parts of the file whose bytes differ; [] when nothing changed
+   *   unchanged   how many parts are as they were
+   *   units       the unit of lengths, when the plan sets it
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -252,6 +302,17 @@ export class Document extends Base {
    * `region: "content"`, scale, hidden, key [{n, id}] (the number each marked
    * object has in the picture), renderer, notes [{at, reason}] (what svg left out;
    * always empty for libreoffice).
+   *
+   * result:
+   *   px          [width, height] of the picture, in pixels
+   *   size        [width, height] in points: the page's
+   *   region      with `region: "content"`: [x, y, width, height] of what the picture
+   *               shows, in points
+   *   scale       pixels for a point
+   *   hidden      true when the page is hidden
+   *   key         the numbers drawn, each {"n", "id"}
+   *   renderer    libreoffice or svg: what drew it
+   *   notes       what the picture leaves out or approximates, each {"at", "reason"}
    */
   render(...given: [options: RenderOptions] | [page: string, options?: Omit<RenderOptions, "page">]): Promise<Output>;
 }
@@ -279,6 +340,18 @@ export * as vsdx from "./vsdx.js";
  * drawing that has masters can give. A box is [x, y, width, height] in points
  * (72 to an inch) from the page's top left corner, y down, unless the plan sets
  * units.
+ *
+ * result:
+ *   new_base    the hash of the new document: the base of the next plan
+ *   dry_run     true when nothing was to be written
+ *   aliases     each as name and the address it got
+ *   changed     everything the plan made or changed, as it is now, in the form
+ *               read shows it
+ *   deleted     the addresses of what the plan removed
+ *   hazards     what is wrong with the document or may surprise its reader, each
+ *               {"kind", "at", "detail"}; "new": true when the plan brought it
+ *   parts       the parts of the file whose bytes differ; [] when nothing changed
+ *   units       the unit of lengths, when the plan sets it
  */
 export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 

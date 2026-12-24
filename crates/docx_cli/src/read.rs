@@ -1,5 +1,4 @@
-use crate::help_rows::result;
-use crate::result_keys::{FIND, READ, READ_KINDS};
+use crate::result_keys;
 use std::io::Write;
 use std::rc::Rc;
 
@@ -23,6 +22,7 @@ pub(crate) fn read_command() -> cli::Command {
         name: "read".into(),
         args: vec!["file.docx".into()],
         json: true,
+        results: result_keys::READ_RESULTS,
         summary: "show the document, or one kind of thing in it".into(),
         flags: vec![
             cli::Flag {
@@ -72,11 +72,6 @@ address in the XML: ",
 holds it, and ",
             &cli::spell("docx", "xml <file>"),
             " lists the parts.",
-            &result("result (a key with nothing to say is left out):", READ),
-            &result(
-                "result with another --kind (and base, kind, notes):",
-                READ_KINDS,
-            ),
         ]
         .concat(),
         ..Default::default()
@@ -93,6 +88,7 @@ pub(crate) fn find_command() -> cli::Command {
             cli::spell("docx", "find <file> <text>")
         ),
         json: true,
+        results: result_keys::FIND_RESULTS,
         summary: "list the paragraphs whose text contains the query".into(),
         flags: vec![
             cli::Flag {
@@ -121,7 +117,6 @@ order; notes those the text refers to, in that order. Comments are not
 searched. In text an equation, image or other object is one character,
 U+FFFC, and its own content is not searched; a text.replace across one keeps
 that character in with. The empty query matches every paragraph with text."#,
-            &result("result:", FIND),
         ]
         .concat(),
         ..Default::default()
