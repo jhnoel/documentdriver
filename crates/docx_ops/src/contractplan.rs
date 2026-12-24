@@ -27,6 +27,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
                 ("styles", &[]),
             ],
             aliases: ALIASES,
+            no_ops: NO_OPS,
             fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
         },
     );
@@ -526,7 +527,7 @@ mod tests {
                 "invalid_operation ops[0].at",
             ),
             (
-                r#"{"op":"paragraph.insert","at":"$1x","position":"after","html":"x"}"#,
+                r#"{"op":"paragraph.insert","at":"$1.x","position":"after","html":"x"}"#,
                 "invalid_operation ops[0].at",
             ),
             (
@@ -797,7 +798,7 @@ mod tests {
     #[test]
     fn nesting_limit() {
         for (depth, want) in [
-            (128, "invalid_plan "),
+            (128, "invalid_plan ops[0]"),
             (129, "invalid_json "),
             (100_000, "invalid_json "),
         ] {

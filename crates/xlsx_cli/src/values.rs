@@ -1,7 +1,7 @@
-/// valuesHelp is `xlsx help values`: the cell value forms of the draft
-/// contract's §7a, as read shows them and plans will take them.
+/// What `xlsx help values` says of cells: the forms of their values, as read
+/// shows them and plans take them.
 pub(crate) fn values_help() -> String {
-    r##"Cell values are JSON, the same in read output and in plans:
+    r##"Cell values of xlsx are JSON, the same in read output and in plans:
 
   number      1200, 0.5, -3e-7: the shortest form that reads back to the
               same double. NaN and infinities are refused.

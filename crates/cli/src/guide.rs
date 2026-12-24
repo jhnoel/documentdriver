@@ -9,6 +9,9 @@ pub struct Guide {
     pub when: &'static str,
     /// What an address looks like, and which command shows it.
     pub addresses: &'static str,
+    /// A plan with the settings most plans of the format need and without its
+    /// operations; "" is one that needs none.
+    pub plan: &'static str,
     /// What people ask for, and the operations or commands that do it.
     pub tasks: &'static [(&'static str, &'static [&'static str])],
     /// Commands and plans to copy.
@@ -29,6 +32,14 @@ pub struct Example {
 }
 
 impl Guide {
+    /// How a plan of the format looks.
+    pub(crate) fn sketch(&self) -> &'static str {
+        match self.plan {
+            "" => "{\"ops\": [...]}",
+            plan => plan,
+        }
+    }
+
     /// The guide as text for the format named tool, whose document files
     /// have the extension tool. An empty guide has none.
     pub(crate) fn text(&self, tool: &str) -> String {
@@ -40,9 +51,10 @@ impl Guide {
             "\nHow to work:\n\
              \x20 1. {}\n\
              \x20    shows the document and the address of everything in it.\n\
-             \x20 2. Write plan.json: {{\"ops\": [...]}}, the operations in order. One plan can\n\
-             \x20    hold every change; an operation that makes something names it with\n\
-             \x20    \"as\", and later ones write $name for it.\n\
+             \x20 2. Write plan.json, the operations in order:\n\
+             \x20    {}\n\
+             \x20    One plan can hold every change; an operation that makes something\n\
+             \x20    names it with \"as\", and later ones write $name for it.\n\
              \x20 3. {}\n\
              \x20    checks the plan and shows what it would change. An error names the\n\
              \x20    field at fault (ops[2].at) and what it takes.\n\
@@ -52,6 +64,7 @@ impl Guide {
              \x20    wrong with the document. Compare them with what was asked.\n\
              \n{}\n\nWhat was asked, and what does it:\n",
             say(&format!("read in.{tool}")),
+            self.sketch(),
             say(&format!("apply in.{tool} plan.json --dry-run")),
             say(&format!("apply in.{tool} plan.json -o out.{tool}")),
             self.addresses,

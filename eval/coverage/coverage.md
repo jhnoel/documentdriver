@@ -187,7 +187,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | | 
 | `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | | 
 | `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | | 
-| `slide.set_speaker_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder) | | 
+| `slide.set_speaker_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master, PowerPoint's own when the deck has none; refused without a body placeholder) | | 
 | `document.set_properties` | | | | | | | implemented (run on the probe deck, which has no core properties: /docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change) | 
 
 ## Gaps: the 50 paths with overall status unknown or omitted most frequent in objects

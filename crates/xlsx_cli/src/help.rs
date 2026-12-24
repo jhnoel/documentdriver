@@ -4,9 +4,9 @@ use std::any::TypeId;
 /// generated from ops.Ops with cli.OpsHelp and cli.OpHelp (Summary;
 /// fields from cli.FieldDocs with an xlsx typeName: the address types as
 /// "address", Grid as "rows of values", CellValue as "value", Position as
-/// "before|after", NameScope as "workbook|sheet:Name"; rules' Msg; and for
-/// structural ops and sheet.rename the Adjusts and Refuses lists as two
-/// more paragraphs). Never a hand-written list.
+/// "before|after", NameScope as "workbook|sheet:Name"; rules' Msg and
+/// refuses; and for structural ops and sheet.rename the Adjusts list as one
+/// more paragraph). Never a hand-written list.
 pub(crate) fn ops_help() -> String {
     cli::ops_help(
         "xlsx",
@@ -29,6 +29,7 @@ pub(crate) fn operation_doc(d: &xlsx_ops::OpDef) -> cli::OpDoc {
         summary: d.summary.clone(),
         fields: cli::field_docs(&*d.zero(), Some(&xlsx_type_name)),
         rules: d.rules.iter().map(|r| r.msg.clone()).collect(),
+        refuses: d.refuses.iter().map(cli::Refusal::help).collect(),
         example: cli::example(docs::XLSX_EXAMPLES, &d.name),
     }
 }
@@ -76,12 +77,6 @@ pub(crate) fn op_help(name: &str) -> Option<String> {
     let mut text = cli::op_help(&operation_doc(d));
     if !d.adjusts.is_empty() {
         text += &format!("\nadjusts: {}\n", d.adjusts.join(", "));
-    }
-    if !d.refuses.is_empty() {
-        text += "\nrefuses (operation_failed at at, unless said):\n";
-        for r in &d.refuses {
-            text += &format!("  {}\n", r.help());
-        }
     }
     Some(text)
 }

@@ -131,14 +131,16 @@ class Document(_Document):
         query, as {"at", "text"}. text.replace at that address takes the query,
         spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
           {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-        A match with not_replaceable is one text.replace refuses, and why:
+        text.replace at "document" takes every match at once, with "all": true. A
+        match with not_replaceable is one text.replace refuses, and why:
           field              it touches a field
           equation           it touches an equation
           line_break         it touches a line break
           paragraph_break    it goes from one paragraph into the next
           alternate_content  it touches content stored in several forms
                              (mc:AlternateContent)
-          speaker_notes      in a slide's notes; slide.set_speaker_notes writes them
+          speaker_notes      in a slide's notes; slide.set_speaker_notes writes them,
+                             and text.replace at "document"
         A cut search has truncated.after, the last match returned.
 
         Matches are in the order of the slides, on each in paint order, then its
@@ -199,8 +201,16 @@ class Document(_Document):
                                              have
           dangling_glue    (read) a connector is glued to an object that is not there
           group_frame      (read) an object extends outside the frame of its group
+          off_page         (read) an object lies outside its slide or page
+                           outside       no part of it is on the slide or page
+                           crosses_edge  part of it is; only where the plan changed
+                                         the object or the size of its slide or page,
+                                         so not in read
           text_overflow    an object the plan changed cannot hold its text
                            insets  the insets of its text box leave no room for text
+                           box     inside its insets the box is lower than its
+                                   smallest font size or, where text wraps, narrower
+                                   than a quarter of that size
           stale_picture    the picture that programs without equation support show
                            instead of the text still shows the old text
 

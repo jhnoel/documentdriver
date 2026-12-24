@@ -48,33 +48,29 @@ impl Workspace {
     ) -> std::result::Result<Rc<Handle>, gostd::Error> {
         let e = self.find(&ref_.part, &ref_.id, ref_.ord)?;
         let br = counterparts(e).map_err(|err| gostd::errorf!(wrap err; "{ref_}: {err}"))?;
+        let handle = self.cell_handle(ref_, &cell_grids(ref_, &br)?, (row, col))?;
+        self.core.target(&ref_.part, &ref_.string(), &br);
+        Ok(handle)
+    }
+
+    /// cell_handle returns a Handle on the text body of the cell at row and
+    /// column of the table at ref, whose grid in each branch is in grids. It
+    /// declares nothing.
+    pub(crate) fn cell_handle(
+        self: &Rc<Self>,
+        ref_: &Ref,
+        grids: &[pptx_derive::Table],
+        (row, col): (i64, i64),
+    ) -> std::result::Result<Rc<Handle>, gostd::Error> {
         let label = format!("{ref_}/row:{row}/cell:{col}");
-        let mut bodies = Vec::with_capacity(br.len());
-        for &b in &br {
-            let tbl = if pptx_derive::is(b, pptx_derive::PML, "graphicFrame") {
-                pptx_derive::table_elem(b)
-            } else {
-                None
-            };
-            let tbl = match tbl {
-                None => {
-                    gostd::bail!(wrap err_no_object(); "{}: {ref_} is not a table, so it has no cells", err_no_object())
-                }
-                Some(None) => {
-                    gostd::bail!(wrap err_table_unreadable(); "{}: {ref_}: the frame has no a:tbl", err_table_unreadable())
-                }
-                Some(Some(tbl)) => tbl,
-            };
-            let g = pptx_derive::read_table(tbl);
-            if let Some(err) = &g.cells_err {
-                gostd::bail!(wrap err_table_unreadable(), err; "{}: {ref_}: {err}", err_table_unreadable());
-            }
+        let mut bodies = Vec::with_capacity(grids.len());
+        for g in grids {
             if row < 1
                 || row > g.cells.len() as i64
                 || col < 1
                 || col > g.cells[(row - 1) as usize].len() as i64
             {
-                gostd::bail!(wrap err_no_object(); "{}: {ref_} has {} rows of {} cells; there is no row {row} cell {col}", err_no_object(), g.cells.len(), cols(&g));
+                gostd::bail!(wrap err_no_object(); "{}: {ref_} has {} rows of {} cells; there is no row {row} cell {col}", err_no_object(), g.cells.len(), cols(g));
             }
             let c = g.cells[(row - 1) as usize][(col - 1) as usize];
             if c.merged() {
@@ -85,7 +81,6 @@ impl Workspace {
             };
             bodies.push(body);
         }
-        self.core.target(&ref_.part, &ref_.string(), &br);
         let handle = self.core.peek(&ref_.part, &label, &bodies);
         Ok(Rc::new(Handle {
             handle,
@@ -94,6 +89,33 @@ impl Workspace {
             cell: true,
         }))
     }
+}
+
+/// cell_grids reads the grid of the table at ref in each of its branches:
+/// err_no_object when one is no table, err_table_unreadable when its cells
+/// cannot be told.
+pub(crate) fn cell_grids(
+    ref_: &Ref,
+    branches: &[Node],
+) -> std::result::Result<Vec<pptx_derive::Table>, gostd::Error> {
+    let mut grids = Vec::with_capacity(branches.len());
+    for &b in branches {
+        let tbl = match frame_table(b) {
+            None => {
+                gostd::bail!(wrap err_no_object(); "{}: {ref_} is not a table, so it has no cells", err_no_object())
+            }
+            Some(None) => {
+                gostd::bail!(wrap err_table_unreadable(); "{}: {ref_}: the frame has no a:tbl", err_table_unreadable())
+            }
+            Some(Some(tbl)) => tbl,
+        };
+        let g = pptx_derive::read_table(tbl);
+        if let Some(err) = &g.cells_err {
+            gostd::bail!(wrap err_table_unreadable(), err; "{}: {ref_}: {err}", err_table_unreadable());
+        }
+        grids.push(g);
+    }
+    Ok(grids)
 }
 
 /// cols returns the number of cells in a table's rows, 0 for none.

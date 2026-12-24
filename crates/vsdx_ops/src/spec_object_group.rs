@@ -123,7 +123,7 @@ impl Checker for ObjectUngroupSpec {
 pub(crate) static OBJECT_GROUP_RULES: &[&str] = &[
     "at must list two or more shapes",
     "at must not name a shape twice",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
+    cli::ALIAS_RULE,
 ];
 
 /// objectGroupRefuses are object.group's document-dependent refusals.

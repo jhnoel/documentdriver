@@ -431,8 +431,8 @@ fn off_page_objects() {
             got,
             [Hazard {
                 kind: "off_page".into(),
-                at: "page0/s1".into(),
                 reason: "outside".into(),
+                at: "page0/s1".into(),
                 detail,
             }],
             "{name}"

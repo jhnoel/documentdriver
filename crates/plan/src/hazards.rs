@@ -33,6 +33,12 @@ const INSETS: (&str, &str) = (
     "the insets of its text box leave no room for text",
 );
 
+/// The reason of a text_overflow whose text box is too small for any text.
+const BOX: (&str, &str) = (
+    "box",
+    "inside its insets the box is lower than its smallest font size or, where text wraps, narrower than a quarter of that size",
+);
+
 /// HazardKind is one kind of hazard: the formats that report it, whether
 /// their read does too (else only an edit result), what it says, and its
 /// reasons where it has several causes.
@@ -115,7 +121,7 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     },
     HazardKind {
         kind: "off_page",
-        formats: &["vsdx"],
+        formats: &["pptx", "vsdx"],
         on_read: true,
         doc: "an object lies outside its slide or page",
         reasons: &[
@@ -131,20 +137,14 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         formats: &["pptx"],
         on_read: false,
         doc: "an object the plan changed cannot hold its text",
-        reasons: &[INSETS],
+        reasons: &[INSETS, BOX],
     },
     HazardKind {
         kind: "text_overflow",
         formats: &["vsdx"],
         on_read: false,
         doc: "an object the plan changed cannot hold its text",
-        reasons: &[
-            INSETS,
-            (
-                "box",
-                "inside its insets the box is lower than its smallest font size or, where text wraps, narrower than a quarter of that size",
-            ),
-        ],
+        reasons: &[INSETS, BOX],
     },
     HazardKind {
         kind: "stale_picture",

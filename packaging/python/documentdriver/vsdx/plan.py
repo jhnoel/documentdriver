@@ -329,7 +329,7 @@ class Plan(_Plan):
 
         rules:
           at must be a page or shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           kind must be connector or picture
           image and crop go with kind picture
           picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block
@@ -366,6 +366,19 @@ class Plan(_Plan):
           from_glue must be s12:3, s12:top, s12 or $name:3
           to_glue must be s12:3, s12:top, s12 or $name:3
           html must be in the text grammar (help html)
+
+        refuses (operation_failed at at, unless said):
+          at a master shape: masters are read only, and so are stencils
+          at a container, list or callout
+          a page with a drawing scale
+          a master the drawing does not have: not_found; a name several masters have: ambiguous, the hint giving their addresses
+          a 1-D master with box or pin, or another master with from, to, from_glue or to_glue
+          a connector whose ends coincide
+          a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites
+          whole-shape glue, unless the connector is from a master with dynamic glue
+          hyperlinks on an instance of a master that has hyperlinks, but for the list the master has
+          a layer of another page (layers[i]); a layer the page does not have is not_found
+          a page on which no shape ID above those in use is left
         """
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("master", master),
                         ("geom", geom), ("points", points), ("closed", closed), ("paths", paths),
@@ -459,6 +472,26 @@ class Plan(_Plan):
           from_glue must be s12:3, s12:top, s12, $name:3 or none
           to_glue must be s12:3, s12:top, s12, $name:3 or none
           object.set needs a field to set
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout; box, rot, flips and ends of a member of one
+          a page with a drawing scale, for box, rot, flips and ends
+          a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells
+          a box, or text_block.box, whose width or height is not positive, unless it is the one read shows: invalid_operation
+          box on a group with a child that follows its size in a way that cannot be computed; the message names the child
+          from, to or glue on an object that is not a connector; box, rot or flips on a connector
+          moving a connector glued at both ends: give from_glue or to_glue "none" first
+          a connector whose ends coincide
+          a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites
+          whole-shape glue, unless the connector is from a master with dynamic glue
+          on a picture, anything but box, rot, flips, name, image and crop; on an object of kind other, fill, line, text_block and shadow
+          image or crop on an object that is not a picture, or on a picture an instance has from its master
+          crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken
+          line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows
+          shadow on a connector, or with a field left out on an object that has none
+          hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (`read(detail="full")` names hyperlinks in omitted)
+          a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula
         """
         return self._op("object.set", ("at", at), ("box", box), ("rot", rot), ("flip_h", flip_h),
                         ("flip_v", flip_v), ("name", name), ("fill", fill), ("line", line),
@@ -484,6 +517,12 @@ class Plan(_Plan):
           at must be a shape address or $name
           delete must list field addresses or $name
           html must be in the text grammar (help html)
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          an object of kind picture or other
+          a field the text shows that is neither in html nor in delete
         """
         return self._op("text.set", ("at", at), ("html", html), ("delete", delete))
 
@@ -511,6 +550,11 @@ class Plan(_Plan):
           name must not be empty
           name must be ASCII letters, digits and _, not starting with a digit
           date value must be YYYY-MM-DDThh:mm:ss
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a name the shape already has a row of
         """
         return self._op("prop.add", ("at", at), ("name", name), ("label", label), ("type", type),
                         ("value", value), ("format", format))
@@ -530,6 +574,12 @@ class Plan(_Plan):
         rules:
           at must name a shape data row or $name
           date value must be YYYY-MM-DDThh:mm:ss
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a value bound to a formula the tool does not evaluate
+          a row linked to external data
         """
         return self._op("prop.set", ("at", at), ("value", value))
 
@@ -558,11 +608,16 @@ class Plan(_Plan):
 
         rules:
           name must not be empty
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           to must be a page address or $name
           orientation must be portrait or landscape
           size must be two positive numbers
           to and position go together: the page the new one goes next to, and before or after
+
+        refuses (operation_failed at at, unless said):
+          a name another page has
+          a place that would put a foreground page after a background page, or a background page before a foreground page (to)
+          background_page naming a foreground page (background_page); a page that is not there, or a master, is not_found
         """
         return self._op("page.add", ("name", name), ("as", as_), ("to", to), ("position", position),
                         ("size", size), ("orientation", orientation), ("background", background),
@@ -583,6 +638,9 @@ class Plan(_Plan):
         rules:
           at must be a page address or $name
           name must not be empty
+
+        refuses (operation_failed at at, unless said):
+          a name another page has
         """
         return self._op("page.rename", ("at", at), ("name", name))
 
@@ -619,6 +677,15 @@ class Plan(_Plan):
           orientation must be portrait or landscape
           size must be two positive numbers
           page.set needs orientation, size, background, background_page or layers
+
+        refuses (operation_failed at at, unless said):
+          a page with a drawing scale, for size and orientation
+          a size or orientation bound to a formula the tool does not evaluate
+          background_page naming a foreground page, the page itself, or a page that leads back to it (background_page); a page that is not there, or a master, is not_found
+          background false on a page another page uses as its background, and true on the last foreground page (background)
+          layers that delete a layer or change the order, when an object on it has its layers from its master or from a formula, or is a container, list or callout, or when an object names an index the page has no layer for
+          an index the page has no layer for: not_found (layers[i].index); a name another layer of the page has, in any case, or an empty one for a layer that has a name (layers[i].name)
+          layers on a page that stores layers read does not show, or whose layers are bound to formulas
         """
         return self._op("page.set", ("at", at), ("size", size), ("orientation", orientation),
                         ("background", background), ("background_page", background_page),
@@ -640,6 +707,14 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a page with a drawing scale
+          a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells (at)
+          a connector glued at both ends: give from_glue or to_glue "none" first, with object.set
+          a connector whose ends coincide
         """
         return self._op("object.move", ("at", at), ("dx", dx), ("dy", dy))
 
@@ -656,6 +731,11 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a shape an instance has from its master
         """
         return self._op("object.delete", ("at", at))
 
@@ -678,7 +758,19 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one, the shape or any shape inside it
+          a shape an instance has from its master: duplicate the instance
+          an embedded object or ink, the shape or any shape inside it
+          a shape whose ID another shape on the page has
+          a formula in the copy that names another shape by its name, which cannot follow the copy
+          glue from a copied shape to one that is not copied, by anything but a connector's ends
+          a page on which too few shape IDs above those in use are left
+          a shape with a defect that would be written twice: invalid_output
+          with dx or dy, what object.move refuses of the copy (at; the message names the copy)
         """
         return self._op("object.duplicate", ("at", at), ("as", as_), ("name", name), ("dx", dx),
                         ("dy", dy))
@@ -702,6 +794,11 @@ class Plan(_Plan):
           to must be front, back or a shape address
           position goes with a shape in to, not front or back
           position (before or after) is needed with a shape in to
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a shape in to that is in another container, or is the shape itself
         """
         return self._op("object.reorder", ("at", at), ("to", to), ("position", position))
 
@@ -722,7 +819,16 @@ class Plan(_Plan):
         rules:
           at must list two or more shapes
           at must not name a shape twice
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
+
+        refuses (operation_failed at at, unless said):
+          shapes that are not all in one container (at[i])
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a shape an instance has from its master
+          a page with a drawing scale
+          a shape whose box read does not show
+          a page on which no shape ID above those in use is left
         """
         return self._op("object.group", ("at", at), ("as", as_), ("name", name))
 
@@ -739,6 +845,14 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
+
+        refuses (operation_failed at at, unless said):
+          a shape that is not a group, or an instance of a master
+          a group that holds text, shape data or a comment, which would be lost
+          a group a connector is glued to
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout, or a member of one
+          a page with a drawing scale
         """
         return self._op("object.ungroup", ("at", at))
 
@@ -763,6 +877,14 @@ class Plan(_Plan):
           select must not be empty
           occurrence is 1 or more
           occurrence and all exclude each other
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout named by at; on a page or in the document they are skipped, and when only they have a match it is not_found (select)
+          an object of kind picture or other
+          a match that crosses a paragraph or line break, or touches a field
+          a page that cannot be read, with at "document": unreadable_target
+          several matches with neither occurrence nor all: ambiguous (select)
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("occurrence", occurrence), ("all", all))
@@ -780,6 +902,11 @@ class Plan(_Plan):
 
         rules:
           at must be a shape data row address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master shape, or a shape in a stencil: both are read only
+          a container, list or callout
+          a row linked to external data
         """
         return self._op("prop.delete", ("at", at))
 
@@ -796,6 +923,10 @@ class Plan(_Plan):
 
         rules:
           at must be a page address or $name
+
+        refuses (operation_failed at at, unless said):
+          the last foreground page
+          a page another page uses as its background, or belongs to as a reviewer's markup
         """
         return self._op("page.delete", ("at", at))
 
@@ -815,6 +946,10 @@ class Plan(_Plan):
         rules:
           at must be a page address or $name
           to must be a page address or $name
+
+        refuses (operation_failed at at, unless said):
+          a master in at or to
+          a place that would put a foreground page after a background page, or a background page before a foreground page
         """
         return self._op("page.reorder", ("at", at), ("to", to), ("position", position))
 
@@ -847,6 +982,11 @@ class Plan(_Plan):
           description holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
           category holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
           content_status holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)
+
+        refuses (operation_failed at at, unless said):
+          core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the drawing lacks): unreadable_target
+          a property stored twice or holding elements: unreadable_target at the field
+          a drawing without core properties whose /docProps/core.xml exists unrelated: operation_failed
         """
         return self._op("document.set_properties", ("title", title), ("subject", subject),
                         ("creator", creator), ("keywords", keywords), ("description", description),

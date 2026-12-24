@@ -24,13 +24,16 @@ pub(crate) fn read_document(
     note_measure_faults(st);
     note_outside_runs(st);
     note_box_copies(st);
-    let mut value = inspection_header(st.para_ids().repairs);
+    let mut value = inspection_header(st.para_ids().repairs + story_id_repairs(st));
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
     };
     set("kind", "document".into());
     set("view", view_or(view_name).into());
     set("properties", properties(&st.pkg).into());
+    if let Some(on) = even_and_odd(st) {
+        set("even_and_odd", on.into());
+    }
 
     let styles = docx_view::load_styles(&st.pkg);
     let catalog = styles.catalog();
@@ -131,6 +134,20 @@ pub(crate) fn view_or(v: &str) -> &str {
 /// are assigned, not yet stored in the file.
 pub(crate) fn inspection_header(repairs: i64) -> Object {
     object! { "id_repairs_needed" => repairs }
+}
+
+/// story_id_repairs is how many paragraphs of the headers, footers and notes
+/// have an id the file does not store, with a note for each whose stored one
+/// is not an id.
+fn story_id_repairs(st: &Rc<docx_model::Document>) -> i64 {
+    let mut n = 0;
+    for p in docx_view::story_paragraphs(st) {
+        n += i64::from(p.repaired || p.unstable);
+        if p.unstable {
+            st.note_unstable_id(p.node, &p.id);
+        }
+    }
+    n
 }
 
 /// selectionSpace returns the selection space descriptor object.

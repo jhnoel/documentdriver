@@ -465,7 +465,12 @@ impl Compiler {
             }));
         }
         if let Some(s) = any.downcast_ref::<TextReplaceSpec>() {
-            let (slide, target, cell) = self.text_addr(&s.target);
+            let whole = s.target == plan::DOCUMENT;
+            let (slide, target, cell) = if whole {
+                Default::default()
+            } else {
+                self.text_addr(&s.target)
+            };
             if !s.find.set {
                 self.check(Err(missing_field("select", "the text to replace")));
             } else if s.find.v.is_empty() {
@@ -480,7 +485,7 @@ impl Compiler {
             if s.with.set {
                 self.check(check_chars("with", &s.with.v));
             }
-            return Some(Box::new(TextReplace {
+            let op = TextReplace {
                 slide,
                 target,
                 cell,
@@ -488,7 +493,12 @@ impl Compiler {
                 with: s.with.v.clone(),
                 all: s.all.v,
                 occurrence: s.occ.v,
-            }));
+            };
+            return Some(if whole {
+                Box::new(DocumentReplace(op))
+            } else {
+                Box::new(op)
+            });
         }
         if let Some(s) = any.downcast_ref::<MoveSpec>() {
             let (slide, target) = self.object(&s.target);
@@ -1238,7 +1248,7 @@ impl Op for Reorder {
 
     /// apply moves the target object to the requested position in its container.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.spec.target)?;
+        let r = t.placed(&self.slide, &self.spec.target)?;
         let at = match self.spec.to.as_str() {
             "front" => edit::front(),
             "back" => edit::back(),
@@ -1278,7 +1288,7 @@ impl Op for Duplicate {
 
     /// apply duplicates the target object in front of it, then offsets the copy when requested.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.spec.target)?;
+        let r = t.placed(&self.slide, &self.spec.target)?;
         let ids = t.ids();
         let cp =
             t.ws.duplicate_object(&r, &mut || ids.guid())

@@ -13,6 +13,14 @@ bin/agentbench -program bin/documentdriver grade <task> <dir> # {"task", "pass",
 bin/agentbench -program bin/documentdriver selftest
 ```
 
+`-set coverage`, before the command, is a second set: 54 requests (docx 23,
+xlsx 16, pptx 9, vsdx 6) for the operations that the first one and live use
+left out, a few related ones in each, over the documents of
+`coverage_fixtures.json`. Their plans use 91 of the 119 operations; pptx rows
+and columns and damaged documents are not among them. To learn which wrong
+forms agents write, count the refused calls of the transcripts by error code,
+path and the text at it. No agent has been given this set yet.
+
 ## Trials
 
 ```sh
@@ -48,7 +56,7 @@ compares what they show, so a change nobody asked for fails like a missing
 one. What does not count: ids of new objects, revision numbers, dates,
 authors, the order of new objects, coordinates within 0.6 pt, the fields
 in `free` that the prompt leaves open, and formulas listed in `same`. In
-docx the final and the original text are compared, so any way of tracking a
+docx the final and the original text, comments and bookmarks are compared, so any way of tracking a
 change that reads the same is as good.
 
 It sees only what `read` shows: not theme parts, printer settings or how the

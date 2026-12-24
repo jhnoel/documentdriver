@@ -106,9 +106,10 @@ fn in_proportion(was: &[f64], now: &[f64], size: f64) {
     }
 }
 
-/// each_table sizes every table along one side, along both, and deletes it:
-/// its lines follow the side that changed, the other side's stay, and
-/// nothing else on the slide changes.
+/// each_table sizes every table along one side, along both, copies it,
+/// reorders it and deletes it: its lines follow the side that changed, the
+/// other side's stay, its copy reads as it does, and nothing else on the
+/// slide changes.
 fn each_table(src: &Source, c: &mut Counts) {
     let dir = TempDir::new();
     let dst = dir.file("out.pptx");
@@ -138,6 +139,28 @@ fn each_table(src: &Source, c: &mut Counts) {
                 }
             }
             c.add(format!("table {name}"), 1);
+        }
+        let copy = op("object.duplicate", at, &[("dx", 7.into())]);
+        apply_plan(&src.path, &dst, &[copy])
+            .unwrap_or_else(|e| panic!("{} {at} duplicate: {e}", src.path));
+        src.untargeted(&dst, slide_of(at), &[]);
+        let (_, copy) = added(src, &dst, slide_of(at));
+        let was = src.slide(slide_of(at)).model[at].clone();
+        assert_eq!(html_of(&copy), html_of(&was), "{} {at}", src.path);
+        let mut moved = v.clone();
+        moved.box_[0] = Sized::of(&copy).unwrap().box_[0];
+        assert!((moved.box_[0] - v.box_[0] - 7.0).abs() < 0.011);
+        assert_eq!(Sized::of(&copy), Some(moved), "{} {at}", src.path);
+        c.add("table duplicate", 1);
+        for to in ["back", "front"] {
+            apply_plan(
+                &src.path,
+                &dst,
+                &[op("object.reorder", at, &[("to", to.into())])],
+            )
+            .unwrap_or_else(|e| panic!("{} {at} {to}: {e}", src.path));
+            src.untargeted(&dst, slide_of(at), &[]);
+            c.add("table reorder", 1);
         }
         apply_plan(&src.path, &dst, &[op("object.delete", at, &[])])
             .unwrap_or_else(|e| panic!("{} {at} delete: {e}", src.path));
@@ -305,11 +328,6 @@ fn table_add_faults() {
             "1 widths for 2",
         ),
         (
-            format!(r#"{boxed},"cells":[["a","b"]],"column_widths":[40,40]"#),
-            "column_widths",
-            "add up to 80",
-        ),
-        (
             format!(r#"{boxed},"cells":[["a","b"]],"column_widths":[90,0]"#),
             "column_widths[1]",
             "more than 0",
@@ -343,11 +361,6 @@ fn table_add_faults() {
             r#"{"op":"object.set","at":"slide1/s3","box":[0,0,90,0]"#.into(),
             "box",
             "more than 0",
-        ),
-        (
-            r#"{"op":"object.duplicate","at":"slide1/s3","as":"c""#.into(),
-            "at",
-            "read-only",
         ),
     ] {
         let opt = Options {

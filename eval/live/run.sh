@@ -21,9 +21,15 @@ request=$here/requests/$id.txt
 [ -f "$request" ] || { echo "run.sh: no request $id" >&2; exit 2; }
 rm -rf "${work:?}/$id" "$work/log/$id"
 mkdir -p "$work/$id" "$work/bin" "$work/log/$id" "$work/out"
-cp "$program" "$work/bin/documentdriver"
+# Runs in parallel share the copy: write it once, under another name first,
+# so that none starts a program that another is still writing.
+if ! cmp -s "$program" "$work/bin/documentdriver"; then
+	cp "$program" "$work/bin/documentdriver.$$"
+	chmod +x "$work/bin/documentdriver.$$"
+	mv -f "$work/bin/documentdriver.$$" "$work/bin/documentdriver"
+fi
 cp "$here/wrap.sh" "$work/$id/documentdriver"
-chmod +x "$work/bin/documentdriver" "$work/$id/documentdriver"
+chmod +x "$work/$id/documentdriver"
 input=$(sed -n '1s/^input: //p' "$request")
 [ "$input" = none ] || cp "$here/inputs/$input" "$work/$id/"
 text=$(sed 1,2d "$request")

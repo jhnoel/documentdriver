@@ -59,14 +59,16 @@ Returns {"base", "matches", "notes"}: one entry per text that contains the
 query, as {"at", "text"}. text.replace at that address takes the query,
 spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
   {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-A match with not_replaceable is one text.replace refuses, and why:
+text.replace at "document" takes every match at once, with "all": true. A
+match with not_replaceable is one text.replace refuses, and why:
   field              it touches a field
   equation           it touches an equation
   line_break         it touches a line break
   paragraph_break    it goes from one paragraph into the next
   alternate_content  it touches content stored in several forms
                      (mc:AlternateContent)
-  speaker_notes      in a slide's notes; slide.set_speaker_notes writes them
+  speaker_notes      in a slide's notes; slide.set_speaker_notes writes them,
+                     and text.replace at "document"
 A cut search has truncated.after, the last match returned.
 
 Matches are in the order of the slides, on each in paint order, then its
@@ -122,8 +124,16 @@ the input had it. read lists those marked (read) too, without new.
                                      have
   dangling_glue    (read) a connector is glued to an object that is not there
   group_frame      (read) an object extends outside the frame of its group
+  off_page         (read) an object lies outside its slide or page
+                   outside       no part of it is on the slide or page
+                   crosses_edge  part of it is; only where the plan changed
+                                 the object or the size of its slide or page,
+                                 so not in read
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
   stale_picture    the picture that programs without equation support show
                    instead of the text still shows the old text
 
@@ -317,13 +327,26 @@ look up the fields of an operation before you use it. pptx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["documentdriver pptx read --detail full", "`read({ detail: \"full\" })`"],
   ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
+  ["documentdriver pptx help schema", "`pptx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver pptx help ops", "`pptx.help(\"ops\")`"],
   ["`documentdriver pptx read`", "`read()`"],
   ["documentdriver pptx read", "`read()`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --slide", "`read({ slide })`"],
+  ["--units", "`units`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "a .pptx file is a zip: its images are under ppt/media",

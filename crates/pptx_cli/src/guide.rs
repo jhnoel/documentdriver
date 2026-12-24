@@ -9,6 +9,7 @@ pub(crate) const GUIDE: Guide = Guide {
 it), slide3/s17/row:2/cell:1 (a table's cell). read alone lists the slides;
 read --slide slide3 shows the objects of one. slide3 is a slide's name, not
 its place: it stays when slides are moved.",
+    plan: "",
     tasks: &[
         ("change words", &["text.replace"]),
         ("new text in a shape or a cell", &["text.set"]),

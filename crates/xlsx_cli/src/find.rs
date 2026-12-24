@@ -70,8 +70,9 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let res = xlsx_read::find(&input, &req, &Default::default())
         .map_err(|err| with_there_at_flag(p, err))?;
     if p.is_text() {
-        let lines = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
-        return p.write_matches(stdout, lines, res.truncated.as_ref());
+        let matches = res.matches.iter().map(|m| (m.at.as_str(), m.text.as_str()));
+        let cut = (res.truncated.as_ref()).map(|c| cli::Truncated::after(&c.after));
+        return p.write_matches(stdout, matches, cut.as_ref());
     }
     print(p, stdout, &res)
 }

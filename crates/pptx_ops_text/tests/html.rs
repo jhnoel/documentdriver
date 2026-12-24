@@ -65,6 +65,10 @@ fn normalises() {
             r##"<p><span data-color="tx1 lumMod=50000 #?">r</span></p>"##,
         ),
         (
+            r##"<span style="color:ff0000">r</span><span style="color:#0a8">s</span>"##,
+            r##"<p><span style="color:#FF0000" data-color="#FF0000">r</span><span style="color:#00AA88" data-color="#00AA88">s</span></p>"##,
+        ),
+        (
             r##"<span style="color:transparent">r</span>"##,
             r##"<p><span style="color:transparent">r</span></p>"##,
         ),
@@ -79,6 +83,10 @@ fn normalises() {
         (
             r##"<span style="font-family:&quot;Bob's; Font&quot;">r</span>"##,
             r##"<p><span style="font-family:'Bob\'s; Font'">r</span></p>"##,
+        ),
+        (
+            r##"<span style="font-weight:bold;font-style:italic;text-decoration:underline line-through">r</span>"##,
+            r##"<p><b><i><u><s>r</s></u></i></b></p>"##,
         ),
         (
             r##"<span style="font-weight:normal;font-style:normal;text-decoration:none">r</span>"##,
@@ -292,8 +300,16 @@ fn refuses() {
         (r##"<p data-level="10">x</p>"##, "data-level"),
         (r##"<p data-bullet="char">x</p>"##, "data-bullet"),
         (
-            r##"<span style="font-weight:bold">x</span>"##,
-            "font-weight:bold",
+            r##"<span style="font-weight:normal"><span style="font-weight:bold">x</span></span>"##,
+            "font-weight:bold inside a span that sets it normal",
+        ),
+        (
+            r##"<span style="font-weight:900">x</span>"##,
+            "want bold or normal",
+        ),
+        (
+            r##"<span style="text-decoration:overline">x</span>"##,
+            "want underline, line-through or none",
         ),
         (
             r##"<b><span style="font-weight:normal">x</span></b>"##,
@@ -347,10 +363,6 @@ fn refuses() {
         ),
         (r##"<u data-u="dbl"><u>x</u></u>"##, "contradicts"),
         (r##"<u data-u="none">x</u>"##, "text-decoration:none"),
-        (
-            r##"<span style="text-decoration:underline">x</span>"##,
-            "only none",
-        ),
         (
             r##"<span style="x:1;x:1">x</span>"##,
             "not in the text grammar",

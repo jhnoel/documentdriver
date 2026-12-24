@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"invalid_operation","path":"ops[0].as","message":"as is letters, digits, _ and -","span":{"line":1,"column":55,"end_line":1,"end_column":59}}]}

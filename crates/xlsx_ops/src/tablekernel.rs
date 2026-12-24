@@ -117,6 +117,30 @@ pub fn generated_columns(n: i64) -> Vec<String> {
     (1..=n).map(|i| format!("Column{i}")).collect()
 }
 
+/// given_columns are the names a plan gives the n columns of a table without
+/// a header row, as Excel stores them; a name is taken as read shows it. The
+/// error is a message and its detail: names that are not one a column, an
+/// empty one, or one twice, ignoring case.
+pub(crate) fn given_columns(names: &[String], n: i64) -> Result<Vec<String>, (String, String)> {
+    if names.len() as i64 != n {
+        let msg = format!(
+            "the table has {n} columns, and columns names {}",
+            names.len()
+        );
+        return Err((msg, format!("{n} columns")));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for name in names {
+        if name.is_empty() || !seen.insert(casefold::simple(name)) {
+            let msg = "column names are not empty and unique, ignoring case".to_string();
+            return Err((msg, format!("columns {name}")));
+        }
+    }
+    Ok((names.iter())
+        .map(|name| column_name(&xlsx_sml::unescape_x(name)))
+        .collect())
+}
+
 /// HeaderCell is one header cell as table.add reads it: its column, and
 /// its text when it holds text (OK false for an empty cell, a number, a
 /// boolean, an error or a formula, Kind saying which).

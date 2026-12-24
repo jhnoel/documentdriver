@@ -93,6 +93,10 @@ mod laws_validations_test;
 #[cfg(test)]
 mod othershared_test;
 #[cfg(test)]
+mod read_kinds_test;
+#[cfg(all(test, unix))]
+mod recalc_flag_test;
+#[cfg(test)]
 mod results_test;
 #[cfg(test)]
 mod room_test;

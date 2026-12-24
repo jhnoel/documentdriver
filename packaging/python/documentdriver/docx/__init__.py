@@ -63,6 +63,9 @@ class Document(_Document):
           properties                the document's properties the file stores (title,
                                     creator, ...), as document.set_properties takes
                                     them
+          even_and_odd              whether even pages have headers and footers of
+                                    their own, as document.set_even_odd_headers takes
+                                    it; missing when the file does not say
           tables[]                  id; grid_twips, the column widths in twips;
                                     properties; rows[]
           tables[].rows[]           properties, cells[]; or same_as_row alone, the

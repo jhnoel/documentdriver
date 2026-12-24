@@ -13,6 +13,8 @@ pub struct Decoder {
     places: Places,
     /// The names of the plan's operations.
     pub(crate) ops: Vec<String>,
+    /// The format's operations that do not exist and what to use instead.
+    pub(crate) no_ops: &'static [NoOp],
     /// The paths of the lengths that were refused as such.
     pub(crate) refused: std::collections::HashSet<String>,
 }
@@ -25,6 +27,7 @@ impl Decoder {
             errs: Errors::default(),
             places: Places::default(),
             ops: Vec::new(),
+            no_ops: &[],
             refused: Default::default(),
         }
     }

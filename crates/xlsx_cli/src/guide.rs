@@ -9,6 +9,7 @@ pub(crate) const GUIDE: Guide = Guide {
 Budget!A1:D9, Budget!5:7 (rows), Budget!C:C (columns), 'Q1 plan'!B2; and
 sheet:Budget (a sheet), name:Tax. read alone lists the sheets;
 read --sheet sheet:Budget shows the cells of one.",
+    plan: "",
     tasks: &[
         ("one value or formula", &["cell.set"]),
         ("a block of values and formulas", &["range.set"]),

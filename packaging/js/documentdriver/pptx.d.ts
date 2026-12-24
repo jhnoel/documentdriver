@@ -51,14 +51,16 @@ export class Document extends Base {
    * query, as {"at", "text"}. text.replace at that address takes the query,
    * spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
    *   {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-   * A match with not_replaceable is one text.replace refuses, and why:
+   * text.replace at "document" takes every match at once, with "all": true. A
+   * match with not_replaceable is one text.replace refuses, and why:
    *   field              it touches a field
    *   equation           it touches an equation
    *   line_break         it touches a line break
    *   paragraph_break    it goes from one paragraph into the next
    *   alternate_content  it touches content stored in several forms
    *                      (mc:AlternateContent)
-   *   speaker_notes      in a slide's notes; slide.set_speaker_notes writes them
+   *   speaker_notes      in a slide's notes; slide.set_speaker_notes writes them,
+   *                      and text.replace at "document"
    * A cut search has truncated.after, the last match returned.
    *
    * Matches are in the order of the slides, on each in paint order, then its
@@ -107,8 +109,16 @@ export class Document extends Base {
    *                                      have
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   group_frame      (read) an object extends outside the frame of its group
+   *   off_page         (read) an object lies outside its slide or page
+   *                    outside       no part of it is on the slide or page
+   *                    crosses_edge  part of it is; only where the plan changed
+   *                                  the object or the size of its slide or page,
+   *                                  so not in read
    *   text_overflow    an object the plan changed cannot hold its text
    *                    insets  the insets of its text box leave no room for text
+   *                    box     inside its insets the box is lower than its
+   *                            smallest font size or, where text wraps, narrower
+   *                            than a quarter of that size
    *   stale_picture    the picture that programs without equation support show
    *                    instead of the text still shows the old text
    *
@@ -374,7 +384,7 @@ export type Op =
  *     fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
  *     fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
  *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
- *     fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+ *     fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
  *     fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
  *     fill.xml         string, optional. That paint's XML, as `read({ detail: "full" })` shows it.
  *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
@@ -550,7 +560,7 @@ export type Color =
 
 /** A Color given by hex. */
 export interface ColorHex {
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex: string;
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
@@ -569,7 +579,7 @@ export interface ColorScheme {
   scheme: "bg1" | "tx1" | "bg2" | "tx2" | "accent1" | "accent2" | "accent3" | "accent4" | "accent5" | "accent6" | "hlink" | "fol_hlink" | "dk1" | "lt1" | "dk2" | "lt2";
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   sys?: never;
   preset?: never;
@@ -585,7 +595,7 @@ export interface ColorSys {
   sys: string;
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   preset?: never;
@@ -601,7 +611,7 @@ export interface ColorPreset {
   preset: string;
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   sys?: never;
@@ -617,7 +627,7 @@ export interface ColorHsl {
   hsl: readonly number[];
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   sys?: never;
@@ -633,7 +643,7 @@ export interface ColorScrgb {
   scrgb: readonly number[];
   /** Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma. */
   mods?: readonly (string | { readonly [key: string]: number })[];
-  /** #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
+  /** #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match. */
   hex?: string;
   scheme?: never;
   sys?: never;
@@ -782,7 +792,7 @@ export interface Sides {
  *     fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
  *     fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
  *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
- *     fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+ *     fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
  *     fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
  *     fill.xml         string, optional. That paint's XML, as `read({ detail: "full" })` shows it.
  *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
@@ -1087,7 +1097,7 @@ export interface TextSet {
  *   {"op": "text.replace", "at": "slide3/s17", "select": "2024", "with": "2025", "all": true}
  *
  * fields:
- *   at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
+ *   at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or "document", every text find searches: the shapes, table cells and speaker notes of every slide.
  *   select             string, required. Exact text, not empty.
  *   with               string, required. Plain text; "" deletes, \n is a line break.
  *   all                boolean, optional. Replace every match. Not with occurrence.
@@ -1095,10 +1105,11 @@ export interface TextSet {
  *
  * rules:
  *   with holds no control character other than tab, line feed and carriage return; a line break takes the formatting around it
+ *   at "document", matches are counted through the whole deck in find's order, for occurrence and for all; what find cannot read is left as it is
  */
 export interface TextReplace {
   op: "text.replace";
-  /** The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1. */
+  /** The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or "document", every text find searches: the shapes, table cells and speaker notes of every slide. */
   at: string;
   /** Exact text, not empty. */
   select: string;
@@ -1186,13 +1197,13 @@ export interface ObjectFit {
  *   cells              list of list of string, optional. The rows, each a list of its cells' html, which takes what text.set takes. The table has as many rows, and as many columns as the longest row; cells left out of a row are empty.
  *   rows               integer, optional. The number of rows of an empty table, 1 to 100; beside cells it must be theirs.
  *   columns            integer, optional. The number of columns of an empty table, 1 to 100; beside cells it must be theirs.
- *   column_widths      list of number, optional. The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide.
+ *   column_widths      list of number, optional. The width of each column. Widths that do not add up to the width of box are scaled to it, so they may be plain proportions; changed shows the widths stored. Left out, the columns are equally wide.
  *   header             boolean, optional. The first row is drawn as a header; default true.
  *
  * rules:
  *   cells, or rows and columns for an empty table; rows and columns beside cells are those of cells
  *   a table has 1 to 100 rows and columns
- *   column_widths has a width for each column, and they add up to the width of box within half a point
+ *   column_widths has a width for each column
  *   a value in html outside its range is refused: all the text is new
  */
 export interface TableAdd {
@@ -1211,7 +1222,7 @@ export interface TableAdd {
   rows?: number;
   /** The number of columns of an empty table, 1 to 100; beside cells it must be theirs. */
   columns?: number;
-  /** The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide. */
+  /** The width of each column. Widths that do not add up to the width of box are scaled to it, so they may be plain proportions; changed shows the widths stored. Left out, the columns are equally wide. */
   column_widths?: readonly number[];
   /** The first row is drawn as a header; default true. */
   header?: boolean;
@@ -1416,7 +1427,7 @@ export interface SlideDuplicate {
 /**
  * slide.set_speaker_notes
  *
- * Make the speaker notes of the slide `at` show html, in text.set's grammar ("" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's speaker_notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master; "" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a deck without a notes master (none is invented), a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read.
+ * Make the speaker notes of the slide `at` show html, in text.set's grammar ("" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's speaker_notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master, and a deck without one PowerPoint's own notes master and its theme, which parts lists; "" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read.
  *
  * example:
  *   {"op": "slide.set_speaker_notes", "at": "slide3", "html": "<p>Pause for questions.</p>"}

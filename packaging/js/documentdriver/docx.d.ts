@@ -42,6 +42,9 @@ export class Document extends Base {
    *   properties                the document's properties the file stores (title,
    *                             creator, ...), as document.set_properties takes
    *                             them
+   *   even_and_odd              whether even pages have headers and footers of
+   *                             their own, as document.set_even_odd_headers takes
+   *                             it; missing when the file does not say
    *   tables[]                  id; grid_twips, the column widths in twips;
    *                             properties; rows[]
    *   tables[].rows[]           properties, cells[]; or same_as_row alone, the
@@ -772,7 +775,7 @@ export interface TextFormat {
  *   as                 string, optional. A name for what is new; later operations write $name for it.
  *
  * rules:
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
  *   an html list must not be empty
  */
 export interface ParagraphInsert {
@@ -808,9 +811,11 @@ export interface ParagraphInsert {
  *
  * rules:
  *   delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
- *   refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
- *   refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
- *   refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a target that contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
+ *   a target that contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
+ *   a target that contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
  */
 export interface ParagraphReplace {
   op: "paragraph.replace";
@@ -1065,7 +1070,7 @@ export interface EquationDelete {
  *
  * rules:
  *   table.insert dimensions must be 1..100
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
  *   cells has at most rows rows
  *   each row of cells has at most columns cells
  */
@@ -1301,7 +1306,7 @@ export interface TableFormatFormatPadding {
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
  */
@@ -1415,7 +1420,7 @@ export interface RowFormatFormat {
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as is letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
  */

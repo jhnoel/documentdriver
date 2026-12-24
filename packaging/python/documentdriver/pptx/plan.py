@@ -71,7 +71,7 @@ class ColorHex(_ColorHexRequired, total=False):
     r"""Color
 
     fields:
-      hex                string, required. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, required. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
     """
 
@@ -89,7 +89,7 @@ class ColorScheme(_ColorSchemeRequired, total=False):
     fields:
       scheme             bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|fol_hlink|dk1|lt1|dk2|lt2, required. A colour of the slide's theme.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -107,7 +107,7 @@ class ColorSys(_ColorSysRequired, total=False):
     fields:
       sys                string, required. A system colour by its name in OOXML, such as window_text.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -125,7 +125,7 @@ class ColorPreset(_ColorPresetRequired, total=False):
     fields:
       preset             string, required. A named colour of OOXML, such as red or dk_blue.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -143,7 +143,7 @@ class ColorHsl(_ColorHslRequired, total=False):
     fields:
       hsl                list of 3 integers, required. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -161,7 +161,7 @@ class ColorScrgb(_ColorScrgbRequired, total=False):
     fields:
       scrgb              list of 3 integers, required. [red, green, blue], linear, in thousandths of a percent.
       mods               list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-      hex                string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+      hex                string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
     """
 
     mods: Sequence[Union[str, Mapping[str, float]]]
@@ -230,7 +230,7 @@ class Line(TypedDict, total=False):
         color.hsl        list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
         color.scrgb      list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
         color.mods       list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-        color.hex        string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+        color.hex        string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
         color.type       string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
         color.xml        string, optional. That paint's XML, as `read(detail="full")` shows it.
       dash               solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
@@ -468,7 +468,7 @@ class Plan(_Plan):
             fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
             fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
             fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-            fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+            fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
             fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
@@ -595,7 +595,7 @@ class Plan(_Plan):
             fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
             fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
             fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order: {"lum_mod": 75000}, or a name alone. In thousandths of a percent (75000 is 75%): tint, shade, alpha, alpha_off, alpha_mod, hue_mod, sat, sat_off, sat_mod, lum, lum_off, lum_mod, red, red_off, red_mod, green, green_off, green_mod, blue, blue_off, blue_mod; in 60000ths of a degree: hue, hue_off; alone: inv, gray, comp, gamma, inv_gamma.
-            fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
+            fill.hex         string, optional. #RRGGBB, or without the #. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
             fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
           line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
@@ -755,7 +755,7 @@ class Plan(_Plan):
           plan.text_replace(at="slide3/s17", select="2024", with_="2025", all=True)
 
         fields:
-          at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1; or "document", every text find searches: the shapes, table cells and speaker notes of every slide.
           select             string, required. Exact text, not empty.
           with               string, required. Plain text; "" deletes, \n is a line break.
           all                boolean, optional. Replace every match. Not with occurrence.
@@ -763,6 +763,7 @@ class Plan(_Plan):
 
         rules:
           with holds no control character other than tab, line feed and carriage return; a line break takes the formatting around it
+          at "document", matches are counted through the whole deck in find's order, for occurrence and for all; what find cannot read is left as it is
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("all", all), ("occurrence", occurrence))
@@ -833,13 +834,13 @@ class Plan(_Plan):
           cells              list of list of string, optional. The rows, each a list of its cells' html, which takes what text.set takes. The table has as many rows, and as many columns as the longest row; cells left out of a row are empty.
           rows               integer, optional. The number of rows of an empty table, 1 to 100; beside cells it must be theirs.
           columns            integer, optional. The number of columns of an empty table, 1 to 100; beside cells it must be theirs.
-          column_widths      list of number, optional. The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide.
+          column_widths      list of number, optional. The width of each column. Widths that do not add up to the width of box are scaled to it, so they may be plain proportions; changed shows the widths stored. Left out, the columns are equally wide.
           header             boolean, optional. The first row is drawn as a header; default true.
 
         rules:
           cells, or rows and columns for an empty table; rows and columns beside cells are those of cells
           a table has 1 to 100 rows and columns
-          column_widths has a width for each column, and they add up to the width of box within half a point
+          column_widths has a width for each column
           a value in html outside its range is refused: all the text is new
         """
         return self._op("table.add", ("at", at), ("as", as_), ("name", name), ("box", box),
@@ -991,7 +992,7 @@ class Plan(_Plan):
     def slide_set_speaker_notes(self, *, at: str, html: str) -> "Plan":
         r"""slide.set_speaker_notes
 
-        Make the speaker notes of the slide `at` show html, in text.set's grammar ("" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's speaker_notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master; "" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a deck without a notes master (none is invented), a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read.
+        Make the speaker notes of the slide `at` show html, in text.set's grammar ("" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's speaker_notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master, and a deck without one PowerPoint's own notes master and its theme, which parts lists; "" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read.
 
         example:
           plan.slide_set_speaker_notes(at="slide3", html="<p>Pause for questions.</p>")

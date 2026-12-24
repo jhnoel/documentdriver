@@ -1,0 +1,11 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+in 12d17c931e900cd623ea2df66d00f952746ec4163598709d96a51af837fed59a in.xlsx
+in 209654ec71da3e03d2578bae80279cb15bc1271cbcd6ea848c042db955ddcd31 plan.json
+ops sheet.add range.set range.set_hyperlink name.add
+exit 0
+stdout 2352fe0618b58c57b1e62ed871643c4aaac69cc79b76164a9300737ae6830dd0
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 99417ef5bfba044f091f5a3efff3c2dcac5251397233b0fd4b7c4a62ead56b0c in.xlsx

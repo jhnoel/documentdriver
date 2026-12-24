@@ -61,10 +61,10 @@ class XlsxTest(unittest.TestCase):
 
     @unittest.skipUnless(have_soffice(), NO_SOFFICE)
     def test_recalc(self):
-        """With recalc the formulas have the values LibreOffice computed."""
+        """With recalc the formulas have the values LibreOffice computed, and none is stale."""
         made = xlsx.create(book_plan(), recalc=True)
         self.assertEqual(made.aliases, {"d": "sheet:Data"})
-        self.assertEqual(made.hazards[0]["kind"], "stale_values")
+        self.assertEqual(made.hazards, [])
         with made.document as book:
             self.assertEqual(book.read(range="Sheet1!A1:C2", view="values")["cells"],
                              {"A1": 1, "B1": 2, "C1": 3, "A2": "x", "C2": True})

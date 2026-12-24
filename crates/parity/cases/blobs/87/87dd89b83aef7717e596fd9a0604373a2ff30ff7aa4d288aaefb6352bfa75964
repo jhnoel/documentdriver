@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"ops[0].columns","message":"the table's columns are named by its header cells: Item, Qty","detail":"columns Item, Qty"}]}

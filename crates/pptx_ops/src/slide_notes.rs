@@ -7,7 +7,8 @@ use std::rc::Rc;
 /// SlideSetSpeakerNotes is slide.set_speaker_notes: the slide's speaker notes, the text
 /// of its notes slide's body placeholder (p:ph type="body"), are made to
 /// show HTML, through text.set's writer. A slide without a notes slide
-/// gets one made from the deck's notes master; "" (or any HTML that is
+/// gets one made from the deck's notes master, and a deck without a notes
+/// master PowerPoint's own; "" (or any HTML that is
 /// one empty paragraph) on such a slide writes nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SlideSetSpeakerNotes {
@@ -145,9 +146,8 @@ impl Tx {
     /// addNotesSlide makes the slide a notes slide from notesSlideXML under
     /// the next free /ppt/notesSlides/notesSlideN.xml, related to the deck's
     /// notes master and back to the slide as PowerPoint relates them (rId1
-    /// the notes master, rId2 the slide), and returns its name. It refuses a
-    /// deck without a notes master (the tool does not invent one), with
-    /// several, a notes master that cannot be read or has no body
+    /// the notes master, rId2 the slide), and returns its name. A deck without
+    /// a notes master gets PowerPoint's. It refuses a deck with several, a notes master that cannot be read or has no body
     /// placeholder for the notes to take their place and look from, and a
     /// strict deck (the template is transitional).
     pub(crate) fn add_notes_slide(&self, slide: &str, rels: &opc::Rels) -> gostd::Result<String> {
@@ -155,21 +155,19 @@ impl Tx {
         let prels = self.pkg.rels(&pres).map_err(|err| {
             refuse("at", "", format!("the presentation's relationships cannot be read to find the notes master: {err}"))
         })?;
-        let mut masters = prels.all();
-        masters.retain(|r| {
-            !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_NOTES_MASTER)
-        });
+        let named = || {
+            let mut masters = prels.all();
+            masters.retain(|r| {
+                !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_NOTES_MASTER)
+            });
+            masters
+        };
+        let mut masters = named();
+        if masters.is_empty() {
+            self.add_notes_master(slide, &pres, &prels)?;
+            masters = named();
+        }
         let mrel = match &masters[..] {
-            [] => {
-                return Err(refuse(
-                    "at",
-                    "a deck saved by PowerPoint after its notes were opened has one",
-                    format!(
-                        "{} has no notes slide and the deck has no notes master to make one from; the tool does not invent a notes master",
-                        slide_name(slide)
-                    ),
-                ));
-            }
             [mrel] => mrel,
             _ => {
                 return Err(refuse(

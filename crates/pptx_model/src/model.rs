@@ -162,6 +162,28 @@ impl Object {
         on.map_or("", |(side, _)| side)
     }
 
+    /// off_page returns the reason and the detail of the off_page hazard of
+    /// the object on a slide of w by h EMU. A member of a group has none:
+    /// its group stands for it.
+    pub fn off_page(&self, w: f64, h: f64) -> Option<(&'static str, String)> {
+        let b = self.box_.as_deref().filter(|_| self.parent.is_empty())?;
+        if w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        let reason = pptx_derive::off_page(*b, w, h)?;
+        let [x, y, bw, bh, w, h] = [b.x, b.y, b.w, b.h, w, h]
+            .map(|v| pptx_derive::format_num(v / crate::EMU_PER_POINT as f64));
+        let how = if reason == "outside" {
+            "lies outside"
+        } else {
+            "extends past the edge of"
+        };
+        Some((
+            reason,
+            format!("box [{x},{y},{bw},{bh}] pt {how} the slide [0,0,{w},{h}]"),
+        ))
+    }
+
     /// XML returns the exact current bytes of the object's source: its element,
     /// or the whole enclosing mc:AlternateContent when it sits in one. The
     /// slice is a copy.
@@ -245,6 +267,9 @@ pub struct Text {
     /// through show.BodyJSON, as the body codec does.
     pub attrs: std::collections::BTreeMap<String, Cow<'static, str>>,
     pub autofit: pptx_derive::Autofit,
+    /// The smallest font size of the text, in points: None for a text
+    /// without characters, and where the size of a part of it is not known.
+    pub min_size: Option<f64>,
     /// Levels lists the paragraph levels used (1-based), for which Props
     /// carry resolved defaults.
     pub levels: Vec<i64>,
