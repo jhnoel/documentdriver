@@ -1,15 +1,6 @@
 use crate::*;
 use std::rc::Rc;
 
-/// sectionBreaks are the section break types the layout ops write.
-pub(crate) static SECTION_BREAKS: &[&str] = &[
-    "nextPage",
-    "continuous",
-    "oddPage",
-    "evenPage",
-    "nextColumn",
-];
-
 /// sectioned is an op with a section address (optional in
 /// section.set_first_page only).
 pub(crate) trait Sectioned {}
@@ -126,20 +117,12 @@ pub(crate) fn set_page_margins_rules() -> Vec<Rule> {
 }
 
 pub(crate) fn set_section_boundary_rules() -> Vec<Rule> {
-    vec![
-        rule(
-            "removing a boundary cannot set break_type",
-            "break_type",
-            |b: &SetSectionBoundary| b.remove && b.break_type.is_some(),
-            r#"{"op":"section.set_boundary","at":"0000000A","remove":true,"break_type":"nextPage"}"#,
-        ),
-        rule(
-            "unsupported section break_type",
-            "break_type",
-            |b: &SetSectionBoundary| not_one_of(&b.break_type, SECTION_BREAKS),
-            r#"{"op":"section.set_boundary","at":"0000000A","break_type":"nextpage"}"#,
-        ),
-    ]
+    vec![rule(
+        "removing a boundary cannot set break_type",
+        "break_type",
+        |b: &SetSectionBoundary| b.remove && b.break_type.is_some(),
+        r#"{"op":"section.set_boundary","at":"0000000A","remove":true,"break_type":"next_page"}"#,
+    )]
 }
 
 /// maxLength is Word's largest length, in twips: 1584 points (22
@@ -278,29 +261,6 @@ pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
             "columns",
             |l: &SetSectionLayout| matches!((&l.columns, &l.column_widths), (Some(c), Some(ws)) if c.0 != ws.len() as u64),
             r#"{"op":"section.set_layout","columns":3,"column_widths":[200,200]}"#,
-        ),
-        rule(
-            "unsupported section break_type",
-            "break_type",
-            |l: &SetSectionLayout| not_one_of(&l.break_type, SECTION_BREAKS),
-            r#"{"op":"section.set_layout","break_type":"page"}"#,
-        ),
-        rule(
-            "unsupported page_number_format",
-            "page_number_format",
-            |l: &SetSectionLayout| {
-                not_one_of(
-                    &l.page_number_format,
-                    &[
-                        "decimal",
-                        "upperRoman",
-                        "lowerRoman",
-                        "upperLetter",
-                        "lowerLetter",
-                    ],
-                )
-            },
-            r#"{"op":"section.set_layout","page_number_format":"roman"}"#,
         ),
         rule(
             "page_number_continue only accepts true; use page_number_start to restart",

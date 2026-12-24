@@ -296,6 +296,11 @@ fn unreadable_comment_parts() {
             "word/c.xml is missing, though the main document's relationships name it",
         ),
         (
+            vec![("rId2", ctypes::REL_COMMENTS_EXTENDED, "comments.xml")],
+            part(format!("<w:document{NS}/>")),
+            "word/comments.xml has no commentsEx root",
+        ),
+        (
             vec![comments, ("rId2", ctypes::REL_COMMENTS_EXTENDED, "x.xml")],
             part(format!("<w:comments{NS}/>")),
             "word/x.xml is missing, though the main document's relationships name it",
@@ -310,7 +315,8 @@ fn unreadable_comment_parts() {
 }
 
 /// Paragraph ids for comments come from one scan of the package, and
-/// after drop_para_ids from a new one.
+/// after drop_para_ids from a new one, which passes over the ids the
+/// document had when it opened.
 #[test]
 fn comment_para_ids_scan_once() {
     let ws = open(
@@ -327,5 +333,5 @@ fn comment_para_ids_scan_once() {
     ws.remove_comments(&[c]).unwrap();
     assert_eq!(id(), "00000013");
     ws.drop_para_ids();
-    assert_eq!(id(), "00000006");
+    assert_eq!(id(), "00000011");
 }

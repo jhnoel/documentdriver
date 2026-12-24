@@ -73,7 +73,16 @@ pub fn begin(
     open: &mut dyn FnMut(&Rc<opc::Package>) -> Rc<dyn Workspace>,
     opts: &[PlanOption],
 ) -> Result<Rc<Tx>> {
-    let pkg = opc::open(path)?;
+    Ok(begin_package(opc::open(path)?, open, opts))
+}
+
+/// begin_package is begin on a package already open, which a new document
+/// is before it has a file.
+pub fn begin_package(
+    pkg: Rc<opc::Package>,
+    open: &mut dyn FnMut(&Rc<opc::Package>) -> Rc<dyn Workspace>,
+    opts: &[PlanOption],
+) -> Rc<Tx> {
     let ws = open(&pkg);
     let t = Rc::new(Tx {
         pkg: RefCell::new(Some(pkg)),
@@ -87,7 +96,7 @@ pub fn begin(
     for o in opts {
         o(&t);
     }
-    Ok(t)
+    t
 }
 
 impl Tx {

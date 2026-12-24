@@ -55,7 +55,7 @@ describe("fonts outside the program", () => {
 
   it("are not loaded for anything that needs none", async () => {
     const e = engine("unused");
-    const { document } = await docx.create("<p>a</p>", { engine: e });
+    const { document } = await docx.create({ html: "<p>a</p>", engine: e });
     await document.read();
     assert.equal((await (await drawing(e)).find("Start")).matches.length, 1);
     assert.deepEqual(asked, []);

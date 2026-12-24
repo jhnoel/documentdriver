@@ -8,7 +8,7 @@ pub struct ReviseText {
     #[tag(
         json = "at",
         default_ = "null",
-        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
     )]
     pub at: Option<ParagraphAddress>,
     #[tag(
@@ -37,7 +37,7 @@ pub struct ReviseText {
     #[tag(
         json = "redline",
         default_ = "null",
-        doc = "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+        doc = "How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode."
     )]
     pub redline: Option<Redline>,
 }
@@ -286,6 +286,7 @@ impl ReviseText {
                 ids: Rc::new(move || ws.revision_id(&part)),
                 beside: false,
                 anchor_after: false,
+                edge: Edge::Joined,
             };
             env.edit_text(&t, &edits)?;
         }

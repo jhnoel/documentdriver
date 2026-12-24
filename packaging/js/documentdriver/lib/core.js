@@ -336,9 +336,11 @@ async function baseOf(bytes) {
 async function call(Document, spec, doc, given, { read, keep }) {
   /** @type {string} */ const format = Document.format;
   given = byName(spec, given);
-  // A place is short for an option, so the options may come in its stead.
+  // A place is short for an option, and create needs no plan, so the options
+  // may come in their stead. A plan has ops, which no option is.
   const last = spec.args.length - 1;
-  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
+  const [, stead, may] = spec.args[last] ?? [];
+  if ((stead === "place" || (stead === "plan" && may && !Object.hasOwn(given[last] ?? {}, "ops"))) && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name, (name) => instead(spec, name));
@@ -352,11 +354,13 @@ async function call(Document, spec, doc, given, { read, keep }) {
   };
   /** @type {BackendRequest["args"]} */ const args = [format, spec.command, ...(spec.fixed ?? [])];
   /** @type {BackendRequest["args"]} */ const operands = doc ? [keep(BaseDocument._bytes(doc))] : [];
-  /** @type {string | Uint8Array} */ let stdin = "";
+  /** @type {string | Uint8Array | undefined} */ let stdin;
+  /** @type {Array<[string, string | Uint8Array]>} */ const texts = [];
   for (const [name, flag, kind] of spec.flags) {
     const value = options[name];
     if (value === undefined || value === null || value === false) continue;
     if (kind === "document") args.push(`--${flag}`, await other(value));
+    else if (kind === "text") texts.push([flag, textOrBytes(name, value)]);
     else args.push(kind === "boolean" ? bare(name, flag, value) : `--${flag}=${flagText(name, kind, value)}`);
   }
   for (const [i, [name, kind, optional]] of spec.args.entries()) {
@@ -369,6 +373,13 @@ async function call(Document, spec, doc, given, { read, keep }) {
       operands.push("-");
     }
   }
+  // Text is the input, or a file when a plan already is.
+  for (const [flag, value] of texts) {
+    if (stdin === undefined) {
+      stdin = value;
+      args.push(`--${flag}=-`);
+    } else args.push(`--${flag}`, typeof value === "string" ? utf8(value) : value);
+  }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await read(source, options.signal);
     checkFileName(name);
@@ -377,7 +388,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
   const writes = ["file", "apply", "create"].includes(spec.shape);
   // A dry run of create asks for the file it does not write.
   const names = writes || spec.shape === "createDryRun";
-  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin, files, out: names, binary: spec.shape === "bytes", signal: options.signal });
+  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin: stdin ?? "", files, out: names, binary: spec.shape === "bytes", signal: options.signal });
   if (spec.shape === "bytes") return typeof stdout === "string" ? new TextEncoder().encode(stdout) : ownBytes(stdout);
   if (spec.shape === "text") return text(stdout);
   const { saved, ...result } = parse(stdout);
@@ -392,6 +403,12 @@ async function call(Document, spec, doc, given, { read, keep }) {
   // A plan that changes nothing makes no file: the result shows this document's bytes.
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes(/** @type {BaseDocument} */ (doc)), doc?.base);
   return { document: next, ...result, written };
+}
+
+/** The bytes of a text, without what an engine with no platform lacks. @param {string} text */
+function utf8(text) {
+  const escaped = encodeURIComponent(text.replace(/[\ud800-\udfff]/gu, "\ufffd"));
+  return Uint8Array.from(escaped.replace(/%(..)/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), (c) => c.charCodeAt(0));
 }
 
 /**

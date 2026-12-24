@@ -221,7 +221,8 @@ pub type NewListFn = dyn Fn(&str, &[ListLevel]) -> std::result::Result<String, g
 /// each HTML list (by its id in the parsed items) gets a definition of
 /// its own, of the template levels for its format and start, the first
 /// time a paragraph of it is built. Planned (Plan, create), the lists of
-/// one data-list share one definition whose levels are the formats,
+/// one data-list, and those nested in their items without one, share one
+/// definition whose levels are the formats,
 /// starts and level texts the plan derived, and whose w:numId is the
 /// data-list value where the part can give it; every planned definition
 /// is written on the first paragraph, those keeping their data-list
@@ -237,6 +238,8 @@ pub struct Lists {
     /// plan are the levels of each planned definition; none unplanned.
     pub(crate) plan: Option<HashMap<String, Vec<ListLevel>>>,
     pub(crate) order: Vec<String>,
+    /// homes are the definition keys of the planned lists, by list id.
+    pub(crate) homes: HashMap<u32, String>,
     /// join holds the data-list values that join a list the document
     /// defines (Join): their paragraphs take that w:numId.
     pub(crate) join: BTreeSet<String>,
@@ -275,10 +278,11 @@ impl Lists {
             self.write_plan(&*new)?;
         }
         let key = if self.plan.is_some() {
-            plan_key(list)
+            self.homes.get(&list.id).cloned()
         } else {
-            own_key(list)
+            None
         };
+        let key = key.unwrap_or_else(|| own_key(list));
         let id = match self.ids.as_ref().and_then(|ids| ids.get(&key)) {
             Some(id) => id.clone(),
             None => {

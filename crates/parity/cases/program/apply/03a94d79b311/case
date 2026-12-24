@@ -6,7 +6,7 @@ arg 2020-01-02T03:04:05Z
 arg -o
 arg nodir/out.docx
 in 679c27950b40ac8541ae865dcea652fd30926c3a358ea2c8d20d3efaaf4f69ef in.docx
-in 01e90be6442e08f34dc8343e7487a9d02f24a2ffa4cfa8d314d627f137da8df4 plan.json
+in 4b0389503247da18834d3426c41dd30e8fb568dc28516442b3be19ad4c84d2bd plan.json
 ops table.format
 exit 0
 stdout 0b421aacdd77c0077b1e2a8c4e90ec895eaba990ea76696022038a67dcadec4c

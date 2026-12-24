@@ -15,7 +15,7 @@ commands:
   diff     show what turns one document into the other
   validate list every fault in the document
   xml      list the parts, or print the XML of a part, a paragraph or a table
-  create   make a new document from HTML
+  create   write a new document, optionally with a plan applied
   help     help [<command>|addresses|aliases|errors|html|ops|plans|results|schema|values|<op>]...
 
 How to work:
@@ -74,8 +74,8 @@ with this plan.json:
     {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "as": "intro",
      "html": "<p>The prices are <b>fixed</b> for a year:</p>"},
     {"op": "table.insert", "at": "$intro", "position": "after", "as": "prices",
-     "rows": 2, "columns": 2, "cells": [["Item", "Price"], ["Paper", "12.00"]]},
-    {"op": "cell.format", "at": "$prices/row:1/cell:1", "format": {"fill": "#DDEBF7"}}
+     "header": true, "cells": [["Item", "Price"], ["Paper", "12.00"]]},
+    {"op": "cell.format", "at": "$prices/row:1/cell:1", "fill": "#DDEBF7"}
   ]}
 
 Easily got wrong:

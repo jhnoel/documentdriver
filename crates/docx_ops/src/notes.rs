@@ -44,12 +44,19 @@ impl Env {
             at = a.parent();
         }
         let rev = self.reviser().clone();
+        let styler = self.clone();
         let opt = docx_build::NoteOptions {
             track: Some(Rc::new(
                 move |h: &Rc<ooxml_edit::Handle>, group: &[Node]| rev.insert(h, group).map(|_| ()),
             )),
             complex_fields: self.mode.0 == MODE_TRACK,
-            styles: None,
+            styles: Some(Rc::new(move |kind: docx_build::NoteKind| {
+                let names = kind.style_names();
+                for (id, of) in [(names.text_id, "paragraph"), (names.ref_id, "character")] {
+                    styler.provide_style("html", id, of)?;
+                }
+                Ok(())
+            })),
         };
         (
             Some(docx_build::new_notes(self.work(), &opt)),

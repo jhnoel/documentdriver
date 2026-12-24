@@ -35,6 +35,7 @@ mod rangemarkers;
 mod registry;
 mod settings;
 mod story_copy;
+mod story_gone;
 mod strict;
 mod units;
 mod unreadable;

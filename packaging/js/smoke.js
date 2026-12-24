@@ -17,7 +17,7 @@ const { open } = await import("documentdriver/docx");
 /** @param {any} [engine] */
 async function check(engine) {
   assert.equal((await version({ engine })).version, wanted);
-  const { document } = await docx.create("<p>A draft.</p>", { engine });
+  const { document } = await docx.create({ html: "<p>A draft.</p>", engine });
   const { matches: [match] } = await document.find("draft");
   const { document: edited } = await document.apply({ change_mode: "direct", ops: [{ op: "text.replace", at: match.at, select: "draft", with: "final" }] });
   assert.equal((await (await open(edited.toBytes(), { engine })).find("final")).matches.length, 1);

@@ -224,16 +224,10 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
             r#"{"op":"text.format","at":"0000000A","select":"x","occurrence":0,"bold":true}"#,
         ),
         rule(
-            "superscript and subscript cannot both be enabled",
+            "superscript and subscript cannot both be true",
             "superscript",
             |f: &FormatText| is_true(f.superscript.as_ref()) && is_true(f.subscript.as_ref()),
             r#"{"op":"text.format","at":"0000000A","select":"x","superscript":true,"subscript":true}"#,
-        ),
-        rule(
-            "color must be #RRGGBB",
-            "color",
-            |f: &FormatText| f.color.as_ref().is_some_and(|c| !is_color(c)),
-            r##"{"op":"text.format","at":"0000000A","select":"x","color":"red"}"##,
         ),
         rule(
             "text.format requires a property",
@@ -348,13 +342,7 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
             r#"{"op":"paragraph.format","at":"0000000A","style":""}"#,
         ),
         rule(
-            "alignment must be justify, not both",
-            "alignment",
-            |f: &FormatParagraph| f.alignment.as_deref() == Some("both"),
-            r#"{"op":"paragraph.format","at":"0000000A","alignment":"both"}"#,
-        ),
-        rule(
-            "invalid alignment",
+            "alignment is left, center, right or justify",
             "alignment",
             |f: &FormatParagraph| not_one_of(&f.alignment, &["left", "center", "right", "justify"]),
             r#"{"op":"paragraph.format","at":"0000000A","alignment":"start"}"#,
@@ -371,6 +359,7 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
                     && f.line_spacing.is_none()
                     && f.style.is_none()
                     && f.alignment.is_none()
+                    && f.page_break_before.is_none()
                     && f.clear.is_empty()
             },
             r#"{"op":"paragraph.format","at":"0000000A"}"#,
@@ -381,10 +370,10 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
 pub(crate) fn insert_paragraph_rules() -> Vec<Rule> {
     vec![
         rule(
-            ALIAS_MSG,
+            cli::ALIAS_RULE,
             "as",
             |p: &InsertParagraph| p.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
-            r#"{"op":"paragraph.insert","at":"0000000A","position":"after","as":"the 1st"}"#,
+            r#"{"op":"paragraph.insert","at":"0000000A","position":"after","as":"the first"}"#,
         ),
         rule(
             "an html list must not be empty",
@@ -394,25 +383,6 @@ pub(crate) fn insert_paragraph_rules() -> Vec<Rule> {
         ),
     ]
 }
-
-pub(crate) fn delete_paragraphs_rules() -> Vec<Rule> {
-    vec![rule(
-        "at must not be empty",
-        "at",
-        |d: &DeleteParagraphs| d.at.is_empty(),
-        r#"{"op":"paragraph.delete","at":[]}"#,
-    )]
-}
-
-/// listFormats are the numbering formats set_list writes.
-pub(crate) static LIST_FORMATS: &[&str] = &[
-    "bullet",
-    "decimal",
-    "lowerLetter",
-    "upperLetter",
-    "lowerRoman",
-    "upperRoman",
-];
 
 pub(crate) const MAX_I32: u64 = 2147483647;
 
@@ -430,29 +400,18 @@ pub(crate) fn bad_start(p: Option<&Whole>) -> bool {
 /// levelProblem is set_list's check of one new list level, at index i.
 pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
     let at = format!("levels[{i}]");
-    let level = |field: &str| {
-        Some(fault(
-            "invalid list level format, label, start or restart ancestor",
-            format!("{at}.{field}"),
-        ))
-    };
-    let marker = |field: &str| {
-        Some(fault(
-            "invalid list marker font or six-digit RGB color",
-            format!("{at}.{field}"),
-        ))
-    };
-    if !LIST_FORMATS.contains(&l.format.as_str()) {
-        return level("format");
-    }
+    let level = |field: &str, what: &str| Some(fault(what, format!("{at}.{field}")));
     if bad_start(l.start.as_ref()) {
-        return level("start");
+        return level("start", "start is a number from 0 to 2147483647");
     }
     if l.label.is_empty() || l.label.len() > 255 {
-        return level("label");
+        return level("label", "label is a text of 1 to 255 bytes");
     }
     if l.restart_after.is_some_and(|r| r.0 == 0 || r.int() > i) {
-        return level("restart_after");
+        return level(
+            "restart_after",
+            "restart_after is a level above the level's own: from 1 to one less than it",
+        );
     }
     if let Some(field) = bad_indent(
         l.indent_left.as_ref(),
@@ -468,23 +427,18 @@ pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
         ));
     }
     if l.marker_font.as_deref() == Some("") {
-        return marker("marker_font");
-    }
-    if l.marker_color.as_ref().is_some_and(|c| !is_color(c)) {
-        return marker("marker_color");
+        return level(
+            "marker_font",
+            "marker_font is the name of a font, not empty",
+        );
     }
     None
-}
-
-/// hexDigits reports whether s is exactly n hexadecimal digits.
-pub(crate) fn hex_digits(s: &str, n: usize) -> bool {
-    s.len() == n && s.bytes().all(is_hex_digit)
 }
 
 pub(crate) fn set_list_rules() -> Vec<Rule> {
     vec![
         rule(
-            "levels requires a new list with 1..9 definitions covering the selected level",
+            "levels makes a new list: it has 1 to 9 items, as many as level at least, and stands without num_id, format and remove",
             "levels",
             |l: &SetList| {
                 let Some(levels) = &l.levels else {
@@ -501,7 +455,7 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
             r#"{"op":"list.set","at":["0000000A"],"level":2,"levels":[{"format":"decimal","label":"%1."}]}"#,
         ),
         rule_x(
-            "each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color",
+            "each levels[N] has a start of 0 to 2147483647, a restart_after that is a level above its own (less than N), indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a marker_font that is not empty",
             |l: &SetList| {
                 l.levels
                     .as_ref()?
@@ -509,15 +463,12 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
                     .zip(0..)
                     .find_map(|(lv, i)| level_problem(i, lv))
             },
-            r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_color":"red"},{"format":"roman","label":"%2"}]}"#,
+            r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_font":""},{"format":"decimal","label":"%3"}]}"#,
         ),
         rule_x(
-            "list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647",
+            "level is from 1 to 9, start from 0 to 2147483647 and num_id from 1 to 2147483647",
             |l: &SetList| {
-                let msg = "list.set requires paragraphs, level 1..9, start 0..2147483647 and num_id 1..2147483647";
-                if l.at.is_empty() {
-                    return Some(fault(msg, "at"));
-                }
+                let msg = "level is from 1 to 9, start from 0 to 2147483647 and num_id from 1 to 2147483647";
                 if !(1..=9).contains(&l.level.0) {
                     return Some(fault(msg, "level"));
                 }
@@ -529,7 +480,7 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
             r#"{"op":"list.set","at":["0000000A"],"num_id":0}"#,
         ),
         rule(
-            "list.set remove cannot be combined with list settings",
+            "remove stands with at alone: without num_id, format, levels, start and level",
             "remove",
             |l: &SetList| {
                 l.remove
@@ -541,13 +492,7 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
             r#"{"op":"list.set","at":["0000000A"],"remove":true,"level":2}"#,
         ),
         rule(
-            "unsupported list.set format",
-            "format",
-            |l: &SetList| not_one_of(&l.format, LIST_FORMATS),
-            r#"{"op":"list.set","at":["0000000A"],"format":"roman"}"#,
-        ),
-        rule(
-            "format cannot restyle an existing list; create a new list",
+            "format makes a new list and num_id joins an existing one: give one of them",
             "format",
             |l: &SetList| l.format.is_some() && l.num_id.is_some(),
             r#"{"op":"list.set","at":["0000000A"],"format":"bullet","num_id":3}"#,

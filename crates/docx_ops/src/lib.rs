@@ -7,9 +7,9 @@
 //! whose tags give the contract's field name, default, plan enum, the
 //! WordprocessingML simple type a stored value must satisfy, and doc
 //! text) and its Run. An entry holds the validation rules, the
-//! change-mode class and how direct mode is made. The plan's JSON Schema
-//! and the operation reference (docs/docx-plan.md) are generated from the
-//! table by crates/sdkgen.
+//! change-mode class and how direct mode is made. Help, the plan's JSON
+//! Schema and the operation reference (docs/docx-plan.md, written by
+//! crates/sdkgen) are generated from the table.
 //!
 //! NewPlan builds a plan from Go values. Plans are JSON only: the docx
 //! CLI does not read TOML.
@@ -25,15 +25,16 @@ mod chrome;
 mod chrome_delete;
 mod chrome_set;
 mod chrome_share;
-mod colors;
 mod comment_thread;
 mod comment_unsplit;
 mod contractplan;
 mod decode;
 mod delete_field;
 mod delete_plan_made;
+mod document_paragraphs;
 mod env;
 mod equation_target;
+mod field_hints;
 mod fields;
 mod hidden_paragraph;
 mod html_faults;
@@ -46,6 +47,7 @@ mod made;
 mod notes;
 mod opdef;
 mod opdocs;
+mod paragraph_address;
 mod paragraph_html;
 mod part_reads;
 mod plan_;
@@ -111,6 +113,7 @@ mod span_bookmark;
 mod span_field;
 mod span_first_char;
 mod span_insert_html;
+mod span_markers;
 mod span_ruby;
 mod span_story;
 mod span_text;
@@ -125,15 +128,15 @@ mod table_grid;
 mod table_props;
 mod table_structure;
 mod targets;
+mod tokens;
 mod types;
-mod value;
+mod word_styles;
 
 pub use addresses::*;
 pub use aliases::*;
 pub use build::*;
 pub(crate) use chrome::*;
 pub(crate) use chrome_set::*;
-pub(crate) use colors::*;
 pub(crate) use comment_thread::*;
 pub use contractplan::*;
 pub(crate) use decode::*;
@@ -149,6 +152,7 @@ pub(crate) use link_place::*;
 pub(crate) use notes::*;
 pub use opdef::*;
 pub(crate) use opdocs::*;
+pub use paragraph_address::*;
 pub(crate) use paragraph_html::*;
 pub(crate) use part_reads::*;
 pub use plan_::*;
@@ -211,6 +215,7 @@ pub(crate) use span_bookmark::*;
 pub(crate) use span_field::*;
 pub(crate) use span_first_char::*;
 pub(crate) use span_insert_html::*;
+pub(crate) use span_markers::*;
 pub(crate) use span_ruby::*;
 pub(crate) use span_story::*;
 pub(crate) use span_text::*;
@@ -225,5 +230,5 @@ pub(crate) use table_grid::*;
 pub(crate) use table_props::*;
 pub(crate) use table_structure::*;
 pub use targets::*;
+pub use tokens::*;
 pub use types::*;
-pub(crate) use value::*;

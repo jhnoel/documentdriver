@@ -1,0 +1,1 @@
+{"change_mode":"direct","author":"A","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","cells":["new"]}]}

@@ -22,9 +22,14 @@ pub struct Known {
 impl Known {
     /// of hashes bytes.
     pub fn of(bytes: Vec<u8>) -> Known {
+        Known::shared(Rc::new(bytes))
+    }
+
+    /// shared is of for bytes the caller keeps.
+    pub fn shared(bytes: Rc<Vec<u8>>) -> Known {
         Known {
             sum: sha256(&bytes),
-            bytes: Rc::new(bytes),
+            bytes,
         }
     }
 
@@ -68,7 +73,7 @@ pub struct Options {
     /// Input, when set, is called with the read model of the input before
     /// the operations run, for a caller that reads it too (the CLI's
     /// changed units), so the run need not keep it.
-    pub input: Option<Rc<dyn Fn(&docx_model::Document)>>,
+    pub input: Option<Rc<dyn Fn(&Rc<docx_model::Document>)>>,
     /// Checkpoint, when set, is called where the run holds the most (the
     /// input's read model; the working copy after the operations; each
     /// side of the gate's check; the output's read model), for the memory
@@ -125,6 +130,7 @@ pub struct Diagnostic {
     pub message: String,
     pub path: String,
     pub detail: String,
+    pub hint: &'static str,
     pub matches: i64,
 }
 
@@ -175,8 +181,8 @@ pub struct ApplyResult {
     /// read side.
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
-    /// Renamed maps the address of each thing the plan renamed to the one it
-    /// had in the input.
+    /// Renamed are the bookmarks the operations renamed, by their new
+    /// address, each with the first one.
     pub renamed: BTreeMap<String, String>,
     /// Hazards are the integrity findings on the parts the plan changed:
     /// pre-existing, since a plan that adds one is refused. Then what its
@@ -230,6 +236,27 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
         Some(known) => known.again(read),
         None => Known::of(read),
     };
+    run_on(Some(path), &input, p, opt)
+}
+
+/// run_new runs plan p against the package input, which has no file yet, and
+/// writes nothing: the result's snapshot is the package with the plan
+/// applied, none when the plan changes nothing.
+pub fn run_new(input: &Known, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
+    let opt = Options {
+        commit: false,
+        ..opt.clone()
+    };
+    run_on(None, input, p, &opt)
+}
+
+/// run_on is run on the package input, the file at path if it has one.
+fn run_on(
+    path: Option<&str>,
+    input: &Known,
+    p: docx_ops::Plan,
+    opt: &Options,
+) -> Result<ApplyResult> {
     let mut res = ApplyResult {
         source: input.hash(),
         ..Default::default()
@@ -249,7 +276,7 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
             return Ok(res);
         }
     };
-    let f = fold(path, &input, p, now, opt)?;
+    let f = fold(path, input, p, now, opt)?;
     res.report = Some(f.report);
     if f.diag.is_some() {
         (res.outcome, res.diagnostic) = (REJECTED, f.diag);
@@ -369,13 +396,11 @@ fn refused_by(err: &Error) -> Option<Rejection> {
 struct InputFacts<'a> {
     known: &'a Known,
     facts: DocFacts,
-    /// sections are the input's section boundaries (input_sections).
-    sections: HashSet<String>,
 }
 
 /// fold runs the plan's operations on a transaction over the package.
 pub(crate) fn fold(
-    path: &str,
+    path: Option<&str>,
     input: &Known,
     p: docx_ops::Plan,
     now: Time,
@@ -394,7 +419,6 @@ pub(crate) fn fold(
     let before = InputFacts {
         known: input,
         facts: read_facts(&in_doc),
-        sections: input_sections(&in_doc),
     };
     if let Some(f) = &opt.input {
         f(&in_doc);
@@ -406,9 +430,8 @@ pub(crate) fn fold(
     // indexes made of the model on the way are in it, or were dropped.
     docx_model::recycle_document(in_doc);
     let mut opened = None;
-    let begun = plan::begin(
-        path,
-        &mut |pkg| match docx_edit::new(pkg, docx_edit::Options { source: input.sum }) {
+    let mut open = |pkg: &Rc<opc::Package>| -> Rc<dyn plan::Workspace> {
+        match docx_edit::new(pkg, docx_edit::Options { source: input.sum }) {
             Ok(ws) => {
                 opened = Some(Ok(ws.clone()));
                 ws
@@ -417,15 +440,19 @@ pub(crate) fn fold(
                 opened = Some(Err(err.clone()));
                 Rc::new(Failing { err })
             }
-        },
-        &[],
-    );
+        }
+    };
+    let begun = match path {
+        Some(path) => plan::begin(path, &mut open, &[]),
+        None => opc::open_shared(&input.bytes, opc::default_limits())
+            .map(|pkg| plan::begin_package(pkg, &mut open, &[])),
+    };
     let tx = match begun {
         Ok(tx) => tx,
         Err(err) => return Ok(Folded::refused(empty_report(), source_invalid(&err))),
     };
     let done = match opened {
-        Some(Ok(ws)) => fold_operations(&tx, ws, &before, p, now, opt),
+        Some(Ok(ws)) => fold_operations(&tx, ws, &before, p, now, opt).or_else(input_fault),
         Some(Err(err)) if err.is(&docx_model::err_para_id_space()) => Ok(Folded::refused(
             empty_report(),
             diag("paragraph_id_allocation", err.to_string()),
@@ -435,6 +462,18 @@ pub(crate) fn fold(
     };
     tx.rollback();
     done
+}
+
+/// input_fault is the refusal of a run a step outside the operations stopped
+/// with err because a part of the input, or its content types, cannot be
+/// read, or one exceeds a safety limit; any other error stays (internal, a
+/// bug).
+fn input_fault(err: Error) -> Result<Folded> {
+    let faults = [opc::err_content_types(), opc::err_limit()];
+    if err.find::<opc::PartError>().is_some() || faults.iter().any(|f| err.is(f)) {
+        return Ok(Folded::refused(empty_report(), source_invalid(&err)));
+    }
+    Err(err)
 }
 
 /// fold_operations is fold on the open transaction tx, whose workspace is
@@ -460,6 +499,7 @@ fn fold_operations(
                     path: r.field,
                     message: r.msg,
                     detail: r.detail,
+                    hint: r.hint,
                     matches: 0,
                 },
             )),
@@ -473,13 +513,12 @@ fn fold_operations(
         docx_revise::Mode::Track
     };
     // removed are the addresses the operations deleted through their
-    // delete fields (equations, placeholders) and the section
-    // boundaries they removed, in operation order; inputRemoved keeps
-    // those deleted lists.
+    // delete fields (equations, placeholders), in operation order.
     let mut removed = Vec::new();
-    let mut renamed = BTreeMap::new();
     // lost are the losses the operations reported, in operation order.
     let mut lost = Vec::new();
+    // renamed are the names bookmarks were given, each with the first one.
+    let mut renamed = BTreeMap::new();
     let mut changed_by: BTreeMap<String, i64> = BTreeMap::new();
     let oplog = docx_integrity::new_op_log();
     for (i, op) in p.ops.iter_mut().enumerate() {
@@ -502,7 +541,7 @@ fn fold_operations(
         if !keeps_para_ids(name) {
             ws.drop_para_ids();
         }
-        let applied = resolve_aliases(ws.registry(), spec)
+        let applied = resolve_aliases(&env, spec)
             .and_then(|()| claim_alias(ws.registry(), spec))
             .and_then(|()| {
                 tx.run(name, &mut || {
@@ -548,6 +587,7 @@ fn fold_operations(
                     message: r.msg,
                     path,
                     detail: r.detail,
+                    hint: r.hint,
                     matches: r.matches,
                 },
             ));
@@ -607,6 +647,7 @@ fn fold_operations(
     let mut gate_err = None;
     let mut f = Folded {
         aliases: alias_addresses(ws.registry()),
+        renamed,
         ..Default::default()
     };
     // The working copy is sealed into memory once; the gate checks those
@@ -685,11 +726,7 @@ fn fold_operations(
     f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
-    f.renamed = renamed;
-    f.deleted.extend(input_removed(
-        &input_content(&removed, &input.facts.has),
-        &input.sections,
-    ));
+    f.deleted.extend(input_content(&removed, &input.facts.has));
     opt.mark("output read");
     Ok(f)
 }

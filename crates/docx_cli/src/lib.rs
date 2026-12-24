@@ -15,6 +15,7 @@ mod help_rows;
 mod html_help;
 mod instead;
 mod read;
+mod refusals;
 mod result_keys;
 mod settings;
 mod validate;

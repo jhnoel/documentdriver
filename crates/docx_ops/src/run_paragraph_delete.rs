@@ -1,13 +1,16 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 /// DeleteParagraphs is paragraph.delete (docxdriver's delete_paragraphs).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteParagraphs {
-    #[tag(json = "at", doc = "The paragraphs, always a list: [\"0A1B2C3D\"].")]
-    pub at: Vec<ParagraphAddress>,
+    #[tag(
+        json = "at",
+        doc = "One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs."
+    )]
+    pub at: ParagraphTargets,
 }
 
 impl Spec for DeleteParagraphs {
@@ -21,27 +24,47 @@ pub(crate) fn op_paragraph_delete() -> OpDef {
     OpDef {
         name: "paragraph.delete".into(),
         new: Some(Rc::new(|| Box::new(DeleteParagraphs::default()))),
-        rules: delete_paragraphs_rules(),
         ..Default::default()
     }
 }
 
-/// topLevel reports whether p is a paragraph of the body story itself
-/// (is_top_level_body_paragraph): not inside a table, a text box, a
-/// content control or an embedded object.
-pub(crate) fn top_level(p: Node, body: Node) -> bool {
+/// top_level reports whether p is a paragraph of the story root itself or of
+/// a table cell in it: not inside a text box, a content control or an
+/// embedded object.
+pub(crate) fn top_level(p: Node, root: Node) -> bool {
     let mut c = p.parent();
     while let Some(e) = c {
-        if e == body {
+        if e == root {
             return true;
         }
-        if ["tbl", "tc", "txbxContent", "sdt", "drawing", "object"]
+        if ["txbxContent", "sdt", "drawing", "object"]
             .iter()
             .any(|l| docx_model::is_w(e, l))
         {
             return false;
         }
         c = e.parent();
+    }
+    false
+}
+
+/// keeps_paragraph reports whether cell keeps a paragraph once those of
+/// chosen are deleted and every deletion is accepted. Paragraphs whose marks
+/// are deleted already are one with the paragraph they join.
+fn keeps_paragraph(cell: Node, chosen: &HashSet<Node>) -> bool {
+    let (mut content, mut target) = (false, false);
+    for p in cell.elements_seq().filter(|n| docx_model::is_w(*n, "p")) {
+        if chosen.contains(&p) {
+            target = true;
+        } else {
+            content |= docx_edit::has_content(p);
+        }
+        if docx_model::paragraph_mark_del(p).is_none() {
+            if content || !target {
+                return true;
+            }
+            (content, target) = (false, false);
+        }
     }
     false
 }
@@ -75,8 +98,8 @@ impl DeleteParagraphs {
         };
         let mut by_part: BTreeMap<String, Vec<Target>> = BTreeMap::new();
         let mut roots: BTreeMap<String, Node> = BTreeMap::from([(main.clone(), body)]);
-        for (i, at) in self.at.iter().enumerate() {
-            let field = format!("at[{i}]");
+        for (i, at) in self.at.items.iter().enumerate() {
+            let field = self.at.field(i);
             let (part, p, id) = env
                 .story_paragraph(at, STORY_CHROME, "paragraph.delete")
                 .map_err(|err| amend_rejection(err, |r| r.field = field.clone()))?;
@@ -86,7 +109,7 @@ impl DeleteParagraphs {
                         "operation_failed",
                         &field,
                         format!(
-                            "blocked in paragraph {id}: the paragraph is not a top-level paragraph of the body — paragraph.delete targets top-level paragraphs of the body, headers and footers; table cells, text boxes and other embedded scopes are outside it"
+                            "blocked in paragraph {id}: paragraph.delete takes paragraphs of the body, headers and footers and of their table cells; this one is in a text box, a content control or another embedded object"
                         ),
                     ));
                 }
@@ -103,7 +126,7 @@ impl DeleteParagraphs {
                         "operation_failed",
                         &field,
                         format!(
-                            "blocked in paragraph {id}: the paragraph is not a top-level paragraph of its header or footer — paragraph.delete targets top-level paragraphs; table cells, text boxes and other embedded scopes are outside it"
+                            "blocked in paragraph {id}: paragraph.delete takes paragraphs of the body, headers and footers and of their table cells; this one is in a text box, a content control or another embedded object"
                         ),
                     ));
                 }
@@ -113,6 +136,21 @@ impl DeleteParagraphs {
                 .entry(part)
                 .or_default()
                 .push(Target { p, id, field });
+        }
+        let chosen: HashSet<Node> = by_part.values().flatten().map(|t| t.p).collect();
+        let mut cells = HashSet::new();
+        for t in by_part.values().flatten() {
+            let cell = t.p.parent().filter(|c| docx_model::is_w(*c, "tc"));
+            if cell.is_some_and(|c| cells.insert(c) && !keeps_paragraph(c, &chosen)) {
+                return Err(reject(
+                    "operation_failed",
+                    &t.field,
+                    format!(
+                        "blocked in paragraph {}: a table cell keeps at least one paragraph, and no other is left in this one — paragraph.replace with html \"<p></p>\" empties it",
+                        t.id
+                    ),
+                ));
+            }
         }
         // A join in any story moves its identity through the workspace
         // (as env.join does), by the one rule (ruling B37). The reviser

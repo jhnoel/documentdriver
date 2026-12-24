@@ -96,13 +96,13 @@ fn shown_addresses_edited() {
             (
                 "tr",
                 "row.format",
-                r#"{"height":20}"#,
+                r#""height":20"#,
                 r#"<w:trPr><w:trHeight w:val="400"/></w:trPr>"#,
             ),
             (
                 "td",
                 "cell.format",
-                r##"{"fill":"#ABCDEF"}"##,
+                r##""fill":"#ABCDEF""##,
                 r#"<w:tcPr><w:shd w:val="clear" w:fill="ABCDEF"/></w:tcPr>"#,
             ),
         ] {
@@ -112,7 +112,7 @@ fn shown_addresses_edited() {
                 // The first paragraph in the element that shows the address.
                 let para = until(shown.split_once("<p id=\"").unwrap().1, "\"");
                 let (_dir, path) = write_docx(&body);
-                let ops = format!(r#"[{{"op":"{op}","at":"{at}","format":{format}}}]"#);
+                let ops = format!(r#"[{{"op":"{op}","at":"{at}",{format}}}]"#);
                 run_plan(&path, &path, DIRECT, &ops)
                     .unwrap_or_else(|e| panic!("{name}: {at}: {e}"));
                 let got = main_xml(&path);
@@ -192,7 +192,7 @@ fn format_divided_merge() {
         for mode in [TRACK, DIRECT] {
             let body = format!(r#"{}<w:p w14:paraId="0000000A"/>"#, table(&rows));
             let (_dir, path) = write_docx(&body);
-            let op = r##"[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#ABCDEF"}}]"##;
+            let op = r##"[{"op":"cell.format","at":"table:1/row:1/cell:1","fill":"#ABCDEF"}]"##;
             let refused = run_plan(&path, &path, mode, op).err().map(|e| {
                 let d = refusal(&e).unwrap_or_else(|| panic!("{name}: {e}"));
                 format!("{} {}", d.code, d.path)

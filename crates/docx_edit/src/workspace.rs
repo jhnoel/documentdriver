@@ -13,11 +13,14 @@ pub struct Workspace {
     /// main document part name
     pub(crate) doc: String,
     pub(crate) opt: Options,
-    /// ids is the identity of every paragraph of the main document part,
-    /// resolved when the workspace opened and bound to its node; repaired
+    /// ids is the identity of every paragraph of every story, resolved when
+    /// the workspace opened and bound to its node; repaired
     /// marks those whose id is not (yet) in the document.
     pub(crate) ids: RefCell<HashMap<Node, docx_model::ParaID>>,
     pub(crate) repaired: RefCell<HashMap<Node, bool>>,
+    /// stories is the part and the node of each paragraph outside the main
+    /// document part, by its address when the workspace opened.
+    pub(crate) stories: RefCell<HashMap<String, (String, Node)>>,
     pub(crate) alloc: RefCell<AllocState>,
     /// dangling are the ids used without a definition, once read
     /// (danglingIDs).
@@ -29,6 +32,9 @@ pub struct Workspace {
     pub(crate) joins: RefCell<Vec<Join>>,
     /// made are the keys of the parts this plan added (DropUnused).
     pub(crate) made: RefCell<HashSet<String>>,
+    /// released are the relationship ids of the headers and footers that
+    /// sections stopped naming (release_story).
+    pub(crate) released: RefCell<HashSet<String>>,
     /// implied are the elements operations made as side effects
     /// (MarkImplied).
     pub(crate) implied: RefCell<HashSet<Node>>,
@@ -69,12 +75,14 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         opt,
         ids: Default::default(),
         repaired: Default::default(),
+        stories: Default::default(),
         alloc: Default::default(),
         dangling: Default::default(),
         comment_para_ids: Default::default(),
         reg: OnceCell::new(),
         joins: Default::default(),
         made: Default::default(),
+        released: Default::default(),
         implied: Default::default(),
         splits: Default::default(),
         copied: Default::default(),

@@ -18,8 +18,11 @@ breaks, tabs, equations, page-number and page-count fields), lists
 data-level-text as read shows them: the lists of one data-list are one
 numbering, its number the data-list, continuing from list to list,
 data-level its level and data-level-text its level's number text; a
-list without data-list takes the lowest number no data-list names, and
-one without data-level-text the template's; a level of a numbering no
+list without data-list in an item of another is the next level of that
+list's numbering, or a numbering of its own where that level has
+another format or would not continue with its start; any other list
+without data-list takes the lowest number no data-list names, and one
+without data-level-text has the template's; a level of a numbering no
 list of its data-list is at takes the kind of the data-list's first
 list (a bullet, or its number format), that kind's template text and
 start 1; in a level text, % and one digit n stands for level
@@ -28,10 +31,8 @@ from the level text and ignored), sections
 (<section/>, <section first-page/>) with their headers and footers
 (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
-the style read writes on a table, row or cell: width, table-layout,
-margin-left/right as alignment, background-color, vertical-align,
-height, break-inside, border-spacing, padding, border; {help} gives
-their values), and images
+the style of a table, row or cell: {help}
+lists its properties and which element takes each), and images
 (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
 CSS pixels; with neither size the image's own, with one its aspect), and
 footnotes and endnotes (<footnote>, <endnote>, inline in a body
@@ -55,7 +56,7 @@ refused):
   html<footnote>           a footnote in a header or footer, or inside
                            a footnote's or an endnote's content
   html<endnote>            likewise an endnote
-  html<comment-start>      comment markers
+  html@data-comment-start  a comment's marker (likewise data-comment-end)
   html@data-style          a span's data-style that names no character
                            style of the new document
   html@class               a class that names no style of the new document
@@ -82,7 +83,8 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del),
+                           data-break-ins, data-break-del,
+                           data-format-change),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field

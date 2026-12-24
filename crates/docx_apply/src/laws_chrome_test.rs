@@ -73,7 +73,7 @@ fn chrome_laws() {
                     left.replace(", ", r#"",""#)
                 ));
             }
-            chrome_suite(ModeClass::AcceptAuthored, &ops).check(&input);
+            chrome_suite(ModeClass::Whole, &ops).check(&input);
             sets += 1;
             if n == 1 {
                 chrome_suite(

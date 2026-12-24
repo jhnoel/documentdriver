@@ -1,6 +1,9 @@
 arg docx
 arg create
+arg --html
 arg doc.html
+arg -o
+arg out.docx
 arg --dry-run
 in 8f493cb09103b1f226d2becdbcc8d09e35289706c5f99a96277d6cfba583cb3c doc.html
 exit 1

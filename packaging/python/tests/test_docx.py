@@ -33,16 +33,30 @@ class DocxTest(unittest.TestCase):
 
     def setUp(self):
         """Create the document from HTML."""
-        self.doc = docx.create(HTML).document
+        self.doc = docx.create(html=HTML).document
         self.addCleanup(self.doc.close)
 
     def test_create(self):
         """create returns a docx Document; a dry run returns a result without one."""
         self.assertIsInstance(self.doc, docx.Document)
-        dry = docx.create_dry_run(HTML)
+        dry = docx.create_dry_run(html=HTML)
         self.assertTrue(dry.dry_run)
         self.assertFalse(dry.written)
         self.assertFalse(hasattr(dry, "document"))
+
+    def test_create_with_a_plan(self):
+        """create applies a plan to a document without content or to the HTML's; it needs no change_mode."""
+        table = "<p>First</p><table><tr><td>b</td></tr></table>"
+        for html, at, found in ((None, "00000001", 0), (table, "table:1/row:1/cell:1", 1)):
+            plan = {"ops": [{"op": "paragraph.replace", "at": at, "html": "<p>caf\u00e9</p>"}]}
+            made = docx.create(plan, html=html)
+            self.addCleanup(made.document.close)
+            self.assertEqual(made["change_mode"], "direct")
+            self.assertEqual(len(made.document.find("caf\u00e9")["matches"]), 1)
+            self.assertEqual(len(made.document.find("First")["matches"]), found)
+        blank = docx.create()
+        self.addCleanup(blank.document.close)
+        self.assertEqual((blank.changed, blank["contents"]["paragraphs"]), ([], 1))
 
     def test_find(self):
         """find lists the paragraphs with the text; a query that starts with - is a query."""
@@ -67,7 +81,7 @@ class DocxTest(unittest.TestCase):
         self.assertTrue(res.written)
         self.assertEqual(list(res.aliases), ["note"])
         targets = [op["at"] for op in plan.to_dict()["ops"][:2]]
-        self.assertEqual(res.changed, targets + [res.aliases["note"], "section:final", "comment:0"])
+        self.assertEqual(res.changed, targets + ["comment:0", res.aliases["note"]])
 
         edited = res.document
         self.addCleanup(edited.close)

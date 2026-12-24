@@ -307,7 +307,7 @@ pub fn op_help(op: &OpDoc) -> String {
 
 /// The lines of a reference for fields, one for each and for those of the
 /// objects they hold.
-pub(crate) fn fields_help(fields: &[FieldDoc]) -> String {
+pub fn fields_help(fields: &[FieldDoc]) -> String {
     let (mut b, mut seen) = (String::new(), HashMap::new());
     for f in fields {
         write_field_help(&mut b, f, "  ", 18, &mut seen);

@@ -434,11 +434,7 @@ impl<'a> Builder<'a> {
                     placed.push(reference);
                     run = None;
                 }
-                AtomKind::AtomMilestone => {
-                    return Err(content_err(
-                        "comment markers are not content: comments are separate operations",
-                    ));
-                }
+                AtomKind::AtomMilestone => return Err(comment_mark_err(a)),
             }
         }
         Ok(placed)

@@ -1,0 +1,10 @@
+arg docx
+arg create
+arg plan.json
+arg -o
+arg out.docx
+arg --dry-run
+in 1e2e45d2930da1d332a548d8d305afdcf4b025eb5fd286eaae940e782b3896d7 plan.json
+exit 0
+stdout 0c9fa12d66b624ec2293289fc947c47574b419213cf6f3ea870cbf694dbc3f56
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

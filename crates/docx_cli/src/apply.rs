@@ -40,35 +40,32 @@ pub(crate) fn apply_command() -> cli::Command {
         help: [
             "Applies a plan (a JSON file, or - for stdin) to the document and prints
 the edit result: base and new_base (the file's hash before and after), the
-addresses given to aliases, every changed unit as ",
+addresses given to aliases, every thing that is new or changed, once, as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
-paragraph as its id and html, a table, a section, a comment thread, a
-bookmark; a renamed one with was, its old address),
-deleted addresses, hazards, the parts changed and unchanged (how many
-paragraphs, tables, sections, comments, bookmarks and parts are as they
-were).
+paragraph as its id and html, a table, section, comment or bookmark, a new
+style as style: and its id, and
+id document with the properties that changed; was is the old address of a
+renamed bookmark), the addresses that are gone (a row, column or table
+stands for what it held), hazards, the parts changed and unchanged (how many
+paragraphs, tables, sections, comments, bookmarks and parts are as they were).
 Without -o the document is replaced in place, atomically; --dry-run prints
 the result and writes nothing. A plan that fails changes no file.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
-change_mode is track (record revisions) or direct. author is required when
-the plan tracks changes or adds a comment. base is optional: the hash docx
-read shows; the plan is refused if the document has changed. redline is how
-a tracked replacement is marked: auto (default) marks the words that differ,
-exact strikes the whole old text and inserts the whole new text.
 
+base, optional, is the hash docx read shows: the plan is refused if the
+document has changed since. The other members:
 "#,
+            &cli::fields_help(&settings()),
+            "\n",
             &docx_apply::hazards_help("docx"),
             r#"
-A direct plan can add persistent styles before its operations:
+A direct plan with a style of its own:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
-Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
-paragraph.format at accepts one address or a nonempty list. Use based_on to
-inherit from an existing or earlier style of the same type. For inline styles
-use type "character" with text.format style or <span data-style="Key">.
-Existing direct formatting takes precedence.
+and then "style":"Callout" in paragraph.format, or <p data-style="Callout">.
+Formatting on the text itself wins over its style.
 
 `"#,
             &cli::spell("docx", "help ops"),
@@ -92,9 +89,15 @@ at is an address as ",
         &cli::spell("docx", "read"),
         " shows it: a paragraph (0A1B2C3D), table:1,
 table:1/row:2, table:1/column:3, table:1/row:2/cell:1, section:2,
-comment:3, revision:7, bookmark:Name, 0A1B2C3D/equation:2, or $name for
-what an earlier operation's as created. select is exact text of the
-paragraph's final view; html is content in the HTML ",
+comment:3, revision:7, bookmark:Name, 0A1B2C3D/equation:2, and
+0A1B2C3D~2 for the second thing with one stored id. One that names
+nothing is not_found, one of another form invalid_operation. A cell that
+holds one paragraph is taken where a paragraph is; with several it is
+ambiguous. as names what an operation makes (ASCII letters, digits, _
+and -), and later operations address it: $name, $name/paragraph:2 for the
+second paragraph of a list html, $name/row:1/cell:2 in a table. select is exact text of the
+paragraph's final view: a tab is \\t, a line break \\n, an equation or
+other placeholder U+FFFC; html is content in the HTML ",
         &cli::spell("docx", "read"),
         " shows; with
 is plain text. Lengths are points.",
@@ -114,16 +117,28 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
                 rules.push(r.msg.clone());
             }
         }
+        let mut fields = docx_ops::field_docs(&*d.new_spec(), Some(&type_name));
+        rules.extend(crate::refusals::refusals(d, &fields));
+        name_lengths(&mut fields);
         cli::OpDoc {
             name: d.name.clone(),
             summary: d.description(),
-            fields: cli::field_docs(&*d.new_spec(), Some(&type_name)),
+            fields,
             rules,
             refuses: d.refuses.iter().map(|r| r.help()).collect(),
             example: cli::example(docs::DOCX_EXAMPLES, &d.name),
         }
     };
     docx_ops::ops().iter().map(doc).collect()
+}
+
+/// name_lengths names the type of a length, which an operation's decoder
+/// takes with its unit too.
+fn name_lengths(fields: &mut [cli::FieldDoc]) {
+    for f in fields {
+        f.type_ = f.type_.replace("points", "length");
+        name_lengths(&mut f.fields);
+    }
 }
 
 /// typeName names a field's type for the reference: the plan's own types
@@ -133,13 +148,9 @@ pub(crate) fn type_name(t: &cli::Type) -> String {
     match t.name() {
         "Points" | "SignedPoints" => "points".into(),
         "ParagraphAddress" | "InsertAnchor" | "SectionAddress" | "CommentAddress"
-        | "BookmarkAddress" | "EquationAddress" => "address".into(),
+        | "BookmarkAddress" | "EquationAddress" | "TextPlace" => "address".into(),
         "RevisionScope" | "ParagraphTargets" => "address or list of addresses".into(),
         "ParagraphContent" => "html, or a list of html".into(),
-        "InsertPosition" => "before|after".into(),
-        "Redline" => "auto|exact".into(),
-        "ChromeKind" => "default|first|even".into(),
-        "CommentStatus" => "open|resolved".into(),
         "HighlightColor" | "RevisionAuthor" => "string".into(),
         _ => match t.elem() {
             Some(elem) if t.kind == cli::TypeKind::Slice => format!("list of {}", type_name(&elem)),
@@ -167,6 +178,8 @@ pub(crate) struct ApplyResult {
     pub author: String,
     #[tag(json = "change_mode")]
     pub change_mode: String,
+    #[tag(json = "redline,omitempty")]
+    pub redline: String,
     #[tag(json = "new_base,omitempty")]
     pub new_base: String,
     #[tag(json = "dry_run")]
@@ -185,6 +198,45 @@ pub(crate) struct ApplyResult {
     pub parts: Vec<String>,
     #[tag(json = "unchanged")]
     pub unchanged: Unchanged,
+}
+
+/// Changes are the lists of the edit result.
+pub(crate) struct Changes {
+    pub changed: Vec<gostd::json::Value>,
+    pub deleted: Vec<String>,
+    pub hazards: Vec<docx_apply::Hazard>,
+    /// kept counts the units the plan left as they were.
+    pub kept: docx_apply::Kept,
+}
+
+impl Changes {
+    /// of is what the run res did to a document that was before, with what
+    /// changed by address alone when ids_only.
+    pub fn of(
+        res: &docx_apply::ApplyResult,
+        before: &docx_apply::Things,
+        ids_only: bool,
+    ) -> Changes {
+        let after = res.output.as_ref().map(docx_apply::things);
+        let mut kept = docx_apply::Kept::default();
+        let same_section =
+            |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
+        let changes = docx_apply::Changes {
+            changed: &res.changed,
+            gone: &res.deleted,
+            markup: Some(&res.markup),
+            renamed: Some(&res.renamed),
+            same_section: Some(&same_section),
+            ids_only,
+        };
+        let (changed, deleted) = changes.lists(before, after.as_ref(), &mut kept);
+        Changes {
+            changed,
+            deleted,
+            hazards: res.hazards.clone(),
+            kept,
+        }
+    }
 }
 
 /// contract_code maps the pipeline's own diagnostic codes onto the
@@ -229,6 +281,7 @@ pub(crate) fn refusal(d: docx_apply::Diagnostic) -> gostd::Error {
     };
     cli::Error {
         detail: d.detail,
+        hint: d.hint.into(),
         matches: d.matches,
         ..cli::Error::new(code, path, d.message)
     }
@@ -255,7 +308,7 @@ pub(crate) fn run_apply(
     }
     plan.base.0 = base.clone(); // no base means the file as it is
     let dry_run = p.has("dry-run");
-    let units_before = Rc::new(RefCell::new(docx_read::Object::new()));
+    let units_before = Rc::new(RefCell::new(docx_apply::Things::default()));
     let units = units_before.clone();
     let mut opt = docx_apply::Options::default();
     // One run commits: a refusal, at an operation or at the gate,
@@ -267,13 +320,13 @@ pub(crate) fn run_apply(
     opt.view.equation = ropt.equation.clone();
     opt.known = Some(input.clone());
     opt.input = Some(Rc::new(move |d| {
-        let read = docx_read::units(d);
-        *units.borrow_mut() = read;
+        *units.borrow_mut() = docx_apply::things(d);
     }));
     let mut out = ApplyResult {
         base,
         author: plan.author.clone(),
         change_mode: plan.change_mode.0.clone(),
+        redline: plan.redline.0.clone(),
         dry_run,
         ..Default::default()
     };
@@ -319,25 +372,9 @@ pub(crate) fn run_apply(
     // The paragraphs apply compared (of the output, or of the input when
     // nothing changed), counted there once.
     out.unchanged.paragraphs = res.paragraphs - res.changed.len() as i64;
-    let units_before = units_before.take();
-    let units_after = res.output.as_ref().map(|d| docx_read::units(d));
-    let mut kept = docx_apply::Kept::default();
-    let same_section =
-        |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
-    let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(
-        &units_before,
-        units_after.as_ref(),
-        &res.changed,
-        &res.deleted,
-        &res.markup,
-        Some(&res.renamed),
-        ids_only,
-        Some(&same_section),
-        &mut kept,
-    );
-    out.unchanged.keep(kept);
-    out.hazards = res.hazards;
+    let changes = Changes::of(&res, &units_before.take(), p.get("changed") == "ids");
+    out.unchanged.keep(changes.kept);
+    (out.changed, out.deleted, out.hazards) = (changes.changed, changes.deleted, changes.hazards);
     (out.aliases, out.parts) = (res.aliases, res.parts);
     p.write_result(stdout, &cli::marshal(&out)?)
 }
@@ -381,10 +418,8 @@ mod tests {
             .take(3)
             .map(|f| f.type_.as_str())
             .collect();
-        assert_eq!(
-            types,
-            ["address", "before|after", "html, or a list of html"]
-        );
+        assert_eq!(types, ["address", "string", "html, or a list of html"]);
+        assert_eq!(insert.fields[1].enum_, ["before", "after"]);
         assert!(op_help("paragraph.insert").is_some() && op_help("paragraph.nope").is_none());
         let format = op_help("paragraph.format").unwrap();
         assert!(format.contains(" list of style|alignment|"), "{format}");

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_operation","path":"ops[0].at","message":"at is a revision as read shows it (revision:7, or revision:7~2 for the second with that id), a paragraph (0A1B2C3D) or a list of paragraphs","span":{"line":1,"column":75,"end_line":1,"end_column":89}}]}

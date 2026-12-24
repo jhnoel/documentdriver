@@ -1,0 +1,47 @@
+{
+  "format": "docx",
+  "base": "sha256:12966bea41b6a08ff2594a39f5d563d6ce3845ae283e9b3500dfb5c6746f4f71",
+  "author": "Law Author",
+  "change_mode": "direct",
+  "new_base": "sha256:89140a0d6d6e0efbedaee07830f14b42bed2261098191bce8ff0bb7d409d2cf1",
+  "dry_run": false,
+  "saved": "out.docx",
+  "aliases": {},
+  "changed": [
+    {
+      "boundary_after": "5A000001",
+      "final": false,
+      "first_page": false,
+      "id": "section:5A000001",
+      "index": 1,
+      "page_size": {
+        "h": 792,
+        "w": 612
+      },
+      "paragraph_end": 1,
+      "paragraph_start": 0
+    },
+    {
+      "html": "<p id=\"5A000001\" style=\"text-align:center;\">a</p>",
+      "id": "5A000001"
+    }
+  ],
+  "deleted": [
+    "section:5A000002",
+    "5A000002"
+  ],
+  "hazards": [],
+  "parts": [
+    "/word/document.xml",
+    "/word/footer1.xml",
+    "/word/header1.xml"
+  ],
+  "unchanged": {
+    "paragraphs": 3,
+    "tables": 0,
+    "sections": 1,
+    "comments": 0,
+    "bookmarks": 0,
+    "parts": 5
+  }
+}

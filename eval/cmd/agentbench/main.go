@@ -225,7 +225,7 @@ func (b *bench) input(name string) (string, error) {
 	case f.HTML != "":
 		html := p + ".html"
 		if err = os.WriteFile(html, []byte(f.HTML), 0o600); err == nil {
-			_, err = b.call(format, "create", html, "-o", p)
+			_, err = b.call(format, "create", "--html", html, "-o", p)
 		}
 	case f.From != "":
 		var from string

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].at[0]","message":"blocked in paragraph 0000000C: a table cell keeps at least one paragraph, and no other is left in this one — paragraph.replace with html \"<p></p>\" empties it"}]}

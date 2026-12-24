@@ -1,8 +1,11 @@
 arg docx
 arg create
+arg --html
 arg doc.html
+arg -o
+arg out.docx
 arg --dry-run
 in 65fc9dffb2a6973ce3f0d8474b9f5d4e211e59e73425edd62dc8f3830c4d7c07 doc.html
 exit 0
-stdout 77a76b2be2e0670fd43e605bbb4c8b2c3ffe04311c1cf7ff9e7fd76ba7d100e7
+stdout 7cd6ebc8d3b8f47624e75d6362f0ff7dbf89f570ff3bd25d149fc68b086d183d
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

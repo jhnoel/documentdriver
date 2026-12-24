@@ -35,11 +35,6 @@ pub struct Registry {
     /// absorbed address -> surviving address
     pub(crate) joined: RefCell<HashMap<String, String>>,
     pub(crate) after: RefCell<HashMap<Node, Node>>,
-    /// story is the address of every paragraph of the other stories
-    /// with a stored w14:paraId, as read numbers them (join.go's
-    /// storyAddresses); None until the first join outside the main
-    /// document part needs it.
-    pub(crate) story: RefCell<Option<HashMap<Node, String>>>,
 }
 
 gostd::sentinel! {
@@ -63,6 +58,11 @@ gostd::sentinel! {
     pub fn err_no_section = "section_handle no longer identifies a section boundary"
 }
 
+/// in_tree reports whether n is still in doc.
+pub(crate) fn in_tree(doc: &ooxml_tree::Document, n: Node) -> bool {
+    std::iter::successors(Some(n), |n| n.parent()).last() == Some(doc.node())
+}
+
 /// newRegistry binds the registry over the workspace as it opened.
 pub(crate) fn new_registry(w: &Rc<Workspace>) -> gostd::Result<Rc<Registry>> {
     let mut r = Registry {
@@ -75,7 +75,6 @@ pub(crate) fn new_registry(w: &Rc<Workspace>) -> gostd::Result<Rc<Registry>> {
         base: HashMap::new(),
         joined: Default::default(),
         after: Default::default(),
-        story: RefCell::new(None),
     };
     r.refresh()?;
     let tables = r
@@ -160,11 +159,7 @@ impl Registry {
     /// attached reports whether n is still in the main document's tree.
     pub(crate) fn attached(&self, n: Node) -> bool {
         let Ok(doc) = self.tree() else { return false };
-        let mut p = n;
-        while let Some(up) = p.parent() {
-            p = up;
-        }
-        p == doc.node()
+        in_tree(&doc, n)
     }
 
     /// Table resolves a table, row or cell handle (a positional address as
