@@ -55,7 +55,7 @@ impl Plan {
         for (i, s) in self.styles.iter().enumerate() {
             let path = cli::index("styles", i as i64);
             let fresh = seen.insert(casefold::simple(&s.id));
-            if !cli::valid_alias(&s.id) || s.id.len() > 253 || !fresh {
+            if !cli::valid_name(&s.id) || s.id.len() > 253 || !fresh {
                 errs.push(diag(
                     "invalid_plan",
                     format!("{path}.id"),
@@ -112,7 +112,6 @@ impl Plan {
             ..Default::default()
         };
         let name = format!("/{}", env.styles_part());
-        let file = name.strip_prefix('/').unwrap_or(&name);
         let pkg = ws.package();
         let rels = pkg.rels(ws.document_part()).map_err(|err| {
             cannot(
@@ -129,7 +128,7 @@ impl Plan {
             if r.external() || found || target.as_ref() != Some(&name) || !pkg.has(&name) {
                 return Err(cannot(
                     "the document has no single styles part",
-                    &format!("the main document's styles relationships do not name exactly {file}"),
+                    &format!("the main document's styles relationships do not name exactly {name}"),
                 ));
             }
             found = true;
@@ -138,7 +137,7 @@ impl Plan {
             if pkg.has(&name) {
                 return Err(cannot(
                     "the document's styles part is not related to it",
-                    &format!("{file} exists without a styles relationship"),
+                    &format!("{name} exists without a styles relationship"),
                 ));
             }
             // AddPart writes it in the main document's conformance class.

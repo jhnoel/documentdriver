@@ -18,9 +18,15 @@ pub struct SheetReorder {
 pub(crate) fn op_sheet_reorder() -> OpDef {
     OpDef {
         rules: sheet_reorder_rules(),
+        refuses: vec![
+            no("a to naming no sheet")
+                .code(cli::CODE_NOT_FOUND)
+                .at("to"),
+            no("a to naming the sheet itself").at("to"),
+        ],
         ..new_op::<SheetReorder>(
             "sheet.reorder",
-            "Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale.",
+            "Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale (a stale_values hazard; other moves have none). A move that leaves the order as it was writes nothing.",
         )
     }
 }
@@ -32,7 +38,7 @@ impl Spec for SheetReorder {
     /// the entry and renumbers what names a sheet by index. If any cell
     /// formula on a worksheet or defined name has a 3-D span whose sheets
     /// change (SpanMoved), the save asks for recalculation (MarkValues: the
-    /// stale-values hazard). Changed: the moved sheet.
+    /// stale_values hazard). Changed: the moved sheet.
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         let ws = &env.ws;
         let Some(ref_) = ws.sheet_ref(&self.at.name) else {

@@ -146,6 +146,30 @@ fn table_rows() {
     table_op("table_rows", "row.delete", "row:MID", r#","count":2"#);
 }
 
+/// table.add writes the text of n cells, in rows of five.
+#[test]
+fn table_add() {
+    check("table_add", "apply table.add", &|n| {
+        let row = r#"["<p>one</p>","<b>two</b>","","four","five"]"#;
+        let table = |at: usize| {
+            let rows = vec![row; at].join(",");
+            format!(r#"{{"op":"table.add","at":"slide1","box":[0,0,400,200],"cells":[{rows}]}}"#)
+        };
+        let mut ops = vec![table(100); n / 500];
+        ops.extend((n % 500 >= 5).then(|| table(n % 500 / 5)));
+        applying(shapes(1), ops.join(","))
+    });
+}
+
+/// object.set of a table's box writes the height of each of n rows.
+#[test]
+fn table_box() {
+    check("table_box", "apply object.set table", &|n| {
+        let set = r#"{"op":"object.set","at":"slide1/s3","box":[0,0,500,9000]}"#;
+        applying(table(n), set.into())
+    });
+}
+
 /// A column operation changes a cell in each of n rows.
 #[test]
 fn table_columns() {
@@ -385,18 +409,18 @@ fn group_members() {
         )
     };
     let on = |objects: &[String], op: String| applying(decks::deck(&decks::slide(objects)), op);
-    check_both("group_members", "apply group.create", &move |n| {
+    check_both("group_members", "apply object.group", &move |n| {
         let at: Vec<String> = (3..n + 3).map(|id| format!(r#""slide1/s{id}""#)).collect();
         on(
             &boxes(n),
             format!(
-                r#"{{"op":"group.create","at":[{}],"name":"g"}}"#,
+                r#"{{"op":"object.group","at":[{}],"name":"g"}}"#,
                 at.join(",")
             ),
         )
     });
     for (name, fields) in [
-        ("group.ungroup", ""),
+        ("object.ungroup", ""),
         ("object.duplicate", r#","as":"copy""#),
     ] {
         check_both(
@@ -451,6 +475,27 @@ fn new_paragraphs() {
 fn new_links() {
     let link = r#"<p><a href='https://example.com/N'>a N</a></p>"#;
     new_text("new_links", "links", link);
+}
+
+/// A text replaced through the whole deck: on many slides with notes, and in
+/// the many cells of one table.
+#[test]
+fn replace_document() {
+    let whole = |find: &str| {
+        format!(
+            r#"{{"op":"text.replace","at":"document","select":"{find}","with":"zz","all":true}}"#
+        )
+    };
+    check(
+        "replace_document",
+        "apply text.replace document notes",
+        &|n| applying(noted_slides(n), whole("e")),
+    );
+    check_both(
+        "replace_document",
+        "apply text.replace document table",
+        &|n| applying(decks::deck(&decks::table_slide(n, 3)), whole("r")),
+    );
 }
 
 /// The n matches in one run replaced.

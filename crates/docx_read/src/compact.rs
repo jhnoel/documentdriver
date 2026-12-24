@@ -2,8 +2,11 @@ use crate::*;
 use gostd::json::Value;
 use std::collections::HashMap;
 
-/// shareCellProperties interns repeated cell properties and row layouts in first
-/// occurrence order. Encode sorts keys and preserves empty objects and strings.
+/// share_cell_properties moves properties several cells have to
+/// shared_cell_properties, in the order they first occur; such a cell has
+/// shared_properties, the index there, in place of properties. A row like an
+/// earlier one of its table becomes same_as_row. Encode sorts keys and
+/// preserves empty objects and strings.
 pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
     /// One distinct properties object, encoded, and the cells that have it
     /// (table, row and cell indexes).
@@ -41,8 +44,9 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
     let mut pool: Vec<Value> = Vec::new();
     for e in &ordered {
         // Leave small repeats inline when the dictionary would cost more.
-        // An encoded object can be shorter than 6 bytes ("{}").
-        if (e.cells.len() as i64 - 1) * (e.size as i64 - 6) < 40 {
+        // A reference is 8 bytes: its index and the longer key.
+        let (n, size) = (e.cells.len() as i64, e.size as i64);
+        if (n - 1) * size - 8 * n < 40 {
             continue;
         }
         let index = Value::Int(pool.len() as i64);
@@ -52,7 +56,8 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
                 .and_then(|rows| items_mut(&mut rows[ri], "cells"))
                 .and_then(|cells| cells.get_mut(ci));
             if let Some(Value::Object(cell)) = cell {
-                let old = cell.insert("properties".into(), index.clone());
+                let old = cell.remove("properties");
+                cell.insert("shared_properties".into(), index.clone());
                 props = props.or(old);
             }
         }
@@ -79,7 +84,7 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
         }
     }
     if !pool.is_empty() {
-        value.insert("cell_properties".into(), pool.into());
+        value.insert("shared_cell_properties".into(), pool.into());
     }
     Ok(())
 }
@@ -117,11 +122,11 @@ mod tests {
         let got = encode(&value.into(), false).unwrap();
         assert!(
             got.starts_with(
-                r#"{"cell_properties":[{"shd":{},"tcW":{"type":"dxa","w":"1200"}}],"tables":"#
+                r#"{"shared_cell_properties":[{"shd":{},"tcW":{"type":"dxa","w":"1200"}}],"tables":"#
             ),
             "{got}"
         );
-        assert_eq!(got.matches(r#""properties":0"#).count(), 6, "{got}");
+        assert_eq!(got.matches(r#""shared_properties":0"#).count(), 6, "{got}");
         assert!(
             got.contains(r#""properties":{"tcW":{"w":"1201"}}"#),
             "{got}"

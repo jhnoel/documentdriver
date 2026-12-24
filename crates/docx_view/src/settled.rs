@@ -21,19 +21,24 @@ pub(crate) fn render_settled(
     let Some(SettledMain { cp, orig, .. }) = settle_main(d, v)? else {
         return Ok(None);
     };
-    let settle = docx_revise::Options {
-        accept: v == View::Final,
-        drop_emptied_links: true,
-        ..Default::default()
-    };
     let mut overlay = BTreeMap::new();
+    // The addresses of the other stories, those of a copy by the copy's nodes.
+    let mut story: HashMap<Node, docx_model::ParaID> = story_paragraphs(d)
+        .into_iter()
+        .map(|p| (p.node, docx_model::ParaID { id: p.id, ord: -1 }))
+        .collect();
     for part in chrome_part_names(&d.pkg, &cp) {
         let Some(px) = d.pkg.parse_part(&part) else {
             continue;
         };
-        if !settle_copy(&px, &settle)? {
+        let originals = d.pkg.part(&part).map(|x| x.all_paragraphs());
+        let Some(settled) = settle_paired(&px, &originals.unwrap_or_default(), v)? else {
             return Ok(None);
-        }
+        };
+        let moved = settled.orig.iter();
+        let moved = moved.filter_map(|(&c, o)| Some((c, story.get(o)?.clone())));
+        let moved: Vec<_> = moved.collect();
+        story.extend(moved);
         overlay.insert(part, px);
     }
     let source = d.para_ids();
@@ -45,6 +50,7 @@ pub(crate) fn render_settled(
             .collect(),
     );
     let r = new_renderer(d, &cp, v, opt, Rc::new(overlay), agent);
+    r.story.replace(Some(Rc::new(story)));
     let mut out = r.render_parts(&ids, None);
     if let Some(err) = r.err.take() {
         return Err(err);
@@ -113,15 +119,35 @@ pub(crate) fn settle_main(
     let Ok(cp) = d.pkg.document_xml().and_then(|b| docx_model::parse_xml(&b)) else {
         return Ok(None);
     };
-    let (originals, copies) = (d.xml.all_paragraphs(), cp.all_paragraphs());
+    let Some(mut settled) = settle_paired(&cp, &d.xml.all_paragraphs(), v)? else {
+        return Ok(None);
+    };
+    let source = d.para_ids();
+    settled.orig.retain(|_, o| source.ids.contains_key(o));
+    let Paired { orig, parts } = settled;
+    Ok(Some(SettledMain { cp, orig, parts }))
+}
+
+/// Paired is what became of the paragraphs of a settled copy: orig and
+/// parts as SettledMain has them, orig for every paragraph.
+struct Paired {
+    orig: HashMap<Node, Node>,
+    parts: HashMap<Node, Vec<Node>>,
+}
+
+/// settle_paired settles cp, a fresh copy of the part whose paragraphs are
+/// originals, for view v. It gives nothing when the copy cannot be settled.
+fn settle_paired(
+    cp: &docx_model::XML,
+    originals: &[Node],
+    v: View,
+) -> std::result::Result<Option<Paired>, gostd::Error> {
+    let copies = cp.all_paragraphs();
     if originals.len() != copies.len() {
         return Ok(None);
     }
-    let source = d.para_ids();
     let pairs = || copies.iter().copied().zip(originals.iter().copied());
-    let orig: HashMap<Node, Node> = pairs()
-        .filter(|(_, o)| source.ids.contains_key(o))
-        .collect();
+    let orig: HashMap<Node, Node> = pairs().collect();
     let orig = Rc::new(RefCell::new(orig));
     let parts: HashMap<Node, Vec<Node>> = pairs().map(|(c, o)| (c, vec![o])).collect();
     let parts = Rc::new(RefCell::new(parts));
@@ -145,11 +171,10 @@ pub(crate) fn settle_main(
         drop_emptied_links: true,
         ..Default::default()
     };
-    if !settle_copy(&cp, &o)? {
+    if !settle_copy(cp, &o)? {
         return Ok(None);
     }
-    Ok(Some(SettledMain {
-        cp,
+    Ok(Some(Paired {
         orig: orig.take(),
         parts: parts.take(),
     }))

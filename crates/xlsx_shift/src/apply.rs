@@ -36,7 +36,7 @@ pub struct Report {
     pub adjusted: std::collections::BTreeMap<String, i64>,
     /// RefErrors are the cells ("Budget!B2"), conditional formatting and
     /// validation blocks (their first area, "Budget!A1:C3") and names
-    /// ("name:Tax") a delete turned into #REF! (the ref-error hazard).
+    /// ("name:Tax") a delete turned into #REF! (the ref_error hazard).
     pub ref_errors: Vec<String>,
     /// Tables are the tables of the edited sheet whose part the edit
     /// rewrote, by name, in the sheet's order (Workspace.Tables, read's
@@ -48,6 +48,9 @@ pub struct Report {
     /// address ("name:Tax", "name:Budget!Local"), in the workbook's
     /// order (read's order).
     pub names: Vec<String>,
+    /// Comments is whether a comment, its box or its thread is at or after
+    /// the point: Apply leaves them, the caller moves them.
+    pub comments: bool,
 }
 
 /// Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
@@ -88,10 +91,11 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         own: e.sheet.clone(),
         order: ws.order(),
     });
-    guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
+    let comments = guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
     guard_charts(ws, e).map_err(|err| shift_error(&err, &e.sheet))?;
     let mut pieces = s.pieces()?;
     let mut report = Report {
+        comments,
         adjusted: BTreeMap::from([(e.sheet.clone(), 0)]),
         ..Default::default()
     };
@@ -342,7 +346,8 @@ pub(crate) fn guard_parts(
     ws: &xlsx_edit::Workspace,
     s: &xlsx_edit::Sheet,
     e: &xlsx_formula::Edit,
-) -> Result<()> {
+) -> Result<bool> {
+    let mut comments = false;
     let sheet_part = s.part_name();
     for source in [sheet_part.clone(), ws.workbook_part()] {
         let rels = ws.package().rels(&source).map_err(|err| {
@@ -351,7 +356,7 @@ pub(crate) fn guard_parts(
                 detail: format!("relationships cannot be read: {err}"),
             })
         })?;
-        for rel in rels.all() {
+        for rel in rels.all().to_vec() {
             let is = |want| ooxml_ctypes::is(&rel.type_, want);
             let text;
             let mut p = Parts::default();
@@ -382,8 +387,8 @@ pub(crate) fn guard_parts(
                 text = ws.part_text(&part)?;
                 put(&mut p, &text);
             }
-            guard(&p, &e.sheet, e)?;
+            comments |= guard(&p, &e.sheet, e)?;
         }
     }
-    Ok(())
+    Ok(comments)
 }

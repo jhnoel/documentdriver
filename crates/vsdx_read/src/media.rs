@@ -1,6 +1,5 @@
 use crate::*;
 use gostd::hash::Sha256;
-use gostd::strings::to_lower;
 use gostd::{Error, Result};
 use std::io::{self, Write};
 use vsdx_model::HeadWriter;
@@ -29,12 +28,14 @@ pub(crate) const MEDIA_PREFIX: &str = "/visio/media/";
 
 /// Media writes the bytes of one image of input to w and returns its
 /// facts: address is a picture (page0/s5, master2/s5) or a media part
-/// as read shows it in image (/visio/media/image1.png). Anything else
+/// as read shows it in image (/visio/media/image1.png), in any case and
+/// with or without the leading slash. Anything else
 /// is not_found; a picture whose media part is missing is
 /// unreadable_target. The part is streamed, never held whole.
 pub fn media(input: &[u8], base: &str, address: &str, w: &mut dyn Write) -> Result<MediaResult> {
-    let part = if address.starts_with('/') {
-        if !to_lower(address).starts_with(MEDIA_PREFIX) {
+    let is_media = opc::part_key(address).starts_with(MEDIA_PREFIX);
+    let part = if is_media || address.starts_with('/') {
+        if !is_media {
             return Err(cli::err!(
                 cli::CODE_NOT_FOUND,
                 "",
@@ -42,14 +43,14 @@ pub fn media(input: &[u8], base: &str, address: &str, w: &mut dyn Write) -> Resu
             )
             .into());
         }
-        address.to_string()
+        format!("/{}", address.trim_start_matches('/'))
     } else {
         picture_part(input, address)?
     };
     let (pkg, ..) = open_doc(input)?;
-    if !pkg.has(&part) {
+    let Some(part) = pkg.named(&part) else {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "", "no media part {part}").into());
-    }
+    };
     let cannot = |err: Error| unreadable("", &format!("{part} cannot be read"), &err);
     let pt = pkg.part(&part).map_err(cannot)?;
     let type_ = pt.content_type().unwrap_or_default();

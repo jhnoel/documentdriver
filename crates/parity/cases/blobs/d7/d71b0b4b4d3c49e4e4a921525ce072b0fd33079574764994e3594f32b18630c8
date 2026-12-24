@@ -1,0 +1,28 @@
+{"ops": [
+{"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"},
+
+{"op": "slide.add", "layout": "slideLayout1", "as": "cover"},
+{"op": "text.set", "at": "$cover/s2", "html": "Third quarter review"},
+{"op": "text.set", "at": "$cover/s3", "html": "Operations, October 2026"},
+
+{"op": "slide.add", "layout": "slideLayout2", "as": "summary"},
+{"op": "text.set", "at": "$summary/s2", "html": "Revenue grew 12% while costs stayed flat"},
+{"op": "text.set", "at": "$summary/s3", "html": "<p>Three of four regions are ahead of plan</p><p data-level=\"2\">North leads with 18% growth</p><p data-level=\"2\">East is behind: two launches moved to the fourth quarter</p><p>Support costs fell for the <b>third quarter in a row</b></p>"},
+{"op": "slide.set_speaker_notes", "at": "$summary", "html": "Say first why East is behind."},
+
+{"op": "slide.add", "layout": "slideLayout6", "as": "regions"},
+{"op": "text.set", "at": "$regions/s2", "html": "North and West carry the growth"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p data-tabs=\"250pt:r 370pt:r\"><b><span style=\"color:var(--bg1)\">Region\tRevenue\tGrowth</span></b></p>"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">North\t4.1 M\t18%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">West\t3.6 M\t14%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">South\t2.9 M\t9%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">East\t1.7 M\t3%</p>"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 174, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 208, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 242, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
+{"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar East", "geom": "rect", "box": [460, 276, 72, 24], "fill": {"scheme": "accent2"}, "descr": "East: 3%"},
+
+{"op": "slide.add", "layout": "slideLayout5", "as": "plan"},
+{"op": "text.set", "at": "$plan/s2", "html": "The fourth quarter has two priorities"},
+{"op": "text.set", "at": "$plan/s3", "html": "Recover East"},
+{"op": "text.set", "at": "$plan/s4", "html": "<p>Launch both products by November</p><p>Move two people from West</p>"},
+{"op": "text.set", "at": "$plan/s5", "html": "Keep costs flat"},
+{"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
+]}

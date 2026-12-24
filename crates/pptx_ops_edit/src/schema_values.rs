@@ -55,7 +55,7 @@ pub fn color_type(kind: &str) -> Option<String> {
 /// type's range). Errors wrap ErrSchema and name the part at fault.
 pub fn check_color(c: &pptx_derive::Color) -> std::result::Result<(), gostd::Error> {
     let Some(ct) = color_type(&c.kind) else {
-        gostd::bail!(wrap err_schema(); "{}: colour kind {}", err_schema(), gostd::fmt::q(&c.kind));
+        gostd::bail!(wrap err_schema(); "unknown colour kind {}", gostd::fmt::q(&c.kind));
     };
     let (names, components) = pptx_derive::color_components(&c.kind);
     if components {
@@ -80,14 +80,14 @@ pub fn check_color(c: &pptx_derive::Color) -> std::result::Result<(), gostd::Err
                 .map(|n| n.local)
                 .filter(|&n| n != "extLst")
                 .collect();
-            gostd::bail!(wrap err_schema(); "{}: {} is not a colour modifier (want one of {})", err_schema(), gostd::fmt::q(&m.name), ooxml_schema::list_some(&names));
+            gostd::bail!(wrap err_schema(); "{} is not a colour modifier: want one of {}", gostd::fmt::q(&m.name), ooxml_schema::list_some(&names));
         };
         match (attr_type(&mt, "val").is_some(), m.val.is_empty()) {
             (true, true) => {
-                gostd::bail!(wrap err_schema(); "{}: modifier {} needs a value", err_schema(), m.name)
+                gostd::bail!(wrap err_schema(); "modifier {} needs a value", m.name)
             }
             (false, false) => {
-                gostd::bail!(wrap err_schema(); "{}: modifier {} takes no value", err_schema(), m.name)
+                gostd::bail!(wrap err_schema(); "modifier {} takes no value", m.name)
             }
             (true, false) => check_attr(&mt, "val", &m.val)
                 .map_err(|err| gostd::errorf!(wrap err; "modifier {}: {err}", m.name))?,

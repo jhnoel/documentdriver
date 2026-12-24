@@ -74,17 +74,17 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
         case(
             "relationships not well formed",
             with(RELS, "<Relationships"),
-            "_rels/.rels is not well-formed XML (line ",
+            "/_rels/.rels is not well-formed XML (line ",
         ),
         case(
             "relationships under another root",
             with(RELS, &rels.replace("Relationships", "Types")),
-            "_rels/.rels has the root Types, not Relationships",
+            "/_rels/.rels has the root Types, not Relationships",
         ),
         case(
             "relationships in another namespace",
             with(RELS, &rels.replace("package/2006/relationships\">", "x\">")),
-            "_rels/.rels has a root outside the namespace of package relationships",
+            "/_rels/.rels has a root outside the namespace of package relationships",
         ),
         case(
             "two main relationships",
@@ -95,18 +95,18 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
             "main part missing",
             changed(&src, &[(part, None)]),
             format!(
-                "the package has no {kind} part: its relationship names {part}, which is not in the package"
+                "the package has no {kind} part: its relationship names /{part}, which is not in the package"
             ),
         ),
         case(
             "main part not well formed",
             with(part, "<a"),
-            format!("{part} is not well-formed XML (line 1: "),
+            format!("/{part} is not well-formed XML (line 1: "),
         ),
         case(
             "main part under another root",
             with(part, "<x/>"),
-            format!("{part} has no {root} root"),
+            format!("/{part} has no {root} root"),
         ),
     ]
 }
@@ -202,7 +202,7 @@ fn open_failures_of_decks() {
         case(
             "presentation too deep",
             with("ppt/presentation.xml", &deep),
-            "ppt/presentation.xml is not well-formed XML (line 1: ",
+            "/ppt/presentation.xml is not well-formed XML (line 1: ",
         ),
     ];
     let (plan, png) = (f.plan(&(f.edit)("")), format!("{}/x.png", temp_dir()));
@@ -280,7 +280,7 @@ fn content_types_defects() {
             assert!(
                 notes(&read)
                     .iter()
-                    .any(|(at, reason)| at == TYPES && !reason.is_empty()),
+                    .any(|(at, reason)| at.trim_start_matches('/') == TYPES && !reason.is_empty()),
                 "{what}: no note: {read}"
             );
             let out = f.out();
@@ -342,6 +342,32 @@ fn main_part_relationships_with_defects() {
                 (code, path)
             });
             assert!(ends.iter().all(|e| *e == ends[0]), "{args:?}: {ends:?}");
+        }
+    }
+}
+
+/// Every vsdx command that opens a drawing gives a file that does not open
+/// the same error.
+#[test]
+fn vsdx_commands_agree() {
+    let f = FORMATS.iter().find(|f| f.name == "vsdx").unwrap();
+    let png = format!("{}/x.png", temp_dir());
+    for c in package_cases("vsdx").into_iter().chain(main_part_cases(f)) {
+        for args in [
+            &["vsdx", "read", &c.file, "--page", "page0"][..],
+            &["vsdx", "find", &c.file, "a"],
+            &["vsdx", "xml", &c.file, "page0/s1"],
+            &[
+                "vsdx",
+                "media",
+                &c.file,
+                "/visio/media/image1.png",
+                "-o",
+                &png,
+            ],
+            &["vsdx", "render", &c.file, "--page", "page0", "-o", &png],
+        ] {
+            check(args[1], &c, &fails(c.name, args));
         }
     }
 }

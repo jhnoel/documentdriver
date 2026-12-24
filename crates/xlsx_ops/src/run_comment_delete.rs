@@ -11,10 +11,11 @@ pub struct CommentDelete {
 /// opCommentDelete is comment.delete's entry in the operation table.
 pub(crate) fn op_comment_delete() -> OpDef {
     OpDef {
-        refuses: texts(&[
-            "a cell with a threaded comment",
-            "a VML drawing the tool cannot edit safely",
-        ]),
+        refuses: vec![
+        no("a cell without a comment").code(cli::CODE_NOT_FOUND),
+        no("a cell with a threaded comment").detail("threaded comment Budget!A1"),
+        no("comments, threaded comments or a VML drawing that cannot be read, or that two sheets share").unreadable(),
+    ],
         ..new_op::<CommentDelete>(
             "comment.delete",
             "Deletes a cell's comment (a note) and its shape. The sheet's last comment takes the comments part with it, and the VML drawing too when nothing else (a form control) is left in it.",
@@ -67,7 +68,11 @@ impl Spec for CommentDelete {
         if !st.vml_part.is_empty() {
             drop_note_shapes(env, &st, a.row, a.col)?;
         }
-        env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
+        env.changed_facts(
+            &a.sheet,
+            [a.row, a.col, a.row, a.col],
+            xlsx_model::Shows::COMMENTS,
+        );
         Ok(())
     }
 }

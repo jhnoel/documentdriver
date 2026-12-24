@@ -2,7 +2,7 @@ use crate::*;
 use ooxml_tree::{Kind, Node};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use vsdx_edit::{ConnectorEnds, EditCell, GlueEnd, Unreadable};
+use vsdx_edit::{ConnectorEnds, EditCell, GlueEnd};
 use vsdx_inherit::{Resolver, Shape};
 use vsdx_sheet::shape_cell;
 use vsdx_vsd as vsd;
@@ -22,7 +22,7 @@ impl ObjectMoveSpec {
     /// formula is CC1-evaluable and a group member's cell bound to its
     /// group's size (groupSizeBound), which gets the value with the
     /// formula replaced. A dynamic connector move reports
-    /// stale-values "<address> route". Connector ends point-glued to the
+    /// stale_values "<address> route". Connector ends point-glued to the
     /// moved shape (or, for a group, to a shape inside it) follow it onto
     /// their sites' new positions (followGlue), and the connectors appear
     /// in changed; an end followGlue cannot move is left where it was and
@@ -59,8 +59,7 @@ impl ObjectMoveSpec {
             1.0
         };
         let (dx_pt, dy_pt) = (self.dx * scale, self.dy * scale);
-        let d = vsdx_doc::open(&ws.package())
-            .map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "{err}"))?;
+        let d = vsdx_doc::open(&ws.package())?;
         if d.kind.get() == vsdx_doc::STENCIL {
             return Err(cli::err!(
                 cli::CODE_OPERATION_FAILED,
@@ -87,15 +86,8 @@ impl ObjectMoveSpec {
         if dx_pt == 0.0 && dy_pt == 0.0 {
             return Ok(Default::default());
         }
-        let no_transform = || {
-            cli::err!(
-                cli::CODE_OPERATION_FAILED,
-                "at",
-                "{shape_addr} has no readable transform"
-            )
-        };
         if !loc.ok {
-            return Err(no_transform().into());
+            return Err(no_transform(&shape_addr, "at", &loc.gap));
         }
         let Some(node) = pg.shape(ws, &a) else {
             return Err(cli::err!(
@@ -108,7 +100,7 @@ impl ObjectMoveSpec {
         node_refusal(&r, node, &shape_addr, "at", true)?;
         scaled_refusal(&r, Some(&d), a.container, a.page_dup, &page_addr, "at")?;
         if !move_ancestors_ok(&r, node) {
-            return Err(no_transform().into());
+            return Err(no_transform(&shape_addr, "at", GROUP_GAP));
         }
         let h = text_shape_of(node);
         let not_placed = || {
@@ -159,10 +151,7 @@ impl ObjectMoveSpec {
         if cells.is_empty() {
             return Ok(Default::default());
         }
-        let moved_ends = match ws.move_shape(&shape_addr, &cells) {
-            Ok(ends) => ends,
-            Err(err) => return move_edit_error(&err).map(|()| Default::default()),
-        };
+        let moved_ends = ws.move_shape(&shape_addr, &cells)?;
         let (followed, stale) = follow_glue(ws, &page_addr, &moved_ends, &[])?;
         let mut changed = vec![shape_addr];
         changed.extend(followed);
@@ -288,10 +277,7 @@ pub(crate) fn move_connector(
         loc_pin_y: tr.loc_pin_y,
         angle: tr.angle,
     };
-    let mut changed = match ws.set_connector_ends(shape_addr, &ends) {
-        Ok(changed) => changed,
-        Err(err) => return move_edit_error(&err).map(|()| Default::default()),
-    };
+    let mut changed = ws.set_connector_ends(shape_addr, &ends)?;
     let part = connector_page_part(ws, d, a)?;
     if materialise_transform(ws, r, Some(h), shape_addr, tr)? {
         changed = true;
@@ -473,14 +459,4 @@ pub(crate) fn move_refused(want: &MoveWant) -> Option<FormulaCell> {
         name: want.name.clone(),
         formula: f.to_string(),
     })
-}
-
-/// moveEditError maps an edit.MoveShape error to the op's error: a
-/// not-found or unreadable error stays as it is, anything else is
-/// internal.
-pub(crate) fn move_edit_error(err: &gostd::Error) -> std::result::Result<(), gostd::Error> {
-    if err.is(&vsdx_edit::err_not_found()) || err.find::<Unreadable>().is_some() {
-        return Err(err.clone());
-    }
-    Err(cli::err!(cli::CODE_INTERNAL, "", "{err}").into())
 }

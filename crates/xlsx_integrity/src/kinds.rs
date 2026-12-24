@@ -8,6 +8,31 @@ pub struct KindDoc {
     pub doc: String,
 }
 
+/// reason is the class of a finding's kind as a `defect` hazard names it
+/// (plan's DEFECT_REASONS): xml for markup that does not parse, package for
+/// the parts, content types and relationships, schema for markup the
+/// format's schema does not allow, integrity for the rest: names, counts,
+/// ranges, limits and references that do not agree.
+pub fn reason(kind: &str) -> &'static str {
+    match kind {
+        XML_MALFORMED => "xml",
+        WORKBOOK_ROOT
+        | WORKBOOK_NO_SHEETS
+        | NAME_EMPTY_CONTAINER
+        | WORKSHEET_ROOT
+        | WORKSHEET_CHILD_ORDER
+        | WORKSHEET_CHILD_COUNT
+        | WORKSHEET_EMPTY
+        | WORKSHEET_CELL_REF
+        | WORKSHEET_CELL_TYPE
+        | WORKSHEET_TABLE_REL
+        | STYLES_MISSING
+        | STYLES_EMPTY => "schema",
+        _ if kind.starts_with("package.") => "package",
+        _ => "integrity",
+    }
+}
+
 /// Kinds returns every finding kind with what it means, in the order
 /// findings.go declares them. `xlsx help hazards` is generated from it;
 /// xlsx_cli's TestHelpHazards fails when a kind of findings.go is
@@ -217,4 +242,28 @@ pub fn kinds() -> Vec<KindDoc> {
             doc: doc.into(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every kind has one of the four reasons of a defect.
+    #[test]
+    fn every_kind_has_a_reason() {
+        let reasons: std::collections::BTreeSet<_> =
+            kinds().iter().map(|k| reason(&k.kind)).collect();
+        assert_eq!(
+            reasons.into_iter().collect::<Vec<_>>(),
+            ["integrity", "package", "schema", "xml"]
+        );
+        for (kind, want) in [
+            (PACKAGE_RELS, "package"),
+            (XML_MALFORMED, "xml"),
+            (WORKSHEET_CHILD_ORDER, "schema"),
+            (STYLES_COUNT, "integrity"),
+        ] {
+            assert_eq!(reason(kind), want, "{kind}");
+        }
+    }
 }

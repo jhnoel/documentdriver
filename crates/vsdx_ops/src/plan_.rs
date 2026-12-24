@@ -37,7 +37,15 @@ pub struct Plan {
 /// the shared decoder and then every op's rules; all document-independent
 /// faults come back together in plan order. Chunk O0.
 pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
-    let (env, mut d) = cli::parse_plan(text, &["units"]);
+    let (env, mut d) = cli::parse_plan(
+        text,
+        &cli::Grammar {
+            settings: &[("units", &["pt", "in"])],
+            aliases: ALIASES,
+            no_ops: NO_OPS,
+            fields: &|op| lookup(op).map(|d| cli::field_docs(&*(d.new)(), None)),
+        },
+    );
     let Some(env) = env else {
         return (None, d.errs().clone());
     };

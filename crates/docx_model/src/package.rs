@@ -42,11 +42,18 @@ pub struct Note {
     pub reason: String,
 }
 
+/// rooted is a part name as the tool shows it, with its leading slash.
+pub fn rooted(name: &str) -> String {
+    format!("/{}", name.trim_start_matches('/'))
+}
+
 impl Package {
-    /// Note records a note once.
+    /// Note records a note once: at an address, or at a part by its name
+    /// here, which the note shows with its leading slash.
     pub fn note(&self, at: &str, reason: &str) {
+        let part = at == &opc::CONTENT_TYPES_NAME[1..] || self.has(at);
         let note = Note {
-            at: at.to_string(),
+            at: if part { rooted(at) } else { at.to_string() },
             reason: reason.to_string(),
         };
         if self.noted.borrow_mut().insert(note.clone()) {
@@ -55,11 +62,11 @@ impl Package {
     }
 
     /// Notes returns the package's leniency notes (opc.Package.Notes, at
-    /// "package") and then the notes recorded so far, in the order first
+    /// "document") and then the notes recorded so far, in the order first
     /// recorded.
     pub fn notes(&self) -> Vec<Note> {
         let opened = self.opc.notes().into_iter().map(|reason| Note {
-            at: "package".to_string(),
+            at: "document".to_string(),
             reason,
         });
         let mut out: Vec<Note> = opened.collect();

@@ -8,10 +8,6 @@ use std::rc::Rc;
 pub struct WorkbookResult {
     #[tag(json = "base")]
     pub base: String,
-    /// ValuesStale is calcPr@fullCalcOnLoad (decision 7); left out when
-    /// false.
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     #[tag(json = "sheets")]
     pub sheets: Vec<SheetEntry>,
     #[tag(json = "names")]
@@ -22,8 +18,24 @@ pub struct WorkbookResult {
     /// key (coreprops.Fields; only those present, {} when none).
     #[tag(json = "properties")]
     pub properties: std::collections::BTreeMap<&'static str, String>,
+    /// Hazards are what the read shows wrong with the workbook (Hazard).
+    #[tag(json = "hazards")]
+    pub hazards: Vec<Hazard>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
+}
+
+/// Hazard is a hazard of the workbook as it is, as an edit result lists
+/// one, without new: stale_values at the document, when calcPr@fullCalcOnLoad
+/// asks Excel to recalculate on open (decision 7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+pub struct Hazard {
+    #[tag(json = "kind")]
+    pub kind: &'static str,
+    #[tag(json = "at")]
+    pub at: &'static str,
+    #[tag(json = "detail")]
+    pub detail: &'static str,
 }
 
 /// SheetEntry is one sheet of the summary, in tab order.
@@ -53,12 +65,19 @@ pub struct SheetEntry {
     /// the top-level tables list has the details).
     #[tag(json = "tables")]
     pub tables: Vec<String>,
+    /// Comments is how many comments the sheet has (read --kind comments
+    /// lists them); left out when it has none.
+    #[tag(json = "comments,omitempty")]
+    pub comments: i64,
 }
 
-/// NameEntry is one defined name (approved shape {name, scope,
-/// refers_to, hidden}).
+/// NameEntry is one defined name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct NameEntry {
+    /// ID is the name's address ("name:Tax", "name:Budget!Local"); left out
+    /// when localSheetId is invalid, which has none.
+    #[tag(json = "id,omitempty")]
+    pub id: String,
     /// Name is the stored name.
     #[tag(json = "name")]
     pub name: String,
@@ -74,18 +93,24 @@ pub struct NameEntry {
     pub hidden: bool,
 }
 
-/// TableEntry is one table (approved shape {name, sheet, ref, columns}).
+/// TableEntry is one table: with op added, the table.add that made it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct TableEntry {
+    /// ID is the table's address, "table:Sales".
+    #[tag(json = "id")]
+    pub id: String,
+    /// At is the table's range, sheet-qualified ("Budget!A1:D20"),
+    /// header and totals rows included.
+    #[tag(json = "at")]
+    pub at: String,
     #[tag(json = "name")]
     pub name: String,
-    /// Sheet is the holding sheet's address, "sheet:Budget".
-    #[tag(json = "sheet")]
-    pub sheet: String,
-    /// Ref is the table's range, sheet-qualified ("Budget!A1:D20"),
-    /// header and totals rows included.
-    #[tag(json = "ref")]
-    pub ref_: String,
+    /// Header is whether the first row holds the column names.
+    #[tag(json = "header")]
+    pub header: bool,
+    /// Style is the table style's name; left out when it has none.
+    #[tag(json = "style,omitempty")]
+    pub style: String,
     #[tag(json = "columns")]
     pub columns: Vec<String>,
 }
@@ -112,9 +137,6 @@ pub struct CellsResult {
     /// View is "cells", "values" or "formulas".
     #[tag(json = "view")]
     pub view: String,
-    /// ValuesStale as in WorkbookResult.
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     /// Cells are the cells read, keyed by bare A1 address, in row-major
     /// order.
     #[tag(json = "cells")]
@@ -149,6 +171,10 @@ pub struct CellsResult {
     /// range.set_auto_filter takes it back as it is.
     #[tag(json = "auto_filter,omitempty")]
     pub auto_filter: Option<AutoFilterEntry>,
+    /// Comments are the comments on cells in Range (every comment of the
+    /// sheet for --sheet), as read --kind comments lists them.
+    #[tag(json = "comments")]
+    pub comments: Vec<CommentEntry>,
     /// Hidden are the hidden row runs ("Budget!5:7") then hidden column
     /// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
     /// clipping approved); with --sheet, every run of the sheet, inside
@@ -160,11 +186,43 @@ pub struct CellsResult {
     /// the order of their top-left cells; left out without --detail.
     #[tag(json = "styles,omitempty")]
     pub styles: Option<Vec<StyleRegion>>,
+    /// Columns and Rows are --detail styles' runs of columns and rows whose
+    /// width or height is set by hand (customWidth, customHeight), clipped to
+    /// Range as Hidden is.
+    #[tag(json = "columns,omitempty")]
+    pub columns: Option<Vec<ColumnEntry>>,
+    #[tag(json = "rows,omitempty")]
+    pub rows: Option<Vec<RowEntry>>,
     /// Truncated is set when --limit cut the read (decision 6).
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<Truncated>,
+    pub truncated: Option<cli::Truncated>,
+    /// Hazards are what the read shows wrong with the workbook (Hazard).
+    #[tag(json = "hazards")]
+    pub hazards: Vec<Hazard>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
+}
+
+/// ColumnEntry is a run of columns ("Budget!C:E") of one width set by hand,
+/// in characters. With "op":"column.format" added it is the operation that
+/// writes it as it is (a no-op).
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
+pub struct ColumnEntry {
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "width")]
+    pub width: f64,
+}
+
+/// RowEntry is a run of rows ("Budget!5:7") of one height set by hand, in
+/// points. With "op":"row.format" added it is the operation that writes it
+/// as it is (a no-op).
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
+pub struct RowEntry {
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "height")]
+    pub height: f64,
 }
 
 /// HyperlinkEntry is one cell hyperlink as read shows it: At, its range
@@ -301,17 +359,6 @@ pub struct ValidationAlert {
     pub text: String,
 }
 
-/// Truncated is where a cut read resumes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub struct Truncated {
-    /// Next is the rest of Range from the first row not read: "Budget!A501:D1000"
-    /// (for a whole-rows range, "Budget!501:1000"), its last row the
-    /// smaller of Range's and the last row a cell or a listed unit
-    /// reaches (ruling B53).
-    #[tag(json = "next")]
-    pub next: String,
-}
-
 /// Group is one --group entry (approved shape): the members
 /// of one shared-formula group inside the range, which fill the rectangle
 /// At, all holding F written relative to At's top-left cell, as Excel
@@ -398,35 +445,33 @@ impl CellMap {
 pub struct FindResult {
     #[tag(json = "base")]
     pub base: String,
-    #[tag(json = "values_stale,omitempty")]
-    pub values_stale: bool,
     #[tag(json = "matches")]
     pub matches: Vec<Match>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<FindCut>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
 }
 
-/// Match is one matching cell (approved shape {"cell","value"}).
+/// Match is one matching cell.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Match {
-    /// Cell is the sheet-qualified address ("Budget!A1").
-    #[tag(json = "cell")]
-    pub cell: String,
+    /// At is the sheet-qualified address ("Budget!A1").
+    #[tag(json = "at")]
+    pub at: String,
+    /// Text is the whole text the query was found in: the value's
+    /// (model.Value.MatchText) or, with --view formulas, the formula.
+    #[tag(json = "text")]
+    pub text: String,
     /// Value is the cell in the searched view: the value form for
     /// --view values (model.Value.AppendJSON), the formula string
     /// "=..." for --view formulas.
     #[tag(json = "value")]
     pub value: RawJSON,
-}
-
-/// FindCut is where a cut find stopped (approved shape: find
-/// has no --range to resume with): the last cell matched.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub struct FindCut {
-    #[tag(json = "after")]
-    pub after: String,
+    /// NotReplaceable is why text.replace would not change the text: one of
+    /// plan::NOT_REPLACEABLE; left out when it would.
+    #[tag(json = "not_replaceable,omitempty")]
+    pub not_replaceable: &'static str,
 }
 
 /// RawJSON is a pre-encoded JSON value (encoding/json.RawMessage without

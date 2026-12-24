@@ -14,13 +14,13 @@ pub struct ObjectReorderSpec {
     pub at: String,
     #[tag(
         json = "to",
-        doc = "front, back, or a shape address of the same parent, as read shows paint order."
+        doc = "front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top."
     )]
     pub to: String,
     #[tag(
         json = "position",
         plan = "optional",
-        doc = "Before or after the shape in to; with front or back it is refused.",
+        doc = "after: next in front of the shape in to; before: next behind it. With front or back it is refused.",
         enum_ = "before,after"
     )]
     pub position: String,
@@ -97,8 +97,7 @@ pub(crate) static OBJECT_REORDER_RULES: &[&str] = &[
 /// objectReorderRefuses are object.reorder's document-dependent
 /// refusals, one per line. Chunk CC7.
 pub(crate) static OBJECT_REORDER_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil cannot be edited",
-    "reorder relative to an object of another parent",
-    "reorder relative to itself",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout",
+    "a shape in to that is in another container, or is the shape itself",
 ];

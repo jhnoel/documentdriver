@@ -9,8 +9,8 @@ cells = doc.read("Budget")["cells"]       # {"A1": "Item", "B2": 1200, "C2": {"f
 r = doc.apply({"ops": [{"op": "cell.set", "at": "Budget!B3", "value": "=SUM(B1:B2)"}]})
 r.document.save("out.xlsx")                           # r["hazards"] lists what the edit left wrong
 
-A document never changes: apply returns the result, a mapping that also has .document,
-all or nothing. .document is the new one: save that, for doc is still the old one.
+A document never changes: apply, all or nothing, returns the result, a mapping (for
+json.dumps: dict(r)) with the new document in .document. Save that; doc is still the old one.
 document.save(path) writes it and document.to_bytes() gives its bytes. A refusal
 raises an EngineError with code, path and message.
 
@@ -19,7 +19,7 @@ Methods:
 
 Common operations:
   values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
-  look of cells: range.format (bold, "fill": "FFFF00", "number_format": "0.0%")
+  look of cells: range.format (bold, "fill": "#FFFF00", "number_format": "0.0%")
   rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
   sheets: sheet.add, sheet.rename, sheet.set (freeze)
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format

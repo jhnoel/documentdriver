@@ -26,7 +26,7 @@ fn read(what: &str, deck: &str) -> (String, Vec<(String, String)>) {
         .map(|s| {
             format!(
                 "{}@{}",
-                field(s, "slide"),
+                field(s, "id"),
                 s.get("index").and_then(Value::as_f64).unwrap()
             )
         })
@@ -73,7 +73,7 @@ fn damaged_slide_member() {
                 &["pptx", "apply", &deck, &plan(REORDER), "--dry-run"],
             );
             assert!(
-                done.contains(r#"{"index":4,"slide":"slide2","part":"/ppt/slides/slide2.xml"}"#),
+                done.contains(r#"{"id":"slide2","index":4,"part":"/ppt/slides/slide2.xml"}"#),
                 "{what}: {done}"
             );
             let out = temp_file("out.pptx", b"");
@@ -203,7 +203,7 @@ fn notes_of_a_malformed_slide() {
         let args = apply(&slide, &changed(&notes_deck(), &[(&part, CUT)]), &out);
         let done = ok(&slide, &args.each_ref().map(|a| a.as_str()));
         let members = json::raw_object(&json::compact(done.as_bytes()).unwrap()).unwrap();
-        let want = format!(r#"[{{"index":{n},"slide":"{slide}","part":"/{part}"}}]"#);
+        let want = format!(r#"[{{"id":"{slide}","index":{n},"part":"/{part}"}}]"#);
         assert_eq!(members["changed"].as_str(), want);
         assert_eq!(members["parts"].as_str(), json::to_string(wrote).unwrap());
         let text = String::from_utf8(parts(&out).remove(&wrote[notes][1..]).unwrap()).unwrap();
@@ -271,4 +271,30 @@ fn path_on_a_shape_of_no_width() {
         r#"<a:lnTo><a:pt x="0" y="50"/></a:lnTo>"#
     );
     assert!(got.contains(want), "{got}");
+}
+
+/// A deck whose main part has no relationships, or ones that cannot be
+/// read, is an invalid document to every command, naming the file: no slide
+/// it lists can be found.
+#[test]
+fn main_part_without_relationships() {
+    const RELS: &str = "ppt/_rels/presentation.xml.rels";
+    for (what, data) in [("missing", None), ("cut", Some("<Relationships"))] {
+        let deck = changed(&slides(), &[(RELS, data)]);
+        let plan = plan(MOVE);
+        for args in [
+            &["pptx", "read", &deck][..],
+            &["pptx", "read", &deck, "--slide", "slide2"],
+            &["pptx", "find", &deck, "a"],
+            &["pptx", "apply", &deck, &plan, "--dry-run"],
+        ] {
+            let e = fails(what, args);
+            let said = e.message + &e.detail;
+            assert!(
+                e.code == "invalid_document" && said.contains(RELS),
+                "{what} {args:?}: {} {said}",
+                e.code
+            );
+        }
+    }
 }

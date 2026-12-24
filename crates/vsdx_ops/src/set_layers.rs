@@ -97,6 +97,17 @@ pub(crate) fn set_page_layers(
         return Ok(PageLayerChange::default());
     }
     let (wrote, objects, gone) = write_page_layer_rows(ws, r, page, &st, want)?;
+    let by_index = st.layers.iter().enumerate();
+    let by_index = by_index.map(|(i, l)| (l.index, i as i64)).collect();
+    let names: Vec<_> = want
+        .iter()
+        .map(|l| {
+            let was = kept_layer(l, &st.layers, &by_index).map(|c| c.name.clone());
+            let name = l.name.clone().or_else(|| was.clone());
+            (name.unwrap_or_default(), was)
+        })
+        .collect();
+    ws.relist_layers(page, &names);
     Ok(PageLayerChange {
         wrote,
         objects,
@@ -279,7 +290,7 @@ pub(crate) fn page_layers_equal(
 /// shown transparency (0 when read shows none) differs. Nothing to
 /// write is an empty list.
 pub(crate) fn layer_color_cells(
-    want: &LayerColorSpec,
+    want: &ClearColorSpec,
     cur: &vsdx_inherit::LayerPaint,
 ) -> Vec<vsdx_edit::EditCell> {
     if want.none {
@@ -288,6 +299,7 @@ pub(crate) fn layer_color_cells(
         }
         return vec![cell(vsd::CELL_LAYER_COLOR, vsdx_inherit::NO_LAYER_COLOR)];
     }
+    let trans = want.transparency.unwrap_or_default();
     let mut cells = Vec::new();
     if cur.hex != want.hex {
         cells.push(cell(vsd::CELL_LAYER_COLOR, want.hex.as_str()));
@@ -297,11 +309,8 @@ pub(crate) fn layer_color_cells(
     } else {
         0.0
     };
-    if geom::format_num(shown) != geom::format_num(want.transparency) {
-        cells.push(cell(
-            vsd::CELL_LAYER_COLOR_TRANS,
-            trans_fraction(want.transparency),
-        ));
+    if geom::format_num(shown) != geom::format_num(trans) {
+        cells.push(cell(vsd::CELL_LAYER_COLOR_TRANS, trans_fraction(trans)));
     }
     cells
 }
@@ -515,7 +524,7 @@ pub(crate) fn layer_edits(
                 (vsdx_inherit::NO_LAYER_COLOR.to_string(), "0".to_string());
             if let Some(given) = l.color.as_ref().filter(|c| !c.none) {
                 color = given.hex.clone();
-                trans = trans_fraction(given.transparency);
+                trans = trans_fraction(given.transparency.unwrap_or_default());
             }
             let cells = vsd::LAYER_CELLS
                 .iter()
@@ -616,6 +625,8 @@ pub(crate) fn set_layer_members(
     let page = vsd::page_id(a.container, a.page_dup);
     let ps = load_page_layers(ws, &page)?;
     let mut ixs = Vec::with_capacity(want.len());
+    let mut names = Vec::with_capacity(want.len());
+    let mut several = None;
     for (i, raw) in want.iter().enumerate() {
         let ip = cli::index("layers", i as i64);
         let resolved = resolve_alias(raw, aliases, &ip)?;
@@ -639,7 +650,8 @@ pub(crate) fn set_layer_members(
             )
             .into());
         }
-        let Some(l) = ps.layers.iter().find(|l| l.name == la.name) else {
+        let mut found = ps.layers.iter().filter(|l| l.name == la.name);
+        let Some(l) = found.next() else {
             return Err(cli::err!(
                 cli::CODE_NOT_FOUND,
                 ip,
@@ -648,7 +660,14 @@ pub(crate) fn set_layer_members(
             )
             .into());
         };
-        ixs.push(l.index);
+        let more: Vec<i64> = found.map(|l| l.index).collect();
+        if !more.is_empty() && several.is_none() {
+            several = Some(ambiguous_layer(&ip, &resolved, l.index, &more));
+        }
+        if !ixs.contains(&l.index) {
+            ixs.push(l.index);
+        }
+        names.push(la.name);
     }
     let st = load_shape_sheet(ws, &a, &addr)?;
     let shape = st.shape.as_deref();
@@ -658,7 +677,24 @@ pub(crate) fn set_layer_members(
         .cell(shape, &key)
         .map(|(c, _)| c.v)
         .unwrap_or_default();
-    if same_layer_set(&ixs, &shown_members(&stored, &ps.layers)) {
+    let shown = shown_members(&stored, &ps.layers);
+    if let Some(err) = several {
+        // The list as read shows it is no change, whichever of the layers
+        // with one name it means; any other must mean one.
+        let shown: Vec<&str> = shown
+            .iter()
+            .filter_map(|ix| ps.layers.iter().find(|l| l.index == *ix))
+            .map(|l| l.name.as_str())
+            .collect();
+        let same = names.iter().all(|n| shown.contains(&n.as_str()))
+            && shown.iter().all(|n| names.iter().any(|m| m == n));
+        return if same {
+            Ok(Vec::new())
+        } else {
+            Err(err.into())
+        };
+    }
+    if same_layer_set(&ixs, &shown) {
         return Ok(Vec::new());
     }
     shape_refusal(&st.res, shape, &addr, "at", false)?;
@@ -680,6 +716,27 @@ pub(crate) fn set_layer_members(
     let toks: Vec<String> = ixs.iter().map(|&ix| itoa(ix)).collect();
     ws.set_cells(&addr, &[cell(vsd::CELL_LAYER_MEMBER, toks.join(";"))])?;
     Ok(vec![addr])
+}
+
+/// The error of a layer address that several layers of the page have: the one
+/// of index first and those of more.
+fn ambiguous_layer(path: &str, addr: &str, first: i64, more: &[i64]) -> cli::Error {
+    let list: Vec<String> = std::iter::once(&first)
+        .chain(more)
+        .map(|&ix| itoa(ix))
+        .collect();
+    let mut e = cli::err!(
+        cli::CODE_AMBIGUOUS,
+        path,
+        "{} layers are {addr}",
+        list.len()
+    )
+    .with_hint(format!(
+        "rename one with page.set, whose layers name each by its index ({})",
+        list.join(", ")
+    ));
+    e.matches = list.len() as i64;
+    e
 }
 
 /// shownMembers returns the layer indices of a stored LayerMember value

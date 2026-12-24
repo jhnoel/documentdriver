@@ -2,7 +2,8 @@
 # files, stdin and the output. "-" is the program's words, "+" what stands for
 # them; an empty "+" leaves them out. crates/sdkgen reads this file, translates
 # the command lines and flags that are left itself, and fails on a phrase no
-# help has any more. {dry run} is the method that checks apply.
+# help has any more. {dry run} is the method that checks apply,
+# {throws} what a method does with an error.
 
 - write the bytes of one image to a file
 + get the bytes of one image
@@ -26,14 +27,12 @@
 + A plan that fails changes nothing.
 - Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs).
 + {dry run} checks a plan and makes no document (with --recalc LibreOffice still runs).
-- without it --recalc is operation_failed at --recalc and nothing is written
-+ without it a call with --recalc is refused (operation_failed)
+- without LibreOffice --recalc is operation_failed at --recalc and nothing is written
++ without LibreOffice a call with --recalc is refused (operation_failed)
 - (the file's hash before and after), dry_run, saved, aliases
 + (the file's hash before and after), dry_run, aliases
 - the hash docx read shows
 + the hash read shows
-- See the contract: docs/contract.md, sections 3 and 4.
-+
 - validate never writes and exits 0 whether or not the file is valid.
 + A file that is not valid is no error: the result says so.
 - With the file alone, lists the package's parts as JSON:
@@ -58,17 +57,41 @@
 + is operation_failed.
 - Writes the bytes of one image to the file named by -o (required) and prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
 + Gives the bytes of one image as the result's content, beside {"base", "image", "type", "bytes", "sha256", "px"}.
-- It writes only -o (docs/contract.md, sections 1 and 5).
+- It writes only -o.
 +
 - Writes a new drawing with one empty page
 + Makes a new drawing with one empty page
-- Prints dry_run, saved and new_base, and with a plan
-+ Returns dry_run and new_base, and with a plan
+- Prints what apply prints, without base and unchanged.
++ Returns what apply returns, without base and unchanged.
 - Writes a new workbook with one empty sheet
 + Makes a new workbook with one empty sheet
 - Writes a new deck and applies
 + Makes a new deck and applies
-- Prints new_base, dry_run and saved, and with a plan
-+ Returns new_base and dry_run, and with a plan
+- Prints units, new_base,
++ Returns units, new_base,
+- dry_run, saved, aliases, changed, deleted, hazards and parts.
++ dry_run, aliases, changed, deleted, hazards and parts.
 - A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes as it is:
 + A complete plan:
+- dry_run, saved (when a file was written), aliases
++ dry_run, aliases
+- A plan that changes nothing writes no file, not even the one named: parts
++ A plan that changes nothing leaves the document as it is: parts
+- The plan must not have base. A file that exists is replaced.
++ The plan must not have base.
+- apply --dry-run checks a plan
++ {dry run} checks a plan
+- A command prints one JSON object on one line; --pretty indents it.
++ A method that shows or edits returns one object.
+- apply prints:
++ apply returns:
+- saved the file written; absent on a dry run or when nothing changed
++ document    the new document, in memory; none on a dry run
+- (usage at a flag)
++ (usage in an argument)
+- A command that fails prints one object on stderr and nothing on stdout. The exit code is 1, or 2 for a wrong command line. Nothing was written.
++ A call that is refused {throws} an EngineError. What it holds of each error:
+- a field of the plan (ops from 0) or a flag
++ a field of the plan (ops from 0) or an argument
+- the command line is wrong: correct the argument or flag in path
++ an argument is wrong: correct the one in path

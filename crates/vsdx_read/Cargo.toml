@@ -16,6 +16,7 @@ render = { path = "../render" }
 vsdx_doc = { path = "../vsdx_doc" }
 vsdx_inherit = { path = "../vsdx_inherit" }
 vsdx_model = { path = "../vsdx_model" }
+vsdx_text = { path = "../vsdx_text" }
 vsdx_view = { path = "../vsdx_view" }
 vsdx_vsd = { path = "../vsdx_vsd" }
 

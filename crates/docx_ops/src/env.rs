@@ -33,6 +33,9 @@ pub struct Env {
     /// operation deleted because its delete field listed them
     /// (docs/contract.md, section 7), for the result's deleted.
     pub deleted: RefCell<Vec<String>>,
+    /// Renamed are the old and the new address of what the operation
+    /// renamed, for the result's was.
+    pub renamed: RefCell<Vec<(String, String)>>,
     /// Hazards are what the operation lost of the document that read does
     /// not show and its plan did not ask for, for the edit result.
     pub hazards: RefCell<Vec<Hazard>>,
@@ -46,7 +49,7 @@ pub struct Env {
 #[derive(Clone, Debug)]
 pub struct Hazard {
     pub kind: String,
-    pub id: String,
+    pub at: String,
     pub detail: String,
 }
 

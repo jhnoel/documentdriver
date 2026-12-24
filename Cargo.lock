@@ -113,10 +113,13 @@ dependencies = [
 name = "docx_cli"
 version = "0.0.0"
 dependencies = [
+ "ascii",
  "cli",
  "docs",
  "docx_apply",
+ "docx_build",
  "docx_create",
+ "docx_html",
  "docx_integrity",
  "docx_math",
  "docx_model",
@@ -125,8 +128,10 @@ dependencies = [
  "docx_view",
  "godrive",
  "gostd",
+ "laws",
  "ooxml_tree",
  "opc",
+ "plan",
 ]
 
 [[package]]
@@ -255,6 +260,7 @@ dependencies = [
  "cli",
  "docx_model",
  "docx_revise",
+ "docx_span",
  "docx_view",
  "godrive",
  "gostd",
@@ -287,6 +293,7 @@ dependencies = [
  "gostd",
  "ooxml_edit",
  "ooxml_tree",
+ "plan",
 ]
 
 [[package]]
@@ -294,6 +301,7 @@ name = "docx_view"
 version = "0.0.0"
 dependencies = [
  "ascii",
+ "cli",
  "docx_edit",
  "docx_math",
  "docx_model",
@@ -303,6 +311,7 @@ dependencies = [
  "linkurl",
  "ooxml_ctypes",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "opc",
 ]
@@ -428,6 +437,7 @@ dependencies = [
 name = "ooxml_schema"
 version = "0.0.0"
 dependencies = [
+ "cli",
  "godrive",
  "gostd",
 ]
@@ -593,6 +603,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
+ "plan",
  "pptx_derive",
  "pptx_ops_text",
 ]
@@ -610,6 +621,7 @@ dependencies = [
  "ooxml_coreprops",
  "ooxml_ctypes",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
@@ -661,8 +673,10 @@ dependencies = [
  "htmlx",
  "linkurl",
  "ooxml_edit",
+ "ooxml_schema",
  "ooxml_tree",
  "ooxml_xmlscan",
+ "plan",
  "pptx_derive",
  "pptx_ops_edit",
 ]
@@ -684,6 +698,7 @@ dependencies = [
  "cli",
  "godrive",
  "gostd",
+ "ooxml_schema",
  "pptx_derive",
 ]
 
@@ -950,6 +965,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "plan",
  "vsdx_doc",
  "vsdx_edit",
  "vsdx_emit",
@@ -999,6 +1015,7 @@ dependencies = [
  "vsdx_doc",
  "vsdx_inherit",
  "vsdx_model",
+ "vsdx_text",
  "vsdx_view",
  "vsdx_vsd",
 ]
@@ -1017,6 +1034,7 @@ dependencies = [
 name = "vsdx_text"
 version = "0.0.0"
 dependencies = [
+ "cli",
  "godrive",
  "gostd",
  "htmlx",
@@ -1249,6 +1267,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
+ "plan",
  "xlsx_cellfmt",
  "xlsx_formula",
  "xlsx_model",

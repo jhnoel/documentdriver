@@ -240,7 +240,7 @@ pub struct ListAttrs {
     pub continuation: bool,
     /// ID is the paragraph's <ol> or <ul>, one per list element.
     pub id: u32,
-    /// Level is the list's data-level, or one below its enclosing list's
+    /// Level is the w:ilvl, from 0: one less than data-level, or one below its enclosing list's
     /// level (0 at the top).
     pub level: u32,
     /// Format is the list's number format (w:numFmt): its data-format, or

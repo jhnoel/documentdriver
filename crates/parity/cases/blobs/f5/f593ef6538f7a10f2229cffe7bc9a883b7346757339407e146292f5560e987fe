@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"not_found","path":"ops[1].from_glue","message":"page0/s1 is not on page1, the connector's page: glue stays on one page","hint":"objects of page0: page0/s1, page0/s2, page0/s3, page0/s4, page0/s5, page0/s6"}]}

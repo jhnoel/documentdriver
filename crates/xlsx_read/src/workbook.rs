@@ -19,7 +19,7 @@ use gostd::Result;
 ///     included, as stored (approved); hidden is definedName@hidden.
 ///   - tables: every table of every worksheet, in sheet order then
 ///     relationship order (TableEntry).
-///   - values_stale: Book.FullCalcOnLoad.
+///   - hazards: Book.Hazards.
 ///   - properties: the core properties (coreprops.Read); a part that
 ///     cannot be read is a NotePart note.
 ///   - notes: Book.Notes.List().
@@ -36,10 +36,11 @@ pub fn workbook(input: &(impl opc::Input + ?Sized), opt: &Options) -> Result<Wor
 pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
     let mut res = WorkbookResult {
         base: b.base.clone(),
-        values_stale: b.full_calc_on_load,
+        hazards: b.hazards(),
         properties: properties(b),
         ..WorkbookResult::default()
     };
+    let mut persons = None;
     for sh in &b.sheets {
         let id = xlsx_model::sheet_id(&sh.name);
         let note = |reason: &str| b.notes.add(xlsx_model::NOTE_SHEET, &id, reason);
@@ -88,34 +89,15 @@ pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
         }
         for t in b.tables(Some(sh)) {
             se.tables.push(t.name.clone());
-            res.tables.push(TableEntry {
-                name: t.name,
-                sheet: xlsx_model::sheet_id(&t.sheet),
-                ref_: xlsx_model::qualified(&t.sheet, t.ref_),
-                columns: t.columns,
-            });
+            res.tables.push(TableEntry::of(t));
+        }
+        if sh.kind == SheetKind::Worksheet {
+            se.comments = b.sheet_comments(sh, &mut persons, false).len() as i64;
         }
         res.sheets.push(se);
     }
 
-    for n in &b.names {
-        let mut ne = NameEntry {
-            name: n.name.clone(),
-            refers_to: format!("={}", xlsx_formula::display(&n.text)),
-            hidden: n.hidden,
-            ..NameEntry::default()
-        };
-        match n.local {
-            -1 => ne.scope = "workbook".to_string(),
-            -2 => b.notes.add(
-                xlsx_model::NOTE_NAME,
-                &format!("name:{}", n.name),
-                "the name's sheet scope does not exist",
-            ),
-            _ => ne.scope = b.sheet_of(n),
-        }
-        res.names.push(ne);
-    }
+    res.names = b.names.iter().map(|n| b.name_entry(n)).collect();
 
     res.notes = b.notes.list();
     b.err().map_err(over_limit)?;

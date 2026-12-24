@@ -35,6 +35,7 @@ mod reorder;
 mod rowcells;
 mod settle;
 mod shapeids;
+mod styled;
 mod text;
 
 pub use deadrefs::*;

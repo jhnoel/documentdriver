@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"unreadable_target","path":"ops[0]","message":"pages cannot be edited safely","detail":"opc: /visio/pages/pages.xml: xml: line 2 (offset 1015): expected = after attribute V"}]}

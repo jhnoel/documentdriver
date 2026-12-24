@@ -19,10 +19,10 @@ pub(crate) fn op_sheet_delete() -> OpDef {
     OpDef {
         rules: sheet_delete_rules(),
         adjusts: texts(DELETE_ADJUSTS),
-        refuses: texts(DELETE_REFUSES),
+        refuses: DELETE_REFUSES.to_vec(),
         ..new_op::<SheetDelete>(
             "sheet.delete",
-            "Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.",
+            "Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT(\"Gone!A1\"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet, which stands for its names and tables; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.",
         )
     }
 }
@@ -92,9 +92,9 @@ impl Spec for SheetDelete {
     /// recalculation only when a formula read the sheet, and drops the
     /// calculation chain when the sheet held formulas (DropCalcChain). Deleted: the sheet and
     /// its own defined names; changed: each sheet and name rewritten; the
-    /// ref-error hazard names every cell and name that became #REF!. What it
+    /// ref_error hazard names every cell and name that became #REF!. What it
     /// leaves naming the sheet (hyperlinks, drawing text links, form control
-    /// links) apply reports as dangling-link hazards at the end of the plan
+    /// links) apply reports as dead_reference hazards at the end of the plan
     /// (DanglingLinks), where a later op may have made the sheet again.
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         let ws = &env.ws;
@@ -319,7 +319,7 @@ impl Spec for SheetDelete {
 /// read: a part that reads the sheet (a chart, a pivot cache, a VBA
 /// project) could go unseen.
 pub(crate) fn unreadable_rels() -> Error {
-    delete_refused(
+    delete_unreadable(
         "a relationships part cannot be read, so what reads the sheet cannot all be found",
     )
 }
@@ -427,7 +427,7 @@ pub(crate) fn activate_visible(env: &Env, before: &[i64], deleted: i64) -> Resul
 }
 
 /// DanglingLink is a reference to a deleted sheet that sheet.delete
-/// leaves as it was (contract §3), as the dangling-link hazard reports
+/// leaves as it was (contract §3), as the dead_reference hazard reports
 /// it (ruling C10): ID the hyperlink's cell or area, or the sheet
 /// holding the drawing or form control; Detail the location or formula.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

@@ -259,9 +259,9 @@ fn header_reports_lost_direction() {
             let got: Vec<_> = r
                 .hazards
                 .iter()
-                .map(|h| (h.kind.as_str(), h.id.as_str(), h.new))
+                .map(|h| (h.kind.as_str(), h.at.as_str(), h.new))
                 .collect();
-            let hazard = ("lost-direction", "/word/header1.xml", true);
+            let hazard = ("lost_direction", "/word/header1.xml", true);
             assert_eq!(got, vec![hazard; want.iter().len()], "{name} {mode}");
             if let Some(want) = want {
                 assert!(

@@ -56,8 +56,8 @@ doc = docx.open("report.docx")              # a path, bytes or a binary file obj
 hits = doc.find("draft")
 plan = docx.Plan(change_mode="track", author="Ada", base=doc.base)
 for m in hits["matches"]:
-    plan.text_replace(at=m["id"], select="draft", with_="final", all=True)
-plan.paragraph_insert(at=hits["matches"][-1]["id"], position="after",
+    plan.text_replace(at=m["at"], select="draft", with_="final", all=True)
+plan.paragraph_insert(at=hits["matches"][-1]["at"], position="after",
                       html="<p>Reviewed.</p>", as_="note")
 plan.comment_add(at="$note", text="Check the date")
 
@@ -93,7 +93,7 @@ with open("report.docx", "rb") as f:
 # Find a paragraph, then replace text in it as a tracked change.
 found, _ = documentdriver.run("docx", ["find", "report.docx", "draft"], files)
 plan = {"base": found["base"], "change_mode": "track", "author": "Agent", "ops": [
-    {"op": "text.replace", "at": found["matches"][0]["id"],
+    {"op": "text.replace", "at": found["matches"][0]["at"],
      "select": "draft", "with": "final report"}]}
 result, edited = documentdriver.run("docx", ["apply", "report.docx", "-", "-o", "out.docx"],
                                     files, stdin=plan, output="out.docx")
@@ -118,7 +118,7 @@ const doc = await docx.open("report.docx");
 const { matches } = await doc.find("draft");
 const { document } = await doc.apply({
   change_mode: "track", author: "Ada",
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "draft", with: "final", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "draft", with: "final", all: true })),
 });
 await document.save("report-edited.docx");
 ```

@@ -9,7 +9,7 @@ type Parts = BTreeMap<String, String>;
 
 /// run_on applies the plan of the operations ops to d and returns the
 /// result and the written drawing.
-fn run_on(d: Drawing, ops: &str) -> gostd::Result<(PlanResult, Drawing)> {
+pub(crate) fn run_on(d: Drawing, ops: &str) -> gostd::Result<(PlanResult, Drawing)> {
     let out = d.dir.file("out.vsdx");
     let opt = Options {
         out: out.clone(),
@@ -118,7 +118,7 @@ fn new_page_takes_no_named_id() {
 /// Group.ungroup refuses a group that has a comment and takes one without.
 #[test]
 fn ungroup_keeps_the_comment() {
-    const OP: &str = r#"{"op":"group.ungroup","at":"page0/s3"}"#;
+    const OP: &str = r#"{"op":"object.ungroup","at":"page0/s3"}"#;
     let err = run_on(fixture("v20-refs"), OP).err().unwrap();
     assert!(err.to_string().contains("page0/s3 has a comment"), "{err}");
     let d = patched(
@@ -235,12 +235,12 @@ fn deleted_object_releases_its_document() {
     in_package(&d, &[OBJECT], &[]);
 }
 
-/// dead_refs returns the dead-reference hazards of a result.
+/// dead_refs returns the dead_reference hazards of a result.
 fn dead_refs(res: &PlanResult) -> Vec<String> {
-    let dead = res.hazards.iter().filter(|h| h.kind == "dead-reference");
+    let dead = res.hazards.iter().filter(|h| h.kind == "dead_reference");
     dead.map(|h| {
-        assert!(h.new, "{}: not new", h.id);
-        format!("{}: {}", h.id, h.detail)
+        assert!(h.new, "{}: not new", h.at);
+        format!("{}: {}", h.at, h.detail)
     })
     .collect()
 }
@@ -264,11 +264,9 @@ fn renamed_page_is_followed() {
         .iter()
         .map(|c| String::from_utf8_lossy(&c.0).into_owned())
         .collect();
-    assert_eq!(changed.len(), 4);
-    for (got, id) in changed
-        .iter()
-        .zip(["page1", "page0/s2", "page2/s1", "page0"])
-    {
+    // Page0 has only a formula rewritten, which read does not show.
+    assert_eq!(changed.len(), 3);
+    for (got, id) in changed.iter().zip(["page0/s2", "page1", "page2/s1"]) {
         assert!(got.starts_with(&format!("{{\"id\":\"{id}\"")), "{got}");
     }
     let quoted = "Pages[&apos;It&apos;&apos;s [2]&apos;]!";

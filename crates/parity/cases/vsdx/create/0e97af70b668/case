@@ -9,5 +9,5 @@ arg plan.json
 in 6faadb45a4cc62c9ba5fb60cee55c78c1cf2916f70a51b643447759a3b7da8e5 plan.json
 ops object.add prop.add
 exit 0
-stdout ed0c77470c14695969eb1b6a5caba953aa83c9ba5fc08c21e01ac45394a1f96b
+stdout 201d460c0e44fe1cdcee11c0c85c8b548594886e137e409ffe2625aaff286d92
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

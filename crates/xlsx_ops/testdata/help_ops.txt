@@ -19,7 +19,7 @@ range.set_auto_filter            at [columns]
 range.delete_auto_filter         at
 cell.merge                       at
 cell.split                       at
-sheet.add                        name [as]
+sheet.add                        name [as, to, position]
 sheet.duplicate                  at, name [as, to, position]
 sheet.rename                     at, name
 sheet.set                        at [state, freeze]
@@ -28,10 +28,10 @@ sheet.delete                     at
 name.add                         name, refers_to [scope]
 name.set                         at, refers_to
 name.delete                      at
-comment.add                      at, text, author
+comment.add                      at, text
 comment.set                      at, text
 comment.delete                   at
-table.add                        at, name [header, style]
+table.add                        at, name [header, style, columns, id]
 table.delete                     at
 document.set_properties          [title, subject, creator, keywords, description, category, content_status]
 

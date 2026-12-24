@@ -27,6 +27,8 @@ pub(crate) struct AddLocated {
     pub(crate) t: vsdx_place::Transform,
     pub(crate) f: vsdx_place::Frame,
     pub(crate) ok: bool,
+    /// Which transform cell cannot be read, unless ok.
+    pub(crate) gap: String,
     pub(crate) typ: String,
     pub(crate) pts: Vec<AddConnPt>,
     pub(crate) one_d: bool,
@@ -259,7 +261,8 @@ pub(crate) fn add_addr(raw: &str, aliases: &Aliases, field: &str) -> Result<Stri
 }
 
 /// addMaster resolves one master reference to its stored ID: a master
-/// address (master2) or the name read shows it under.
+/// address (master2) or the name read shows it under (name or name_u), which
+/// is ambiguous when several masters have it.
 pub(crate) fn add_master(
     d: &vsdx_doc::Document,
     raw: &str,
@@ -285,22 +288,52 @@ pub(crate) fn add_master(
             }
         };
     }
-    let found = d
-        .masters
-        .borrow()
-        .iter()
-        .find(|e| raw == e.name || (!e.name_u.is_empty() && raw == e.name_u))
-        .cloned();
-    match found {
-        Some(entry) => with_part(entry),
-        None => Err(cli::err!(
+    let named = masters_named(d, raw);
+    match &named[..] {
+        [entry] => with_part(entry.clone()),
+        [] => Err(cli::err!(
             cli::CODE_NOT_FOUND,
             "master",
             "no master {}: not found",
             gostd::fmt::q(raw)
         )
         .into()),
+        _ => Err(ambiguous_master(raw, &named).into()),
     }
+}
+
+/// The masters read shows under name, as name or name_u, in stored order.
+pub(crate) fn masters_named(d: &vsdx_doc::Document, name: &str) -> Vec<vsdx_doc::MasterEntry> {
+    let masters = d.masters.borrow();
+    let named = masters
+        .iter()
+        .filter(|e| name == e.name || (!e.name_u.is_empty() && name == e.name_u));
+    named.cloned().collect()
+}
+
+/// The error of a master name that several masters have, with their
+/// addresses.
+fn ambiguous_master(name: &str, named: &[vsdx_doc::MasterEntry]) -> cli::Error {
+    /// How many addresses the hint lists.
+    const LISTED: usize = 20;
+    let mut list: Vec<String> = named
+        .iter()
+        .take(LISTED)
+        .map(|e| vsdx_vsd::master_id(e.id))
+        .collect();
+    if named.len() > LISTED {
+        list.push(format!("{} more", named.len() - LISTED));
+    }
+    let mut e = cli::err!(
+        cli::CODE_AMBIGUOUS,
+        "master",
+        "{} masters are named {}",
+        named.len(),
+        gostd::fmt::q(name)
+    )
+    .with_hint(format!("give the address of one: {}", list.join(", ")));
+    e.matches = named.len() as i64;
+    e
 }
 
 /// master_top is the resolver's top shape of a master and its sheet, or
@@ -345,7 +378,7 @@ pub(crate) fn add_master_is1_d(r: &vsdx_inherit::Resolver, master_id: u32) -> Re
 pub(crate) fn add_master_top_shape(d: &vsdx_doc::Document, master_id: u32) -> Result<Node> {
     let contents = d
         .master_contents(master_id)
-        .map_err(|e| not_editable("master", &vsdx_vsd::master_id(master_id), e.to_string()))?;
+        .map_err(|e| not_editable("master", &vsdx_vsd::master_id(master_id), vsdx_doc::why(&e)))?;
     contents
         .root()
         .and_then(add_shapes_child)
@@ -445,7 +478,7 @@ pub(crate) fn add_load_page(
     let pages_doc = ws
         .core()
         .tree(pages_part)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     let mut page_node = None;
     let mut seen = 0;
     for c in pages_doc.root().into_iter().flat_map(|n| n.elements_seq()) {
@@ -495,17 +528,17 @@ pub(crate) fn add_load_page(
     let rels = ws
         .package()
         .rels(pages_part)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     let Some(rel) = rels.get(&rel_id) else {
         return Err(unreadable("it has no part".to_string()));
     };
     let part_name = rels
         .target_part(&rel)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     let contents = ws
         .core()
         .tree(&part_name)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     match contents.root() {
         Some(root)
             if root.local() == vsdx_vsd::ELEM_PAGE_CONTENTS && vsdx_vsd::is_main(root.space()) =>
@@ -714,6 +747,50 @@ pub(crate) fn add_transform(
     })
 }
 
+/// transform_gap names the first transform cell of a shape that is not
+/// stored, in it or in what it inherits from, or that holds no number or
+/// boolean.
+fn transform_gap(r: &vsdx_inherit::Resolver, h: &vsdx_inherit::Shape) -> String {
+    for name in [
+        vsdx_vsd::CELL_PIN_X,
+        vsdx_vsd::CELL_PIN_Y,
+        vsdx_vsd::CELL_WIDTH,
+        vsdx_vsd::CELL_HEIGHT,
+        vsdx_vsd::CELL_LOC_PIN_X,
+        vsdx_vsd::CELL_LOC_PIN_Y,
+        vsdx_vsd::CELL_ANGLE,
+        vsdx_vsd::CELL_FLIP_X,
+        vsdx_vsd::CELL_FLIP_Y,
+    ] {
+        let flip = name == vsdx_vsd::CELL_FLIP_X || name == vsdx_vsd::CELL_FLIP_Y;
+        match r.cell(Some(h), &vsdx_sheet::shape_cell(name.to_string())) {
+            None => return format!("its cell {name} is not stored"),
+            Some((c, _)) if flip && vsdx_vsd::bool(&c.v).is_none() => {
+                return format!("its cell {name} is not a boolean");
+            }
+            Some((c, _)) if !flip && vsdx_vsd::number(&c.v).is_none() => {
+                return format!("its cell {name} is not a number");
+            }
+            Some(_) => {}
+        }
+    }
+    String::new()
+}
+
+/// no_transform is the refusal, at field, of the shape at address, which
+/// cannot be placed for the reason why.
+pub(crate) fn no_transform(address: &str, field: &str, why: &str) -> gostd::Error {
+    cli::err!(
+        cli::CODE_OPERATION_FAILED,
+        field,
+        "{address} has no readable transform: {why}"
+    )
+    .into()
+}
+
+/// The reason of a shape whose group cannot be placed.
+pub(crate) const GROUP_GAP: &str = "a group it is in has none";
+
 /// addPoints reads the effective connection points of one shape.
 pub(crate) fn add_points(
     r: &vsdx_inherit::Resolver,
@@ -840,6 +917,11 @@ fn located_at(
         t: t.unwrap_or_default(),
         f,
         ok,
+        gap: if ok {
+            String::new()
+        } else {
+            transform_gap(r, h)
+        },
         typ,
         pts: add_points(r, Some(h)),
         one_d: r
@@ -942,12 +1024,7 @@ pub(crate) fn add_parent_frame(parent: &str, located: &Located) -> Result<vsdx_p
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{parent} is not a group").into());
     }
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{parent} has no readable transform"
-        )
-        .into());
+        return Err(no_transform(parent, "at", &loc.gap));
     }
     Ok(loc.f.child(&loc.t))
 }
@@ -1047,7 +1124,7 @@ impl ObjectAddSpec {
                 && !line.none
             {
                 shape.line_hex = line.color.clone();
-                if let Some(w) = line.w {
+                if let Some(w) = line.width {
                     shape.line_weight = w * scale / vsdx_vsd::POINTS_PER_INCH as f64;
                 }
             }
@@ -1378,10 +1455,10 @@ fn stale_ends(addr: &str, route: bool, begin: bool, end: bool) -> String {
         parts.push(format!("{addr} route"));
     }
     if begin {
-        parts.push(format!("{addr} begin left stale (stale-connector)"));
+        parts.push(format!("{addr} begin"));
     }
     if end {
-        parts.push(format!("{addr} end left stale (stale-connector)"));
+        parts.push(format!("{addr} end"));
     }
     parts.join("; ")
 }
@@ -1402,10 +1479,10 @@ impl ObjectAddSpec {
     /// master-less connector, its transform is the master's CC1
     /// evaluable cells re-evaluated over those ends and materialised
     /// as F="Inh", its Geometry is CC2's straight line, and it
-    /// reports stale-values "<address> route" when the master is a
+    /// reports stale_values "<address> route" when the master is a
     /// dynamic connector, so apply sets RecalcDocument. A point
     /// with a glue places the end at the point and glues it, and
-    /// reports stale-connector when the point is off the glue site,
+    /// reports stale_connector when the point is off the glue site,
     /// as object.set does since CC10.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn add_master_connector(
@@ -1454,7 +1531,10 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point && !has_dynamic_master(r, master_h) {
-                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
+                let target = BTreeMap::from([(g.target.clone(), true)]);
+                let located = add_locate(ws, pg, page_addr, &target, r);
+                let at = (&g, &located, pg.height);
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw, at));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
@@ -1714,7 +1794,10 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point {
-                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
+                let target = BTreeMap::from([(g.target.clone(), true)]);
+                let located = add_locate(ws, pg, page_addr, &target, r);
+                let at = (&g, &located, pg.height);
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw, at));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
@@ -1838,6 +1921,7 @@ pub(crate) fn add_site_view(
             g.target,
             point_list(loc, height)
         )
+        .with_hint(no_points_hint(loc, &g.target, glue_field))
         .into()),
     }
 }
@@ -1915,7 +1999,7 @@ pub(crate) fn add_paint(
             if !line.color.is_empty() && !emitted {
                 cells.push(cell(vsdx_vsd::CELL_LINE_COLOR, &line.color));
             }
-            if let Some(w) = line.w
+            if let Some(w) = line.width
                 && !emitted
             {
                 cells.push(cell(

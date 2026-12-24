@@ -1,5 +1,4 @@
 use crate::*;
-use gostd::strings::trim_prefix;
 use gostd::{bail, errorf};
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
@@ -31,6 +30,9 @@ pub struct Document {
     pub part: RefCell<String>,
     pub pages: RefCell<Vec<PageEntry>>,
     pub masters: RefCell<Vec<MasterEntry>>,
+    /// why the page list and the master list cannot be read (unlisted)
+    pub(crate) no_pages: RefCell<Option<String>>,
+    pub(crate) no_masters: RefCell<Option<String>>,
     pub styles: RefCell<std::collections::BTreeMap<u32, Rc<StyleSheet>>>,
     /// FaceNames are the NameU of document.xml's FaceName elements in
     /// stored order. A Font cell stores the face name itself ("Calibri",
@@ -40,7 +42,7 @@ pub struct Document {
     /// 0 to 23 are vsd.BuiltinColor and never stored).
     pub colors: RefCell<std::collections::BTreeMap<i64, String>>,
     /// Recalc is true when docProps/custom.xml holds RecalcDocument true
-    /// (read shows values_stale).
+    /// (read shows the hazard stale_values).
     pub recalc: Cell<bool>,
     pub notes: RefCell<Vec<Note>>,
     pub(crate) masters_: RefCell<std::collections::BTreeMap<u32, ooxml_tree::Document>>,
@@ -166,26 +168,38 @@ pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::E
     })
 }
 
+/// part_error is err, a failure to read the part, as an error that names it
+/// and says in words what is wrong with its XML (why).
+pub fn part_error(part: &str, err: gostd::Error) -> gostd::Error {
+    let named = err.find::<opc::PartError>().is_some();
+    if named || err.find::<ooxml_tree::SyntaxError>().is_none() {
+        return err;
+    }
+    let name = part.to_string();
+    gostd::Error::of(opc::PartError { name, err })
+}
+
+/// why says in words what err says is wrong with a part of the drawing: the
+/// reason of a note, the detail of an unreadable_target.
+pub fn why(err: &gostd::Error) -> String {
+    let own = || {
+        let text = err.to_string();
+        text.strip_prefix("vsdx: ").unwrap_or(&text).to_string()
+    };
+    cli::explained(err).unwrap_or_else(own)
+}
+
 /// partTree parses the part's original bytes, never Part.Tree: a tree for
 /// reading only, which the packages Package::open_again gives share.
 pub(crate) fn part_tree(
     p: &Rc<opc::Package>,
     part: &str,
 ) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-    let Some(doc) = p.part(part)?.original_tree()? else {
+    let tree = p.part(part)?.original_tree();
+    let Some(doc) = tree.map_err(|err| part_error(part, err))? else {
         bail!("vsdx: {part} has no original bytes");
     };
     Ok(doc)
-}
-
-/// The part's original text, None for an added part. Bytes that are not
-/// UTF-8 give the bare syntax error parsing them gives, as Go does: the
-/// opc error would name the part a second time.
-pub fn original_text(pt: &opc::Part) -> std::result::Result<Option<&'static str>, gostd::Error> {
-    pt.original_string().map_err(|err| match pt.original() {
-        Ok(b) => ooxml_tree::check(&b).err().unwrap_or(err),
-        Err(_) => err,
-    })
 }
 
 /// relByType returns the first internal relationship of rels of type
@@ -252,6 +266,14 @@ impl Document {
     ) -> std::result::Result<Option<(Node, Option<Rc<opc::Rels>>, String)>, gostd::Error> {
         let pkg = self.package()?;
         let doc_part = self.part.borrow().clone();
+        let unlisted = |why: &str| {
+            let list = if want == ooxml_ctypes::REL_PAGES {
+                &self.no_pages
+            } else {
+                &self.no_masters
+            };
+            list.replace(Some(why.to_string()));
+        };
         let doc_rels = pkg
             .rels(&doc_part)
             .map_err(|err| errorf!(wrap err; "vsdx: document relationships: {err}"))?;
@@ -261,10 +283,9 @@ impl Document {
             // that an empty page list is not silent (contract section 10).
             let rp = opc::rels_name(&doc_part);
             if want == ooxml_ctypes::REL_PAGES && !pkg.has(&rp) {
-                let name = trim_prefix(&rp, "/");
                 self.note(
                     &rp,
-                    format!("{name} is not in the package: no pages or masters can be found"),
+                    format!("{rp} is not in the package: no pages or masters can be found"),
                 );
             }
             return Ok(None);
@@ -280,7 +301,9 @@ impl Document {
         let doc = match part_tree(pkg, &part) {
             Ok(doc) => doc,
             Err(err) => {
-                self.note(&part, format!("unreadable: {}", cli::explain(&err)));
+                let why = why(&err);
+                unlisted(&why);
+                self.note(&part, format!("unreadable: {why}"));
                 return Ok(None);
             }
         };
@@ -291,11 +314,23 @@ impl Document {
         let rels = match pkg.rels(&part) {
             Ok(rels) => Some(rels),
             Err(err) => {
-                self.note(&part, format!("unreadable: {}", cli::explain(&err)));
+                self.note(&part, format!("unreadable: {}", why(&err)));
                 None
             }
         };
         Ok(Some((root, rels, part)))
+    }
+
+    /// unlisted says why the list of pages, or of masters, cannot be read,
+    /// None when it can: an address in it cannot then be said to name
+    /// nothing.
+    pub fn unlisted(&self, masters: bool) -> Option<String> {
+        let list = if masters {
+            &self.no_masters
+        } else {
+            &self.no_pages
+        };
+        list.borrow().clone()
     }
 
     /// Page returns the page entry with stored ID id, and false when there is

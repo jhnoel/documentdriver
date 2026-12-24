@@ -55,7 +55,7 @@ pub(crate) fn check_join(
         }
         .into())
     };
-    let (level, key, text) = (a.level, &a.key.v, &a.level_text);
+    let (level, key, text) = (a.level + 1, &a.key.v, &a.level_text);
     let Some(info) = info else {
         return refuse(
             "data-level",

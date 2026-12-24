@@ -12,14 +12,15 @@ commands:
   find     list the cells whose value or formula contains the query
   apply    apply a plan of operations, all or nothing
   create   write a new workbook, optionally with a plan applied
-  help     help [<command>|hazards|ops|values|<op>]...
+  help     help [<command>|addresses|aliases|errors|hazards|ops|plans|results|schema|values|<op>]...
 
 How to work:
   1. documentdriver xlsx read in.xlsx
      shows the document and the address of everything in it.
-  2. Write plan.json: {"ops": [...]}, the operations in order. One plan can
-     hold every change; an operation that makes something names it with
-     "as", and later ones write $name for it.
+  2. Write plan.json, the operations in order:
+     {"ops": [...]}
+     One plan can hold every change; an operation that makes something
+     names it with "as", and later ones write $name for it.
   3. documentdriver xlsx apply in.xlsx plan.json --dry-run
      checks the plan and shows what it would change. An error names the
      field at fault (ops[2].at) and what it takes.
@@ -47,7 +48,8 @@ What was asked, and what does it:
   colour cells by their value        range.set_conditional_format
   filter, a table with a header      range.set_auto_filter, table.add
   a name for a range                 name.add
-  a link, a comment                  range.set_hyperlink, comment.add
+  a link                             range.set_hyperlink
+  add, change, remove a comment      comment.add, comment.set, comment.delete
   a new workbook                     create
 
 Example: a new workbook with values, formulas and formats
@@ -60,7 +62,7 @@ with this plan.json:
       ["Item", "Price", "Quantity", "Total"],
       ["Paper", 12, 3, "=B2*C2"],
       ["Ink", 30, 2, "=B3*C3"]]},
-    {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "DDEBF7"},
+    {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "#DDEBF7"},
     {"op": "range.format", "at": "Orders!B2:B3", "number_format": "#,##0.00"}
   ]}
 
@@ -81,9 +83,9 @@ Easily got wrong:
     {"date": "2024-03-01"}; text that starts with = is a formula.
   - values has a list for every row of the range, each as long as it is wide;
     null empties a cell.
-  - Colours are RRGGBB without #.
+  - Colours are #RRGGBB.
   - Formulas have no value until Excel opens the file (the hazard
-    stale-values says so); --recalc computes them when LibreOffice is there.
+    stale_values says so); --recalc computes them when LibreOffice is there.
     A name or a sheet that does not exist in a formula is not reported.
 
 Where to go next:
@@ -91,6 +93,6 @@ Where to go next:
   documentdriver xlsx help <op>       one operation: its fields and what it refuses
   documentdriver xlsx help <command>  one command and its flags
 
-documentdriver xlsx --version prints the tool, release and contract version.
-The contract is docs/contract.md: one JSON result on stdout; on failure
-one errors object on stderr and exit 1 (2 for a wrong command line).
+documentdriver xlsx --version prints the tool, its release and the formats.
+A command prints one JSON result on stdout; on failure one errors object
+on stderr and exit 1 (2 for a wrong command line).

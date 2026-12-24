@@ -23,6 +23,7 @@ fn outputs() -> Result<BTreeMap<String, String>> {
         .into_iter()
         .chain(js::outputs(&formats)?)
         .chain(skills::outputs(&formats)?)
+        .chain(plans::outputs(&formats)?)
     {
         if files.insert(name.clone(), text).is_some() {
             return Err(format!("{name} is generated twice"));

@@ -1,0 +1,16 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "pt",
+ "new_base": "sha256:eb94b508fd509d15ff5790dec49ecae618f82b995c02db6cf979a5fa99e887a8",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {"t":"slide1/s4"},
+ "changed": [
+  {"id":"slide1/s4","kind":"other","type":"table","name":"Regions","box":[60,70,500,160],"cols":[167.77,332.23],"rows":[40,40,40,40],"cells":[[{"html":"<p>Region</p>"},{"html":"<p><b>Growth</b></p>"}],[{"html":"<p>North</p>"},{"html":"<p>18%</p>"}],[{"html":"<p>West</p>"},{"html":"<p>14%</p>"}],[{"html":"<p></p>"},{"html":"<p></p>"}]]},
+  {"id":"slide1/s5","kind":"other","type":"table","name":"Table 4","box":[10,10,100,40],"cols":[33.33,33.33,33.33],"rows":[20,20],"cells":[[{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"}],[{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"}]]}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}

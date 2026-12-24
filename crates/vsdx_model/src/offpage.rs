@@ -1,9 +1,9 @@
 use crate::*;
 use geom::Pt;
 
-/// offPage adds an off-page hazard for every top-level object of a page
+/// offPage adds an off_page hazard for every top-level object of a page
 /// whose box (or, for a 1-D shape, both ends) lies wholly outside the
-/// page's [0, 0, W, H] in view points (the contract draft's off-page
+/// page's [0, 0, W, H] in view points (the contract draft's off_page
 /// hazard; page.set reports it when it moves the page edge past
 /// objects, read reports what the file already holds). Detail:
 /// "box [x,y,w,h] lies outside the page [0,0,W,H]" with geom.FormatNum
@@ -34,8 +34,9 @@ pub(crate) fn off_page(p: &Page) {
         };
         if wholly_outside(x, y, w, h, page_w, page_h) {
             hazards.push(Hazard {
-                kind: "off-page".into(),
-                id: o.id.clone(),
+                kind: "off_page".into(),
+                reason: "outside".into(),
+                at: o.id.clone(),
                 detail: off_page_detail(x, y, w, h, page_w, page_h),
             });
         }
@@ -68,7 +69,7 @@ pub(crate) fn ends_box_w(a: f64, b: f64) -> f64 {
     if a < b { b - a } else { a - b }
 }
 
-/// offPageDetail returns the off-page hazard detail for the box
+/// offPageDetail returns the off_page hazard detail for the box
 /// [x,y,w,h] in view points on a page [0,0,pageW,pageH] in view points.
 /// Chunk OPF.
 pub(crate) fn off_page_detail(x: f64, y: f64, w: f64, h: f64, page_w: f64, page_h: f64) -> String {

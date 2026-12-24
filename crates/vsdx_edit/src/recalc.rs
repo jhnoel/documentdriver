@@ -67,6 +67,8 @@ impl Workspace {
         }
         let pt = self.pkg.part(&part).map_err(|_| err_custom_unreadable())?;
         let cur = pt.text().map_err(|_| err_custom_unreadable())?;
+        // recalc_edit reads tokens: that the tags match is checked here.
+        ooxml_tree::check(&cur).map_err(|_| err_custom_unreadable())?;
         let (next, changed) = recalc_edit_bytes(&cur).map_err(|_| err_custom_unreadable())?;
         if changed {
             // The walk above reads no further than it must.
@@ -96,12 +98,16 @@ impl Workspace {
 
     /// ensureCustomLinks adds the package relationship and the Override of
     /// the existing custom properties part when either is missing, reporting
-    /// whether it added one.
+    /// whether it added one. Content types that cannot be read do not say
+    /// whether the Override is missing: they are left as they are.
     pub(crate) fn ensure_custom_links(&self, part: &str) -> Result<bool> {
         let mut added = false;
         if !self.has_custom_rel(part)? {
             self.add_rel("/", ctypes::REL_CUSTOM_PROPERTIES, CUSTOM_TARGET)?;
             added = true;
+        }
+        if self.pkg.registers_types().is_err() {
+            return Ok(added);
         }
         let ct = self.pkg.content_types()?;
         if ct.override_(part).is_none() {

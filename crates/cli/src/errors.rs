@@ -1,3 +1,4 @@
+use crate::suggest::{Suggesting, Suggestion};
 use gostd::ErrorValue;
 use gostd::errors::PathError;
 use gostd::json::{Encoder, ToJson};
@@ -54,6 +55,9 @@ pub struct Error {
     /// The next step that usually fixes it.
     #[tag(json = "hint,omitempty")]
     pub hint: String,
+    /// The names of what exists that may have been meant, the nearest first.
+    #[tag(json = "suggestions,omitempty")]
+    pub suggestions: Vec<Suggestion>,
     /// Where in the plan text.
     #[tag(json = "span,omitempty")]
     pub span: Option<Span>,
@@ -67,6 +71,13 @@ pub struct Error {
     /// The error this entry reports, for `is`; not printed.
     #[tag(json = "-")]
     pub cause: Option<gostd::Error>,
+    /// The operation the entry is about, for what its suggestions say; not
+    /// printed.
+    #[tag(json = "-")]
+    pub op: String,
+    /// The hint says of the suggestions what they are; not printed.
+    #[tag(json = "-")]
+    pub told: bool,
 }
 
 impl Error {
@@ -83,6 +94,12 @@ impl Error {
     /// Returns the error with its hint set.
     pub fn with_hint(mut self, hint: impl Into<String>) -> Error {
         self.hint = hint.into();
+        self
+    }
+
+    /// Returns the error with its suggestions set.
+    pub fn with_suggestions(mut self, suggestions: Vec<Suggestion>) -> Error {
+        self.suggestions = suggestions;
         self
     }
 
@@ -318,7 +335,18 @@ struct ErrorsObject<'a> {
 /// stderr, and returns the exit code. format is the format the command ran
 /// as, or "" when none was established: the object then has no format key.
 pub fn write_errors(stderr: &mut dyn Write, format: &str, err: &gostd::Error) -> i64 {
+    write_suggesting(stderr, format, err, &Suggesting::default())
+}
+
+/// [`write_errors`] with the suggestions that `how` asks for.
+pub(crate) fn write_suggesting(
+    stderr: &mut dyn Write,
+    format: &str,
+    err: &gostd::Error,
+    how: &Suggesting<'_>,
+) -> i64 {
     let mut es = as_errors(err);
+    how.finish(&mut es);
     for e in es.iter_mut() {
         if e.detail.is_empty()
             && let Some(cause) = &e.cause

@@ -1,6 +1,5 @@
 use crate::*;
 use std::rc::Rc;
-use xlsx_sheet::stored_enum;
 
 /// RangeSetValidation is range.set_validation. Its fields are those of
 /// an entry of read's validations.
@@ -8,7 +7,7 @@ use xlsx_sheet::stored_enum;
 pub struct RangeSetValidation {
     #[tag(
         json = "at",
-        doc = "The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations)."
+        doc = "The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). Whole rows or columns are stored as their cells: Budget!A:A is Budget!A1:A1048576."
     )]
     pub at: SqrefAddress,
     #[tag(
@@ -16,13 +15,13 @@ pub struct RangeSetValidation {
         doc = "none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom.",
         enum_ = "none,whole,decimal,list,date,time,text_length,custom"
     )]
-    pub type_: String,
+    pub type_: ValidationType,
     #[tag(
         json = "operator",
         doc = "For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal.",
         enum_ = "between,not_between,equal,not_equal,greater_than,less_than,greater_than_or_equal,less_than_or_equal"
     )]
-    pub operator: Option<String>,
+    pub operator: Option<ValidationOperator>,
     #[tag(
         json = "formula1",
         doc = "= and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at.",
@@ -90,7 +89,7 @@ pub struct ValidationError {
         doc = "stop (the default when left out), warning or information.",
         enum_ = "stop,warning,information"
     )]
-    pub style: Option<String>,
+    pub style: Option<AlertStyle>,
     #[tag(json = "title", doc = "The alert's title.")]
     pub title: Option<String>,
     #[tag(json = "text", doc = "The alert's message.")]
@@ -101,14 +100,18 @@ pub struct ValidationError {
 pub(crate) fn op_range_set_validation() -> OpDef {
     OpDef {
         rules: set_validation_rules(),
-        refuses: texts(&[
-            "a range that cuts a data validation (one that covers cells inside and outside it)",
-            "a range with cells of an extension-list (x14) data validation, which is read-only",
-            "replacing a data validation that holds markup the tool does not model",
-        ]),
+        refuses: vec![
+            no("a range that cuts a data validation (one that covers cells inside and outside it)")
+                .detail("the validation's range"),
+            no("a range with cells of an extension-list (x14) data validation, which is read-only")
+                .detail("its range"),
+            no("replacing a data validation that holds markup the tool does not model")
+                .detail("its range"),
+            no("validations that cannot be read").unreadable(),
+        ],
         ..new_op::<RangeSetValidation>(
             "range.set_validation",
-            "Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked.",
+            "Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked. An entry of read's validations sent back writes nothing.",
         )
     }
 }
@@ -144,14 +147,14 @@ impl Spec for RangeSetValidation {
         let wrapped = validation_element(&s.prefix(), &spec, old, true)?;
         let out = splice_validations(&xml, &list, &inside, &elem, &wrapped)?;
         s.set_element("dataValidations", &out)?;
-        changed_areas(env, a);
+        changed_areas(env, a, xlsx_model::Shows::VALIDATIONS);
         Ok(())
     }
 }
 
 impl RangeSetValidation {
-    /// spec converts o to the stored values: enumerations through
-    /// sheet.StoredEnum, items through sheet.ListFormula, and each formula
+    /// spec converts o to the stored values: enumerations as
+    /// OOXML spells them, items through sheet.ListFormula, and each formula
     /// that is not old's as read shows it through formula.Store (old nil:
     /// every one). A formula that does not store is invalid_operation at
     /// its field (the rules already validate it).
@@ -160,15 +163,14 @@ impl RangeSetValidation {
         old: Option<&xlsx_sheet::Validation>,
     ) -> std::result::Result<ValidationSpec, gostd::Error> {
         let text = |s: &Option<String>| s.clone().unwrap_or_default();
-        let stored = |typ: &str, s: &Option<String>| {
-            s.as_ref()
-                .and_then(|s| stored_enum(typ, s))
-                .unwrap_or_default()
-        };
         let mut spec = ValidationSpec {
             sqref: xlsx_sheet::sqref_text(&self.at.areas),
-            type_: stored_enum(xlsx_sheet::TYPE_ENUM, &self.type_).unwrap_or_default(),
-            operator: stored(xlsx_sheet::OPERATOR_ENUM, &self.operator),
+            type_: self.type_.stored().into(),
+            operator: self
+                .operator
+                .as_ref()
+                .map(|o| o.stored().into())
+                .unwrap_or_default(),
             allow_blank: deref_bool(self.allow_blank),
             show_drop_down: deref_bool(self.show_drop_down),
             show_input_message: deref_bool(self.show_input_message),
@@ -179,7 +181,11 @@ impl RangeSetValidation {
             (spec.prompt_title, spec.prompt) = (text(&p.title), text(&p.text));
         }
         if let Some(e) = &self.error {
-            spec.error_style = stored(xlsx_sheet::ERROR_STYLE_ENUM, &e.style);
+            spec.error_style = e
+                .style
+                .as_ref()
+                .map(|s| s.stored().into())
+                .unwrap_or_default();
             (spec.error_title, spec.error) = (text(&e.title), text(&e.text));
         }
         let (was1, was2) = old.map_or(("", ""), |v| (&v.formula1, &v.formula2));
@@ -296,10 +302,10 @@ pub(crate) fn x14_check_of(
     x14_meets(&list, &s.name(), at, what)
 }
 
-/// changedAreas reports each area of a as changed.
-pub(crate) fn changed_areas(env: &Env, a: &SqrefAddress) {
+/// changedAreas reports each area of a as changed in shows.
+pub(crate) fn changed_areas(env: &Env, a: &SqrefAddress, shows: xlsx_model::Shows) {
     for b in &a.areas {
-        env.changed_range(&a.sheet, b.r1, b.c1, b.r2, b.c2);
+        env.changed_facts(&a.sheet, [b.r1, b.c1, b.r2, b.c2], shows);
     }
 }
 

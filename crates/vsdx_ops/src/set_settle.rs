@@ -309,7 +309,7 @@ pub(crate) fn place_dependent(key: &vsdx_sheet::Key) -> bool {
 /// or none or the inherited marker where the input's is on the allow
 /// list (the F="Inh" a write dropped, a constant). An input formula
 /// outside it (a group member's Sheet.<group>!Width*k that
-/// group.ungroup or a box replaced by its value) is not brought back.
+/// object.ungroup or a box replaced by its value) is not brought back.
 pub(crate) fn settle_formula_kept(f: &str, orig: &str) -> bool {
     f == orig || (vsdx_formula::allowed(orig) && (f.is_empty() || f == vsd::FORMULA_INHERITED))
 }

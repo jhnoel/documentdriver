@@ -318,13 +318,15 @@ pub(crate) fn x14_sqrefs(
     Ok(out)
 }
 
-/// MaxListFormula is the longest formula1 text ListFormula writes for a
-/// list of items, quotes included. Excel's data validation source box
-/// takes at most 255 characters; Apache POI's test file
-/// DataValidationListTooLong.xlsx (corpus, a 259-character list) is the
-/// over-long case. Kept at 255 for the stored text, which is the
-/// conservative side of the box's limit.
-pub const MAX_LIST_FORMULA: i64 = 255;
+/// MaxListItems bounds the text of a typed list, its items joined by
+/// commas, in UTF-16 units: Excel's source box takes at most 255
+/// characters, and so does Validation.Add's Formula1 for a comma-delimited
+/// list (Microsoft's reference of the object model). The stored text has
+/// quotes around it, which are not counted; that Excel opens a stored list
+/// of 254 or 255 without a repair is not confirmed. Apache POI's test file
+/// DataValidationListTooLong.xlsx (corpus, 259 characters) is the over-long
+/// case.
+pub const MAX_LIST_ITEMS: usize = 255;
 
 /// ListFormula returns items as the formula1 text Excel stores for a
 /// list typed into the validation's source box: one string constant of
@@ -333,16 +335,16 @@ pub const MAX_LIST_FORMULA: i64 = 255;
 /// Excel 16, stores formula1 `"Male,Female"`). False when there is no
 /// item, an item is empty or holds a comma, a double quote, a control
 /// character or a character XML cannot hold, or the text passes
-/// MaxListFormula.
+/// MaxListItems.
 pub fn list_formula(items: &[String]) -> Option<String> {
     if items.is_empty() || !items.iter().all(|it| list_item(it)) {
         return None;
     }
-    let s = format!("\"{}\"", items.join(","));
-    if s.len() as i64 > MAX_LIST_FORMULA {
+    let s = items.join(",");
+    if s.encode_utf16().count() > MAX_LIST_ITEMS {
         return None;
     }
-    Some(s)
+    Some(format!("\"{s}\""))
 }
 
 /// ListItems is ListFormula's inverse: the items of a stored formula1
@@ -555,7 +557,7 @@ mod tests {
         for bad in ["", "a,b", "a\"b", "a\nb", "\u{85}", &"\0".repeat(254)] {
             assert_eq!(list(&[bad]), None, "{bad:?}");
         }
-        let long = "x".repeat(MAX_LIST_FORMULA as usize - 2);
+        let long = "é".repeat(MAX_LIST_ITEMS);
         assert!(list(&[&long]).is_some());
         assert!(list(&[&(long + "x")]).is_none());
         assert_eq!(list_items(r#""Male,Female""#).unwrap(), ["Male", "Female"]);

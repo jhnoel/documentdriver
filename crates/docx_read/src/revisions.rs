@@ -37,155 +37,135 @@ fn is_content_change(kind: &str) -> bool {
     matches!(kind, "ins" | "del" | "moveFrom" | "moveTo")
 }
 
-/// revisionEntry is one listed revision: its attributes, its paragraph's
-/// part-local index, locator and text, and (not printed) the revision
-/// element and its paragraph (nil for one that belongs to no paragraph).
+/// RevisionEntry is one listed revision: its element, kind, the paragraph it
+/// is in (None for a change of a table or section), what it is a change of
+/// (text, paragraph_mark, paragraph, numbering, row, cell, table or section)
+/// and the text it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RevisionEntry {
-    pub(crate) id: String,
-    pub(crate) kind: &'static str,
-    pub(crate) author: String,
-    pub(crate) date: String,
-    pub(crate) paragraph: i64,
-    pub(crate) locator: String,
-    pub(crate) text: String,
     pub(crate) node: Node,
     pub(crate) para: Option<Node>,
+    pub(crate) kind: &'static str,
+    pub(crate) target: &'static str,
+    pub(crate) text: String,
 }
 
-/// entryFor returns a revision entry from node n's revision attributes;
-/// para is the paragraph holding n, nil for a change of a table or section.
-pub(crate) fn entry_for(
-    n: Node,
-    para: Option<Node>,
-    kind: &'static str,
-    paragraph: i64,
-    locator: String,
-    text: String,
-) -> RevisionEntry {
-    RevisionEntry {
-        id: docx_model::attr_or(n, "id").into_owned(),
-        kind,
-        author: docx_model::attr_or(n, "author").into_owned(),
-        date: docx_model::attr_or(n, "date").into_owned(),
-        paragraph,
-        locator,
-        text,
-        node: n,
-        para,
-    }
-}
-
-/// collectRevisions lists the tracked changes of the story paragraphs
-/// under container: content wrappers (with their all-view span and text),
-/// paragraph-mark insertions and deletions, property changes, then table
-/// row insertions and deletions, then the other changes of tables and
-/// sections (revise.StructureRevisions): the elements and the order of
-/// revise.Revisions.
+/// collect_revisions lists the tracked changes of the story paragraphs
+/// under container (docx_revise's: content wrappers, paragraph-mark
+/// insertions and deletions, property changes, table rows, then the other
+/// changes of tables and sections), in document order.
 pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
     let mut out = Vec::new();
     let boxes = docx_model::find_text_boxes(container);
     for p in docx_revise::paragraphs(container, &boxes) {
-        let segs = docx_model::build_segments(p.node);
-        let loc = |a: i64, b: i64| format!("p{}:{a}-{b}", p.index);
-        let wrappers = docx_revise::own(p.node, &boxes, &mut |n| {
-            (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
-                && !docx_model::inside_p_pr(n, p.node)
-        });
-        // The span and text of the segments inside each wrapper.
-        let mut inside: HashMap<Node, Option<(i64, i64, String)>> =
-            wrappers.iter().map(|&w| (w, None)).collect();
-        if !wrappers.is_empty() {
-            for s in &segs {
-                for n in
-                    std::iter::successors(Some(s.leaf), |n| n.parent()).take_while(|&n| n != p.node)
-                {
-                    if let Some(span) = inside.get_mut(&n) {
-                        let (start, end, text) =
-                            span.get_or_insert_with(|| (s.start, s.end, String::new()));
-                        *start = (*start).min(s.start);
-                        *end = (*end).max(s.end);
-                        text.push_str(&s.text);
-                    }
-                }
-            }
-        }
-        for w in wrappers {
-            let (start, end, text) = inside.remove(&w).flatten().unwrap_or_default();
-            let fallback = if docx_model::is_rev_ins(w) {
-                "ins"
-            } else {
-                "del"
-            };
-            let kind = revision_kind(w).unwrap_or(fallback);
-            out.push(entry_for(
-                w,
-                Some(p.node),
-                kind,
-                p.index,
-                loc(start, end),
-                text,
-            ));
-        }
-        for m in [
-            docx_model::paragraph_mark_ins(p.node),
-            docx_model::paragraph_mark_del(p.node),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let kind = revision_kind(m).unwrap_or("ins");
-            let n = docx_model::all_text(&segs).chars().count() as i64;
-            out.push(entry_for(
-                m,
-                Some(p.node),
-                kind,
-                p.index,
-                loc(n, n),
-                String::new(),
-            ));
-        }
-        let props = docx_revise::own(p.node, &boxes, &mut |n| {
-            revision_kind(n).is_some_and(|k| k.ends_with("Change") && k != "tblPrExChange")
-        });
-        for n in props {
-            let kind = revision_kind(n).unwrap_or_default();
-            out.push(entry_for(
-                n,
-                Some(p.node),
-                kind,
-                p.index,
-                loc(0, 0),
-                String::new(),
-            ));
-        }
-        if let Some(m) = docx_revise::numbering_mark(p.node) {
-            out.push(entry_for(
-                m,
-                Some(p.node),
-                m.local(),
-                p.index,
-                "numbering".into(),
-                String::new(),
-            ));
-        }
+        paragraph_revisions(p.node, &boxes, &mut out);
     }
+    let mut structure = |node: Node, target| {
+        out.push(RevisionEntry {
+            node,
+            para: None,
+            kind: node.local(),
+            target,
+            text: String::new(),
+        });
+    };
     for row in docx_revise::shown(container, &boxes, &mut |n| docx_model::is_w(n, "tr")) {
-        for m in docx_model::row_revisions(row) {
-            let row = "row".to_string();
-            out.push(entry_for(m, None, m.local(), 0, row, String::new()));
-        }
+        docx_model::row_revisions(row).for_each(|m| structure(m, "row"));
     }
     for n in docx_revise::structure_revisions(container, &boxes) {
-        let locator = structure_locator(n.local()).unwrap_or_default().into();
-        out.push(entry_for(n, None, n.local(), 0, locator, String::new()));
+        structure(n, structure_target(n.local()).unwrap_or_default());
     }
+    // Each listed change's place in the document.
+    let mut place: HashMap<Node, usize> = out.iter().map(|e| (e.node, 0)).collect();
+    let mut at = 0;
+    container.walk(&mut |n| {
+        if let Some(place) = place.get_mut(&n) {
+            at += 1;
+            *place = at;
+        }
+        true
+    });
+    out.sort_by_key(|e| place[&e.node]);
     out
 }
 
-/// structureLocators are the locators of the changes that belong to no
-/// paragraph: what each changes.
-fn structure_locator(kind: &str) -> Option<&'static str> {
+/// paragraph_revisions adds the tracked changes of paragraph p to out.
+fn paragraph_revisions(p: Node, boxes: &docx_model::TextBoxes, out: &mut Vec<RevisionEntry>) {
+    let mut add = |node: Node, kind, target, text| {
+        out.push(RevisionEntry {
+            node,
+            para: Some(p),
+            kind,
+            target,
+            text,
+        });
+    };
+    let changes = docx_revise::own(p, boxes, &mut |n| {
+        let content = docx_model::is_rev_ins(n) || docx_model::is_rev_del(n);
+        content && !docx_model::inside_p_pr(n, p) || is_format_change(n)
+    });
+    // The element whose text each change of content or of a run's format
+    // shows, and that text.
+    let holder = |n: Node| match n.local() {
+        "rPrChange" => n
+            .parent()
+            .and_then(|r_pr| r_pr.parent())
+            .filter(|&r| docx_model::is_w(r, "r")),
+        local => (!is_format_change(n) || is_content_change(local)).then_some(n),
+    };
+    let mut texts: HashMap<Node, String> = changes
+        .iter()
+        .filter_map(|&n| Some((holder(n)?, String::new())))
+        .collect();
+    if !texts.is_empty() {
+        for s in &docx_model::build_segments(p) {
+            let up = std::iter::successors(Some(s.leaf), |n| n.parent());
+            for n in up.take_while(|&n| n != p) {
+                if let Some(text) = texts.get_mut(&n) {
+                    text.push_str(&s.text);
+                }
+            }
+        }
+    }
+    for n in changes {
+        let text = holder(n).and_then(|h| texts.get(&h)).cloned();
+        let target = match (n.local(), &text) {
+            (_, Some(_)) => "text",
+            ("rPrChange", None) => "paragraph_mark",
+            ("sectPrChange", None) => "section",
+            ("numberingChange", None) => "numbering",
+            _ => "paragraph",
+        };
+        let fallback = if docx_model::is_rev_del(n) {
+            "del"
+        } else {
+            "ins"
+        };
+        let kind = revision_kind(n).unwrap_or(fallback);
+        add(n, kind, target, text.unwrap_or_default());
+    }
+    let marks = [
+        docx_model::paragraph_mark_ins(p),
+        docx_model::paragraph_mark_del(p),
+    ];
+    for m in marks.into_iter().flatten() {
+        let kind = revision_kind(m).unwrap_or("ins");
+        add(m, kind, "paragraph_mark", String::new());
+    }
+    if let Some(m) = docx_revise::numbering_mark(p) {
+        add(m, m.local(), "numbering", String::new());
+    }
+}
+
+/// is_format_change reports whether n records the former properties of a
+/// paragraph, a run, a paragraph's numbering or a section.
+fn is_format_change(n: Node) -> bool {
+    revision_kind(n).is_some_and(|k| k.ends_with("Change") && k != "tblPrExChange")
+}
+
+/// structure_target is what a change that belongs to no paragraph is a
+/// change of.
+fn structure_target(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "tblPrChange" | "tblGridChange" => "table",
         "tblPrExChange" | "trPrChange" => "row",
@@ -217,7 +197,7 @@ fn structure_address(
             None => String::new(),
         };
     }
-    if structure_locator(rev.local()).is_none() && !docx_model::is_w(props, "trPr") {
+    if structure_target(rev.local()).is_none() && !docx_model::is_w(props, "trPr") {
         return String::new();
     }
     let tables = tables.get_or_init(|| docx_view::table_positions(&st.xml));
@@ -260,24 +240,26 @@ pub(crate) fn list_revisions(
         }
     };
     // The listing of one revision: part when it is not the body's, at when
-    // the address of its paragraph is known.
+    // what it changes has an address.
     let tables = OnceCell::new();
     let story = OnceCell::new();
     let entry = |e: RevisionEntry, part: &str, at: String| {
         let mut o = object! {
-            "id" => format!("revision:{}", number(e.node)), "kind" => e.kind, "author" => e.author, "date" => e.date,
-            "paragraph_index" => e.paragraph, "locator" => e.locator, "text" => e.text,
+            "id" => format!("revision:{}", number(e.node)), "kind" => cli::snake(e.kind),
+            "author" => &*docx_model::attr_or(e.node, "author"), "date" => &*docx_model::attr_or(e.node, "date"),
+            "target" => e.target, "text" => e.text,
         };
+        let mut at = at;
         if part.is_empty() {
-            let at = structure_address(st, &tables, e.node);
-            if !at.is_empty() {
-                o.insert("at".into(), at.into());
+            let structure = structure_address(st, &tables, e.node);
+            if !structure.is_empty() {
+                at = structure;
             }
         } else {
-            o.insert("part".into(), part.into());
+            o.insert("part".into(), docx_model::rooted(part).into());
         }
         if !at.is_empty() {
-            o.insert("paragraph".into(), at.into());
+            o.insert("at".into(), at.into());
         }
         Value::Object(o)
     };
@@ -285,14 +267,14 @@ pub(crate) fn list_revisions(
     let mut revisions: Vec<Value> = Vec::new();
     if let Some(b) = x.body() {
         revisions.extend(collect_revisions(b).into_iter().map(|e| {
-            let at = box_address(st, &story, e.para);
+            let at = paragraph_address(st, &story, e.para);
             entry(e, "", at)
         }));
     }
     for name in docx_view::chrome_part_names(pkg, x) {
         let Some(root) = root(&name) else { continue };
         revisions.extend(collect_revisions(root).into_iter().map(|e| {
-            let at = box_address(st, &story, e.para);
+            let at = paragraph_address(st, &story, e.para);
             entry(e, &name, at)
         }));
     }
@@ -316,20 +298,16 @@ pub(crate) fn list_revisions(
     Ok(object! { "revisions" => revisions })
 }
 
-/// box_address returns the address of a paragraph in a text box of the
-/// body, a header or a footer (those of story: docx_view::story_paragraphs,
-/// made when first asked for), and "" for another: paragraph_index names
-/// the paragraph holding the box.
-fn box_address(
+/// paragraph_address returns the address of a paragraph of the body, a text
+/// box, a header or a footer (those outside the body from story:
+/// docx_view::story_paragraphs, made when first asked for), and "" for one
+/// that has none.
+fn paragraph_address(
     st: &Rc<docx_model::Document>,
     story: &OnceCell<HashMap<Node, String>>,
     para: Option<Node>,
 ) -> String {
-    let boxed = |&p: &Node| {
-        std::iter::successors(p.parent(), |a| a.parent())
-            .any(|a| docx_model::is_w(a, "txbxContent"))
-    };
-    let Some(p) = para.filter(boxed) else {
+    let Some(p) = para else {
         return String::new();
     };
     if let Some(id) = st.para_ids().ids.get(&p) {
@@ -446,26 +424,56 @@ mod tests {
                     f("id"),
                     f("kind"),
                     f("author"),
-                    f("locator"),
+                    f("target"),
                     f("at")
                 )
             })
             .collect();
         let want = [
-            "revision:12 sectPrChange Ann p11:0-0 section:0A000002",
+            "revision:1 tbl_pr_change Ann table table:1",
+            "revision:2 tbl_grid_change  table table:1",
+            "revision:3 tr_pr_change Ann row table:1/row:1",
+            "revision:4 tc_pr_change Ann cell table:1/row:1/cell:1",
+            "revision:5 cell_ins Bob cell table:1/row:1/cell:2",
             "revision:6 ins Ann row table:1/row:2",
             "revision:7 del Bob row table:1/row:2",
+            "revision:8 cell_merge Ann cell table:1/row:3/cell:1",
+            "revision:9 cell_del Ann cell table:1/row:3/cell:2",
+            "revision:10 tbl_pr_ex_change Ann row table:1/row:4",
+            "revision:11 cell_merge Ann cell table:1/row:4/cell:1",
             "revision:14 ins Cy row ",
-            "revision:1 tblPrChange Ann table table:1",
-            "revision:2 tblGridChange  table table:1",
-            "revision:3 trPrChange Ann row table:1/row:1",
-            "revision:4 tcPrChange Ann cell table:1/row:1/cell:1",
-            "revision:5 cellIns Bob cell table:1/row:1/cell:2",
-            "revision:8 cellMerge Ann cell table:1/row:3/cell:1",
-            "revision:9 cellDel Ann cell table:1/row:3/cell:2",
-            "revision:10 tblPrExChange Ann row table:1/row:4",
-            "revision:11 cellMerge Ann cell table:1/row:4/cell:1",
-            "revision:13 sectPrChange Ann section section:final",
+            "revision:12 sect_pr_change Ann section section:0A000002",
+            "revision:13 sect_pr_change Ann section section:final",
+        ];
+        assert_eq!(got, want);
+    }
+
+    // Every change of a paragraph has its address and what it changed, in
+    // document order, the paragraph's mark and format first.
+    #[test]
+    fn paragraph_revisions_listed() {
+        let b = testdoc::doc_only(concat!(
+            r#"<w:p w14:paraId="0A000001"><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr>"#,
+            r#"<w:rPr><w:ins w:id="2" w:author="A"/><w:rPrChange w:id="3" w:author="A"><w:rPr/></w:rPrChange></w:rPr><w:pPrChange w:id="4" w:author="A"><w:pPr/></w:pPrChange></w:pPr>"#,
+            r#"<w:ins w:id="5" w:author="A"><w:r><w:t>one</w:t></w:r><w:r><w:t> two</w:t></w:r></w:ins><w:r><w:rPr><w:b/><w:rPrChange w:id="6" w:author="A"><w:rPr/></w:rPrChange></w:rPr><w:t>bold</w:t></w:r></w:p>"#,
+            r#"<w:p w14:paraId="0A000002"><w:del w:id="7" w:author="A"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>"#,
+        ));
+        let st = docx_model::open_document(&b).unwrap();
+        let listing = super::list_revisions(&st, &crate::Options::default()).unwrap();
+        let said = |e: &gostd::json::Value| {
+            let f = |key| e.get(key).and_then(|v| v.as_str()).unwrap_or("-");
+            ["id", "kind", "at", "target", "text"].map(f).join(" ")
+        };
+        let list = listing["revisions"].as_array().unwrap();
+        let got: Vec<String> = list.iter().map(said).collect();
+        let want = [
+            "revision:1 ins 0A000001 numbering ",
+            "revision:2 ins 0A000001 paragraph_mark ",
+            "revision:3 r_pr_change 0A000001 paragraph_mark ",
+            "revision:4 p_pr_change 0A000001 paragraph ",
+            "revision:5 ins 0A000001 text one two",
+            "revision:6 r_pr_change 0A000001 text bold",
+            "revision:7 del 0A000002 text gone",
         ];
         assert_eq!(got, want);
     }

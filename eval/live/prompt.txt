@@ -1,0 +1,6 @@
+You are in a folder with a command-line program, ./documentdriver, and perhaps a document. Learn how the program works only from its own help (./documentdriver --help) and its error messages. Every change to a document goes through the program; do not build or edit a document any other way. You may write plan or HTML files in this folder. Do not ask questions; decide yourself.
+
+Request, from a person who does not know the program:
+REQUEST
+
+When done or stuck, check the result by reading the output file with the program. Then report in at most 250 words: (1) for each part of the request: done, partly or not done, and the output file's name; (2) every form you wrote that the program refused and what turned out to be right, literally: the operation, field, flag or value you tried first; (3) anything in the help or an error message that misled you or was missing; (4) anything the program did that looked wrong. Do not claim what you did not verify.

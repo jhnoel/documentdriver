@@ -296,20 +296,20 @@ fn check_attrs() {
             "a:CT_PresetGeometry2D",
             "prst",
             "notAShape",
-            "a:ST_ShapeType",
+            "want one of line, lineInv",
         ),
         ("a:CT_LineProperties", "w", "20116801", "from 0 to 20116800"),
         ("w:CT_Jc", "val", "center", ""),
-        ("w:CT_Jc", "val", "middle", "w:ST_Jc"),
+        ("w:CT_Jc", "val", "middle", "want one of start"),
         ("w:CT_OnOff", "val", "true", ""),
         ("w:CT_OnOff", "val", "on", ""),
-        ("w:CT_OnOff", "val", "yes", "s:ST_OnOff"),
+        ("w:CT_OnOff", "val", "yes", "; or "),
         ("w:CT_Color", "val", "auto", ""),
         ("w:CT_Color", "val", "FF0000", ""),
-        ("w:CT_Color", "val", "red", "w:ST_HexColor"),
+        ("w:CT_Color", "val", "red", "want one of auto"),
         ("w:CT_HpsMeasure", "val", "24", ""),
         ("x:CT_Cell", "t", "inlineStr", ""),
-        ("x:CT_Cell", "t", "string", "x:ST_CellType"),
+        ("x:CT_Cell", "t", "string", "want one of b"),
         // A list type: each whitespace-separated item is checked.
         ("x:CT_Selection", "sqref", "A1 B2:C3", ""),
         ("x:CT_Selection", "sqref", "", ""),
@@ -320,9 +320,9 @@ fn check_attrs() {
             "x:CT_CellAlignment",
             "textRotation",
             "200",
-            "x:ST_TextRotation",
+            "at most 180; or want one of 255",
         ),
-        ("x:CT_Row", "r", "-1", "xsd:unsignedInt"),
+        ("x:CT_Row", "r", "-1", "from 0 to 4294967295"),
     ] {
         match check_attr(ctype, attr, v) {
             Ok(()) => assert!(why.is_empty(), "{ctype}@{attr}={v} accepted"),
@@ -340,4 +340,33 @@ fn check_attrs() {
         ["t", "ctr", "b", "just", "dist"]
     );
     assert_eq!(simple_type("x:ST_Sqref").unwrap().list, "x:ST_Ref");
+}
+
+/// The form results show an enumerated value in (cli::snake) names one
+/// stored value: in every enumeration of the tables no two values have the
+/// same, and none is how another value is stored.
+#[test]
+fn tokens_are_one_to_one() {
+    let mut twice = Vec::new();
+    let mut checked = 0;
+    for table in [
+        PML_SIMPLE,
+        DML_SIMPLE,
+        WML_SIMPLE,
+        SML_SIMPLE,
+        SHARED_SIMPLE,
+    ] {
+        for (name, simple) in table {
+            checked += usize::from(!simple.enum_.is_empty());
+            for v in simple.enum_ {
+                let shown = cli::snake(v);
+                let named = |s: &str| cli::token(s, simple.enum_) == Some(*v);
+                if !named(&shown) || !named(v) {
+                    twice.push(format!("{name}: {v}"));
+                }
+            }
+        }
+    }
+    assert!(checked > 100, "{checked}");
+    assert!(twice.is_empty(), "{twice:?}");
 }

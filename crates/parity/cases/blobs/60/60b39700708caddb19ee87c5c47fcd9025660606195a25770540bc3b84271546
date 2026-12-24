@@ -1,1 +1,0 @@
-{"format":"xlsx","base":"sha256:47c9488c3de2714e912252e10fd02cdc0c6f64aded043c944fe349dd8d0fb340","new_base":"sha256:cff1baf7a7dcc52375aaebcdc73d27798ea782a03d6528da989d029a32ca7d9d","dry_run":false,"saved":"in.xlsx","aliases":{},"changed":[{"id":"Budget!A1:C5","cells":{"A1":"Item","B1":1,"C5":2}}],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"]}

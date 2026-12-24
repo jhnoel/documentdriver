@@ -1719,6 +1719,13 @@ PowerPoint; each says what it rests on.
   matches and touches nothing. Every branch must hold the same number of
   matches, but a picture fallback, which holds no text to match, is left
   alone and reported (`stale-picture`), as `text.set` does.
+- `at: "document"` takes the texts `pptx find` searches as one text, in
+  find's order: slide by slide, the shapes and table cells in paint order,
+  then the speaker notes. `occurrence`, `all` and the refusal of several
+  matches count through all of them, before anything is written. A text
+  find leaves out because it cannot be read is left as it is; a chosen
+  match that cannot be replaced in place refuses the plan, at `select`,
+  naming where it is.
 
 ### Wiring
 
@@ -2670,6 +2677,28 @@ by the owner 2026-12-16). Names and fields follow docx (`at`, `position`,
   vs 60.6MB (3.7x bytes throughout).
 - **Coverage.** Four operation-matrix rows on kind `other`, run on the
   merged table fixture (the probe deck's frame has no `a:tbl`).
+
+### New tables (2026-12-23)
+
+`table.add` writes a graphic frame trimmed from a file PowerPoint 16
+wrote: a header row, banded rows and the id of the default style, Medium
+Style 2 - Accent 1, whose definition is in the program and not in the
+deck. `column_widths` are shared out over the width of `box` in
+proportion.
+
+**Unconfirmed in PowerPoint.** LibreOffice and `render` draw the header
+row in the style's colours but not in bold. PowerPoint's own style makes
+it bold; that a table of ours shows so there has not been seen.
+
+A table counts as one object for `object.move`, `object.duplicate`,
+`object.reorder`, `object.delete` and the `box` of `object.set`, which
+scales the lines of each side whose size changes. Two hazards say what a
+new size did: `off_page` (`outside`, or `crosses_edge` by more than half
+a point, on objects the plan changed), and `text_overflow` with reason
+`box`: less height between the insets than the smallest font size of the
+text, or, where it wraps, less width than a quarter of that size. Both
+are lower bounds, so no line is laid out to find them. Text that
+PowerPoint shrinks to fit, turned text and table cells are not checked.
 
 ## Coverage tracker
 
@@ -4431,6 +4460,14 @@ save that changes a value, a formula or the structure:
 A no-op plan writes nothing. This is the second stated exception to the
 contract's byte-for-byte rule (draft §9).
 
+With `--recalc` (Rust, 2026-12-23), when LibreOffice gave every formula
+of the workbook a value, `fullCalcOnLoad` is not set, one the input had
+goes, and `stale_values` is not reported. Not every formula counts as
+given: a `#NAME?` (LibreOffice's answer to a function it does not have),
+a formula it left out, a sheet that cannot be read, and an array formula
+or data table of more than one cell, of which only the first is written.
+Then the flag and the hazard stay.
+
 ### Integrity
 
 - **Schema.** `internal/ooxml/schema` tabulates sml (`sml.xsd`, prefix
@@ -4602,7 +4639,7 @@ then a verification pass that owns the design. What it settled:
   34 before the 11 workbooks with no styles part got one, see Styles
   above); `row.insert` at row 1, 962 ok, 469
   `operation_failed`, nearly all v1's closed list (drawings, VML and
-  comments, pivots, external links, x14 and protected ranges);
+  comments, which move since 2026-12-23, pivots, external links, x14 and protected ranges);
   `column.delete` with `sheet.rename`, 887 ok. Nothing internal or
   `invalid_output`. Before V's fixes it found new rows of an empty
   sheetData written in map order (166 files, all refused by the gate),
@@ -4738,8 +4775,7 @@ then a verification pass that owns the design. What it settled:
 - Relationships (`edit.CopyableRel`): external hyperlinks are kept with
   their ids; a printer settings part is copied beside the source's
   (`printerSettingsN`, first free N) and the copied relationship
-  retargeted; anything else refuses by name. Tables need workbook-wide
-  unique names and ids, drawings and charts their own parts and ids,
+  retargeted; tables are below; anything else refuses by name. Drawings and charts their own parts and ids,
   comments a VML drawing, pivot tables their caches: each is a copy of
   its own with renaming rules, left for later.
 - Names: each sheet-scoped name of the source is appended with all its
@@ -4769,6 +4805,24 @@ then a verification pass that owns the design. What it settled:
   VML 19, other parts 42, non-worksheets 8); 4 unreadable. 15 sampled
   outputs recalculated by LibreOffice (`--recalc`) give the copy the
   source's values. Not opened in Excel.
+- Tables (Rust, 2026-12-23; `copytables.rs`): each table of the sheet is
+  copied to a part of its own (`tables/tableN.xml`, first free N) under
+  the relationship id the source uses, so `tableParts` stays as copied.
+  Its id is one past the largest table id of the package, and its name
+  the source's followed by the number after that id. That rule is read
+  off workbooks Excel 16 wrote, each with tables that are copies:
+  closedxml TableStyle-input.xlsx (Table2 to Table24, id 3, and Table25,
+  id 4), apache-poi ConditionalFormattingSamples.xlsx (Table6 to Table69,
+  id 8, and Table610, id 9) and dataValidationTableRange.xlsx (`_1` to
+  `_17`, id 6, and `_17` to `_179`, id 8). Unconfirmed, as no file shows
+  them: the next number when the name is taken, a `_` before the number
+  when the name would be a cell (Tax and 5), and a name cut to stay
+  within 255 characters. Structured references and bare table names in
+  the copy's cells, conditional formats, validations (extension lists
+  too), its scoped names and the copied tables' own column formulas name
+  the copied table; text in quotes (`INDIRECT("Sales[Qty]")`) stays, as
+  do references to tables of other sheets. A table linked to a query or
+  an XML map is refused.
 
 ### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, accepted by the owner 2026-12-16)
 
@@ -5236,6 +5290,11 @@ placeholder note and a persons part), closedxml CommentAndButton.xlsx
   the drawing and `legacyDrawing`, and the note type with the last
   note shape, so an add and a delete in one plan write nothing. An
   emptied relationships part stays (the package keeps it cached).
+- **Rows and columns** (Rust, 2026-12-23; `commentmove.rs`): on an insert
+  or delete a comment, its box and its thread move with their cell, and
+  go with a cell that is deleted. The box moves as far as its cell, keeps
+  its size and stays on the grid. Unconfirmed: what Excel does with a box
+  that only spans the point of the edit; here it stays.
 - **Shifts.** Row and column inserts and deletes refuse comments and
   VML anchors at or after the point (`shift/guard.go`, existing); they
   are not moved.
@@ -5969,3 +6028,54 @@ Agents kept calling `pptx find`; the contract section is in section 8.
   `speaker_notes`: only `slide.set_speaker_notes` writes them.
 - **Not searched**: names, alternative text, charts, SmartArt, layouts and
   masters. `read` shows none of them as text a plan can change in place.
+
+## Aliases of spelling (all formats)
+
+A name that agents write for something there is, with one certain meaning,
+is taken without a word: `cli::Alias` rows in `crates/<format>_ops/src/aliases.rs`
+(`ALIASES`), one per operation, field, value, flag or command. The shared
+plan decoder and command grammar replace each by the standard name before
+anything else reads it, so results, errors and paths know the standard name
+only. A field row has a scope, the operation or the object it is in
+(`line`); a flag row its command, and it may give the flag's value
+(`--plain` is `format=text`). Without rows, any name may be written in other
+case or with `-` for `_`. Two spellings of one field together are
+invalid_plan. `help aliases` lists the rows from the tables; no other page
+shows one. `crates/documentdriver/tests/aliases.rs` compares every row and
+every spelling with its standard form, so a row needs no test of its own.
+A form that needs code, another shape or another address grammar is no
+alias.
+
+An operation that people look for and a format does not have (`text.delete`)
+is a row of the format's `NO_OPS` (`cli::NoOp`): `help` and the plan decoder
+answer it with the operations that do the work. It is no alias, because each
+of them means something else as well. A plan that is a list alone is the plan
+with those `ops`.
+
+The topics `plans`, `addresses`, `values`, `results`, `errors` and `aliases`
+are written once, in `crates/cli/src/topics.rs`; a format's own topic of the
+same name (xlsx `values`) follows the shared text. The codes in `help errors`
+are `cli::ERROR_CODES`, which the SDKs' types are generated from too.
+
+## Names near a wrong one (all formats)
+
+An unknown operation, field, flag, command or help topic gets up to five
+`suggestions`, by default three (`crates/cli/src/near.rs`, `suggest.rs`).
+Names are compared word by word: a word ends at a dot, a line, a blank or
+before a capital, and loses the s of a plural. A word is the same as another
+(1000), its synonym or spelt almost the same (750), or one that may stand for
+it (500, such as add and set); a longer word that holds a word of a name
+counts for the part it holds. Words weigh more the fewer names have them, so
+`comment` says little about which comment operation was meant and `reply` says
+nearly all. A name's score is the weight that both names share over the
+weight of both; what it covers is the share of the name asked for. For a name
+of one word, every name that covers at least 85% of the best is given, when
+the best covers half. For longer names the best must score 300, and those
+within 85% of it are given, or within 70% when they cover as much. A name
+that is all of what follows the first noun comes first (`table.insert_row` is
+`row.insert`). The numbers and the synonyms were set by hand on the names
+agents wrote in the trials (`eval/surfaces/usage-errors.md`); the test
+`names_agents_wrote` holds the first suggestion for each. A synonym only
+chooses what is suggested: no name is taken for another. The hidden option
+`--suggestions N`, before the format, sets how many there are (0 to 5) for
+the trials.

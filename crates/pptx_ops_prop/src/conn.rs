@@ -180,6 +180,29 @@ pub fn local_frame(h: &Handle) -> Result<(geom::Affine, f64, f64)> {
     Ok((tr.placed.m, s.w, s.h))
 }
 
+/// sites returns the connection sites of the handle's object in slide
+/// space, as the read model derives them, and its box there.
+pub fn sites(h: &Handle) -> Result<(Vec<pptx_derive::Site>, geom::GeomBox)> {
+    let val = read_geom(h, 0);
+    let Some(g) = val.get() else {
+        gostd::bail!("{}", val.reason());
+    };
+    let tr = transform_read(h, 0);
+    if let Some(err) = tr.stored_err.or(tr.place_err) {
+        return Err(err);
+    }
+    let (s, m) = (tr.stored.float(), tr.placed.m);
+    let sites = if g.custom {
+        let sp_pr = pptx_derive::child(h.elem(0), pptx_derive::PML, "spPr");
+        let geom = pptx_derive::child(sp_pr, pptx_derive::DML, "custGeom");
+        pptx_derive::custom_sites(&pptx_derive::read_custom_geom(geom), s.w, s.h, m)?
+    } else {
+        pptx_derive::preset_sites(&g.preset, &g.adj, s.w, s.h, m)
+            .map_err(|e| gostd::errorf!(wrap e; "{}: {e}", pptx_show::geom(false, &g.preset)))?
+    };
+    Ok((sites, tr.placed.box_))
+}
+
 /// writeEnds stores the wanted connector endpoints by inverting the connector geometry.
 pub(crate) fn write_ends(h: &Handle, want: &Ends) -> Result<()> {
     let g = match read_geom(h, 0).get() {

@@ -1,14 +1,13 @@
 use crate::*;
 use gostd::fmt::{q, v_f64};
-use gostd::json::{self, RawMessage, Value};
-use gostd::{Result, bail, errorf, strconv, strings};
-use pptx_derive::{Adjust, Arrow, Autofit, Color, Fill, ShownColor};
+use gostd::json::Value;
+use gostd::{Result, bail, errorf, strings};
+use pptx_derive::{Adjust, Autofit};
 use pptx_ops_edit as edit;
 use pptx_ops_edit::Handle;
 use pptx_ops_prop as prop;
 use pptx_ops_prop::Units;
 use pptx_ops_text as text;
-use pptx_show as show;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -34,8 +33,12 @@ impl Op for Set {
 
     /// apply writes every field the plan set through its property codec.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let h = t.target(&self.slide, &self.spec.target)?;
         let s = &self.spec;
+        let r = t.placed(&self.slide, &s.target)?;
+        if t.is_table(&r) {
+            return t.set_table(&r, &self.units, s);
+        }
+        let h = t.target(&self.slide, &s.target)?;
         let mut f = s.fields();
         f.kept = self.kept.clone();
         let who = h.ref_().string();
@@ -53,13 +56,13 @@ impl Op for Set {
                     .map_err(|e| refuse_at("html", &who, e))?;
             }
         }
-        if s.text.set {
+        if s.text_block.set {
             f.kept_field(
                 &h,
-                &mut || write_body(&h, &self.units, &s.text.v),
-                &["text"],
+                &mut || write_body(&h, &self.units, &s.text_block.v),
+                &["text_block"],
             )
-            .map_err(|e| refuse_at("text", &who, e))?;
+            .map_err(|e| refuse_at("text_block", &who, e))?;
         }
         Ok(())
     }
@@ -87,8 +90,10 @@ impl Fields {
         };
         let before = branch_bytes(h);
         if write().is_err() || before != branch_bytes(h) {
+            let msg = fault.to_string();
+            let at = lead_path(&msg, &|name| name == field);
             return Err(gostd::Error::of(text::RangeError {
-                field: field.into(),
+                field: if at.is_empty() { field } else { at }.into(),
                 msg: format!(
                     "{fault}: a value outside what its type allows is kept only where the object already holds it"
                 ),
@@ -161,7 +166,7 @@ pub(crate) struct Fields {
     pub path: Opt<PathSpec>,
     pub custom: Opt<CustomSpec>,
     pub pic: PictureFields,
-    /// Body (the plan's text) is checked with the rest at compile, but
+    /// Body (the plan's text_block) is checked with the rest at compile, but
     /// written after html by the operation, since only html creates a
     /// text body.
     pub body: Opt<BodySpec>,
@@ -169,6 +174,48 @@ pub(crate) struct Fields {
     /// kept is object.set's record of fields whose value only an object
     /// that already holds it may take (Set.Kept).
     pub(crate) kept: BTreeMap<String, gostd::Error>,
+}
+
+/// Leaves the name of the slide out of the glue of a connector on it:
+/// slide1/s4:2 is s4:2 on slide1. Another slide's name stays, and is refused.
+pub(crate) fn own_glue(slide: &str, glue: &mut Opt<String>) {
+    if let Some((of, own)) = glue.v.split_once('/')
+        && of == slide
+    {
+        glue.v = own.to_string();
+    }
+}
+
+impl Fields {
+    /// first_set returns the name of the first field given, None when none
+    /// is.
+    pub(crate) fn first_set(&self) -> Option<&'static str> {
+        let more = &self.non_visual;
+        [
+            (self.name.set, "name"),
+            (self.transform.any(), self.transform.field()),
+            (self.geom.set, "geom"),
+            (self.adj.set, "adj"),
+            (self.path.set, "path"),
+            (self.custom.set, "custom"),
+            (self.fill.set, "fill"),
+            (self.line.set, "line"),
+            (self.start.set, "from_glue"),
+            (self.end.set, "to_glue"),
+            (self.from.set, "from"),
+            (self.to.set, "to"),
+            (self.first.set, "first"),
+            (self.elbows.set, "elbows"),
+            (self.pic.any(), self.pic.field()),
+            (self.body.set, "text_block"),
+            (more.descr.set, "descr"),
+            (more.title.set, "title"),
+            (more.hidden.set, "hidden"),
+            (more.tx_box.set, "tx_box"),
+        ]
+        .into_iter()
+        .find_map(|(set, name)| set.then_some(name))
+    }
 }
 
 impl SetSpec {
@@ -190,7 +237,7 @@ impl SetSpec {
             path: self.path.clone(),
             custom: self.custom.clone(),
             pic: self.picture_fields.clone(),
-            body: self.text.clone(),
+            body: self.text_block.clone(),
             non_visual: self.non_visual.clone(),
             kept: BTreeMap::new(),
         }
@@ -215,7 +262,7 @@ impl AddSpec {
             path: self.path.clone(),
             custom: self.custom.clone(),
             pic: self.picture_fields.clone(),
-            body: self.text.clone(),
+            body: self.text_block.clone(),
             non_visual: self.non_visual.clone(),
             ..Default::default()
         }
@@ -317,7 +364,12 @@ impl Fields {
             if spec.set {
                 self.kept_field(
                     h,
-                    &mut || prop::set(h, &prop::glue(el), &t.glue_end(field, slide, &spec.v)?),
+                    &mut || {
+                        let c = prop::glue(el);
+                        let held = (c.read)(h, 0).get().flatten();
+                        let want = t.glue_end(field, slide, &spec.v, held.as_ref())?;
+                        prop::set(h, &c, &want.map(|g| g.end))
+                    },
                     &[field],
                 )
                 .map_err(|e| at(field, e))?;
@@ -384,13 +436,12 @@ pub(crate) fn write_geom(
         if custom || holds_custom {
             return Ok(()); // written back as shown
         }
-        let e = err_missing();
-        bail!(wrap e; "geom custom: {e}: path (the custom geometry's path)");
+        return Err(missing_field("path", "the custom geometry's path"));
     }
     if custom {
         bail!(
-            "path, custom: geom {} is a preset; give geom custom (or leave geom out) with a path",
-            geom.v
+            "path: geom {} is a preset; give geom custom (or leave geom out) with a path",
+            pptx_show::geom(false, &geom.v)
         );
     }
     if holds_custom && !geom.set {
@@ -409,8 +460,10 @@ pub(crate) fn write_geom(
         },
         Some(cur) => cur,
         None => {
-            let e = err_missing();
-            bail!(wrap e; "adj: {e}: geom (the object has no geometry to adjust)");
+            return Err(missing_field(
+                "geom",
+                "the object has no geometry to adjust",
+            ));
         }
     };
     if adj.set {
@@ -456,8 +509,9 @@ pub(crate) fn write_ends(
     let c = prop::endpoints(u);
     let cur = (c.read)(h, 0);
     if !cur.ok() && (!from.set || !to.set) {
-        let e = err_missing();
-        bail!(wrap e; "{e}: from and to (the endpoints are not derived: {})", cur.reason());
+        let name = if from.set { "to" } else { "from" };
+        let why = format!("the endpoints are not derived: {}", cur.reason());
+        return Err(missing_field(name, &why));
     }
     let mut want = cur.get().unwrap_or_default();
     let pt = |v: [f64; 2]| geom::Pt {
@@ -518,312 +572,6 @@ pub(crate) fn elbows(h: &Handle) -> Result<Vec<geom::Pt>> {
     };
     let (m, w, ht) = prop::local_frame(h)?;
     Ok(pptx_derive::connector_geom(&g.preset, &g.adj, w, ht, m)?.elbows)
-}
-
-impl Tx {
-    /// glueEnd parses a glue reference as the views show it ("s12:3",
-    /// "$cache:1") or "none", resolving the object on the slide; an object
-    /// the slide lacks is not_found at field (from_glue or to_glue).
-    pub(crate) fn glue_end(
-        &self,
-        field: &str,
-        slide: &str,
-        s: &str,
-    ) -> Result<Option<prop::GlueEnd>> {
-        if s == "none" {
-            return Ok(None);
-        }
-        let Some((obj, site)) = s.rsplit_once(':') else {
-            bail!(
-                "glue {}: want object:site, such as s12:3 or $cache:1, or none",
-                q(s)
-            );
-        };
-        // A negative site is a schema fault checkFields records: kept where
-        // the connector holds it.
-        let Ok(site) = strconv::atoi(site) else {
-            bail!("glue {}: site {} is not a site index", q(s), q(site));
-        };
-        if let Some(raw) = obj.strip_prefix('#') {
-            // A glue id as the views show it when it names no single object
-            // (dangling or shared): written as is.
-            if raw.is_empty() {
-                bail!("glue {}: empty id", q(s));
-            }
-            return Ok(Some(prop::GlueEnd {
-                raw_id: raw.into(),
-                site,
-                ..Default::default()
-            }));
-        }
-        let r = self
-            .resolve_at(field, slide, obj)
-            .map_err(|e| errorf!(wrap e; "glue {}: {e}", q(s)))?;
-        let raw_id = self.ws.glue_id(&r)?;
-        Ok(Some(prop::GlueEnd {
-            raw_id,
-            site,
-            short: r.short(),
-        }))
-    }
-}
-
-/// bare_hex returns a hex value without its #, in upper case.
-fn bare_hex(s: &str) -> String {
-    strings::to_upper(s.strip_prefix('#').unwrap_or(s))
-}
-
-/// colorValue turns a plan colour into the value the views would show,
-/// with the displayed hex derived on the handle's slide. A hex given next
-/// to a reference must match the derived one. A system colour's displayed
-/// value is the lastClr PowerPoint caches beside it: the one prev (the
-/// colour shown now) carries when it is the same system colour, else the
-/// hex given when there are no modifiers (as text.set writes it), else
-/// none.
-pub(crate) fn color_value(
-    h: &Handle,
-    cs: &ColorSpec,
-    prev: Option<&ShownColor>,
-) -> Result<ShownColor> {
-    let mut c = Color::default();
-    let mut kinds = 0;
-    for (set, kind, val, comp) in [
-        (cs.scheme.set, "scheme", cs.scheme.v.clone(), [0; 3]),
-        (cs.rgb.set, "srgb", bare_hex(&cs.rgb.v), [0; 3]),
-        (cs.sys.set, "sys", cs.sys.v.clone(), [0; 3]),
-        (cs.preset.set, "prst", cs.preset.v.clone(), [0; 3]),
-        (cs.hsl.set, "hsl", String::new(), cs.hsl.v),
-        (cs.sc_rgb.set, "scrgb", String::new(), cs.sc_rgb.v),
-    ] {
-        if set {
-            kinds += 1;
-            c = Color {
-                kind: kind.into(),
-                val,
-                comp,
-                ..Default::default()
-            };
-        }
-    }
-    if kinds > 1 {
-        bail!("colour: give one of scheme, rgb, sys, preset, hsl, scrgb or hex");
-    }
-    let hex_only = kinds == 0;
-    if hex_only {
-        if !cs.hex.set {
-            bail!("colour: give scheme or hex");
-        }
-        if cs.mods.set {
-            bail!("colour: modifiers go with scheme or rgb, not hex (hex is the displayed value)");
-        }
-        c = Color {
-            kind: "srgb".into(),
-            val: bare_hex(&cs.hex.v),
-            ..Default::default()
-        };
-        // An rgb value of other than six hex digits is a schema fault
-        // checkFields records: kept where the object holds it.
-        if !valid_hex(&c.val) {
-            bail!("colour: {} is not six hex digits", q(&c.val));
-        }
-    }
-    if cs.mods.set {
-        c.mods = cs.mods.v.iter().map(parse_mod).collect::<Result<_>>()?;
-    }
-    if c.kind == "sys" {
-        match prev.map(|p| &p.color) {
-            Some(p) if p.kind == "sys" && p.val == c.val && !p.last_clr.is_empty() => {
-                c.last_clr = p.last_clr.clone()
-            }
-            _ if cs.hex.set && c.mods.is_empty() => {
-                c.last_clr = bare_hex(&cs.hex.v);
-                if !valid_hex(&c.last_clr) {
-                    bail!("colour: hex {} is not #RRGGBB", q(&cs.hex.v));
-                }
-            }
-            _ => {}
-        }
-    }
-    let shown = prop::show_color(h, &c)?;
-    if cs.hex.set && !hex_only && !strings::equal_fold(&cs.hex.v, &shown.hex) {
-        bail!(
-            "colour: hex {} does not match {}, which shows as {}; give the reference or the hex",
-            cs.hex.v,
-            show::color(Some(&shown)).as_str(),
-            or_unknown(&shown.hex)
-        );
-    }
-    Ok(shown)
-}
-
-/// orUnknown returns s, or "unresolved" when s is empty.
-pub(crate) fn or_unknown(s: &str) -> &str {
-    if s.is_empty() { "unresolved" } else { s }
-}
-
-/// validHex reports whether s is exactly six uppercase hexadecimal digits.
-pub(crate) fn valid_hex(s: &str) -> bool {
-    s.len() == 6 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'))
-}
-
-/// parseMod reads one modifier as the views show it: "inv", or
-/// {"lumMod": 75000}.
-pub(crate) fn parse_mod(raw: &RawMessage) -> Result<pptx_derive::Mod> {
-    if let Ok(name) = json::parse_string(raw) {
-        return Ok(pptx_derive::Mod {
-            name,
-            ..Default::default()
-        });
-    }
-    let mut members = json::raw_object(raw).unwrap_or_default().into_iter();
-    let (Some((name, v)), None) = (members.next(), members.next()) else {
-        bail!(
-            "colour modifier {}: want \"name\" or {{\"name\": value}}",
-            raw.as_str()
-        );
-    };
-    let s = json::parse_string(&v);
-    // The text of a number, written as one or in a string.
-    let number = match &s {
-        Err(_) if is_number(v.as_str()) => Some(v.as_str()),
-        Ok(_) if v.first() == Some(&b'n') => Some(""),
-        Ok(s) if is_number(s) => Some(s.as_str()),
-        _ => None,
-    };
-    if let Some(n) = number {
-        if strconv::parse_int(n, 10, 64).is_err() {
-            bail!("colour modifier {name}: {n} is not a whole number");
-        }
-        return Ok(pptx_derive::Mod {
-            name,
-            val: n.into(),
-        });
-    }
-    let Ok(val) = s else {
-        bail!("colour modifier {name}: want a number");
-    };
-    Ok(pptx_derive::Mod { name, val })
-}
-
-/// is_number reports whether s is a JSON number and nothing else.
-fn is_number(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.first().is_some_and(|c| *c == b'-' || c.is_ascii_digit())
-        && b.last().is_some_and(u8::is_ascii_digit)
-        && json::valid(b)
-}
-
-/// fillValue turns a plan fill into the value the views would show.
-pub(crate) fn fill_value(h: &Handle, f: &FillSpec) -> Result<Fill> {
-    if f.none {
-        return Ok(Fill {
-            type_: "none".into(),
-            ..Default::default()
-        });
-    }
-    let color = f.color.clone().unwrap_or_default();
-    let cur = (prop::fill().read)(h, 0).get();
-    if color.type_.set {
-        // A fill shown by type only ({"type": "gradFill"}, or "solid"
-        // without a readable colour): writable back unchanged only. With
-        // the xml read --detail full shows, it must be the fill held.
-        if color.xml.set
-            && !cur.is_some_and(|cur| cur.type_ == color.type_.v && cur.xml == color.xml.v)
-        {
-            let e = prop::err_read_only();
-            bail!(wrap e; "fill: {e}: a {} fill is writable back unchanged only, and xml is not the fill the object holds", color.type_.v);
-        }
-        return Ok(Fill {
-            type_: color.type_.v,
-            ..Default::default()
-        });
-    }
-    let prev = cur.and_then(|cur| cur.color);
-    let c = color_value(h, &color, prev.as_deref()).map_err(|e| errorf!(wrap e; "fill: {e}"))?;
-    Ok(Fill {
-        type_: "solid".into(),
-        color: Some(Rc::new(c)),
-        ..Default::default()
-    })
-}
-
-/// lineValue applies a plan line to the line shown.
-pub(crate) fn line_value(
-    h: &Handle,
-    c: &prop::Codec<pptx_derive::Line>,
-    u: &Units,
-    l: &LineSpec,
-) -> Result<pptx_derive::Line> {
-    if l.none {
-        return Ok(pptx_derive::Line {
-            none: true,
-            ..Default::default()
-        });
-    }
-    let cur = (c.read)(h, 0).get().unwrap_or_default();
-    let mut want = cur.clone();
-    if let Some(color) = &l.color {
-        want.none = false;
-        want.color = None;
-        want.fill_xml = String::new();
-        if color.type_.set {
-            if cur.fill_xml.is_empty()
-                || show::fill_type(&cur.fill_xml) != color.type_.v
-                || color.xml.set && color.xml.v != cur.fill_xml
-            {
-                let e = prop::err_read_only();
-                bail!(wrap e; "line color: {e}: {} line fills are not editable; give a colour", color.type_.v);
-            }
-            want.fill_xml = cur.fill_xml;
-        } else {
-            let col = color_value(h, color, cur.color.as_deref())
-                .map_err(|e| errorf!(wrap e; "line color: {e}"))?;
-            want.color = Some(Rc::new(col));
-        }
-    }
-    if want.none && (l.w.set || l.dash.set || l.cap.set || l.head.set || l.tail.set) {
-        bail!("line: the line is none; give line.color to draw it");
-    }
-    if l.w.set {
-        if l.w.v < 0.0 {
-            bail!("line w: negative");
-        }
-        want.w = Some(u.to_emu(l.w.v));
-    }
-    if l.dash.set {
-        want.dash = l.dash.v.clone();
-    }
-    if l.cap.set {
-        want.cap = l.cap.v.clone();
-    }
-    if l.head.set {
-        want.head = Some(parse_arrow(&l.head.v)?);
-    }
-    if l.tail.set {
-        want.tail = Some(parse_arrow(&l.tail.v)?);
-    }
-    Ok(want)
-}
-
-/// parseArrow reads a line end as the views show it: "triangle" or
-/// "triangle w=sm len=lg".
-pub(crate) fn parse_arrow(s: &str) -> Result<Rc<Arrow>> {
-    let f = strings::fields(s);
-    let Some((typ, rest)) = f.split_first() else {
-        bail!("arrow: empty");
-    };
-    let mut a = Arrow {
-        type_: typ.to_string(),
-        ..Default::default()
-    };
-    for x in rest {
-        match x.split_once('=') {
-            Some(("w", v)) => a.w = v.into(),
-            Some(("len", v)) => a.len = v.into(),
-            _ => bail!("arrow {}: want type [w=sm|med|lg] [len=sm|med|lg]", q(s)),
-        }
-    }
-    Ok(Rc::new(a))
 }
 
 /// Templates for new objects, trimmed from a PowerPoint-authored deck: the
@@ -903,17 +651,66 @@ impl Op for Add {
         let h = t.ws.target(&r).map_err(|e| refuse_at("at", "", e))?;
         t.bind(&s.alias, &r).map_err(|e| refuse_at("as", "", e))?;
         let who = format!("the new {}", s.kind);
-        s.fields().write(t, &h, &self.slide, &self.units, &who)?;
+        let mut fields = s.fields();
+        if !fields.name.set {
+            fields.name = some(s.new_name(&r));
+        }
+        for (field, name, spec, end) in [
+            ("from_glue", "from", &s.start, &mut fields.from),
+            ("to_glue", "to", &s.end, &mut fields.to),
+        ] {
+            if spec.set && !end.set {
+                *end = t.glued_point(&self.slide, &self.units, (field, name), &spec.v)?;
+            }
+        }
+        if s.kind == "connector" && !s.line.set {
+            // A connector is nothing but its line.
+            let color = Some(crate::paint::text_color());
+            fields.line = some(LineSpec {
+                color,
+                ..Default::default()
+            });
+        }
+        fields.write(t, &h, &self.slide, &self.units, &who)?;
         // The template has no text body: text.Set gives the shape a p:txBody
         // with an empty a:bodyPr through Ensure, then its paragraphs.
         if s.html.set {
             text::set_with(&*h, &s.html.v, Some(Rc::new(h.rels())))
                 .map_err(|e| refuse_at("html", &who, e))?;
         }
-        if s.text.set {
-            write_body(&h, &self.units, &s.text.v).map_err(|e| refuse_at("text", &who, e))?;
+        if s.text_block.set {
+            write_body(&h, &self.units, &s.text_block.v)
+                .map_err(|e| refuse_at("text_block", &who, e))?;
         }
         Ok(())
+    }
+}
+
+impl Tx {
+    /// glued_point returns the point, in the plan's units, of an end of a new
+    /// connector that is glued with s and given no point: its site's. fields
+    /// are the plan's fields for the glue and for the point.
+    fn glued_point(
+        &self,
+        slide: &str,
+        u: &Units,
+        fields: (&str, &str),
+        s: &str,
+    ) -> Result<Opt<[f64; 2]>> {
+        let (glue, name) = fields;
+        let end = self.glue_end(glue, slide, s, None);
+        let Some(end) = end.map_err(|e| refuse_at(glue, "", e))? else {
+            return Ok(Opt::default());
+        };
+        match end.site {
+            Ok(site) => Ok(some([u.of_emu(site.pt.x), u.of_emu(site.pt.y)])),
+            Err(err) => Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                glue,
+                "give {name}, the end's point: {err}"
+            )
+            .into()),
+        }
     }
 }
 
@@ -978,53 +775,5 @@ impl PictureFields {
         } else {
             "locks"
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// modifier reads raw as parse_mod does: "name=value", or the error.
-    fn modifier(raw: &str) -> String {
-        match parse_mod(&RawMessage::from(raw)) {
-            Ok(m) => format!("{}={}", m.name, m.val),
-            Err(e) => e.to_string(),
-        }
-    }
-
-    #[test]
-    fn reads_colour_modifiers() {
-        assert_eq!(modifier("\"inv\""), "inv=");
-        assert_eq!(modifier("{\"lumMod\": 75000}"), "lumMod=75000");
-        assert_eq!(modifier("{\"lumMod\": \"-5\"}"), "lumMod=-5");
-        assert_eq!(modifier("{\"lumMod\": \"5 \"}"), "lumMod=5 ");
-        assert_eq!(
-            modifier("{\"lumMod\": \"1e3\"}"),
-            "colour modifier lumMod: 1e3 is not a whole number"
-        );
-        assert_eq!(
-            modifier("{\"lumMod\": [1]}"),
-            "colour modifier lumMod: want a number"
-        );
-        assert_eq!(
-            modifier("{}"),
-            "colour modifier {}: want \"name\" or {\"name\": value}"
-        );
-    }
-
-    #[test]
-    fn reads_line_ends_and_hex() {
-        let a = parse_arrow(" triangle  w=sm len=lg ").expect("an arrow");
-        assert_eq!(
-            (a.type_.as_str(), a.w.as_str(), a.len.as_str()),
-            ("triangle", "sm", "lg")
-        );
-        assert!(
-            valid_hex("09AF00")
-                && !valid_hex("09af00")
-                && !valid_hex("09AF0")
-                && !valid_hex("é9AF0")
-        );
     }
 }

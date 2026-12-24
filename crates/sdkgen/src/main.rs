@@ -1,6 +1,7 @@
 //! Command sdkgen generates the per-format surface of the Python and the
-//! JavaScript package (packaging/) and the skills (skills/) from the tables the Rust program decodes
-//! and prints help with. It is a developer's tool: nothing of it is in the
+//! JavaScript package (packaging/), the skills (skills/) and the schemas of
+//! plans (docs/) from the tables the Rust program decodes and prints help
+//! with. It is a developer's tool: nothing of it is in the
 //! program. It took the place of two Go generators.
 //!
 //!     cargo run -p sdkgen             write the files
@@ -12,6 +13,7 @@ mod js;
 mod js_embed;
 mod js_overview;
 mod js_types;
+mod plans;
 mod py_help;
 mod py_methods;
 mod py_module;

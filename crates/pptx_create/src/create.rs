@@ -9,7 +9,7 @@ use std::rc::Rc;
 /// Options control a create.
 #[derive(Clone, Default)]
 pub struct Options {
-    /// out is the file to write.
+    /// out is the file to write; it may be empty in a dry run.
     pub out: String,
     /// dry_run checks and applies the plan and writes nothing.
     pub dry_run: bool,
@@ -29,7 +29,7 @@ const ONE_SLIDE: &[u8] = br#"{"ops":[{"op":"slide.add","layout":"slideLayout1"}]
 /// The result has no base; its parts are what the plan changed in the
 /// template.
 pub fn run(plan_text: Option<&[u8]>, opt: &Options) -> Result<ApplyResult> {
-    if opt.out.is_empty() {
+    if opt.out.is_empty() && !opt.dry_run {
         return Err(cli::err!(cli::CODE_USAGE, "out", "an output path is required").into());
     }
     let text = plan_text.unwrap_or(ONE_SLIDE);
@@ -86,6 +86,7 @@ fn run_from(
     };
     let mut res = pptx_apply::run(temp, text, &options)?;
     res.result.base.clear();
+    res.result.unchanged = None;
     if opt.dry_run || !res.result.saved.is_empty() {
         return Ok(res);
     }

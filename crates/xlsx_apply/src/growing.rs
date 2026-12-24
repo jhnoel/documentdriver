@@ -60,7 +60,7 @@ mod tests {
         let err = crate::op_refusal(3, gostd::Error::of(xlsx_shift::TooLarge { part, room: 90 }));
         let got =
             err.with_as(|e: &cli::Error| (e.code.to_string(), e.path.clone(), e.message.clone()));
-        let want = "xl/worksheets/sheet2.xml cannot be read: the package exceeds a safety limit: part decompresses to more than 90 bytes";
+        let want = "/xl/worksheets/sheet2.xml cannot be read: the package exceeds a safety limit: part decompresses to more than 90 bytes";
         assert_eq!(
             got,
             Some((

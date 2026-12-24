@@ -43,12 +43,13 @@ the edit result: base and new_base (the file's hash before and after), the
 addresses given to aliases, every changed unit as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
-paragraph as its id and html, a table, a section, a comment thread),
-deleted addresses, hazards (the findings of the integrity check on the
-parts the plan touched, and text direction a header or footer written
-anew lost) and the parts changed. Without -o the document is
-replaced in place, atomically; --dry-run prints the result and writes
-nothing. A plan that fails changes no file.
+paragraph as its id and html, a table, a section, a comment thread, a
+bookmark; a renamed one with was, its old address),
+deleted addresses, hazards, the parts changed and unchanged (how many
+paragraphs, tables, sections, comments, bookmarks and parts are as they
+were).
+Without -o the document is replaced in place, atomically; --dry-run prints
+the result and writes nothing. A plan that fails changes no file.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -58,6 +59,9 @@ read shows; the plan is refused if the document has changed. redline is how
 a tracked replacement is marked: auto (default) marks the words that differ,
 exact strikes the whole old text and inserts the whole new text.
 
+"#,
+            &docx_apply::hazards_help("docx"),
+            r#"
 A direct plan can add persistent styles before its operations:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
 Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
@@ -110,12 +114,12 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
                 rules.push(r.msg.clone());
             }
         }
-        rules.extend(d.refuses.iter().map(|r| r.help()));
         cli::OpDoc {
             name: d.name.clone(),
             summary: d.description(),
             fields: cli::field_docs(&*d.new_spec(), Some(&type_name)),
             rules,
+            refuses: d.refuses.iter().map(|r| r.help()).collect(),
             example: cli::example(docs::DOCX_EXAMPLES, &d.name),
         }
     };
@@ -154,96 +158,6 @@ pub(crate) fn op_help(name: &str) -> Option<String> {
     cli::find_op_help(&op_docs(), name)
 }
 
-/// htmlHelp is `docx help html`.
-pub(crate) fn html_help() -> String {
-    [
-        "HTML in docx results and plans (docs/contract.md, section 7).
-
-",
-        &cli::spell("docx", "read"),
-        r#" writes the document as HTML in markup; a plan writes content in
-html. The input is HTML5: end tags HTML makes optional may be left out,
-<br> needs no slash, attribute values need no quotes, named character
-references work. Anything the document cannot store is refused, never
-dropped: an unknown element, an end tag with nothing to close, an element
-left open, a comment, a style on an element that has no formatting.
-
-Elements a plan may write:
-  <p>, <h1>..<h6>            a paragraph (h1..h6 by style)
-  <ul>, <ol start type>, <li> lists
-  <b> <strong> <i> <em> <u> <s> <strike> <sup> <sub> <mark>, <span style>
-  <span data-style="Key">    a declared character style
-  <a href>                   a hyperlink
-  <br>                       a line break
-  <table> <tr> <td> <th>     a table (no formatting attributes: use
-                             table.format, row.format, cell.format)
-  <equation display="inline|block">LaTeX</equation>
-  <image src="data:<mime>;base64,..."/>
-  <footnote>inline content</footnote>, <endnote>inline content</endnote>
-                             a new footnote (endnote): its reference where
-                             it stands, its content (inline, no image, no
-                             note) the note's text; in a body paragraph
-                             only (create, paragraph.insert,
-                             paragraph.replace, text.insert), not in a
-                             header, footer, text box, table.insert cell
-                             or note
-  <header> <footer> <section/> <page-number/> <page-count/>
-                             only where an operation takes a whole document
-
-A paragraph's html (paragraph.insert, each value or list item) is one
-<p> or <h1>..<h6> as read shows it, whose style and paragraph CSS become
-the paragraph's (id and the other data- attributes ignored), or bare
-inline content, the content alone. Two paragraphs in one value are
-refused: one paragraph per html value; use the list form for several.
-In create, a top-level <equation display="block"> is a paragraph of its
-own; an inline equation goes inside a <p>. text.insert's html is text,
-<br>, <footnote> and <endnote> only.
-
-Notes: read shows an existing note's reference as a placeholder, <sup
-data-note data-note-id data-ref>, and its content in <aside data-notes>
-(each paragraph with its id). Send the <sup> back to keep the note; a
-<footnote> is only for a new note. Edit a note's text with the text ops
-at its paragraph's id. create takes read's whole markup of a document
-with notes: each <sup> with its note in the <aside> becomes a new
-footnote or endnote with those paragraphs and tables (a note opens with
-the paragraph holding its mark). The mark of a new note is <opaque
-data-kind="note-mark">; a data-ref on it, as read shows, is accepted
-and not used. paragraph.insert and paragraph.replace take the same form
-for new notes: a <sup data-note data-note-id> with no data-ref and,
-after the paragraph, its note in an <aside data-notes>, paragraphs only
-(create also takes tables); a kept reference's note may be sent back
-in the aside only as read shows it. paragraph.insert refuses a <sup
-data-note> with data-ref: it names a note of the document; leave out
-data-ref for a new note. A <footnote> is the short form of a note of
-one paragraph: it holds inline content only.
-
-Placeholders: content the HTML cannot edit (a drawing, a chart, an
-object, a symbol, a note reference, a field, a content control, a ruby,
-alternate content, an unknown element) carries its address in data-ref,
-0A1B2C3D/opaque:N (opaque:N in a header or footer, counted across it):
-on its rendering where read has one (<img>, <sup data-note>, <span
-data-field>, a <span data-kind> around a content control's text), else
-as an empty <opaque data-ref data-kind></opaque>. Sent back, any element
-with that data-ref is that content, kept byte for byte and moved where
-the html puts it; its text and other attributes are read's and cannot
-be edited there. An <opaque> without data-ref (but a new note's mark),
-or one naming nothing in the content being replaced, is refused. A replace or set op whose html
-leaves out a placeholder or equation of the content it replaces is
-refused unless its delete field lists the address.
-
-Attributes: id is an element's address (a paragraph's id, table:1,
-table:1/row:2, table:1/row:2/cell:1); data-ref on an equation is its
-address (0A1B2C3D/equation:1; equation:N in a header or footer). data-style sets a paragraph or
-character style by id. The other data- attributes read writes
-(data-marker, data-author, data-revision, data-level, ...)
-describe the document: send them back as read shows them, or leave them
-out; they are not instructions. An attribute the input does not know is
-refused by name, including the data-docx- names of docxdriver.
-"#,
-    ]
-    .concat()
-}
-
 /// applyResult is the edit result as the contract shapes it (section 4).
 #[derive(Clone, Default, godrive::ToJson)]
 pub(crate) struct ApplyResult {
@@ -266,31 +180,18 @@ pub(crate) struct ApplyResult {
     #[tag(json = "deleted")]
     pub deleted: Vec<String>,
     #[tag(json = "hazards")]
-    pub hazards: Vec<Hazard>,
+    pub hazards: Vec<docx_apply::Hazard>,
     #[tag(json = "parts")]
     pub parts: Vec<String>,
     #[tag(json = "unchanged")]
     pub unchanged: Unchanged,
 }
 
-/// Hazard is a finding of the integrity check on a part the plan touched.
-#[derive(Clone, Default, godrive::ToJson)]
-pub(crate) struct Hazard {
-    #[tag(json = "kind")]
-    pub kind: String,
-    #[tag(json = "id")]
-    pub id: String,
-    #[tag(json = "detail")]
-    pub detail: String,
-    #[tag(json = "new")]
-    pub new: bool,
-}
-
 /// contract_code maps the pipeline's own diagnostic codes onto the
 /// contract's; a code that is already the contract's passes through, and
 /// any other is operation_failed.
 pub(crate) fn contract_code(code: &str) -> &'static str {
-    const CONTRACT: [&str; 12] = [
+    const SHARED: [&str; 12] = [
         cli::CODE_NOT_FOUND,
         cli::CODE_AMBIGUOUS,
         cli::CODE_REFUSED_IN_MODE,
@@ -311,7 +212,7 @@ pub(crate) fn contract_code(code: &str) -> &'static str {
             cli::CODE_INVALID_DOCUMENT
         }
         "invalid_now" => cli::CODE_USAGE,
-        _ => CONTRACT
+        _ => SHARED
             .into_iter()
             .find(|c| *c == code)
             .unwrap_or(cli::CODE_OPERATION_FAILED),
@@ -430,21 +331,13 @@ pub(crate) fn run_apply(
         &res.changed,
         &res.deleted,
         &res.markup,
+        Some(&res.renamed),
         ids_only,
         Some(&same_section),
         &mut kept,
     );
     out.unchanged.keep(kept);
-    out.hazards = res
-        .hazards
-        .iter()
-        .map(|h| Hazard {
-            kind: h.kind.clone(),
-            id: h.id.strip_prefix('/').unwrap_or(&h.id).into(),
-            detail: h.detail.clone(),
-            new: h.new,
-        })
-        .collect();
+    out.hazards = res.hazards;
     (out.aliases, out.parts) = (res.aliases, res.parts);
     p.write_result(stdout, &cli::marshal(&out)?)
 }

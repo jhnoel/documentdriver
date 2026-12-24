@@ -147,11 +147,11 @@ A settable attribute is validated when a plan giving a value outside the enumera
 
 | operation | shape | connector | group | picture | other | slide | document | 
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `object.add` | implemented | implemented | refused-by-design (groups come from group.create) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | | 
+| `object.add` | implemented | implemented | refused-by-design (groups come from object.group) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | | 
 | `object.add` path | implemented (a freeform: box plus path; open paths with fill none and arrows on the line) | refused-by-design (a connector is drawn by its preset) | | | | | | 
-| `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)) | implemented | | implemented | | | | 
+| `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group_frame hazard)) | implemented | | implemented | | | | 
 | `object.set` name | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
-| `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | implemented (a table's box, its columns and rows in proportion; not its rot or flips, and no other graphic frame) | | | 
 | `object.set` geom, adj | implemented | implemented | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
 | `object.set` path | implemented (a preset becomes a custom geometry; geom with a preset switches back) | refused-by-design (a connector is drawn by its preset; an open path is a shape) | refused-by-design (a group has no geometry) | implemented (the picture is clipped to the path) | non-goal | | | 
 | `object.set` custom (cxn, rect) | implemented (sites and the text rectangle; adjust values, guides and handles are formulas, writable back as shown) | refused-by-design (a connector is drawn by its preset) | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
@@ -161,22 +161,23 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `object.set` from_glue, to_glue | refused-by-design (only connectors are glued) | implemented | refused-by-design | refused-by-design | non-goal | | | 
 | `object.set` from, to | refused-by-design (endpoints need a connector preset) | implemented | refused-by-design | refused-by-design | non-goal | | | 
 | `object.set` html | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
-| `object.set` text (anchor, wrap, insets) | implemented (on a shape with a text body; object.add takes it with html) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
-| `object.set` text (autofit, vert, columns, flags) | implemented (on a shape with a text body; a new normAutofit holds only the scales given) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` text_block (valign, wrap, insets) | implemented (on a shape with a text body; object.add takes it with html) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` text_block (autofit, vert, columns, flags) | implemented (on a shape with a text body; a new normAutofit holds only the scales given) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
 | `object.set` descr, title, hidden | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.set` tx_box | implemented | refused-by-design (only shapes are text boxes) | refused-by-design | refused-by-design | refused-by-design (graphic frames and ink are read-only) | | | 
 | `object.set` image, svg | refused-by-design (picture fills of shapes are shown by type and replaced only by none or solid) | refused-by-design | refused-by-design | implemented (a new or shared media part; the old one is removed only when nothing refers to it) | non-goal | | | 
 | `object.set` crop, fit, fill_rect | refused-by-design (only pictures have a blip fill of their own) | refused-by-design | refused-by-design | implemented (fit becomes stretch; a tile is writable back unchanged only) | non-goal | | | 
 | `object.set` locks | refused-by-design (a:picLocks belongs to pictures) | refused-by-design | refused-by-design | implemented | non-goal | | | 
-| `object.move` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
-| `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.move` | implemented | implemented | implemented | implemented | implemented (a table; not another graphic frame) | | | 
+| `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | implemented (a table; not another graphic frame) | | | 
 | `object.duplicate` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.reorder` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
-| `group.create` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | | 
-| `group.ungroup` | | | implemented (children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill) | | | | | 
-| `group.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
+| `object.group` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | | 
+| `object.ungroup` | | | implemented (children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill) | | | | | 
+| `object.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
 | `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
 | `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | | 
+| `table.add` | | | | | implemented (a graphic frame with an a:tbl in PowerPoint's default table style; the text of the cells through text.Set) | | | 
 | `row.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new rows copy the row's height and cell properties, empty; a row span the insertion falls inside grows) | | | 
 | `row.delete` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); a row span loses the deleted rows; refused for every row and for a merge's anchor row when the merge reaches past) | | | 
 | `column.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new columns copy the column's width and cells, empty; the frame grows) | | | 
@@ -186,8 +187,8 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | | 
 | `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | | 
 | `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | | 
-| `slide.set_speaker_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder) | | 
-| `document.set_properties` | | | | | | | implemented (run on the probe deck, which has no core properties: docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change) | 
+| `slide.set_speaker_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master, PowerPoint's own when the deck has none; refused without a body placeholder) | | 
+| `document.set_properties` | | | | | | | implemented (run on the probe deck, which has no core properties: /docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change) | 
 
 ## Gaps: the 50 paths with overall status unknown or omitted most frequent in objects
 
@@ -355,7 +356,7 @@ This is the prioritised gap list: occurrences inside shapes, connectors, groups,
 | model.picture | read | read-modelled | 3 |  |
 | model.picture (derive.ReadPicFill, ReadPicLocks, SVGBlip: crop, fit, fillRect, locks, svg) | read | read-modelled | 28 | the SVG extension ({96DAC541-...}, asvg:svgBlip) is shown as svg; other blip extensions are carried unshown. A tiled fill shows as fit tile, its parameters are not shown |
 | model.text (HTML) | read | read-modelled | 54 |  |
-| model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | read | read-modelled | 72 | a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link |
+| model.text (HTML: paragraph spacing, margins, indents, tabs, bullet font, size and colour; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | read | read-modelled | 72 | a tab stop shows only with its position; links show their target as href; one of another kind than a plan may write (an action, a file, a part) as href="#" with data-href |
 | model.text (body properties) | read | read-modelled | 25 |  |
 | model.levelProps (inherited text defaults) | read | read-modelled | 226 |  |
 | derive.ParseColor and Scheme.Resolve | read | read-modelled | 317 | every modifier is shown and applied (LibreOffice's arithmetic) for the displayed hex |
@@ -388,7 +389,7 @@ This is the prioritised gap list: occurrences inside shapes, connectors, groups,
 | prop.Image (image on object.set and object.add; media part and relationship by ops) | write | round-trip-law | 2 |  |
 | prop.PicFill (crop, fit, fillRect on object.set and object.add) | write | round-trip-law | 11 | fit can become stretch; a tile is writable back unchanged only |
 | prop.Locks (locks on object.set and object.add) | write | round-trip-law | 12 |  |
-| prop.Body (text: anchor, wrap, insets, autofit, vert, columns and flags on object.set and object.add) | write | round-trip-law | 24 | a new a:normAutofit holds only the scales a plan gives: PowerPoint applies the stored scale and does not recompute it on open |
+| prop.Body (text_block: valign, wrap, insets, autofit, vert, columns and flags on object.set and object.add) | write | round-trip-law | 24 | a new a:normAutofit holds only the scales a plan gives: PowerPoint applies the stored scale and does not recompute it on open |
 | text.Set (text.set, html on object.set and object.add) | write | round-trip-law | 29 |  |
 | text.Set (paragraph spacing, margins, indents, tabs, bullet font, size, colour and start; run strike, baseline, caps, spacing, highlight, language, hyperlinks) | write | round-trip-law | 56 | a hyperlink's relationship is an external hyperlink of the slide, reused when one has the same target, else added with the next free id; a link's relationship is removed when nothing refers to it any more |
 | text.Set carries (pPr, rPr, fields, breaks, endParaRPr of an edited paragraph) | write | preserved-raw | 1397 |  |

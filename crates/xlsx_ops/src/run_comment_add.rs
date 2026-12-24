@@ -11,26 +11,23 @@ pub struct CommentAdd {
         doc = "The comment's text, as read --kind comments shows it; new lines are kept."
     )]
     pub text: String,
-    #[tag(
-        json = "author",
-        doc = "The name the comment is by, as read --kind comments shows it."
-    )]
-    pub author: String,
 }
 
 /// opCommentAdd is comment.add's entry in the operation table.
 pub(crate) fn op_comment_add() -> OpDef {
     OpDef {
-        rules: add_comment_rules(),
-        refuses: texts(&[
-            "a cell that already has a comment (use comment.set)",
-            "a cell with a threaded comment",
-            "a new comments part on a Strict workbook",
-            "a VML drawing the tool cannot edit safely (not well-formed, no free shape id in its id blocks, or a note shape already on the cell)",
-        ]),
+        rules: vec![comment_text_rule("comment.add", |o: &CommentAdd| &o.text)],
+        refuses: vec![
+        no("a cell that already has a comment (use comment.set)").detail("comment Budget!A1"),
+        no("a cell with a threaded comment").detail("threaded comment Budget!A1"),
+        no("a new comments part or VML drawing in a Strict workbook"),
+        no("a VML drawing with a note shape on the cell already, or with no free shape id").detail("the note shape or the drawing"),
+        no("comments, threaded comments or a VML drawing that cannot be read, or that two sheets share").unreadable(),
+        CONTENT_TYPES,
+    ],
         ..new_op::<CommentAdd>(
             "comment.add",
-            "Adds a comment (a note, Excel's legacy comment) to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
+            "Adds a comment (a note, Excel's legacy comment) to a cell that has none. Its author is the plan's, which the plan must name beside ops: {\"author\": \"Ann\", \"ops\": [...]}. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
         )
     }
 }
@@ -57,7 +54,6 @@ impl Spec for CommentAdd {
     ///   - Changed: the cell, as a range unit.
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let a = &self.at;
-        check_comment_text(&self.text)?;
         let s = env.sheet(&a.sheet, "at")?;
         let st = load_comments(env, &s)?;
         st.refuse_threaded(a.row, a.col)?;
@@ -110,7 +106,7 @@ impl Spec for CommentAdd {
         if st.part.is_empty() {
             s.add_comments_part(&new_comments(
                 &s.namespace(),
-                &self.author,
+                &env.author,
                 &ref_,
                 &self.text,
             )?)?;
@@ -124,7 +120,11 @@ impl Spec for CommentAdd {
             let elem = legacy_element(&s.prefix(), &format!("<w{}>", s.root_declarations()), &rid)?;
             s.set_element("legacyDrawing", &elem)?;
         }
-        env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
+        env.changed_facts(
+            &a.sheet,
+            [a.row, a.col, a.row, a.col],
+            xlsx_model::Shows::COMMENTS,
+        );
         Ok(())
     }
 }
@@ -140,7 +140,7 @@ pub(crate) fn add_to_comments(
     o: &CommentAdd,
 ) -> std::result::Result<(), gostd::Error> {
     let list = &st.list;
-    let (id, author) = match list.authors.iter().position(|name| *name == o.author) {
+    let (id, author) = match list.authors.iter().position(|name| **name == *env.author) {
         Some(k) => (k, String::new()),
         None => {
             let id = list.authors.len();
@@ -154,7 +154,7 @@ pub(crate) fn add_to_comments(
                     ),
                 ));
             }
-            (id, author_element(&list.prefix, &o.author)?)
+            (id, author_element(&list.prefix, &env.author)?)
         }
     };
     let elem = comment_element(&list.prefix, ref_, id as i64, &o.text)?;

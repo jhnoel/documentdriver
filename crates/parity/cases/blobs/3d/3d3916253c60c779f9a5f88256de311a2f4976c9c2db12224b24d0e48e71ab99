@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"invalid_plan","path":"ops[0].bogus","message":"unknown field \"bogus\"","hint":"fields: at","span":{"line":1,"column":43,"end_line":1,"end_column":50}}]}

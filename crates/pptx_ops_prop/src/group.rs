@@ -24,7 +24,7 @@ pub struct Bounds {
 /// their (common) parent's coordinate space: the union of each box with
 /// width and height exchanged about its centre when its rotation is within
 /// 45 degrees of 90 or 270 (derive.BoundsBox, the rule PowerPoint's saved
-/// groups follow and the group-frame hazard checks), widened to whole EMU.
+/// groups follow and the group_frame hazard checks), widened to whole EMU.
 pub fn frame_bounds(hs: &[Rc<Handle>]) -> Result<Bounds> {
     let mut xs = Vec::new();
     for h in hs {
@@ -174,7 +174,7 @@ pub fn bake(h: &Handle, to: pptx_derive::Parent) -> Result<(Vec<StoredXfrm>, boo
 }
 
 /// BakeTolerance is how far, in EMU, a corner of an object may move when
-/// group.ungroup stores its transform in the container's space: half of
+/// object.ungroup stores its transform in the container's space: half of
 /// what the views show (0.01 pt), so that rounding to whole EMU passes and
 /// squaring a skewed image does not.
 pub const BAKE_TOLERANCE: f64 = 63.5;
@@ -186,7 +186,7 @@ pub fn write_stored(h: &Handle, stored: &[StoredXfrm]) -> Result<()> {
     write_stored_(h, stored)
 }
 
-/// FitTolerance is how far, in EMU, group.fit may move a child: the new
+/// FitTolerance is how far, in EMU, object.fit may move a child: the new
 /// frame is stored in whole EMU, so its map differs from the old one by
 /// rounding (at most half an EMU per coordinate, at the frame's far
 /// corner). It is far below what the views show (0.01 pt is 127 EMU).
@@ -197,7 +197,7 @@ gostd::sentinel! {
     pub fn err_no_children = "the group has no child objects"
 }
 
-/// FitFrames computes, for each branch of a group, the frame group.fit
+/// FitFrames computes, for each branch of a group, the frame object.fit
 /// stores: the child space becomes the bounds of the children (FrameBounds'
 /// rule, in the group's child space), and the offset and extent the image
 /// of those bounds under the group's current map, so that every child

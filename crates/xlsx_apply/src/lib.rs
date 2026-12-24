@@ -27,6 +27,7 @@ mod deleted_lines;
 mod edge;
 mod growing;
 mod hazards;
+mod order;
 mod rebase;
 mod recalc;
 mod xfdangling;
@@ -37,6 +38,7 @@ pub(crate) use deleted::*;
 pub(crate) use deleted_lines::*;
 pub(crate) use edge::*;
 pub(crate) use hazards::*;
+pub(crate) use order::*;
 pub(crate) use rebase::*;
 pub(crate) use recalc::*;
 pub(crate) use xfdangling::*;
@@ -53,11 +55,17 @@ mod comments_drawing_test;
 #[cfg(test)]
 mod comments_ids_test;
 #[cfg(test)]
+mod comments_move_test;
+#[cfg(test)]
 mod comments_shared_test;
 #[cfg(test)]
 mod damaged_books_test;
 #[cfg(test)]
+mod damaged_packages_test;
+#[cfg(test)]
 mod defects_test;
+#[cfg(test)]
+mod find_replace_test;
 #[cfg(test)]
 mod hyperlinks_dollar_test;
 #[cfg(test)]
@@ -85,6 +93,12 @@ mod laws_validations_test;
 #[cfg(test)]
 mod othershared_test;
 #[cfg(test)]
+mod read_kinds_test;
+#[cfg(all(test, unix))]
+mod recalc_flag_test;
+#[cfg(test)]
+mod results_test;
+#[cfg(test)]
 mod room_test;
 #[cfg(test)]
 mod scaling_shift_test;
@@ -94,6 +108,8 @@ mod scaling_test;
 mod scaling_units_test;
 #[cfg(test)]
 mod shared_and_rows_test;
+#[cfg(test)]
+mod sheet_add_test;
 #[cfg(test)]
 mod testbook;
 #[cfg(test)]

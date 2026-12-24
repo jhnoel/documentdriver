@@ -423,12 +423,23 @@ pub(crate) fn not_in_book(kind: &str, name: &str) -> gostd::Error {
 }
 
 /// first_free returns the first n from 1 for which the package has no
-/// part called name(n), and that name.
+/// part called name(n) and none that holds its relationships (one left behind
+/// by a part that is gone would become the new part's), and that name.
 pub(crate) fn first_free(pkg: &opc::Package, name: impl Fn(i64) -> String) -> (i64, String) {
-    let mut n = 1;
+    first_free_from(pkg, 1, name)
+}
+
+/// first_free_from is first_free from the number from on: who adds many
+/// parts goes on after the last one.
+pub(crate) fn first_free_from(
+    pkg: &opc::Package,
+    from: i64,
+    name: impl Fn(i64) -> String,
+) -> (i64, String) {
+    let mut n = from;
     loop {
         let part = name(n);
-        if !pkg.has(&part) {
+        if !pkg.has(&part) && !pkg.has(&opc::rels_name(&part)) {
             return (n, part);
         }
         n += 1;

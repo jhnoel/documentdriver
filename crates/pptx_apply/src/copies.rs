@@ -132,7 +132,7 @@ impl CopySources {
 /// nameSources ends the detail of each new hazard on a copy whose source
 /// has the same kind in the input deck in with the source's address
 /// (ruling C21): "; copied from slide1/s61, which has it in the input".
-/// The input's hazards are the read model's and inset-overflow, read
+/// The input's hazards are the read model's and changed_hazards, read
 /// once per source slide; a source on a slide the input does not have
 /// (one slide.add made) has none.
 pub(crate) fn name_sources(in_: &DeckFile, c: &CopySources, hz: &mut [Hazard]) -> Result<()> {
@@ -143,7 +143,7 @@ pub(crate) fn name_sources(in_: &DeckFile, c: &CopySources, hz: &mut [Hazard]) -
     // by lower-case slide: kind and address
     let mut had: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for h in hz.iter_mut().filter(|h| h.new) {
-        let Some(src) = c.source(&h.id) else { continue };
+        let Some(src) = c.source(&h.at) else { continue };
         let slide = src.split_once('/').map_or(&*src, |(slide, _)| slide);
         let key = lower(slide);
         if !had.contains_key(&key) {
@@ -166,18 +166,18 @@ pub(crate) fn name_sources(in_: &DeckFile, c: &CopySources, hz: &mut [Hazard]) -
 
 /// slideHazards returns the set of kind and address of every hazard
 /// slide has in deck d as result reports them: the read model's, and
-/// inset-overflow on each object. A slide d does not have has none.
+/// those of changed_hazards on each object. A slide d does not have has none.
 pub(crate) fn slide_hazards(d: &Deck, slide: &str) -> Result<BTreeSet<String>> {
     let Ok(part) = d.resolve_slide(slide) else {
         return Ok(BTreeSet::new()); // a slide the plan added: no hazards in the input
     };
     let s = d.read_slide(&part)?;
     let objects = s.objects.borrow().clone();
-    let insets = objects.iter().filter_map(|o| inset_hazards(&s.name, o));
+    let changed = objects.iter().flat_map(|o| changed_hazards(&s, o));
     Ok(hazards(&s)
         .into_iter()
-        .chain(insets)
-        .map(|x| format!("{} {}", x.kind, x.id))
+        .chain(changed)
+        .map(|x| format!("{} {}", x.kind, x.at))
         .collect())
 }
 

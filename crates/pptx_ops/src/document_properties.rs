@@ -3,13 +3,13 @@ use gostd::Result;
 use std::rc::Rc;
 
 /// DocumentSetPropertiesSpec is document.set_properties: the deck's core
-/// properties (docProps/core.xml), as read's properties show them. It
+/// properties (/docProps/core.xml), as read's properties show them. It
 /// takes no at: a package has one set of core properties.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DocumentSetPropertiesSpec {
     #[tag(
         json = "title",
-        doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one."
+        doc = "The title (dc:title in /docProps/core.xml), as read's properties show it; \"\" writes an empty one."
     )]
     pub title: Opt<String>,
     #[tag(json = "subject", doc = "The subject (dc:subject).")]
@@ -89,6 +89,14 @@ impl Op for DocumentSetProperties {
             t.ws.declare_part(name);
             ooxml_coreprops::relate(&t.pkg, &cw, rel, name)
         })?;
+        t.properties_set.set(true);
         Ok(())
+    }
+}
+
+impl Tx {
+    /// set_properties reports whether the plan set the deck's properties.
+    pub fn set_properties(&self) -> bool {
+        self.properties_set.get()
     }
 }

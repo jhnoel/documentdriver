@@ -49,10 +49,8 @@ impl Options {
     }
 }
 
-/// DefaultLimit is read's and find's --limit when the flag is absent:
-/// 10,000 non-empty cells for read (decision 6) and 10,000 matches for
-/// find (approved).
-pub const DEFAULT_LIMIT: i64 = 10000;
+/// The --limit of read and find when the flag is absent.
+pub use cli::DEFAULT_LIMIT;
 
 /// SheetKind is what a <sheet> entry's relationship points at.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -115,10 +113,10 @@ pub struct Book {
     /// Date1904 is workbookPr@date1904 ("1" or "true").
     pub date1904: bool,
     /// FullCalcOnLoad is calcPr@fullCalcOnLoad ("1" or "true"): read's
-    /// values_stale (decision 7).
+    /// the stale_values hazard (decision 7).
     pub full_calc_on_load: bool,
     /// Notes collect the notes of the command using the Book, starting
-    /// with opc's leniency notes (NotePackage, at "package").
+    /// with opc's leniency notes (NotePackage, at "document").
     pub notes: Rc<xlsx_model::Notes>,
     pub(crate) pkg: Rc<opc::Package>,
     /// The workbook part's relationships.
@@ -177,40 +175,43 @@ pub(crate) fn open_book(input: &Rc<Vec<u8>>, opt: &Options) -> Result<Rc<Book>> 
     }
 }
 
-/// read_book is open_book on the opened package, which the caller closes
-/// when this fails.
-fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book> {
-    let fail = |msg: &str, cause: Option<&Error>| invalid_document(msg, cause);
-
-    // A package the workbook cannot be found in is worded by opc, as in
-    // the other tools (rule R7).
+/// check_type refuses a package whose workbook part is of another content type
+/// than a workbook's, in the words of a read (invalid_document).
+pub fn check_type(pkg: &Rc<opc::Package>) -> Result<()> {
     let wb = xlsx_sml::workbook_part(pkg).map_err(|err| cannot_open(&err))?;
+    type_note(pkg, &wb).map(drop)
+}
 
+/// type_note checks the content type of the workbook part wb. It returns the
+/// note to give when no content type can be read, "" when the type is right.
+fn type_note(pkg: &Rc<opc::Package>, wb: &str) -> Result<String> {
     // A content types stream that is missing, not well formed or under
     // another root is a defect apply copies through (contract section
     // 10): the workbook is read with a note, its part's type unchecked.
-    let mut ct_note = String::new();
     if let Err(err) = pkg.registers_types() {
         let detail = err.with_as::<opc::ContentTypesError, _>(|cte| cte.detail());
         match detail {
             Some(detail) if !err.is(&opc::err_limit()) => {
-                ct_note = format!(
+                return Ok(format!(
                     "{detail}: no content type is read from it, and the workbook part's is not checked"
-                );
+                ));
             }
             _ => {
-                return Err(fail(
+                return Err(invalid_document(
                     "the package has no readable content types",
                     Some(&err),
                 ));
             }
         }
     } else {
-        let ct = pkg
-            .content_types()
-            .map_err(|err| fail("the package has no readable content types", Some(&err)))?;
-        let Some(got) = ct.lookup(&wb) else {
-            return Err(fail("the workbook part has no content type", None));
+        let ct = pkg.content_types().map_err(|err| {
+            invalid_document("the package has no readable content types", Some(&err))
+        })?;
+        let Some(got) = ct.lookup(wb) else {
+            return Err(invalid_document(
+                "the workbook part has no content type",
+                None,
+            ));
         };
         if ![
             ooxml_ctypes::CT_SPREADSHEETML_SHEET_MAIN,
@@ -230,6 +231,19 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
             .into());
         }
     }
+    Ok(String::new())
+}
+
+/// read_book is open_book on the opened package, which the caller closes
+/// when this fails.
+fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book> {
+    let fail = |msg: &str, cause: Option<&Error>| invalid_document(msg, cause);
+
+    // A package the workbook cannot be found in is worded by opc, as in
+    // the other tools (rule R7).
+    let wb = xlsx_sml::workbook_part(pkg).map_err(|err| cannot_open(&err))?;
+
+    let ct_note = type_note(pkg, &wb)?;
 
     let doc = pkg
         .main_tree(&wb, xlsx_sml::MAIN_KIND, "workbook", &mut is_workbook_root)
@@ -240,14 +254,10 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
 
     let notes = Rc::new(xlsx_model::Notes::default());
     for n in pkg.notes() {
-        notes.add(xlsx_model::NOTE_PACKAGE, "package", &n);
+        notes.add(xlsx_model::NOTE_PACKAGE, "document", &n);
     }
     if !ct_note.is_empty() {
-        notes.add(
-            xlsx_model::NOTE_PACKAGE,
-            opc::CONTENT_TYPES_NAME.trim_start_matches('/'),
-            &ct_note,
-        );
+        notes.add(xlsx_model::NOTE_PACKAGE, opc::CONTENT_TYPES_NAME, &ct_note);
     }
 
     let wroot = doc.root();
@@ -386,6 +396,17 @@ impl PartNote {
 }
 
 impl Book {
+    /// hazards are the hazards a read lists: stale_values when the workbook
+    /// asks Excel to recalculate on open.
+    pub(crate) fn hazards(&self) -> Vec<Hazard> {
+        let stale = self.full_calc_on_load.then_some(Hazard {
+            kind: xlsx_model::STALE_VALUES,
+            at: "document",
+            detail: xlsx_model::STALE_VALUES_DETAIL,
+        });
+        stale.into_iter().collect()
+    }
+
     /// recordLimit records the first opc.ErrLimit trip of a lazy load, for
     /// Err.
     pub(crate) fn record_limit(&self, err: &Error) {

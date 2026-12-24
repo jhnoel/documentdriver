@@ -104,10 +104,10 @@ fn add(kind: &str, at: &str, name: &str, fields: &[(&str, Value)]) -> String {
     )
 }
 
-/// group is a group.create of the objects at the addresses.
+/// group is a object.group of the objects at the addresses.
 fn group(at: &[&str], name: &str, alias: &str) -> String {
     format!(
-        r#"{{"op":"group.create","at":["{}"],"name":"{name}","as":"{alias}"}}"#,
+        r#"{{"op":"object.group","at":["{}"],"name":"{name}","as":"{alias}"}}"#,
         at.join(r#"",""#)
     )
 }
@@ -129,7 +129,7 @@ fn cross_feature() {
         ("box", raw("[100,300,200,100]")),
         ("path", "M0 0 L200 0 L100 100 Z".into()),
         ("html", free.as_str().into()),
-        ("text", raw(r#"{"anchor":"b","wrap":"none"}"#)),
+        ("text_block", raw(r#"{"valign":"bottom","wrap":"none"}"#)),
     ];
     let inside = [
         ("geom", "rect".into()),
@@ -238,9 +238,9 @@ fn cross_feature() {
     // Links survive ungroup, and group and ungroup of the freeform with
     // another shape; a path set on the linked shape keeps its text.
     let ops = [
-        op("group.ungroup", &g, &[]),
+        op("object.ungroup", &g, &[]),
         group(&[&addr(ff), "slide1/s3"], "H", "h"),
-        op("group.ungroup", "$h", &[]),
+        op("object.ungroup", "$h", &[]),
         op(
             "object.set",
             "slide1/s2",
@@ -265,7 +265,7 @@ fn cross_feature() {
         ("as", "p".into()),
         ("box", raw("[150,40,40,40]")),
         ("image", png.into()),
-        ("crop", raw("[10,0,10,0]")),
+        ("crop", raw(r#"{"left":10,"right":10}"#)),
         ("descr", "logo".into()),
     ];
     let ops = [
@@ -290,7 +290,10 @@ fn cross_feature() {
             (text(p, "descr").as_str(), text(p, "image")),
             ("logo", text(logo, "image"))
         );
-        assert_eq!(p["crop"].as_str(), "[10,0,10,0]");
+        assert_eq!(
+            p["crop"].as_str(),
+            r#"{"left":10,"top":0,"right":10,"bottom":0}"#
+        );
     }
     let [own, copied] = [0, 1].map(|i: usize| text(pics[i], "parent"));
     assert!(
@@ -316,7 +319,7 @@ fn cross_feature() {
     let deck = laws::private(&out);
     let state = snapshot(&deck.path);
     let ops = [
-        op("group.ungroup", &g, &[]),
+        op("object.ungroup", &g, &[]),
         op("text.set", "slide1/s2", &[("html", linked.into())]),
         op("object.delete", "slide1/s999", &[]),
     ];

@@ -312,10 +312,14 @@ impl<'a> H5<'a> {
         let attrs = std::mem::take(&mut t.attrs);
         match &*name {
             "html" => self.merge_root_attrs(attrs),
-            "head" => {}
-            "body" => {
-                if self.stack.len() >= 2 && self.tag_at(1) == "body" {
-                    self.merge_attrs(self.stack[1], attrs);
+            "body" if self.stack.len() >= 2 && self.tag_at(1) == "body" => {
+                self.merge_attrs(self.stack[1], attrs);
+            }
+            // No element holds what these tags carry.
+            "head" | "body" => {
+                if let Some(a) = attrs.first().filter(|_| self.opts.strict) {
+                    let e = unknown_attribute(&a.name, &name);
+                    self.fail(e);
                 }
             }
             "meta" | "link" | "base" | "br" | "img" => self.insert_void(name, attrs),

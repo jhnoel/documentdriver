@@ -82,11 +82,11 @@ documentdriver/
     conformance/                ooxml-conformance.py, ooxml_integrity.py, ooxml-schemas/
     openxml-validator/          .NET Open XML SDK validator
     pptoracle/                  PowerPoint as the oracle for "opens without repair"
-    schemagen/                  docx plan JSON Schema and operation reference
     ctypesgen/, coverage/, corpusdir/, docxintegrity/
   corpus/                       gitignored
   docs/                         contract.md (the agent contract), plan.md, design.md (engine and pptx,
-                                with every recorded decision), docx-plan.md and its schema,
+                                with every recorded decision), docx-plan.md, each format's
+                                plan schema (crates/sdkgen),
                                 docx-integrity.md
   AGENTS.md                     rules for contributors and agents
 ```

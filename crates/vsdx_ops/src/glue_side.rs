@@ -52,6 +52,7 @@ impl AddGlue {
                 self.target,
                 point_list(loc, height)
             )
+            .with_hint(no_points_hint(loc, &self.target, field))
             .into());
         }
         let shown = glue_box(loc, height);
@@ -73,10 +74,67 @@ impl AddGlue {
                 self.side,
                 point_list(loc, height)
             )
+            .with_hint(no_points_hint(loc, &self.target, field))
             .into());
         }
         Ok(())
     }
+}
+
+/// pointHint says how to end a connector at loc, the shape target, raw in
+/// the plan's field, without whole-shape glue: at a side that has a
+/// connection point (the right one first), else at a point by its number,
+/// else, without points, at a position.
+pub(crate) fn point_hint(
+    loc: &AddLocated,
+    target: &str,
+    field: &str,
+    raw: &str,
+    height: f64,
+) -> String {
+    let q = gostd::fmt::q;
+    let Some(first) = loc.pts.first() else {
+        let end = field.strip_suffix("_glue").unwrap_or(field);
+        return format!(
+            "{target} has no connection points: give the position of the end in {} instead of {}",
+            q(end),
+            q(field)
+        );
+    };
+    let shown = glue_box(loc, height);
+    let sides = || {
+        loc.pts
+            .iter()
+            .filter_map(|pt| side_of(shown.as_ref(), loc, pt, height))
+            .map(|(side, _)| side)
+    };
+    match sides().find(|&side| side == "right").or(sides().next()) {
+        Some(side) => format!(
+            "glue to a connection point or side, as {}",
+            q(&format!("{raw}:{side}"))
+        ),
+        None => format!(
+            "glue to a connection point, as {}",
+            q(&format!("{raw}:{}", first.ix.wrapping_add(1)))
+        ),
+    }
+}
+
+/// no_points_hint says how a connector can end at loc, the shape target,
+/// where it has no connection point to glue to: at the whole shape or at a
+/// position. It is empty for a shape that has points, which the message lists.
+pub(crate) fn no_points_hint(loc: &AddLocated, target: &str, field: &str) -> String {
+    if !loc.pts.is_empty() {
+        return String::new();
+    }
+    let q = gostd::fmt::q;
+    let end = field.rsplit('.').next().unwrap_or(field);
+    let end = end.strip_suffix("_glue").unwrap_or(end);
+    format!(
+        "{} glues to the whole shape, for a connector from a master with Visio's dynamic glue (Dynamic connector); any connector can end at a position, given in {}. A side (:top, :right, :bottom, :left) needs a connection point there",
+        q(target),
+        q(end)
+    )
 }
 
 /// pointList says which connection points loc has, each with its number

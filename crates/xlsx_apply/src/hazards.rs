@@ -8,11 +8,11 @@ use xlsx_model::{REF_NAME, REF_RANGE, parse_ref};
 use xlsx_ops::{Unit, UnitKind};
 
 // A hazard's id is an address in the document the plan leaves (ruling
-// C12): a ref-error an earlier op reported follows every later insert,
+// C12): a ref_error an earlier op reported follows every later insert,
 // delete and rename of the plan, as changed units do (rebase), and one
 // whose cell, range or name a later op removed is dropped.
 
-/// followIDs returns the ref-error ids earlier ops reported, moved
+/// followIDs returns the ref_error ids earlier ops reported, moved
 /// through what one op did (env): its structural edits, its sheet
 /// renames and the names it deleted. A cell or range on a sheet an edit
 /// shifts moves as a changed range does (shiftUnit: a range a delete
@@ -106,7 +106,7 @@ impl Origins {
     /// goneSheets returns the names (as they were when deleted) of the
     /// sheets one op deleted that the input had: a reference to one of them
     /// that the plan leaves, while no sheet of the output takes its name, is
-    /// a dangling-link (ruling C10). A sheet the plan made is left out (a
+    /// a dead_reference (ruling C10). A sheet the plan made is left out (a
     /// location naming it named a sheet the input lacked).
     pub(crate) fn gone_sheets(&self, removed: &[String]) -> Vec<String> {
         removed
@@ -117,7 +117,7 @@ impl Origins {
     }
 }
 
-/// danglingHazards returns the dangling-link hazards of the plan's end
+/// danglingHazards returns the dead_reference hazards of the plan's end
 /// state ws (ruling C10): the references ops.DanglingLinks finds to the
 /// sheets in gone that no sheet of ws is called, each once (by id and
 /// detail), new.
@@ -138,10 +138,11 @@ pub(crate) fn dangling_hazards(
     for l in xlsx_ops::dangling_links(ws, &missing) {
         if seen.insert(l.clone()) {
             out.push(plan::Hazard {
-                kind: "dangling-link".into(),
-                id: l.id,
-                detail: l.detail,
+                kind: "dead_reference".into(),
+                at: l.id,
                 new: true,
+                detail: l.detail,
+                ..Default::default()
             });
         }
     }
@@ -149,10 +150,10 @@ pub(crate) fn dangling_hazards(
 }
 
 /// refErrorText is what a delete writes where a reference was: a
-/// ref-error hazard holds only while its subject still holds it.
+/// ref_error hazard holds only while its subject still holds it.
 pub(crate) const REF_ERROR_TEXT: &str = "#REF!";
 
-/// RefErrors are the ref-error ids the ops of a plan reported so far, in
+/// RefErrors are the ref_error ids the ops of a plan reported so far, in
 /// order, with what drop_overwritten asks of them. A plan may write
 /// thousands of cells after a delete that left thousands of ids, so neither
 /// is walked, nor parsed, once per op.
@@ -329,7 +330,7 @@ pub(crate) fn other_formulas_hold(ws: &Rc<xlsx_edit::Workspace>, name: &str) -> 
         })
 }
 
-/// keepHeld returns the ref-error ids of the plan's end state ws whose
+/// keepHeld returns the ref_error ids of the plan's end state ws whose
 /// subject still holds a #REF! (ruling C15: hazards are computed against
 /// the output). A name is kept when its formula holds one; a cell or
 /// range when one of its cells has a formula that holds one or a shared

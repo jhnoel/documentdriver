@@ -112,19 +112,23 @@ impl LawTable {
     /// send_back is the table.add that writes the table as read shows it.
     fn send_back(&self) -> TableAdd {
         TableAdd {
-            at: at_range(&self.entry.ref_),
+            at: at_range(&self.entry.at),
             name: self.entry.name.clone(),
-            header: Some(self.header),
-            style: None,
+            header: Some(self.entry.header),
+            style: Some(self.entry.style.clone()).filter(|s| !s.is_empty()),
+            columns: Some(self.entry.columns.clone()),
+            id: Some(self.entry.id.clone()),
         }
     }
 
     /// same reports whether the table shows as other: read's entry, its
     /// header setting and, with style, its style.
     fn same(&self, other: &LawTable, style: bool) -> bool {
-        self.entry == other.entry
-            && self.header == other.header
-            && (!style || self.style == other.style)
+        let mut entry = other.entry.clone();
+        if !style {
+            entry.style = self.entry.style.clone();
+        }
+        self.entry == entry && self.header == other.header
     }
 }
 
@@ -184,9 +188,6 @@ struct Exercised {
     /// style_gap counts tables added back without their style, which only
     /// the deleted table named.
     style_gap: usize,
-    /// renamed counts tables without a header row added back with
-    /// generated column names other than theirs.
-    renamed: usize,
 }
 
 /// is_refusal reports whether err is a documented refusal of a table op.
@@ -286,19 +287,12 @@ fn delete_and_add_back(path: &str, t: &LawTable, rep: &mut Exercised) {
         rep.style_gap += 1;
     }
     let res = res.unwrap_or_else(|e| panic!("{name}: add back: {e}"));
-    let mut got = law_tables(&back).unwrap();
+    let got = law_tables(&back).unwrap();
     let i = got
         .iter()
         .position(|o| o.is(name))
         .unwrap_or_else(|| panic!("{name}: added back is gone: {got:?}"));
-    let got = &mut got[i];
-    if !t.header && got.entry.columns != t.entry.columns {
-        // A table without a header row comes back with its columns named
-        // Column1..n (table.add takes no column names): Excel in another
-        // language names them so too (Spalte1, ...).
-        got.entry.columns = t.entry.columns.clone();
-        rep.renamed += 1;
-    }
+    let got = &got[i];
     assert!(
         got.same(t, add.style.is_some()),
         "{name}: added back reads {got:?}, was {t:?}"
@@ -314,7 +308,7 @@ fn add_at(path: &str, name: &str, (at, header): Slot, rep: &mut Exercised) -> Op
         at: at_range(at),
         name: name.into(),
         header: Some(header),
-        style: None,
+        ..Default::default()
     });
     let dir = TempDir::new();
     let out = dir.file("add.xlsx");
@@ -329,10 +323,10 @@ fn add_at(path: &str, name: &str, (at, header): Slot, rep: &mut Exercised) -> Op
     let got = law_tables(&out).unwrap();
     let t = got
         .iter()
-        .find(|t| t.entry.name == name && equal_fold(&t.entry.ref_, at) && t.header == header);
+        .find(|t| t.entry.name == name && equal_fold(&t.entry.at, at) && t.header == header);
     let t = t.unwrap_or_else(|| panic!("{name} at {at} reads back {got:?}"));
     let shown: Vec<&str> = res.changed.iter().map(|c| c.as_str()).collect();
-    let want = format!(r#""ref":{}"#, gostd::strconv::quote(&t.entry.ref_));
+    let want = format!(r#""at":{}"#, gostd::strconv::quote(&t.entry.at));
     assert!(
         shown.len() == 1 && shown[0].contains(&want),
         "{name}: changed {shown:?}"

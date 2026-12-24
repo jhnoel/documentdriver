@@ -15,9 +15,10 @@ fn comment_author_past_list() {
         let op = law_op(CommentAdd {
             at: at_cell("Budget!B2"),
             text: "x".into(),
-            author: author.into(),
         });
-        book_run(&b, &[op])
+        let dir = laws::TempDir::new();
+        let (src, dst) = (b.write(&dir, "in.xlsx")?, dir.file("out.xlsx"));
+        law_run_by(author, &src, &dst, &[op])
     };
     let e = refusal(&add("Cy").unwrap_err()).unwrap();
     assert_eq!(

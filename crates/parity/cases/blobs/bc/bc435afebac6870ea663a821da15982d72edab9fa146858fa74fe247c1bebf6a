@@ -1,1 +1,0 @@
-{"format":"docx","errors":[{"code":"unreadable_target","path":"ops[0]","message":"a comments part must be added, but the package's content types cannot register it","detail":"the package has no content types stream [Content_Types].xml"}]}

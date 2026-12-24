@@ -25,6 +25,16 @@ pub struct Finding {
     pub detail: String,
 }
 
+/// reason is the class of a finding's kind as a `defect` hazard names it
+/// (plan::DEFECT_REASONS): package for a part, content type or relationship
+/// at fault, integrity for an id or reference inside the drawing.
+pub fn reason(kind: &str) -> &'static str {
+    match kind {
+        "duplicate-override" | "duplicate-rel" | "missing-part" | "kind-mismatch" => "package",
+        _ => "integrity",
+    }
+}
+
 /// checker holds the state of one Check run: the package and its
 /// document, the masters' shape sets, and the findings so far.
 pub(crate) struct Checker {
@@ -121,7 +131,7 @@ impl Checker {
                     let (first, emitted) = e.get_mut();
                     if !std::mem::replace(emitted, true) {
                         let detail = format!(
-                            "part {first} has more than one Override in [Content_Types].xml"
+                            "part {first} has more than one Override in /[Content_Types].xml"
                         );
                         self.add("duplicate-override", opc::CONTENT_TYPES_NAME, first, detail);
                     }
@@ -465,7 +475,7 @@ impl Checker {
 
     /// checkConnects reports a Connect whose FromSheet names no shape of
     /// the page. A Connect whose ToSheet names no shape is not a finding
-    /// here: it is the read model's dangling-glue hazard (fixture V5's
+    /// here: it is the read model's dangling_glue hazard (fixture V5's
     /// s4, whose end is glued to the absent s9), not a structural defect
     /// of the row itself.
     pub(crate) fn check_connects(

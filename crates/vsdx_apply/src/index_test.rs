@@ -84,6 +84,7 @@ fn an_op(
             Rc::new(ObjectDuplicateSpec {
                 at,
                 as_,
+                name: None,
                 dx: 4.0,
                 dy: 3.0,
             }),
@@ -91,15 +92,15 @@ fn an_op(
         6 => {
             let at = vec![at, a_shape(rnd, page, ids, made)];
             (
-                "group.create",
-                Rc::new(GroupCreateSpec {
+                "object.group",
+                Rc::new(ObjectGroupSpec {
                     at,
                     as_,
                     ..Default::default()
                 }),
             )
         }
-        7 => ("group.ungroup", Rc::new(GroupUngroupSpec { at })),
+        7 => ("object.ungroup", Rc::new(ObjectUngroupSpec { at })),
         8 => (
             "object.move",
             Rc::new(ObjectMoveSpec {
@@ -172,7 +173,7 @@ fn index_is_the_walk() {
                 // A refused operation is left out; the rest still runs.
                 if let Err(e) = law_apply(&drawing.path, &drawing.dir.file("out.vsdx"), &ops) {
                     assert!(
-                        law_refused(&e) || e.to_string().contains("not found"),
+                        law_refused(&e) || e.to_string().contains("not_found"),
                         "{what}, plan {seed}, {name}: {e}"
                     );
                     ops.pop();
@@ -183,7 +184,7 @@ fn index_is_the_walk() {
                     "object.add",
                     "object.add in a group",
                     "object.duplicate",
-                    "group.create",
+                    "object.group",
                 ]
                 .contains(&name)
                 {

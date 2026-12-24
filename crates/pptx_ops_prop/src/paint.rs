@@ -346,7 +346,7 @@ pub(crate) fn write_line(
             let e = err_read_only();
             gostd::bail!(wrap e; "{e}: {} line fills are shown as raw XML and not editable", show::fill_type(&want.fill_xml));
         } else {
-            gostd::bail!("line colour: nothing to write");
+            gostd::bail!("line.color: nothing to write");
         }
     }
     if want.none {
@@ -357,37 +357,37 @@ pub(crate) fn write_line(
     {
         let w = pptx_derive::round_emu(ww).0.to_string();
         edit::check_attr("a:CT_LineProperties", "w", &w)
-            .map_err(|err| gostd::errorf!(wrap err; "line width {}: {err}", num(ww)))?;
+            .map_err(|err| gostd::errorf!(wrap err; "line.width: {}: {err}", num(ww)))?;
         h.set_attr(&PATH_LN, "w", &w)?;
     }
     if want.cap != cur.cap {
         if want.cap.is_empty() {
-            gostd::bail!("line cap: cannot unset an inherited value");
+            gostd::bail!("line.cap: cannot unset an inherited value");
         }
         edit::check_attr("a:CT_LineProperties", "cap", &want.cap)
-            .map_err(|err| gostd::errorf!(wrap err; "line cap: {err}"))?;
+            .map_err(|err| gostd::errorf!(wrap err; "line.cap: {err}"))?;
         h.set_attr(&PATH_LN, "cap", &want.cap)?;
     }
     if want.dash != cur.dash {
         if want.dash.is_empty() {
-            gostd::bail!("line dash: cannot unset an inherited value");
+            gostd::bail!("line.dash: cannot unset an inherited value");
         }
         if want.dash == "custom" {
             let e = err_read_only();
             gostd::bail!(wrap e; "{e}: custom dashes");
         }
         edit::check_attr("a:CT_PresetLineDashProperties", "val", &want.dash)
-            .map_err(|err| gostd::errorf!(wrap err; "line dash: {err}"))?;
+            .map_err(|err| gostd::errorf!(wrap err; "line.dash: {err}"))?;
         h.ensure(&PATH_LN, &edit::a("prstDash"))?;
         h.set_attr(&ln_child("prstDash"), "val", &want.dash)?;
     }
-    for (el, want, cur) in [
-        ("headEnd", &want.head, &cur.head),
-        ("tailEnd", &want.tail, &cur.tail),
+    for (key, el, want, cur) in [
+        ("begin", "headEnd", &want.head, &cur.head),
+        ("end", "tailEnd", &want.tail, &cur.tail),
     ] {
         let Some(want) = want else {
             if cur.is_some() {
-                gostd::bail!("line {el}: cannot unset an inherited value");
+                gostd::bail!("line.{key}: cannot unset an inherited value");
             }
             continue;
         };
@@ -402,7 +402,7 @@ pub(crate) fn write_line(
                 continue;
             }
             edit::check_attr("a:CT_LineEndProperties", name, v)
-                .map_err(|err| gostd::errorf!(wrap err; "line {el} {name}: {err}"))?;
+                .map_err(|err| gostd::errorf!(wrap err; "line.{key}: {err}"))?;
         }
         h.ensure(&PATH_LN, &edit::a(el))?;
         let p = ln_child(el);

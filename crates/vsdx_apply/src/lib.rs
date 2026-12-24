@@ -7,13 +7,22 @@
 #![allow(clippy::mutable_key_type)]
 
 mod apply;
+mod changed;
 mod copies;
+#[cfg(test)]
+mod damaged_test;
 mod deleted;
 
 pub use apply::*;
+pub(crate) use changed::*;
 pub(crate) use copies::*;
 pub(crate) use deleted::*;
+pub use plan::hazards_help;
 
+#[cfg(test)]
+mod find_test;
+#[cfg(test)]
+mod hazards_test;
 #[cfg(test)]
 mod index_test;
 #[cfg(test)]

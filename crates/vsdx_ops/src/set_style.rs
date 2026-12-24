@@ -109,14 +109,14 @@ pub(crate) fn style_line_spec(s: &ObjectSetSpec) -> std::result::Result<String, 
     let Some(line) = s.line.as_ref().filter(|l| !l.none) else {
         return Ok(String::new());
     };
-    if let Some(w) = line.w
+    if let Some(w) = line.width
         && (!w.is_finite() || w < 0.0)
     {
         let w = gostd::fmt::v_f64(w);
         return Err(cli::err!(
             cli::CODE_OPERATION_FAILED,
             "line",
-            "w {w} is not a finite non-negative number"
+            "width {w} is not a finite non-negative number"
         )
         .into());
     }
@@ -160,7 +160,7 @@ pub(crate) fn load_style_shape(
 
 /// loadShapeSheet reads the shape a of address addr as loadStyleShape
 /// does, Foreign and guide shapes included (their place cells are
-/// written by group.create).
+/// written by object.group).
 pub(crate) fn load_shape_sheet(
     ws: &vsdx_edit::Workspace,
     a: &vsdx_vsd::Address,
@@ -232,7 +232,7 @@ pub(crate) fn page_contents(
     let working = ws
         .core()
         .tree(&entry.part)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     match working.root() {
         Some(root)
             if vsdx_vsd::is_main(root.space()) && root.local() == vsdx_vsd::ELEM_PAGE_CONTENTS =>
@@ -374,7 +374,7 @@ pub(crate) fn style_line_cells(
     scale: f64,
 ) -> std::result::Result<Vec<vsdx_edit::EditCell>, gostd::Error> {
     let mut cells = Vec::new();
-    if line.w.is_none() && color.is_empty() && line.dash.is_empty() {
+    if line.width.is_none() && color.is_empty() && line.dash.is_empty() {
         return Ok(cells);
     }
     let hidden = style_pattern_is(st, vsdx_vsd::CELL_LINE_PATTERN, 0.0)
@@ -386,7 +386,7 @@ pub(crate) fn style_line_cells(
         allow_write(st, vsdx_vsd::CELL_LINE_COLOR, "line")?;
         cells.push(value_cell(vsdx_vsd::CELL_LINE_COLOR, color));
     }
-    if let Some(w) = line.w {
+    if let Some(w) = line.width {
         allow_write(st, vsdx_vsd::CELL_LINE_WEIGHT, "line")?;
         cells.push(value_cell(
             vsdx_vsd::CELL_LINE_WEIGHT,
@@ -396,7 +396,7 @@ pub(crate) fn style_line_cells(
     if !line.dash.is_empty() {
         allow_write(st, vsdx_vsd::CELL_LINE_PATTERN, "line")?;
         cells.push(value_cell(vsdx_vsd::CELL_LINE_PATTERN, &line.dash));
-    } else if hidden && (line.w.is_some() || !color.is_empty()) {
+    } else if hidden && (line.width.is_some() || !color.is_empty()) {
         allow_write(st, vsdx_vsd::CELL_LINE_PATTERN, "line")?;
         cells.push(value_cell(vsdx_vsd::CELL_LINE_PATTERN, "1"));
     }
@@ -415,7 +415,7 @@ pub(crate) fn style_line_matches(
         let got = style_number_cell(st, vsdx_vsd::CELL_LINE_WEIGHT);
         got.is_some_and(|got| shown_length(w, scale, got * vsdx_vsd::POINTS_PER_INCH as f64))
     };
-    line.w.is_none_or(shown)
+    line.width.is_none_or(shown)
         && (color.is_empty()
             || style_color_cell(st, vsdx_vsd::CELL_LINE_COLOR).as_deref() == Some(color))
         && (line.dash.is_empty()

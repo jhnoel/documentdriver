@@ -57,37 +57,37 @@ pub(crate) fn trigger_formula(target: u32) -> String {
 /// dynamicMasterName is the name of Visio's master with dynamic glue.
 const DYNAMIC_MASTER_NAME: &str = "Dynamic connector";
 
-/// wholeGlueRefusal refuses whole-shape glue, raw in the plan, on a
+/// wholeGlueRefusal refuses whole-shape glue g, raw in the plan, on a
 /// connector whose master lacks Visio's dynamic glue cells. The hint names
-/// the ways out the drawing d has: a side of the same shape, and the
-/// Dynamic connector master when d holds it.
+/// the ways out the drawing d has: a connection point of the same shape
+/// (point_hint), and the Dynamic connector master when d holds it. A target
+/// located lacks is refused as such.
 pub(crate) fn whole_glue_refusal(
     d: &vsdx_doc::Document,
     r: &vsdx_inherit::Resolver,
     connector: &str,
     field: &str,
     raw: &str,
+    (g, located, height): (&AddGlue, &Located, f64),
 ) -> Error {
+    if let Err(err) = validate_glue_target(g, located, field) {
+        return err;
+    }
     let q = gostd::fmt::q;
-    let named: Vec<u32> = d
-        .masters
-        .borrow()
-        .iter()
-        .filter(|m| m.name == DYNAMIC_MASTER_NAME || m.name_u == DYNAMIC_MASTER_NAME)
-        .filter(|m| !m.part.is_empty())
-        .map(|m| m.id)
-        .collect();
-    let mut hint = format!(
-        "glue to a connection point or side, as {}",
-        q(&format!("{raw}:right"))
-    );
-    if named
-        .iter()
-        .any(|&id| has_dynamic_master(r, Some(&instance_of(id))))
-    {
+    let named = masters_named(d, DYNAMIC_MASTER_NAME);
+    let mut hint = point_hint(&located[&g.target], &g.target, field, raw, height);
+    let usable = |m: &&vsdx_doc::MasterEntry| {
+        !m.part.is_empty() && has_dynamic_master(r, Some(&instance_of(m.id)))
+    };
+    if let Some(m) = named.iter().find(usable) {
+        // The name, while it means this one alone.
+        let master = match named.len() {
+            1 => DYNAMIC_MASTER_NAME.to_string(),
+            _ => vsdx_vsd::master_id(m.id),
+        };
         hint += &format!(
             ", or add the connector with object.add master {}",
-            q(DYNAMIC_MASTER_NAME)
+            q(&master)
         );
     }
     cli::err!(cli::CODE_OPERATION_FAILED, field, "{connector} is not from a master with Visio's dynamic glue cells: whole-shape glue needs one")
@@ -139,7 +139,7 @@ pub(crate) fn formula_has_func(f: &str, name: &str) -> bool {
 /// isDynamicConnector reports whether a connector is dynamic: an
 /// end's formula is _WALKGLUE, the master uses one, or the shape
 /// stores ShapeRouteStyle. A dynamic free-end write sets
-/// RecalcDocument and reports stale-values "<address> route".
+/// RecalcDocument and reports stale_values "<address> route".
 pub(crate) fn is_dynamic_connector(
     r: &vsdx_inherit::Resolver,
     h: Option<&vsdx_inherit::Shape>,

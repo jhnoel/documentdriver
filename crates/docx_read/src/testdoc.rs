@@ -49,7 +49,13 @@ pub(crate) fn doc(body: &str, more: &[(&str, &str)]) -> Vec<u8> {
         docx_model::NSW14,
         docx_model::NSMC
     );
+    let types = format!(
+        r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="{}"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="{}"/></Types>"#,
+        ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS,
+        ooxml_ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN
+    );
     let mut parts = vec![
+        ("[Content_Types].xml", types.as_str()),
         ("word/document.xml", main.as_str()),
         ("_rels/.rels", rels.as_str()),
     ];

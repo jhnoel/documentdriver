@@ -1,0 +1,3 @@
+input: none
+
+Make a new Word document report.docx with a title, a table of contents is not needed, two sections where the second one is landscape, a numbered list of four steps with two sub-steps under step two, a footnote on one sentence, and a small 2 by 2 table with a merged top row. Then make a second version report-tracked.docx from it in which the title is changed to 'Annual Report 2027' as a tracked change by author 'Sam'.

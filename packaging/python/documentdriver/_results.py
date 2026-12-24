@@ -1,8 +1,7 @@
 """What the SDK's calls return (docs/python-sdk-design.md, section 3).
 
 A result is the program's JSON object, read-only, with a few properties
-for the keys the contract (docs/contract.md, section 4) gives every
-result of its kind. A property never invents a value: it is the key's
+for the keys that every result of its kind has. A property never invents a value: it is the key's
 value, or None when the result has no such key. Keys the SDK does not
 know stay reachable by subscript and in raw.
 """
@@ -10,7 +9,7 @@ know stay reachable by subscript and in raw.
 import errno
 import os
 import stat
-from typing import IO, Any, Callable, Dict, Generic, Iterator, List, Mapping, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, IO, Any, Callable, Dict, Generic, Iterator, List, Mapping, Optional, TypeVar, cast
 
 from ._types import Path
 
@@ -108,6 +107,16 @@ class Result(Mapping[str, Any]):
         """The class and the JSON object."""
         return "%s(%r)" % (type(self).__name__, self._data)
 
+    if not TYPE_CHECKING:  # a checker would take every name for one the class has
+        def __getattr__(self, name: str) -> Any:
+            """Refuse a name the class has not, saying where its value is."""
+            says = "%r object has no attribute %r" % (type(self).__name__, name)
+            if name == "result":
+                says += ": it is the result itself, a mapping"
+            elif not name.startswith("_") and name in self._data:
+                says += ": write result[%r]" % name
+            raise AttributeError(says)
+
     @property
     def raw(self) -> Dict[str, Any]:
         """The parsed JSON object itself."""
@@ -130,7 +139,7 @@ class Result(Mapping[str, Any]):
 
 
 class EditResult(Result):
-    """The edit result of apply, create and their dry runs (contract, section 4)."""
+    """The edit result of apply, create and their dry runs."""
 
     def __init__(self, data: Dict[str, Any], written: bool = False) -> None:
         """Hold the result, and whether the call made a document."""

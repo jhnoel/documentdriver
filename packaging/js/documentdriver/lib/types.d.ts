@@ -57,8 +57,8 @@ export interface EngineOptions {
 /** The settings calls run with. It holds nothing else: no process, file or connection is open between calls. */
 export class Engine {
   constructor(options?: EngineOptions);
-  /** The program's version, the contract's, and the formats. */
-  version(options?: CallOptions): Promise<{ tool: string; version: string; contract: number; formats: string[] }>;
+  /** The program's version and the formats. */
+  version(options?: CallOptions): Promise<{ tool: string; version: string; formats: string[] }>;
   /** The program's help: of itself, of a format, or of a command, a topic or an operation of one. */
   help(format?: string, topic?: string, options?: CallOptions): Promise<string>;
   help(format: string, ...topics: [...string[], CallOptions]): Promise<string>;
@@ -123,6 +123,9 @@ export class BaseDocument {
   toBytes(): Uint8Array<ArrayBuffer>;
   /** Writes the document to a file, replacing one at once and keeping its mode. Not in a browser: use toBytes(). */
   save(path: string | URL): Promise<void>;
+  /** The format's help: how to work with it, or what methods, topics or operations do. */
+  help(...topics: [...string[], CallOptions]): Promise<string>;
+  help(...topics: string[]): Promise<string>;
   toJSON(): { format: string; base: string; methods: string };
 }
 

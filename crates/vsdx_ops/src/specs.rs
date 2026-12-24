@@ -30,8 +30,12 @@ static HELP_BY_OP: LazyLock<BTreeMap<&'static str, HelpInfo>> = LazyLock::new(||
         ("page.add", PAGE_ADD_RULES, PAGE_ADD_REFUSES),
         ("page.rename", PAGE_RENAME_RULES, PAGE_RENAME_REFUSES),
         ("page.set", PAGE_SET_RULES, PAGE_SET_REFUSES),
-        ("group.create", GROUP_CREATE_RULES, GROUP_CREATE_REFUSES),
-        ("group.ungroup", GROUP_UNGROUP_RULES, GROUP_UNGROUP_REFUSES),
+        ("object.group", OBJECT_GROUP_RULES, OBJECT_GROUP_REFUSES),
+        (
+            "object.ungroup",
+            OBJECT_UNGROUP_RULES,
+            OBJECT_UNGROUP_REFUSES,
+        ),
         ("object.delete", OBJECT_DELETE_RULES, OBJECT_DELETE_REFUSES),
         (
             "object.duplicate",
@@ -108,53 +112,53 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "kind,omitempty",
         plan = "optional",
-        doc = "connector for a master-less straight connector, picture for a picture; absent for a shape.",
+        doc = "connector for a straight connector that is not from a master, picture for a picture; left out for a shape.",
         enum_ = "connector,picture"
     )]
     pub kind: String,
     #[tag(
         json = "master,omitempty",
         plan = "optional",
-        doc = "A master address (master2) or the master's name as read shows it."
+        doc = "A master's address (master2), or the name or name_u read shows for it, when only one master has that name; an address is looked for first."
     )]
     pub master: String,
     #[tag(
         json = "geom,omitempty",
         plan = "optional",
-        doc = "rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.",
+        doc = "The form of a shape that is not from a master: rect or ellipse, placed by box or pin, or polyline or curve, placed by points. A rect or ellipse has four connection sites, 1 top, 2 right, 3 bottom and 4 left; a polyline, a curve and a picture have none.",
         enum_ = "rect,ellipse,polyline,curve"
     )]
     pub geom: String,
     #[tag(
         json = "points,omitempty",
         plan = "optional",
-        doc = "A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).",
+        doc = "The points of a polyline or curve, [[x, y], ...], in points or the plan's units, y down, as read shows points; the shape's box is their bounds. A curve passes through every point.",
         type_ = "list of list of 2 numbers"
     )]
     pub points: Option<Vec<Vec<f64>>>,
     #[tag(
         json = "closed,omitempty",
         plan = "optional",
-        doc = "true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed."
+        doc = "true: the polyline or curve returns to its first point, and may be filled. Left out or false: an open path, which may have arrowheads."
     )]
     pub closed: bool,
     #[tag(
         json = "paths,omitempty",
         plan = "optional",
-        doc = "Several paths of one polyline or curve, in place of points and closed: [{points, closed}, ...], each as points and closed are, as read shows paths (one Geometry section each, e.g. a hatch of disjoint lines with one line style). The shape's box is the bounds of every path; it may be filled when one path is closed, and takes no arrowheads."
+        doc = "Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads."
     )]
     pub paths: Vec<PathSpec>,
     #[tag(
         json = "box,omitempty",
         plan = "optional",
-        doc = "[x, y, width, height] in view points, y down, as read shows box; for a 2-D master or geom shape.",
+        doc = "[x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.",
         type_ = "list of 4 numbers"
     )]
     pub box_: Option<Vec<f64>>,
     #[tag(
         json = "pin,omitempty",
         plan = "optional",
-        doc = "[x, y], the centre in view points (input only: read shows box); for a 2-D master or geom shape. Without box, a geom shape is 72 x 72 pt and a master instance takes the master's size.",
+        doc = "[x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.",
         type_ = "list of 2 numbers"
     )]
     pub pin: Option<Vec<f64>>,
@@ -173,76 +177,75 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "fill,omitempty",
         plan = "optional",
-        doc = "\"none\", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or \"none\" (default \"none\": clear)."
+        doc = "\"none\", a colour for a solid fill, or an object for a pattern fill, as read shows fill. A colour on an object that has a pattern makes it solid. When read names fill.bg in omitted, a pattern sent back needs bg. An open path takes only \"none\"."
     )]
     pub fill: Option<PaintSpec>,
     #[tag(
         json = "line,omitempty",
         plan = "optional",
-        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
+        doc = "\"none\", or any of its fields, as read shows line; a new connector has no arrowheads unless begin or end gives one."
     )]
     pub line: Option<LineSpec>,
     #[tag(
         json = "from,omitempty",
         plan = "optional",
-        doc = "[x, y] begin end in view points, as read shows from; for a connector or 1-D master.",
+        doc = "[x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector or a 1-D master. Left out, a glued end is at its site.",
         type_ = "list of 2 numbers"
     )]
     pub from: Option<Vec<f64>>,
     #[tag(
         json = "to,omitempty",
         plan = "optional",
-        doc = "[x, y] end end in view points, as read shows to; for a connector or 1-D master.",
+        doc = "[x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector or a 1-D master. Left out, a glued end is at its site.",
         type_ = "list of 2 numbers"
     )]
     pub to: Option<Vec<f64>>,
     #[tag(
         json = "from_glue,omitempty",
         plan = "optional",
-        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place."
+        doc = "What the end at from is glued to: s12:3, the site read --detail sites shows as n 3 of page0/s12 (n counts from 1); s12:top, right, bottom or left, the site nearest the middle of that side of the shape as it is drawn; s12, the whole shape. page0/s12:3, and $name:3 for a shape the plan adds, are taken too. The end goes to the site, or to from when that is given: off the site it is reported as a hazard."
     )]
     pub from_glue: String,
     #[tag(
         json = "to_glue,omitempty",
         plan = "optional",
-        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place."
+        doc = "What the end at to is glued to, in the forms of from_glue."
     )]
     pub to_glue: String,
     #[tag(
         json = "shadow,omitempty",
         plan = "optional",
-        doc = "\"none\" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."
+        doc = "\"none\", or an object, as read shows shadow; for a shape or a group, not a connector or a picture. An object with no shadow needs all three fields."
     )]
     pub shadow: Option<ShadowSpec>,
     #[tag(
         json = "image,omitempty",
         plan = "optional",
-        doc = "A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png)."
+        doc = "A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation."
     )]
     pub image: String,
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.",
-        type_ = "list of 4 numbers"
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
-    pub crop: Option<Vec<f64>>,
+    pub crop: Option<CropSpec>,
     #[tag(
         json = "text_block,omitempty",
         plan = "optional",
-        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
+        doc = "The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture."
     )]
     pub text_block: Option<TextBlockSpec>,
     #[tag(
         json = "hyperlinks,omitempty",
         plan = "optional",
-        doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."
+        doc = "The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows."
     )]
     pub hyperlinks: Option<Vec<HyperlinkSpec>>,
     #[tag(
         json = "layers,omitempty",
         plan = "optional",
-        doc = "The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op."
+        doc = "The layers the shape is on, in place of the ones it is on now, as read shows layers: layer addresses of its page (page0/layer:Connector; page0/layer: for a layer with no name; $name/layer:Connector on a page the plan adds), in any order. [] takes it off every layer."
     )]
     pub layers: Option<Vec<String>>,
     /// the checked image (CheckImages)
@@ -272,14 +275,14 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "box,omitempty",
         plan = "optional",
-        doc = "[x, y, width, height] in view points, y down, as read shows box.",
+        doc = "[x, y, width, height], in points or the plan's units, y down, as read shows box. Children of a group whose size follows the group's scale with it; other children keep their place in it. Ends of connectors glued to the shape follow it, and those that cannot are reported as a hazard.",
         type_ = "list of 4 numbers"
     )]
     pub box_: Option<Vec<f64>>,
     #[tag(
         json = "rot,omitempty",
         plan = "optional",
-        doc = "Rotation in degrees, as read shows rot."
+        doc = "The rotation in degrees clockwise, as read shows rot."
     )]
     pub rot: Option<f64>,
     #[tag(
@@ -303,76 +306,75 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "fill,omitempty",
         plan = "optional",
-        doc = "\"none\", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or \"none\" (default \"none\": clear)."
+        doc = "\"none\", a colour for a solid fill, or an object for a pattern fill, as read shows fill. A colour on an object that has a pattern makes it solid. When read names fill.bg in omitted, a pattern sent back needs bg."
     )]
     pub fill: Option<PaintSpec>,
     #[tag(
         json = "line,omitempty",
         plan = "optional",
-        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
+        doc = "\"none\", or any of its fields, as read shows line; a field left out keeps its value."
     )]
     pub line: Option<LineSpec>,
     #[tag(
         json = "from,omitempty",
         plan = "optional",
-        doc = "[x, y] begin end in view points, as read shows from; for a connector.",
+        doc = "[x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector. Without from_glue it also takes the glue off, unless it is the point read shows.",
         type_ = "list of 2 numbers"
     )]
     pub from: Option<Vec<f64>>,
     #[tag(
         json = "to,omitempty",
         plan = "optional",
-        doc = "[x, y] end end in view points, as read shows to; for a connector.",
+        doc = "[x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector. Without to_glue it also takes the glue off, unless it is the point read shows.",
         type_ = "list of 2 numbers"
     )]
     pub to: Option<Vec<f64>>,
     #[tag(
         json = "from_glue,omitempty",
         plan = "optional",
-        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none."
+        doc = "What the end at from is glued to: s12:3, the site read --detail sites shows as n 3 of page0/s12 (n counts from 1); s12:top, right, bottom or left, the site nearest the middle of that side of the shape as it is drawn; s12, the whole shape. page0/s12:3, and $name:3 for a shape the plan adds, are taken too. \"none\" takes the glue off. The end goes to the site, or to from when that is given: off the site it is reported as a hazard."
     )]
     pub from_glue: Option<String>,
     #[tag(
         json = "to_glue,omitempty",
         plan = "optional",
-        doc = "s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none."
+        doc = "What the end at to is glued to, in the forms of from_glue."
     )]
     pub to_glue: Option<String>,
     #[tag(
         json = "shadow,omitempty",
         plan = "optional",
-        doc = "\"none\" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."
+        doc = "\"none\", or an object, as read shows shadow; for a shape or a group, not a connector or a picture. An object with no shadow needs all three fields; on one that has a shadow, a field left out keeps its value."
     )]
     pub shadow: Option<ShadowSpec>,
     #[tag(
         json = "image,omitempty",
         plan = "optional",
-        doc = "A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png)."
+        doc = "A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing."
     )]
     pub image: Option<String>,
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.",
-        type_ = "list of 4 numbers"
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
-    pub crop: Option<Vec<f64>>,
+    pub crop: Option<CropSpec>,
     #[tag(
         json = "text_block,omitempty",
         plan = "optional",
-        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
+        doc = "The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture."
     )]
     pub text_block: Option<TextBlockSpec>,
     #[tag(
         json = "hyperlinks,omitempty",
         plan = "optional",
-        doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."
+        doc = "The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows."
     )]
     pub hyperlinks: Option<Vec<HyperlinkSpec>>,
     #[tag(
         json = "layers,omitempty",
         plan = "optional",
-        doc = "The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op."
+        doc = "The layers the shape is on, in place of the ones it is on now, as read shows layers: layer addresses of its page (page0/layer:Connector; page0/layer: for a layer with no name; $name/layer:Connector on a page the plan adds), in any order. [] takes it off every layer."
     )]
     pub layers: Option<Vec<String>>,
     /// the checked image (CheckImages)
@@ -391,7 +393,7 @@ impl Runner for ObjectSetSpec {
     }
 }
 
-/// PaintSpec is a fill: "none", {"hex": "#RRGGBB"} (solid), or a
+/// PaintSpec is a fill: "none", "#RRGGBB" (solid), or a
 /// pattern fill {"pattern", "hex", "bg"}, as read shows it. After
 /// decoding, Pattern is the stored FillPattern number ("" for solid),
 /// Hex the colour (a pattern's defaults to #000000), and a pattern's
@@ -453,19 +455,17 @@ impl PaintSpec {
                 cli::field_doc(
                     "hex",
                     "string",
-                    "#RRGGBB: the colour, or a pattern's lines (#000000 when left out).",
+                    "The colour as \"#RRGGBB\" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.",
                 ),
                 cli::field_doc(
                     "pattern",
                     "hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer",
-                    "A pattern by its name, or by its FillPattern number, 2 to 24.",
+                    "A pattern by its name, or by its number from 2 to 24, as a number or a string: hatch_up 2, grid 3, cross_hatch 4, hatch_down 5, horizontal 6, vertical 7, dots 8, horizontal_fine 19, vertical_fine 20, hatch_down_fine 21, hatch_up_fine 22, grid_fine 23, cross_hatch_fine 24.",
                 ),
-                cli::field_doc(
+                color_doc(
                     "bg",
-                    "string or object",
-                    "What is behind the pattern: #RRGGBB, {\"hex\"} or \"none\", the default.",
-                )
-                .holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+                    "What is behind the pattern, only with pattern: \"none\", the default, or ",
+                ),
             ],
             forms: &[(&["hex"], &[]), (&["pattern"], &["hex", "bg"])],
         }
@@ -473,7 +473,7 @@ impl PaintSpec {
 
     /// HelpType names PaintSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        "object|\"none\"".into()
+        "string or object".into()
     }
 }
 
@@ -483,11 +483,11 @@ impl LineSpec {
         cli::ObjectHelp {
             name: "Line",
             fields: vec![
-                cli::field_doc("w", "number", "The width in points, or the plan's units."),
-                cli::field_doc("color", "string or object", "#RRGGBB, or {\"hex\": \"#RRGGBB\"} as read shows it.").holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
-                cli::field_doc("dash", "string or integer", "The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot."),
-                cli::field_doc("begin", "string or object", "The arrowhead at from: \"none\", triangle, stealth, dot, or an arrow's number as a string, \"1\" to \"45\".").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
-                cli::field_doc("end", "string or object", "The same at to.").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
+                cli::field_doc("width", "number", "The width, 0 or more, in points or the plan's units."),
+                color_doc("color", ""),
+                cli::field_doc("dash", "string or integer", "The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored."),
+                cli::field_doc("begin", "string or object", "The arrowhead at from, of a connector or an open polyline or curve: \"none\", triangle, stealth or dot (a circle centred on the end), or another arrow's number as a string, \"1\" to \"45\", as read shows it; \"4\" is triangle, \"5\" stealth, \"10\" dot, \"0\" none. An object gives the size too. It may be given while the line is \"none\"; read then shows no arrowhead.").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "A whole number from 0 to 6; left out, the end keeps the size it has.")]),
+                cli::field_doc("end", "string or object", "The same at to.").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "A whole number from 0 to 6; left out, the end keeps the size it has.")]),
             ],
             forms: &[],
         }
@@ -499,13 +499,13 @@ impl LineSpec {
     }
 }
 
-/// LineSpec is a line: "none" or {w, color, dash}.
+/// LineSpec is a line: "none" or {width, color, dash, begin, end}.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct LineSpec {
     #[tag(go = "None")]
     pub none: bool,
-    #[tag(go = "W")]
-    pub w: Option<f64>,
+    #[tag(go = "Width")]
+    pub width: Option<f64>,
     #[tag(go = "Color")]
     pub color: String,
     #[tag(go = "Dash")]
@@ -546,14 +546,13 @@ impl ShadowSpec {
         cli::ObjectHelp {
             name: "Shadow",
             fields: vec![
+                color_doc("color", ""),
+                cli::field_doc("transparency", "number", "0, opaque, to 100 percent."),
                 cli::field_doc(
-                    "color",
-                    "string or object",
-                    "#RRGGBB, or {\"hex\": \"#RRGGBB\"} as read shows it.",
-                )
-                .holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
-                cli::field_doc("transparency", "number", "0 to 100 percent."),
-                cli::field_doc("offset", "list of 2 numbers", "[dx, dy], y down."),
+                    "offset",
+                    "list of 2 numbers",
+                    "[dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.",
+                ),
             ],
             forms: &[],
         }
@@ -568,9 +567,8 @@ impl ShadowSpec {
 /// TextBlockSpec is a text block: Box [x, y, width, height] its place
 /// on the page in the plan's units, y down, before rotation, and Angle
 /// its baseline's angle in degrees (nil leaves each); VAlign "top",
-/// "middle" or "bottom" ("" leaves it), Margins left, top, right and
-/// bottom in the plan's units (nil leaves them; a single number gives
-/// all four), and Background (nil leaves it).
+/// "middle" or "bottom" ("" leaves it), Insets in the plan's units (nil,
+/// and a side it does not give, leave them), and Background (nil leaves it).
 #[derive(Clone, Default, godrive::Plan)]
 pub struct TextBlockSpec {
     #[tag(go = "Box")]
@@ -579,10 +577,10 @@ pub struct TextBlockSpec {
     pub angle: Option<f64>,
     #[tag(go = "VAlign")]
     pub v_align: String,
-    #[tag(go = "Margins")]
-    pub margins: Vec<f64>,
+    #[tag(go = "Insets")]
+    pub insets: Option<cli::Sides>,
     #[tag(go = "Background")]
-    pub background: Option<Rc<TextBgSpec>>,
+    pub background: Option<Rc<ClearColorSpec>>,
 }
 
 impl TextBlockSpec {
@@ -594,12 +592,12 @@ impl TextBlockSpec {
                 cli::field_doc(
                     "box",
                     "list of 4 numbers",
-                    "[x, y, width, height] on the page, before rotation.",
+                    "[x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.",
                 ),
                 cli::field_doc(
                     "angle",
                     "number",
-                    "The text's angle on the page, in degrees.",
+                    "The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.",
                 ),
                 cli::field_doc(
                     "valign",
@@ -607,22 +605,12 @@ impl TextBlockSpec {
                     "Where the text stands in the block.",
                 ),
                 cli::field_doc(
-                    "margins",
-                    "number or list of 4 numbers",
-                    "One for all sides, or [left, top, right, bottom].",
-                ),
-                cli::field_doc(
-                    "background",
-                    "string or object",
-                    "\"none\", #RRGGBB, or an object.",
+                    "insets",
+                    "number or object",
+                    "The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value.",
                 )
-                .holding(
-                    "Background",
-                    vec![
-                        cli::field_doc("hex", "!string", "#RRGGBB."),
-                        cli::field_doc("transparency", "number", "0 to 100 percent."),
-                    ],
-                ),
+                .holding("Sides", side_fields()),
+                clear_color_doc("background", "What is behind the text"),
             ],
             forms: &[],
         }
@@ -634,13 +622,71 @@ impl TextBlockSpec {
     }
 }
 
-/// TextBgSpec is a text background: None, or Hex "#RRGGBB" (upper case)
-/// with an optional Transparency in percent.
+/// ClearColorSpec is a colour that may be partly transparent, a text
+/// background or a layer's colour: None ("none"), or Hex "#RRGGBB" (upper
+/// case) with its Transparency in percent (0 when None).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct TextBgSpec {
+pub struct ClearColorSpec {
     pub none: bool,
     pub hex: String,
     pub transparency: Option<f64>,
+}
+
+/// COLOR is how help describes a field that holds a plain colour.
+const COLOR: &str = "#RRGGBB, as read shows it; RRGGBB, #RGB and {\"hex\": ...} are taken too";
+
+/// The fields of a colour given as an object.
+fn color_fields(transparency: bool) -> Vec<cli::FieldDoc> {
+    let mut fields = vec![cli::field_doc("hex", "!string", "The colour, #RRGGBB.")];
+    if transparency {
+        fields.push(cli::field_doc(
+            "transparency",
+            "number",
+            "0, opaque, to 100 percent; 0 when left out.",
+        ));
+    }
+    fields
+}
+
+/// The help of a field that holds a ClearColorSpec: what "none" does and
+/// what the colour is of.
+pub(crate) fn clear_color_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
+    let doc =
+        format!("{doc}: \"none\", a colour ({COLOR}), or an object when it is partly transparent.");
+    cli::field_doc(name, "string or object", &doc).holding("ClearColor", color_fields(true))
+}
+
+/// The fields of a value for each side of a box, for help.
+fn side_fields() -> Vec<cli::FieldDoc> {
+    cli::SIDES
+        .map(|s| cli::field_doc(s, "number", &format!("The {s} side.")))
+        .to_vec()
+}
+
+/// CropSpec is a picture's crop: what is hidden at each side given, in
+/// percent of the image.
+#[derive(Clone, Copy, Debug, Default, PartialEq, godrive::Plan)]
+pub struct CropSpec(pub cli::Sides);
+
+impl CropSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            fields: side_fields(),
+            ..self.0.help_object()
+        }
+    }
+
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        self.0.help_type()
+    }
+}
+
+/// The help of a field that holds a plain colour.
+fn color_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
+    cli::field_doc(name, "string or object", &format!("{doc}{COLOR}."))
+        .holding("Color", color_fields(false))
 }
 
 /// TextSetSpec is text.set: replace a shape's tried text with HTML.
@@ -656,7 +702,7 @@ pub struct TextSetSpec {
     pub at: String,
     #[tag(
         json = "html",
-        doc = "Replacement text as HTML (help html), as read shows html."
+        doc = "Replacement text as HTML (help html), as read shows html. Every field the text shows is sent back in it or listed in delete."
     )]
     pub html: String,
     #[tag(
@@ -707,7 +753,7 @@ pub struct PropAddSpec {
     #[tag(
         json = "value,omitempty",
         plan = "optional",
-        doc = "In the form read shows for the type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text."
+        doc = "The value, in the form read shows for the type. A string; a number for number and currency; true or false for boolean; {\"date\": \"YYYY-MM-DDThh:mm:ss\"} for date; the stored text for duration, whose unit is not converted; the text of an item for a list."
     )]
     pub value: gostd::json::Value,
     #[tag(
@@ -740,7 +786,7 @@ pub struct PropSetSpec {
     pub at: String,
     #[tag(
         json = "value",
-        doc = "In the form read shows for the row's type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text."
+        doc = "The value, in the form read shows for the row's type. A string; a number for number and currency; true or false for boolean; {\"date\": \"YYYY-MM-DDThh:mm:ss\"} for date; the stored text for duration, whose unit is not converted; the text of an item for a list."
     )]
     pub value: gostd::json::Value,
 }
@@ -757,7 +803,7 @@ impl Runner for PropSetSpec {
     }
 }
 
-/// PageAddSpec is page.add: appended, or before/after At.
+/// PageAddSpec is page.add: appended, or before/after To.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct PageAddSpec {
     #[tag(json = "name", doc = "The new page's name, as read shows it.")]
@@ -769,36 +815,36 @@ pub struct PageAddSpec {
     )]
     pub as_: String,
     #[tag(
-        json = "at,omitempty",
+        json = "to,omitempty",
         plan = "optional",
-        doc = "A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end."
+        doc = "The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end."
     )]
-    pub at: String,
+    pub to: String,
     #[tag(
         json = "position,omitempty",
         plan = "optional",
-        doc = "Before or after at.",
+        doc = "Before or after to.",
         enum_ = "before,after"
     )]
     pub position: String,
     #[tag(
         json = "size,omitempty",
         plan = "optional",
-        doc = "[width, height] in points, or the plan's units, as read shows size.",
+        doc = "[width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.",
         type_ = "list of 2 numbers"
     )]
     pub size: Option<Vec<f64>>,
     #[tag(
         json = "orientation,omitempty",
         plan = "optional",
-        doc = "portrait or landscape, as read shows orientation.",
+        doc = "portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.",
         enum_ = "portrait,landscape"
     )]
     pub orientation: String,
     #[tag(
         json = "background,omitempty",
         plan = "optional",
-        doc = "true: a background page; false: a foreground page, as read shows background."
+        doc = "true: a background page; false or left out: a foreground page."
     )]
     pub background: Option<bool>,
     #[tag(
@@ -829,7 +875,10 @@ pub struct PageRenameSpec {
         doc = "A page address as read shows it (page0), or $name."
     )]
     pub at: String,
-    #[tag(json = "name", doc = "The page's new name, as read shows it.")]
+    #[tag(
+        json = "name",
+        doc = "The page's new name, as read shows it. Formulas and hyperlinks that name the page are rewritten to it, and the shapes that hold them are in changed."
+    )]
     pub name: String,
 }
 
@@ -864,26 +913,26 @@ pub struct PageSetSpec {
     #[tag(
         json = "orientation,omitempty",
         plan = "optional",
-        doc = "portrait or landscape, as read shows orientation.",
+        doc = "portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.",
         enum_ = "portrait,landscape"
     )]
     pub orientation: String,
     #[tag(
         json = "background,omitempty",
         plan = "optional",
-        doc = "true: a background page; false: a foreground page, as read shows background."
+        doc = "true: a background page, moved to the end; false: a foreground page, moved after the last foreground page."
     )]
     pub background: Option<bool>,
     #[tag(
         json = "background_page,omitempty",
         plan = "optional",
-        doc = "A background page's address for this page to use, as read shows background_page, or \"none\"."
+        doc = "The address of the background page this page uses, as read shows background_page, or \"none\". Applied after background."
     )]
     pub background_page: String,
     #[tag(
         json = "layers,omitempty",
         plan = "optional",
-        doc = "The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), a hex #RRGGBB, or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name."
+        doc = "The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed lists each layer that is new or reads differently, a renamed one with was, its old address, and every object whose layers read differently; deleted lists the layers left out."
     )]
     pub layers: Option<Vec<LayerSpec>>,
 }
@@ -906,7 +955,7 @@ impl Runner for PageSetSpec {
 pub(crate) fn object_add_rules() -> Vec<String> {
     let before = [
         "at must be a page or shape address or $name",
-        "as must match [A-Za-z_][A-Za-z0-9_]*",
+        cli::ALIAS_RULE,
         "kind must be connector or picture",
         "image and crop go with kind picture",
         "picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block",
@@ -948,15 +997,17 @@ pub(crate) fn object_add_rules() -> Vec<String> {
 /// objectAddRefuses are object.add's document-dependent refusals, one
 /// per line. Chunk CC7.
 pub(crate) static OBJECT_ADD_REFUSES: &[&str] = &[
-    "masters and stencils: at names a master shape; masters are read only, and stencils cannot be edited",
-    "containers/lists/callouts: at is a container, list or callout (User.msvStructureType)",
-    "scaled-page geometry: geometry is not edited on a page with a drawing scale",
-    "a 1-D master given box or pin, or a 2-D master given from, to, from_glue or to_glue",
+    "at a master shape: masters are read only, and so are stencils",
+    "at a container, list or callout",
+    "a page with a drawing scale",
+    "a master the drawing does not have: not_found; a name several masters have: ambiguous, the hint giving their addresses",
+    "a 1-D master with box or pin, or another master with from, to, from_glue or to_glue",
     "a connector whose ends coincide",
-    "whole-shape glue on a connector without the dynamic glue cells",
-    "hyperlinks on an instance of a master that stores Hyperlink rows (only the master's list, a no-op, is taken)",
-    "layers naming a layer of another page (layers[i]); a layer the page lacks is not_found",
-    NO_FREE_SHAPE_ID,
+    "a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites",
+    "whole-shape glue, unless the connector is from a master with dynamic glue",
+    "hyperlinks on an instance of a master that has hyperlinks, but for the list the master has",
+    "a layer of another page (layers[i]); a layer the page does not have is not_found",
+    "a page on which no shape ID above those in use is left",
 ];
 
 /// objectSetRules are object.set's document-independent checks, in the
@@ -976,19 +1027,24 @@ pub(crate) static OBJECT_SET_RULES: &[&str] = &[
 /// objectSetRefuses are object.set's document-dependent refusals, one
 /// per line. Chunk CC7.
 pub(crate) static OBJECT_SET_REFUSES: &[&str] = &[
-    "formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)",
-    "box or text_block box with a width or height that is not positive, unless it is the box read shows (a no-op): invalid_operation",
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "a member of a container or list (Relationships DEPENDSON): its geometry is not edited in v1",
-    "scaled-page geometry: geometry is not edited on a page with a drawing scale",
-    "masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)",
-    "both-ends-glued move: a connector glued at both ends cannot be moved (set from_glue or to_glue to none first)",
-    "whole-shape glue on a connector without the dynamic glue cells",
-    "from/to or glue on a 2-D shape, or box, rot or flips on a 1-D connector",
-    "fill and line on a picture or other read-only kind (Foreign or guide shape)",
-    "hyperlinks on an instance whose master stores Hyperlink rows (only the list read shows, a no-op, is taken)",
-    "hyperlinks on a shape whose own Hyperlink cells are bound to formulas, or on a guide shape",
-    "layers naming a layer of another page (layers[i]), or on a shape whose own LayerMember is bound to a formula; a layer the page lacks is not_found",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout; box, rot, flips and ends of a member of one",
+    "a page with a drawing scale, for box, rot, flips and ends",
+    "a cell bound to a formula the tool does not evaluate, except one of a group member that follows its group's size, which gets the new value in its place; detail lists the cells",
+    "a box, or text_block.box, whose width or height is not positive, unless it is the one read shows: invalid_operation",
+    "box on a group with a child that follows its size in a way that cannot be computed; the message names the child",
+    "from, to or glue on an object that is not a connector; box, rot or flips on a connector",
+    "moving a connector glued at both ends: give from_glue or to_glue \"none\" first",
+    "a connector whose ends coincide",
+    "a site or side the shape does not have, or a shape of another page, in from_glue or to_glue: not_found, and the message lists the sites",
+    "whole-shape glue, unless the connector is from a master with dynamic glue",
+    "on a picture, anything but box, rot, flips, name, image and crop; on an object of kind other, fill, line, text_block and shadow",
+    "image or crop on an object that is not a picture, or on a picture an instance has from its master",
+    "crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken",
+    "line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows",
+    "shadow on a connector, or with a field left out on an object that has none",
+    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (read --detail full names hyperlinks in omitted)",
+    "a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula",
 ];
 
 /// textSetRules are text.set's document-independent checks, in the
@@ -1002,9 +1058,10 @@ pub(crate) static TEXT_SET_RULES: &[&str] = &[
 /// textSetRefuses are text.set's document-dependent refusals, one per
 /// line. Chunk CC7.
 pub(crate) static TEXT_SET_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)",
-    "text on a picture or other read-only kind (Foreign or guide shape)",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout",
+    "an object of kind picture or other",
+    "a field the text shows that is neither in html nor in delete",
 ];
 
 /// propAddRules are prop.add's document-independent checks, in the
@@ -1020,9 +1077,9 @@ pub(crate) static PROP_ADD_RULES: &[&str] = &[
 /// propAddRefuses are prop.add's document-dependent refusals, one per
 /// line. Chunk CC7.
 pub(crate) static PROP_ADD_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "masters and stencils: at must name a page shape, not a master shape, and stencils cannot be edited",
-    "a duplicate shape data row (a row named name already exists on the shape)",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout",
+    "a name the shape already has a row of",
 ];
 
 /// propSetRules are prop.set's document-independent checks, in the
@@ -1035,27 +1092,30 @@ pub(crate) static PROP_SET_RULES: &[&str] = &[
 /// propSetRefuses are prop.set's document-dependent refusals, one per
 /// line. Chunk CC7.
 pub(crate) static PROP_SET_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "masters and stencils: at must name a page shape data row, not a master shape, and stencils cannot be edited",
-    "formula-bound cells: a Prop Value cell bound to a formula vsdx does not evaluate",
-    "a data-linked shape data row",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout",
+    "a value bound to a formula the tool does not evaluate",
+    "a row linked to external data",
 ];
 
 /// pageAddRules are page.add's document-independent checks, in the
 /// order checkPageAdd and checkPageAddTogether return them. Chunk CC7.
 pub(crate) static PAGE_ADD_RULES: &[&str] = &[
     "name must not be empty",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
-    "at must be a page address or $name",
+    cli::ALIAS_RULE,
+    "to must be a page address or $name",
     "orientation must be portrait or landscape",
     "size must be two positive numbers",
-    "at and position go together: the page to add next to, and before or after",
+    "to and position go together: the page the new one goes next to, and before or after",
 ];
 
 /// pageAddRefuses are page.add's document-dependent refusals, one per
 /// line. Chunk CC7.
-pub(crate) static PAGE_ADD_REFUSES: &[&str] =
-    &["a duplicate page name (page name is already used)"];
+pub(crate) static PAGE_ADD_REFUSES: &[&str] = &[
+    "a name another page has",
+    "a place that would put a foreground page after a background page, or a background page before a foreground page (to)",
+    "background_page naming a foreground page (background_page); a page that is not there, or a master, is not_found",
+];
 
 /// pageRenameRules are page.rename's document-independent checks, in
 /// the order checkPageRename returns them. Chunk CC7.
@@ -1066,8 +1126,7 @@ pub(crate) static PAGE_RENAME_RULES: &[&str] = &[
 
 /// pageRenameRefuses are page.rename's document-dependent refusals,
 /// one per line. Chunk CC7.
-pub(crate) static PAGE_RENAME_REFUSES: &[&str] =
-    &["a duplicate page name (page name is already used)"];
+pub(crate) static PAGE_RENAME_REFUSES: &[&str] = &["a name another page has"];
 
 /// pageSetRules are page.set's document-independent checks, in the
 /// order checkPageSet returns them. Chunk CC7.
@@ -1081,9 +1140,11 @@ pub(crate) static PAGE_SET_RULES: &[&str] = &[
 /// pageSetRefuses are page.set's document-dependent refusals, one per
 /// line. Chunk CC7.
 pub(crate) static PAGE_SET_REFUSES: &[&str] = &[
-    "scaled-page geometry: geometry is not edited on a page with a drawing scale (size)",
-    "formula-bound cells: PageWidth, PageHeight or PrintPageOrientation bound to a formula vsdx does not evaluate",
-    "layers in a new order or deleting a layer, when an object whose membership it rewrites takes it from its master, binds it to a formula, or is a container, list or callout, or when renumbering, an object names an index with no layer row (layers); an index the page lacks is not_found",
-    "layers renaming or adding a layer to a name another layer of the page has, ignoring case (layers[i].name)",
-    "layers on a page whose Layer section has rows read does not show, or whose layer cells to write are bound to formulas",
+    "a page with a drawing scale, for size and orientation",
+    "a size or orientation bound to a formula the tool does not evaluate",
+    "background_page naming a foreground page, the page itself, or a page that leads back to it (background_page); a page that is not there, or a master, is not_found",
+    "background false on a page another page uses as its background, and true on the last foreground page (background)",
+    "layers that delete a layer or change the order, when an object on it has its layers from its master or from a formula, or is a container, list or callout, or when an object names an index the page has no layer for",
+    "an index the page has no layer for: not_found (layers[i].index); a name another layer of the page has, in any case, or an empty one for a layer that has a name (layers[i].name)",
+    "layers on a page that stores layers read does not show, or whose layers are bound to formulas",
 ];

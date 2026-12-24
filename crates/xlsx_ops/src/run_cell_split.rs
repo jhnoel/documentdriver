@@ -22,6 +22,7 @@ pub(crate) fn op_cell_split() -> OpDef {
     let op = new_op::<CellSplit>("cell.split", "Splits a merged range back into its cells.");
     OpDef {
         rules: split_rules(),
+        refuses: vec![no("a range that is not a merged range").code(cli::CODE_NOT_FOUND)],
         ..op
     }
 }
@@ -42,7 +43,11 @@ impl CellSplit {
         );
         let updated = remove_merge(&merges, &area).map_err(at)?;
         s.set_element("mergeCells", &updated).map_err(at)?;
-        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        env.changed_facts(
+            &a.sheet,
+            [a.r1, a.c1, a.r2, a.c2],
+            xlsx_model::Shows::MERGES,
+        );
         Ok(())
     }
 }

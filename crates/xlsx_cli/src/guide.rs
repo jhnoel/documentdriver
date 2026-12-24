@@ -9,6 +9,7 @@ pub(crate) const GUIDE: Guide = Guide {
 Budget!A1:D9, Budget!5:7 (rows), Budget!C:C (columns), 'Q1 plan'!B2; and
 sheet:Budget (a sheet), name:Tax. read alone lists the sheets;
 read --sheet sheet:Budget shows the cells of one.",
+    plan: "",
     tasks: &[
         ("one value or formula", &["cell.set"]),
         ("a block of values and formulas", &["range.set"]),
@@ -41,7 +42,11 @@ read --sheet sheet:Budget shows the cells of one.",
             &["range.set_auto_filter", "table.add"],
         ),
         ("a name for a range", &["name.add"]),
-        ("a link, a comment", &["range.set_hyperlink", "comment.add"]),
+        ("a link", &["range.set_hyperlink"]),
+        (
+            "add, change, remove a comment",
+            &["comment.add", "comment.set", "comment.delete"],
+        ),
         ("a new workbook", &["create"]),
     ],
     examples: &[
@@ -58,7 +63,7 @@ read --sheet sheet:Budget shows the cells of one.",
     ["Item", "Price", "Quantity", "Total"],
     ["Paper", 12, 3, "=B2*C2"],
     ["Ink", 30, 2, "=B3*C3"]]},
-  {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "DDEBF7"},
+  {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "#DDEBF7"},
   {"op": "range.format", "at": "Orders!B2:B3", "number_format": "#,##0.00"}
 ]}"##,
         },
@@ -80,7 +85,7 @@ read --sheet sheet:Budget shows the cells of one.",
         "The operations run in order: after row.insert the rows below have new\nnumbers, and the next operation uses those.",
         "Numbers are JSON numbers, not \"12\", which stays text; a date is\n{\"date\": \"2024-03-01\"}; text that starts with = is a formula.",
         "values has a list for every row of the range, each as long as it is wide;\nnull empties a cell.",
-        "Colours are RRGGBB without #.",
-        "Formulas have no value until Excel opens the file (the hazard\nstale-values says so); --recalc computes them when LibreOffice is there.\nA name or a sheet that does not exist in a formula is not reported.",
+        "Colours are #RRGGBB.",
+        "Formulas have no value until Excel opens the file (the hazard\nstale_values says so); --recalc computes them when LibreOffice is there.\nA name or a sheet that does not exist in a formula is not reported.",
     ],
 };

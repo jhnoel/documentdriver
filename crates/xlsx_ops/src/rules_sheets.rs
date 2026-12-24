@@ -3,7 +3,7 @@ use gostd::strings::equal_fold;
 
 const NAME_RULE: &str = "a sheet name is 1 to 31 characters, none of : \\ / ? * [ ], does not start or end with an apostrophe, and is not History";
 
-const ALIAS_RULE: &str = "as must match [A-Za-z_][A-Za-z0-9_]*";
+const PLACE_RULE: &str = "to and position go together";
 
 /// bad_alias reports whether an `as` is given and not a valid alias.
 fn bad_alias(as_: &Option<String>) -> bool {
@@ -20,10 +20,16 @@ pub(crate) fn sheet_add_rules() -> Vec<Rule> {
             r#"{"op":"sheet.add","name":"Q1/Q2"}"#,
         ),
         rule(
-            ALIAS_RULE,
+            cli::ALIAS_RULE,
             "as",
             |o: &SheetAdd| bad_alias(&o.as_),
-            r#"{"op":"sheet.add","name":"New","as":"1x"}"#,
+            r#"{"op":"sheet.add","name":"New","as":"1 x"}"#,
+        ),
+        rule(
+            PLACE_RULE,
+            "position",
+            |o: &SheetAdd| o.to.is_none() != o.position.is_none(),
+            r#"{"op":"sheet.add","name":"New","position":"after"}"#,
         ),
     ]
 }
@@ -49,15 +55,15 @@ pub(crate) static RENAME_ADJUSTS: &[&str] = &[
     "extension-list formulas (x14 conditional formatting, data validation, sparklines)",
 ];
 
-pub(crate) static RENAME_REFUSES: &[&str] = &[
-    "a chart or chartEx whose series reference the sheet (c:f, cx:f)",
-    "a pivot cache whose worksheet source names the sheet",
-    "a reference to the sheet from another workbook (external link)",
-    "a formula naming the sheet that does not lex cleanly",
-    "a drawing shape whose text link names the sheet",
-    "a form control (ctrlProp or legacy VML) whose formulas name the sheet",
-    "a relationships part that cannot be read (what names the sheet could go unseen)",
-    "a table that cannot be read (unreadable_target)",
+pub(crate) static RENAME_REFUSES: &[Refusal] = &[
+    no("a name another sheet has, ignoring case").at("name"),
+    no("a chart or chartEx whose series reference the sheet (c:f, cx:f)").detail("the part"),
+    no("a pivot cache whose worksheet source names the sheet").detail("the part"),
+    no("a reference to the sheet from another workbook (external link)").detail("the part"),
+    no("a drawing shape whose text link names the sheet").detail("the part"),
+    no("a form control (ctrlProp or legacy VML) whose formulas name the sheet").detail("the part"),
+    no("a formula or drawing hyperlink naming the sheet that does not lex cleanly").unreadable().detail("where it is"),
+    no("a table, a relationships part or another part that cannot be read (what names the sheet could go unseen)").unreadable().detail("what cannot be read"),
 ];
 
 /// sheet.duplicate's rules.
@@ -70,13 +76,13 @@ pub(crate) fn sheet_duplicate_rules() -> Vec<Rule> {
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Q1/Q2"}"#,
         ),
         rule(
-            ALIAS_RULE,
+            cli::ALIAS_RULE,
             "as",
             |o: &SheetDuplicate| bad_alias(&o.as_),
-            r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1x"}"#,
+            r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1 x"}"#,
         ),
         rule(
-            "to and position go together",
+            PLACE_RULE,
             "position",
             |o: &SheetDuplicate| o.to.is_none() != o.position.is_none(),
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","position":"after"}"#,
@@ -86,13 +92,19 @@ pub(crate) fn sheet_duplicate_rules() -> Vec<Rule> {
 
 /// duplicateRefuses is what sheet.duplicate refuses (operation_failed
 /// at at, detail the construct, unless said).
-pub(crate) static DUPLICATE_REFUSES: &[&str] = &[
-    "a sheet that is not a worksheet (chartsheet, dialog or macro sheet)",
-    "a workbook with a VBA project",
-    "a sheet holding any part but printer settings (a table, drawing or chart, comments or VML drawing, pivot table or control)",
-    "a hyperlink stored as a relationship to a part of the package",
-    "a sheet-scoped name whose formula names the sheet but does not lex cleanly",
-    "a relationships part that cannot be read (unreadable_target)",
+pub(crate) static DUPLICATE_REFUSES: &[Refusal] = &[
+    no("a name another sheet has, ignoring case").at("name"),
+    no("a to naming no sheet").code(cli::CODE_NOT_FOUND).at("to"),
+    no("a sheet that is not a worksheet (chartsheet, dialog or macro sheet)").detail("what it is"),
+    no("a workbook with a VBA project").detail("what was found"),
+    no("a sheet holding any part but printer settings and tables (a drawing or chart, a background picture, an OLE object, comments or VML drawing, pivot table or control)").detail("the part's kind"),
+    no("a table linked to a query or an XML map").detail("the table"),
+    no("a formula that would be longer than 8192 characters with the copied table's name").detail("the formula"),
+    no("a formula that names a table of the sheet but does not lex cleanly").unreadable().detail("the formula"),
+    no("a hyperlink stored as a relationship to a part of the package").detail("what was found"),
+    no("a sheet-scoped name whose formula names the sheet but does not lex cleanly").unreadable().detail("the name"),
+    no("markup or a relationships part that cannot be read").unreadable().detail("what cannot be read"),
+    CONTENT_TYPES,
 ];
 
 /// sheetNameProblem says what is wrong with a sheet name, "" when nothing
@@ -131,16 +143,6 @@ pub(crate) fn sheet_set_rules() -> Vec<Rule> {
             r#"{"op":"sheet.set","at":"sheet:Budget"}"#,
         ),
         rule(
-            "state must be visible, hidden or very_hidden",
-            "state",
-            |o: &SheetSet| {
-                o.state
-                    .as_ref()
-                    .is_some_and(|s| !STORED_STATE.contains_key(s.as_str()))
-            },
-            r#"{"op":"sheet.set","at":"sheet:Budget","state":"veryHidden"}"#,
-        ),
-        rule(
             "freeze must be a cell such as B2, without a sheet or $",
             "freeze",
             |o: &SheetSet| {
@@ -165,7 +167,7 @@ pub(crate) fn refusal_at(
         field: "at".into(),
         msg: msg.into(),
         detail: detail.into(),
-        matches: 0,
+        ..Rejection::default()
     }
     .into()
 }
@@ -195,19 +197,17 @@ pub(crate) static DELETE_ADJUSTS: &[&str] = &[
     "the sheet's drawings, charts, images, comments and tables",
 ];
 
-pub(crate) static DELETE_REFUSES: &[&str] = &[
-    "the only sheet, or the last visible sheet",
-    "a workbook with a VBA project",
-    "a sheet holding a pivot table, slicer, timeline or other unmodelled part",
-    "a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f)",
-    "another table's calculated-column or totals-row formula that reads the sheet or its tables",
-    "a relationships part that cannot be read (what reads the sheet could go unseen)",
-    "a table of the sheet that cannot be read (unreadable_target)",
-    "a pivot cache whose source is the sheet or one of its tables",
-    "slicer or timeline caches, when the sheet has tables",
-    "an extension list on another sheet that names the sheet (x14 formats, sparklines)",
-    "a function qualified by the sheet's name",
-    "a reference whose rewrite would not be a valid formula (an intersection with the sheet's range)",
+pub(crate) static DELETE_REFUSES: &[Refusal] = &[
+    no("the only sheet, or the last visible sheet"),
+    no("a workbook with a VBA project").detail("what was found"),
+    no("a sheet holding a pivot table, slicer, timeline or other unmodelled part").detail("the part"),
+    no("a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f)").detail("the part"),
+    no("another table's calculated-column or totals-row formula that reads the sheet or its tables").detail("the table"),
+    no("a pivot cache whose source is the sheet or one of its tables").detail("the part"),
+    no("slicer or timeline caches, when the sheet has tables").detail("what was found"),
+    no("an extension list on another sheet that names the sheet (x14 formats, sparklines)").detail("that sheet"),
+    no("a function qualified by the sheet's name, or a reference whose rewrite would not be a valid formula (an intersection with the sheet's range)").detail("such as a reference (why)"),
+    no("a table, a relationships part or another part that cannot be read (what reads the sheet could go unseen)").unreadable().detail("what cannot be read"),
 ];
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use crate::*;
 const PLANS: [&str; 17] = [
     r#"{"op":"object.move","at":"page0/s1","dx":36}"#,
     r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#FF0000"}}"##,
-    r##"{"op":"object.set","at":"page0/s1","line":{"w":2,"color":"#00FF00","dash":2}}"##,
+    r##"{"op":"object.set","at":"page0/s1","line":{"width":2,"color":"#00FF00","dash":2}}"##,
     r#"{"op":"object.set","at":"page0/s3","from_glue":"none"}"#,
     r#"{"op":"object.set","at":"page0/s5","to_glue":"s2:1"}"#,
     r#"{"op":"object.set","at":"page0/s1","hyperlinks":[{"address":"https://a.example/"}]}"#,
@@ -19,7 +19,7 @@ const PLANS: [&str; 17] = [
     r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"html":"<p>n</p>"}"#,
     r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
     r#"{"op":"object.duplicate","at":"page0/s1","dx":9}"#,
-    r#"{"op":"group.create","at":["page0/s1","page0/s2"]}"#,
+    r#"{"op":"object.group","at":["page0/s1","page0/s2"]}"#,
     r#"{"op":"object.delete","at":"page0/s1"}"#,
     r#"{"op":"page.add","name":"New"}"#,
     r#"{"op":"page.rename","at":"page0","name":"New"}"#,
@@ -147,7 +147,7 @@ fn custom_part_name() {
         let d = with(&body);
         let (shown, _, out) = apply_to(&d, PLANS[0]);
         assert!(
-            shown.contains("RecalcDocument not set: docProps/own.xml cannot be read"),
+            shown.contains("RecalcDocument not set: /docProps/own.xml cannot be read"),
             "{body}: {shown}"
         );
         let parts = laws::parts(&out).unwrap();

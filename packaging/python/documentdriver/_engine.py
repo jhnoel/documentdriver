@@ -239,7 +239,7 @@ class Engine:
         return Engine(**dict(self._settings(), **changes))
 
     def version(self) -> Dict[str, Any]:
-        """Return the program's version object: {"tool", "version", "contract", "formats"}."""
+        """Return the program's version object: {"tool", "version", "formats"}."""
         return dict(self._transport().send(Request(None, "--version")).result or {})
 
     def help(self, format: Optional[str] = None, topic: Optional[str] = None, *more: str) -> str:

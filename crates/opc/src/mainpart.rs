@@ -199,9 +199,8 @@ impl Package {
         }
         let typ = self.content_types()?.lookup(&main).unwrap_or_default();
         if typ.is_empty() {
-            let main = main.strip_prefix('/').unwrap_or(&main);
             return unrecognised(format!(
-                "the content types stream [Content_Types].xml gives the main part {main} no type"
+                "the content types stream /[Content_Types].xml gives the main part {main} no type"
             ));
         }
         if let Some(format) = ctypes::format_of(&typ) {

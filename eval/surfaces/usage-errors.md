@@ -95,3 +95,56 @@ those guesses cost little.
 | Python `json.dumps(result)` |  | 3; 2→0 |  | 4 / 1 / 0 / 0 | `not JSON serializable` | one: dict(result) |
 | Python `inspect.signature(docx)` |  | 0; 2→4 |  | 2 / 4 / 0 / 0 | `is not a callable object` | TWO: the Plan, or open() |
 | Python `object_move(to=, by=)`, `sheet_add(after=)` |  | 1; 1→1 |  | 2 / 1 / 0 / 0 | `by`: suggests dy | one each: x and y, dx and dy; sheet_add: position |
+
+## What the merged program still refuses
+
+Every call of the 496 trials was run again, in order and in the same sandbox,
+on the program and packages of 6114a395. No script that ended well then fails
+now. Trials with a refusal, then and now, of the Opus arms (36 trials each):
+
+| arm | then | now |
+| --- | --- | --- |
+| command line, before / after | 27 / 15 | 21 / 11 |
+| Python, before / after | 17 / 14 | 14 / 9 |
+| JavaScript, before / after | 13 / 10 | 10 / 6 |
+
+An agent answers what it sees, so this says which forms are still refused, not
+how often a new trial would type them. `now` counts refusals whose hint has the
+right name as well: of the 72 Opus command line trials 32 still have a refusal,
+24 of them guessed help topics alone.
+
+Numbers are trials, with those of Opus in brackets. "Fix" is a proposal.
+
+| still refused | CLI | Python | JavaScript | fix |
+| --- | --- | --- | --- | --- |
+| guessed help topic, one operation named in the hint | 36 (19) | 2 (1) | 1 (0) | print that page, with a first line that says so |
+| guessed help topic, several named | 19 (15) | 1 (0) | 7 (1) | the hint is there; nothing more, or the list of the named operations' summaries |
+| doc method given an object/keyword for its address (render({slide}), read(at=)) |  | 6 (3) | 8 (2) | take `{slide: ...}` as the place; for an object's address say which method reads it |
+| --slide 1 | 10 (0) | 1 (0) | 1 (0) | none: refused on purpose, and the hint now lists the slides |
+| a flag that needs --slide/--page/--sheet | 2 (0) | 4 (1) | 6 (1) | name the only slide, page or sheet in the hint, or take it when there is one |
+| sheet or range in another form (bare Name, A4 for a row) | 2 (0) | 3 (0) | 6 (0) | take a bare sheet name after `sheet` too, and `Orders!A4` as row 4 |
+| render, find, xml without its argument | 10 (0) | 1 (0) |  | the hint lists the pages (render) and the addresses `read` shows (xml) |
+| read({pretty}), pretty= |  | 1 (0) | 9 (0) | say that a result needs no `pretty` |
+| docx plan without change_mode | 1 (1) | 6 (4) | 3 (1) | none: a choice the caller has to make; the error names both values |
+| help on a field, or no name in the hint | 8 (0) | 1 (0) |  | say which operations have the field; `kind` must not suggest `find` |
+| apply/find with the command line's flag names |  |  | 6 (0) | name the SDK's own: `save()`, `applyDryRun()`, `ignoreCase` |
+| inspect of docx, xlsx |  | 6 (6) |  | `inspect.signature(docx)`: a clearer error is not in our hands; the overview can name `docx.Plan` |
+| text into a cell of a new row; row.insert count | 4 (4) | 1 (1) | 1 (1) | `count` 1 when `cells` is given; `$n/row:1/cell:1` answered with `$n_r1c1` |
+| string for an object (error, line.color) | 4 (0) |  | 2 (0) | take the string where it can mean one thing: `color: "#000000"`, `error: "text"` |
+| applied.result |  | 5 (0) |  | say that the object itself is the result |
+| json.dumps(result) |  | 5 (2) |  | say `dict(result)` in the class's help; the error is Python's |
+| import {xlsx} from documentdriver/xlsx |  |  | 5 (0) | export the format's own name from its module |
+| several paragraphs in one html |  | 1 (0) | 4 (1) | none: the error names the list form |
+| xlsx read --kind names, tables, styles | 3 (0) |  | 1 (0) | leave the unsupported kinds out of the help, or build them |
+| d.help() on a JavaScript document |  |  | 3 (3) | give the document `help()`, as in Python |
+| --changed addresses | 1 (0) | 1 (0) | 1 (0) | none: the error names both values |
+| move/add with to=, by=, after= |  | 3 (2) |  | hint: x, y; dx, dy; position |
+| view | 2 (2) |  |  | hint: read, or render |
+| connector: from left out though glued |  | 1 (1) | 1 (0) | take the glued site as the end |
+| position start/end | 1 (1) |  | 1 (1) | none: the error names both values |
+| line: width, srgb, hex |  | 2 (1) |  | hint: `w`, `color.hex` |
+| glue slide1/s4:2 | 1 (0) |  |  | take the full address |
+
+About 30 more forms are in one trial each. A few are of the replay (ids that
+are other ones in a new document), and `render` fails in the sandbox on both
+sides, where LibreOffice does not start.

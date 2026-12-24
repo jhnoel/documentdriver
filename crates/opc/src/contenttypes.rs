@@ -92,22 +92,22 @@ impl ContentTypesError {
     pub fn detail(&self) -> String {
         let Some(err) = &self.err else {
             return format!(
-                "the content types stream [Content_Types].xml has the root {}, not Types",
+                "the content types stream /[Content_Types].xml has the root {}, not Types",
                 self.root
             );
         };
         let syntax = err.with_as(|se: &SyntaxError| {
             format!(
-                "the content types stream [Content_Types].xml is not well-formed XML (line {}: {})",
+                "the content types stream /[Content_Types].xml is not well-formed XML (line {}: {})",
                 se.line, se.msg
             )
         });
         match syntax {
             Some(why) => why,
             None if err.is(&err_no_part()) => {
-                "the package has no content types stream [Content_Types].xml".to_string()
+                "the package has no content types stream /[Content_Types].xml".to_string()
             }
-            None => "the content types stream [Content_Types].xml cannot be read".to_string(),
+            None => "the content types stream /[Content_Types].xml cannot be read".to_string(),
         }
     }
 }
@@ -278,6 +278,37 @@ impl ContentTypes {
             return e.set_attr("ContentType", content_type);
         }
         self.insert("Override", "PartName", &rooted(name), content_type)
+    }
+
+    /// set_overrides gives each of the parts names the type content_type, as
+    /// set_override does unless the Default of its extension gives it, with
+    /// one walk over the stream for all of them.
+    pub(crate) fn set_overrides<'a>(
+        &self,
+        names: impl Iterator<Item = &'a str>,
+        content_type: &str,
+    ) -> Result<()> {
+        let root = self.types_root()?;
+        let mut there = HashMap::new();
+        for e in root.elements_seq().filter(|e| e.is(self.ns, "Override")) {
+            there
+                .entry(part_key(&e.attr("PartName").unwrap_or_default()))
+                .or_insert(e);
+        }
+        let mut defaults = HashMap::new();
+        for name in names {
+            let ext = extension(name);
+            let is_default = *(defaults.entry(ext))
+                .or_insert_with(|| self.default(ext).unwrap_or_default() == content_type);
+            if is_default {
+                continue;
+            }
+            match there.get(&part_key(name)) {
+                Some(e) => e.set_attr("ContentType", content_type)?,
+                None => self.insert("Override", "PartName", &rooted(name), content_type)?,
+            }
+        }
+        Ok(())
     }
 
     /// SetDefault sets the Default for an extension, adding one after the last

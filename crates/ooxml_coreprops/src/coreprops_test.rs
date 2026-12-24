@@ -107,14 +107,14 @@ fn test_parse() {
             "duplicate",
             office("<dc:title>a</dc:title><dc:title>b</dc:title><dc:subject>s</dc:subject>"),
             &[("subject", "s")],
-            &["title is left out: docProps/core.xml holds more than one dc:title"],
+            &["title is left out: /docProps/core.xml holds more than one dc:title"],
         ),
         (
             "keyword values",
             office("<cp:keywords>a<cp:value>b</cp:value></cp:keywords>"),
             &[],
             &[
-                "keywords is left out: cp:keywords in docProps/core.xml holds elements, not only text",
+                "keywords is left out: cp:keywords in /docProps/core.xml holds elements, not only text",
             ],
         ),
         ("other prefix", other, &[("title", "t")], &[]),
@@ -150,7 +150,7 @@ fn test_parse_refuses() {
         let e = parse(body.as_bytes()).unwrap_err();
         let detail = e.downcast_ref::<UnreadableError>().unwrap().detail.clone();
         assert!(
-            detail.starts_with("docProps/core.xml "),
+            detail.starts_with("/docProps/core.xml "),
             "{body:?}: {detail}"
         );
         assert!(
@@ -200,23 +200,23 @@ fn test_read() {
             "",
             false,
             RELS_NAME,
-            "the package relationship to the core properties names docProps/core.xml, which is not in the package",
+            "the package relationship to the core properties names /docProps/core.xml, which is not in the package",
         ),
         (
             "malformed",
             core,
             &malformed,
             false,
-            "docProps/core.xml",
-            "docProps/core.xml is not well-formed XML (line 3: element <dc:title> not closed)",
+            "/docProps/core.xml",
+            "/docProps/core.xml is not well-formed XML (line 3: element <dc:title> not closed)",
         ),
         (
             "wrong root",
             core,
             "<x/>",
             false,
-            "docProps/core.xml",
-            "docProps/core.xml has no cp:coreProperties root (its root is <x>)",
+            "/docProps/core.xml",
+            "/docProps/core.xml has no cp:coreProperties root (its root is <x>)",
         ),
     ] {
         let (p, got, notes) = read(&pkg_with(rel, body));
@@ -369,7 +369,7 @@ fn test_set_refuses() {
             Some(("title", "x")),
             unreadable,
             "",
-            "docProps/core.xml is not well-formed XML (line 2: element <dc:title> not closed)",
+            "/docProps/core.xml is not well-formed XML (line 2: element <dc:title> not closed)",
         ),
         (
             "wrong root",
@@ -377,7 +377,7 @@ fn test_set_refuses() {
             Some(("title", "x")),
             unreadable,
             "",
-            "docProps/core.xml has no cp:coreProperties root (its root is <x>)",
+            "/docProps/core.xml has no cp:coreProperties root (its root is <x>)",
         ),
         (
             "duplicate",
@@ -385,7 +385,7 @@ fn test_set_refuses() {
             Some(("title", "x")),
             unreadable,
             "title",
-            "docProps/core.xml holds more than one dc:title",
+            "/docProps/core.xml holds more than one dc:title",
         ),
         (
             "keyword values",
@@ -393,7 +393,7 @@ fn test_set_refuses() {
             Some(("keywords", "x")),
             unreadable,
             "keywords",
-            "cp:keywords in docProps/core.xml holds elements, not only text",
+            "cp:keywords in /docProps/core.xml holds elements, not only text",
         ),
     ] {
         let pkg = pkg_with(ctypes::REL_METADATA_CORE_PROPERTIES, body);

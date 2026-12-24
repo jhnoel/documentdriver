@@ -30,10 +30,10 @@ fn moved(end: &GlueEnd, stored: (f64, f64)) -> bool {
 /// every cell whose formula is CC1-evaluable gets its new V with
 /// F kept (Inh materialised with F="Inh"), and Geometry1 is
 /// rewritten as the straight two-point line. A dynamic free-end
-/// write reports stale-values "<address> route". Changed is the
+/// write reports stale_values "<address> route". Changed is the
 /// shape's address, or nothing for an identity write. Stale names
 /// a dependent the write did not rewrite ("" when there is none),
-/// for apply's stale-values report.
+/// for apply's stale_values report.
 pub(crate) fn set_ends(
     ws: &vsdx_edit::Workspace,
     s: &ObjectSetSpec,
@@ -112,12 +112,7 @@ pub(crate) fn set_ends(
     let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
     let loc = located.get(&shape_addr).ok_or_else(missing)?;
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{shape_addr} has no readable transform"
-        )
-        .into());
+        return Err(no_transform(&shape_addr, "at", &loc.gap));
     }
     let node = pg.shape(ws, &a).ok_or_else(missing)?;
     node_refusal(&r, node, &shape_addr, "at", false)?;
@@ -225,7 +220,8 @@ pub(crate) fn set_ends(
                     _ => &s.to_glue,
                 };
                 let raw = raw.as_deref().unwrap_or_default();
-                return Err(whole_glue_refusal(&d, &r, &shape_addr, field, raw));
+                let at = (&req.glue, &located, pg.height);
+                return Err(whole_glue_refusal(&d, &r, &shape_addr, field, raw, at));
             }
             if req.point_given {
                 validate_glue_target(&req.glue, &located, field)?;
@@ -309,10 +305,8 @@ pub(crate) fn set_ends(
         .map_err(|e| {
             if e.is(&vsdx_edit::err_not_found()) {
                 cli::err!(cli::CODE_NOT_FOUND, "at", "{e}").into()
-            } else if e.find::<vsdx_edit::Unreadable>().is_some() {
-                e
             } else {
-                cli::err!(cli::CODE_INTERNAL, "", "{e}").into()
+                e
             }
         })?;
     let part = connector_page_part(ws, &d, &a)?;
@@ -355,7 +349,7 @@ pub(crate) fn set_ends(
         (&end_req, end_site, end_view, "end"),
     ] {
         if req.point_given && req.glued && end_off_site(req, site, view, &located, pg.height) {
-            stale_parts.push(format!("{shape_addr} {end} left stale (stale-connector)"));
+            stale_parts.push(format!("{shape_addr} {end}"));
         }
     }
     stale_parts.retain(|p| !p.is_empty());
@@ -598,13 +592,7 @@ pub(crate) fn glue_target<'a>(
         .into());
     };
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            field,
-            "{} has no readable transform",
-            g.target
-        )
-        .into());
+        return Err(no_transform(&g.target, field, &loc.gap));
     }
     Ok(loc)
 }
@@ -826,7 +814,7 @@ pub(crate) fn check_end_formulas(
 /// endsStale names the connector's cells (other than the ends, the
 /// transform cells and the Geometry X/Y cells this write rewrites)
 /// whose formula reads a moved end or transform cell, for the
-/// stale-values report, or "" when there are none.
+/// stale_values report, or "" when there are none.
 pub(crate) fn ends_stale(node: Node, shape_addr: &str) -> String {
     use vsdx_vsd::*;
     let mut out: Vec<String> = Vec::new();

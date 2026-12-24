@@ -130,18 +130,14 @@ impl Introduction {
     /// Detail names the introduction in one line for an agent: the part as
     /// parts lists it ("the package" for a package-level fault), the element
     /// it is at, what is wrong, and the finding's kind in parentheses after
-    /// it, never as a prefix ("word/document.xml, w:p: w:p has unexpected
+    /// it, never as a prefix ("/word/document.xml, w:p: w:p has unexpected
     /// attribute w:x (schema)").
     pub fn detail(&self) -> String {
-        let part = self
-            .finding
-            .part
-            .strip_prefix('/')
-            .unwrap_or(&self.finding.part);
+        let part = self.finding.part.trim_start_matches('/');
         let mut at = if part.is_empty() {
             "the package".to_string()
         } else {
-            part.to_string()
+            format!("/{part}")
         };
         if !self.node.is_empty() {
             at.push_str(", ");
@@ -787,7 +783,7 @@ mod tests {
         );
         assert_eq!(
             i.detail(),
-            "word/document.xml, w:p: w:p has unexpected attribute w:x (schema)"
+            "/word/document.xml, w:p: w:p has unexpected attribute w:x (schema)"
         );
         let i = introduction("", "", "not a zip");
         assert_eq!(

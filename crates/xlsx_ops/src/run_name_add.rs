@@ -23,6 +23,10 @@ impl Spec for NameAdd {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         NameAdd::run(self, env)
     }
+
+    fn respell(&mut self) {
+        respell_formula(&mut self.refers_to);
+    }
 }
 
 /// opNameAdd is name.add's entry in the operation table.
@@ -33,6 +37,14 @@ pub(crate) fn op_name_add() -> OpDef {
     );
     OpDef {
         rules: name_add_rules(),
+        refuses: vec![
+            no("a name the workbook has in the same scope, or a table has, ignoring case")
+                .at("name")
+                .detail("for a table, table Sales"),
+            no("a scope naming no sheet")
+                .code(cli::CODE_NOT_FOUND)
+                .at("scope"),
+        ],
         ..op
     }
 }

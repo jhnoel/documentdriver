@@ -129,8 +129,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             "The base of the document the plan was made for; the program refuses another.",
         )
         + "  base?: string;\n"
-        + &comment("  ", "The version of the contract the plan follows.")
-        + "  contract?: number;\n  ops: readonly Op[];\n}\n";
+        + "  ops: readonly Op[];\n}\n";
     let mut ops = Vec::new();
     for op in &f.ops {
         let name = t.define(&[&op.name])?;
@@ -191,7 +190,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         + "export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;\n"
         + "export function help(...topics: string[]): Promise<string>;\n"
         + &format!(
-            "{surface}\n{}\n{plan}\n",
+            "/** This module, as the package's index has it. */\nexport * as {name} from \"./{name}.js\";\n{surface}\n{}\n{plan}\n",
             t.decls[..option_types].join("\n")
         )
         + &comment("", "One operation of a plan, by its op.")
@@ -292,7 +291,6 @@ impl Typer {
         Ok(match word {
             Word::Str => "string".into(),
             Word::Names(names) => union(names),
-            Word::Arrowhead => self.arrowhead(),
             Word::Bool => "boolean".into(),
             Word::Int | Word::Num => "number".into(),
             Word::Json => "Json".into(),
@@ -305,7 +303,7 @@ impl Typer {
                 name
             }
             Word::Object => self.kind(owner, f)?,
-            Word::List(item) => {
+            Word::List(item, _) => {
                 let typ = self.word_type(owner, f, item)?;
                 if typ.contains(' ') {
                     format!("readonly ({typ})[]")
@@ -376,28 +374,6 @@ impl Typer {
             format!("{head}export type {name} =\n  | {};\n", all.join("\n  | ")),
         );
         Ok(name)
-    }
-
-    /// Defines the arrowheads, unless they are there, and returns the name.
-    fn arrowhead(&mut self) -> String {
-        let name = "Arrowhead".to_string();
-        if self.names.insert(name.clone()) {
-            let (kinds, sizes) = (
-                r#""none" | "triangle" | "stealth" | "diamond" | "oval" | "arrow""#,
-                r#""sm" | "med" | "lg""#,
-            );
-            let part = |k: &str| format!(r#"${{"" | ` {k}=${{{sizes}}}`}}"#);
-            self.decls.push(format!(
-                "{}export type {name} = `${{{kinds}}}{}{}`;\n",
-                comment(
-                    "",
-                    "An arrowhead: its kind, then its width and length when not medium."
-                ),
-                part("w"),
-                part("len")
-            ));
-        }
-        name
     }
 }
 

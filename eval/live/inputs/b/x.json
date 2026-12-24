@@ -1,0 +1,9 @@
+{"author":"Dana","ops":[{"op":"sheet.rename","at":"sheet:Sheet1","name":"Sales"},{"op":"range.set","at":"Sales!A1","values":[["Region","Rep","Q1","Q2","Status"],["North","Ana",1200,1350,"Open"],["South","Ben",900,1100,"Closed"],["East","Cho",1500,1250,"Open"],["West","Dev",700,950,"Open"]]},
+{"op":"range.set_validation","at":"Sales!E2:E5","type":"list","items":["Open","Closed"]},
+{"op":"range.set_conditional_format","at":"Sales!C2:D5","rules":[{"type":"cell_is","operator":"greater_than","formulas":["=1000"],"dxf":{"fill":"#C6EFCE"}}]},
+{"op":"range.set_hyperlink","at":"Sales!B2","url":"https://example.com/ana"},
+{"op":"comment.add","at":"Sales!C4","text":"Record quarter"},
+{"op":"name.add","name":"Reps","refers_to":"=Sales!$B$2:$B$5"},
+{"op":"sheet.add","name":"Summary"},{"op":"range.set","at":"Summary!A1","values":[["Sales summary",null,null],["Total Q1","=SUM(Sales!C2:C5)",null]]},{"op":"cell.merge","at":"Summary!A1:C1"},
+{"op":"sheet.add","name":"Archive"},{"op":"range.set","at":"Archive!A1","values":[["Year","Total"],[2025,4100],[2026,4300]]},{"op":"table.add","at":"Archive!A1:B3","name":"ArchiveTbl"},
+{"op":"range.set_auto_filter","at":"Sales!A1:E5"}]}

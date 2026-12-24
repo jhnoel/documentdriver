@@ -20,6 +20,8 @@ pub struct Table {
     pub totals_rows: i64,
     /// Columns are tableColumns/tableColumn@name in order.
     pub columns: Vec<String>,
+    /// Style is tableStyleInfo@name ("" for none).
+    pub style: String,
 }
 
 /// parseTable reads a parsed table part of sheet. It fails when the
@@ -33,6 +35,7 @@ pub(crate) fn parse_table(doc: Document, sheet: &str) -> std::result::Result<Tab
         header_rows: t.header_rows,
         totals_rows: t.totals_rows,
         columns: t.columns,
+        style: t.style,
     })
 }
 

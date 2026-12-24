@@ -4,7 +4,8 @@ use gostd::ErrorValue;
 impl Env {
     /// structural is the glue of the four structural ops (designer-owned):
     /// shift.Apply on the sheet (its real name), its Refused mapped to
-    /// operation_failed at "at" with the construct as detail, and the report
+    /// operation_failed at "at" with the construct as detail, the sheet's
+    /// comments moved with their cells (move_comments), and the report
     /// into the result (changed sheets, then the tables and names the shift
     /// rewrote, deleted address, ref errors).
     pub(crate) fn structural(
@@ -32,6 +33,9 @@ impl Env {
             });
             refused.map_or_else(|| from_edit(e, "at"), Rejection::into)
         })?;
+        if rep.comments {
+            move_comments(self, &self.sheet(&sheet.name, "at")?, &ed)?;
+        }
         self.changed_sheet(
             &sheet.name,
             rep.adjusted.get(&sheet.name).copied().unwrap_or(0),

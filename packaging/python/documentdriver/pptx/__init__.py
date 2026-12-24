@@ -43,6 +43,24 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
+        The list: base, units, slides (id, index, part, title, objects,
+        speaker_notes), layouts (id, part, name, type, master, placeholders),
+        properties (the core properties the deck stores: title, subject, creator,
+        keywords, description, category, content_status, last_modified_by, revision,
+        created, modified), hazards (always empty here: a slide's come with `slide`)
+        and notes. A slide or layout that cannot be read is left out, with a note, and
+        the others keep their index.
+
+        A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
+        object has id, kind (shape, connector, picture, group, other), name and what
+        applies of parent, ph, box, rot, flip_h, flip_v, geom, fill, line, html, text,
+        from, to, from_glue, to_glue, from_side, to_side, image, crop, hidden. html is
+        what text.set takes; text is the plain text text.replace searches. A table is
+        kind other with cols, rows and cells: {"html"}, with column_span and row_span,
+        {"merged": true} for a cell another covers, {} for one without text. A value
+        the file stores outside its range is shown as stored. An object whose id is
+        empty or holds /, #, : or ~ has no address and is left out, with a note.
+
         Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
@@ -72,6 +90,24 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
+        The list: base, units, slides (id, index, part, title, objects,
+        speaker_notes), layouts (id, part, name, type, master, placeholders),
+        properties (the core properties the deck stores: title, subject, creator,
+        keywords, description, category, content_status, last_modified_by, revision,
+        created, modified), hazards (always empty here: a slide's come with `slide`)
+        and notes. A slide or layout that cannot be read is left out, with a note, and
+        the others keep their index.
+
+        A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
+        object has id, kind (shape, connector, picture, group, other), name and what
+        applies of parent, ph, box, rot, flip_h, flip_v, geom, fill, line, html, text,
+        from, to, from_glue, to_glue, from_side, to_side, image, crop, hidden. html is
+        what text.set takes; text is the plain text text.replace searches. A table is
+        kind other with cols, rows and cells: {"html"}, with column_span and row_span,
+        {"merged": true} for a cell another covers, {} for one without text. A value
+        the file stores outside its range is shown as stored. An object whose id is
+        empty or holds /, #, : or ~ has no address and is left out, with a note.
+
         Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
@@ -95,10 +131,23 @@ class Document(_Document):
         query, as {"at", "text"}. text.replace at that address takes the query,
         spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
           {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
-        A match with not_replaceable is one text.replace refuses, and why: it touches
-        a field, an equation, a line_break, a paragraph_break or alternate_content, or
-        is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
-        cut search has truncated.after, the last match returned.
+        text.replace at "document" takes every match at once, with "all": true. A
+        match with not_replaceable is one text.replace refuses, and why:
+          field              it touches a field
+          equation           it touches an equation
+          line_break         it touches a line break
+          paragraph_break    it goes from one paragraph into the next
+          alternate_content  it touches content stored in several forms
+                             (mc:AlternateContent)
+          speaker_notes      in a slide's notes; slide.set_speaker_notes writes them,
+                             and text.replace at "document"
+        A cut search has truncated.after, the last match returned.
+
+        Matches are in the order of the slides, on each in paint order, then its
+        speaker notes. text is the whole text there: a paragraph or line break is a
+        line feed, a field the text it shows, an equation U+FFFC, whose content is not
+        searched. The empty query matches every text that is not empty. What cannot be
+        read is left out, with a note.
 
         Keyword arguments:
           ignore_case: bool - match letters of either case (simple Unicode case
@@ -122,13 +171,47 @@ class Document(_Document):
         Applies a plan to the deck and returns the edit result: base and new_base (the
         deck's hash before and after), the addresses given to aliases, every changed
         object as `read()` shows it, deleted addresses, the hazards on the slides
-        after the plan (new marks those the plan introduced) and the parts touched.
-        `apply_dry_run()` checks a plan and makes no document. A plan that fails
-        changes nothing.
+        after the plan (new marks those the plan introduced), the parts touched and
+        unchanged ({"parts": n}, the parts that are as they were). `apply_dry_run()`
+        checks a plan and makes no document. A plan that fails changes nothing.
 
         plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
         optional plan fields: base (the hash `read()` shows: the plan is refused if
-        the deck has changed), units (pt, the default, or emu).
+        the deck has changed), units (pt, the default, or emu). ops holds at least one
+        operation; an unknown or repeated key and null are errors.
+
+        A plan that changes nothing leaves the document as it is: parts is empty and
+        new_base is base.
+
+        result: format, base, units, new_base (not on a dry run), dry_run, aliases (of
+        what still exists), changed (each object the plan made or changed; each slide
+        added, copied or moved, or whose notes changed, before its objects; first
+        document, with the properties that changed), deleted (slides, objects, rows,
+        columns, equations, fields; both lists in document order), hazards, parts and
+        unchanged (how many parts are as they were).
+
+        A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+        causes and a "detail" to read, whose wording may change. at is an address, a
+        part name or "document"; new is true when the plan made the hazard, false when
+        the input had it. read lists those marked (read) too, without new.
+          stale_connector  (read) a connector's end is glued to an object but is not
+                           at the place it is glued to
+                           off_site          the end is away from its connection site
+                           site_not_derived  it is glued to a site the object does not
+                                             have
+          dangling_glue    (read) a connector is glued to an object that is not there
+          group_frame      (read) an object extends outside the frame of its group
+          off_page         (read) an object lies outside its slide or page
+                           outside       no part of it is on the slide or page
+                           crosses_edge  part of it is; only for an object the plan
+                                         changed, so not in read
+          text_overflow    an object the plan changed cannot hold its text
+                           insets  the insets of its text box leave no room for text
+                           box     inside its insets the box is lower than its
+                                   smallest font size or, where text wraps, narrower
+                                   than a quarter of that size
+          stale_picture    the picture that programs without equation support show
+                           instead of the text still shows the old text
 
         `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
 
@@ -165,9 +248,11 @@ class Document(_Document):
 
         Makes a new deck and applies the plan to it when one is given. The deck starts
         with no slides: each slide.add of the plan makes one, in order. Without a plan
-        it has one empty title slide. Returns new_base and dry_run, and with a plan
-        its units, aliases, changed, deleted, hazards and parts. The plan must not
-        have base.
+        it has one empty title slide. Returns units, new_base, dry_run, aliases,
+        changed, deleted, hazards and parts. The plan must not have base. Accent
+        colours not given keep their defaults; accent1 also colours the bullets. Fonts
+        are neither checked nor embedded. The deck has one slide master and a notes
+        master, so slide.set_speaker_notes works on every slide.
 
         Layouts, as slide.add takes them, with the placeholders of the new slide:
           slideLayout1  Title Slide           s2 title, s3 subtitle
@@ -188,12 +273,16 @@ class Document(_Document):
 
         Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
         content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
-        368]. With `size` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368],
-        columns [48, 114, 296, 368] and [376, 114, 296, 368].
+        368]; on slideLayout1 title [48, 132, 704, 154] and subtitle [48, 298, 704,
+        84]; on slideLayout3 title [80, 150, 832, 120] and text [80, 280, 832, 90].
+        With `size` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368], columns
+        [48, 114, 296, 368] and [376, 114, 296, 368]; on slideLayout1 [48, 132, 504,
+        154] and [48, 298, 504, 84]; on slideLayout3 [80, 150, 592, 120] and [80, 280,
+        592, 90]. A closing slide is slideLayout1 or slideLayout3 again.
 
         Shapes and pictures are object.add. A new shape has no fill and no line, and
-        its text is 18 pt, dark, at the top left: set fill, text {"anchor": "ctr"} and
-        in html <p style="text-align:center">, <span
+        its text is 18 pt, dark, at the top left: set fill, text_block {"valign":
+        "middle"} and in html <p style="text-align:center">, <span
         style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
         tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is
         readable on tx2 and on the default accents. Columns of figures are one text
@@ -220,11 +309,10 @@ class Document(_Document):
 
         {"op": "slide.add", "layout": "slideLayout6", "as": "regions"},
         {"op": "text.set", "at": "$regions/s2", "html": "North and West carry the growth"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text": {"anchor": "ctr", "insets": [12, 0, 12, 0]}, "html": "<p data-tabs=\"250pt:r 370pt:r\"><b><span style=\"color:var(--bg1)\">Region\tRevenue\tGrowth</span></b></p>"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text": {"anchor": "ctr", "insets": [12, 0, 12, 0]}, "html": "<p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">North\t4.1 M\t18%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">West\t3.6 M\t14%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">South\t2.9 M\t9%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">East\t1.7 M\t3%</p>"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 174, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 208, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 242, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
+        {"op": "table.add", "at": "$regions", "name": "Regions", "box": [48, 126, 380, 180], "column_widths": [140, 120, 120], "cells": [["Region", "<p style=\"text-align:right\">Revenue</p>", "<p style=\"text-align:right\">Growth</p>"], ["North", "<p style=\"text-align:right\">4.1 M</p>", "<p style=\"text-align:right\">18%</p>"], ["West", "<p style=\"text-align:right\">3.6 M</p>", "<p style=\"text-align:right\">14%</p>"], ["South", "<p style=\"text-align:right\">2.9 M</p>", "<p style=\"text-align:right\">9%</p>"], ["East", "<p style=\"text-align:right\">1.7 M</p>", "<p style=\"text-align:right\">3%</p>"]]},
+        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 168, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
+        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 204, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
+        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 240, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
         {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar East", "geom": "rect", "box": [460, 276, 72, 24], "fill": {"scheme": "accent2"}, "descr": "East: 3%"},
 
         {"op": "slide.add", "layout": "slideLayout5", "as": "plan"},

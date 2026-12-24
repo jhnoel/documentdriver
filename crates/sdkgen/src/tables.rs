@@ -21,87 +21,40 @@ pub fn formats() -> Vec<Format> {
             name: "docx",
             app: docx_cli::app(""),
             ops: docx_cli::op_docs(),
-            settings: docx_settings(),
+            settings: docx_cli::settings(),
         },
         Format {
             name: "pptx",
             app: pptx_cli::app(""),
             ops: pptx_cli::op_docs(),
-            settings: units_setting("emu"),
+            settings: pptx_cli::settings(),
         },
         Format {
             name: "vsdx",
             app: vsdx_cli::app(""),
             ops: vsdx_cli::op_docs(),
-            settings: units_setting("in"),
+            settings: vsdx_cli::settings(),
         },
         Format {
             name: "xlsx",
             app: xlsx_cli::app(""),
             ops: xlsx_cli::op_docs(),
-            settings: Vec::new(),
+            settings: xlsx_cli::settings(),
         },
     ]
 }
 
-/// The settings of a docx plan, which no table of the program lists.
-fn docx_settings() -> Vec<cli::FieldDoc> {
-    let mut fields = cli::field_docs(&docx_ops::StyleDefinition::default(), None);
-    for f in &mut fields {
-        f.name = format!("styles[].{}", f.name);
-    }
-    vec![
-        cli::FieldDoc {
-            name: "change_mode".into(),
-            type_: "string".into(),
-            required: true,
-            enum_: vec!["track".into(), "direct".into()],
-            doc: "track records revisions; direct changes the document without them.".into(),
-            ..Default::default()
-        },
-        cli::FieldDoc {
-            name: "author".into(),
-            type_: "string".into(),
-            doc: "The name on tracked changes and comments; not empty. Needed when change_mode is track or the plan has a comment operation.".into(),
-            ..Default::default()
-        },
-        cli::FieldDoc {
-            name: "redline".into(),
-            type_: "string".into(),
-            default: "auto".into(),
-            enum_: vec!["auto".into(), "exact".into()],
-            doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. An operation's own redline overrides it. No effect in direct mode.".into(),
-            ..Default::default()
-        },
-        cli::FieldDoc {
-            name: "styles".into(),
-            type_: "list of object".into(),
-            doc: "New Word styles a direct plan defines before its operations.".into(),
-            fields,
-            ..Default::default()
-        },
-    ]
+/// The help topics of a format that the SDKs name: aliases are of the command
+/// line too, and nothing names them.
+pub fn topics(f: &Format) -> Vec<&str> {
+    let mut names = f.app.topic_names();
+    names.retain(|n| *n != "aliases");
+    names
 }
 
-/// The units setting of a pptx or vsdx plan: pt, the default, or other.
-fn units_setting(other: &str) -> Vec<cli::FieldDoc> {
-    vec![cli::FieldDoc {
-        name: "units".into(),
-        type_: "string".into(),
-        default: "pt".into(),
-        enum_: vec!["pt".into(), other.into()],
-        doc: "The unit of lengths in the plan and in its result.".into(),
-        ..Default::default()
-    }]
-}
-
-/// Returns the contract's error codes: the values of the CODE_ constants of
-/// crates/cli/src/errors.rs, in source order.
+/// Returns the codes of errors, in the order of their reference.
 pub fn error_codes() -> Vec<&'static str> {
-    include_str!("../../cli/src/errors.rs")
-        .lines()
-        .filter_map(|l| l.strip_prefix("pub const CODE_")?.split('"').nth(1))
-        .collect()
+    cli::ERROR_CODES.iter().map(|c| c.code).collect()
 }
 
 /// A JSON string.
@@ -184,15 +137,14 @@ pub fn json(formats: &[Format]) -> String {
             r#"{{"name":{},"summary":{},"topics":{},"commands":{},"settings":{},"ops":{}}}"#,
             string(f.name),
             string(&f.app.summary),
-            list(f.app.topics.keys(), |t| string(t)),
+            list(topics(f), string),
             list(f.app.commands.iter().filter(|c| !c.hidden), command),
             list(&f.settings, field),
             list(&f.ops, op)
         )
     };
     format!(
-        r#"{{"contract":{},"error_codes":{},"formats":{}}}"#,
-        cli::CONTRACT,
+        r#"{{"error_codes":{},"formats":{}}}"#,
         list(error_codes(), string),
         list(formats, one)
     )

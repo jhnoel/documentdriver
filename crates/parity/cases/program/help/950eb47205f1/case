@@ -2,5 +2,5 @@ arg help
 arg vsdx
 arg page.delete
 exit 0
-stdout 5da547e2fe610acb249335fec6ac82ee22191444f6c2199e5dc4faa05307011d
+stdout da8b246d5e8282e4cb23f35ebe3919e900a545886bfc3f9a9a8d0d6e96f8abe7
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

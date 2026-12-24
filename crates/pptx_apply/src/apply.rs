@@ -99,6 +99,18 @@ impl DeckFile<'_> {
         let read = |d: &Deck| d.read_slide(&d.resolve_slide(slide)?);
         read(shared).or_else(|_| read(&self.open_read()?.1))
     }
+
+    /// with_parts is the deck with the parts named as the bytes given: a
+    /// private copy, never saved, whose trees are its own.
+    fn with_parts(&self, parts: &BTreeMap<String, Vec<u8>>) -> Result<(Opened, Rc<Deck>)> {
+        let (first, _) = self.open_read()?;
+        let p = Opened(first.0.open_again());
+        for (name, bytes) in parts {
+            p.0.part(name)?.set_bytes(bytes);
+        }
+        let d = pptx_model::open_deck(&p.0)?;
+        Ok((p, d))
+    }
 }
 
 /// get returns a copy of a cell's value, so that no borrow is held.
@@ -117,7 +129,9 @@ fn io_error(what: &str, err: impl std::fmt::Display) -> gostd::Error {
 /// the deck) together, then the first operation that does not apply.
 pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
     let mut p = pptx_ops::parse_plan(plan_text)?;
-    let steps = p.compile()?;
+    let steps = p
+        .compile()
+        .map_err(|err| crate::box_hint::with_box_hints(path, &p, err))?;
     let base = hash_file(path).map_err(|err| io_error("read the deck", err))?;
     if let Some(e) = cli::check_hash(&p.base, &base) {
         return Err(e.into());
@@ -311,8 +325,7 @@ pub(crate) fn result(
     let deleted_slides = tx.deleted_slides();
     let gone: BTreeSet<String> = deleted_slides.iter().map(|s| lower(s)).collect();
     // Slides slide.duplicate made are new: the input has no objects of
-    // theirs to compare, so changed lists each as a slide (below), and
-    // their hazards are the output's. One a later operation deleted
+    // theirs to compare, and their hazards are the output's. One a later operation deleted
     // leaves the result altogether.
     let mut created = tx.created_slides();
     let made: BTreeSet<String> = created.iter().map(|s| lower(s)).collect();
@@ -327,57 +340,94 @@ pub(crate) fn result(
     }
     let mut hz_pre = Vec::new();
     let mut hz_post = Vec::new();
-    // cell_eqs are the equations of the table cells row and column
-    // deletes removed.
-    let mut cell_eqs = Vec::new();
+    let held = tx.deleted_held();
+    // objects are the changed entries of the objects of each slide.
+    let mut objects: BTreeMap<String, Vec<RawMessage>> = BTreeMap::new();
+    // places are the paint positions, by address, of the input's objects on
+    // the slides the plan deleted something of.
+    let mut places: BTreeMap<String, i64> = BTreeMap::new();
     // present holds the object ids of every slide read after the plan,
     // by slide: an alias to an object a later operation deleted leaves
     // aliases, as one on a deleted slide does.
     let mut present: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // A new slide is an entry of its own, below, and so is an object on it
+    // the plan made or changed after the slide: one that reads otherwise
+    // than when the slide was made.
+    let mut made_as = tx.created_bytes();
+    made_as.retain(|part, _| !gone.contains(&lower(&short_name(part))));
+    let mut as_made = None;
+    let now = match created[..] {
+        [] => None,
+        _ => Some(out.open_read()?),
+    };
     for slide in &created {
         let post = out.read_slide(slide)?;
         present.insert(slide_key(slide), object_ids(&post));
         hz_post.extend(hazards(&post));
+        let part = &post.part;
+        let (Some((p_now, _)), Some(b)) = (&now, made_as.get(part)) else {
+            continue;
+        };
+        if *b == p_now.0.part(part)?.bytes()? {
+            continue;
+        }
+        if as_made.is_none() {
+            as_made = Some(out.with_parts(&made_as)?);
+        }
+        let Some((_, d)) = &as_made else { continue };
+        for o in changes(
+            &*d.read_slide(part)?,
+            &post,
+            &p.units,
+            opt,
+            objects.entry(slide_key(slide)).or_default(),
+        )?
+        .1
+        {
+            hz_post.extend(changed_hazards(&post, &o));
+        }
     }
-    for slide in p.slides() {
-        let key = slide_key(&slide);
-        // A new slide is listed whole, its hazards above. Changes an
+    let mut addressed = p.slides();
+    addressed.extend(tx.replaced_slides());
+    let mut once = BTreeSet::new();
+    addressed.retain(|s| once.insert(slide_key(s)));
+    for slide in &addressed {
+        let slide = slide.as_str();
+        let key = slide_key(slide);
+        // New slides are above. Changes an
         // earlier operation made on a slide a later one deleted leave
         // changed, deleted and hazards: the slide's address is in deleted.
         if made.contains(&key) || gone.contains(&key) {
             continue;
         }
-        let pre = in_.read_slide(&slide)?;
-        let post = out.read_slide(&slide)?;
+        let pre = in_.read_slide(slide)?;
+        let post = out.read_slide(slide)?;
         let pre_objects = get(&pre.objects);
-        let before: BTreeMap<&str, &Rc<Object>> = pre_objects.iter().map(|o| (&*o.id, o)).collect();
         let after = object_ids(&post);
-        let moved = reordered(&pre, &post);
-        let vo = pptx_view::Options {
-            units: p.units.clone(),
-            slide: post.name.clone(),
-            ..Default::default()
-        };
-        for o in get(&post.objects) {
-            if let Some(b) = before.get(&*o.id) {
-                if !moved.contains(&o.id) && reads_same(b, &o, &post.name)? {
-                    continue;
-                }
-                hz_pre.extend(inset_hazards(&pre.name, b));
-            }
-            hz_post.extend(inset_hazards(&post.name, &o));
-            res.changed.push(RawMessage(if opt.changed_ids {
-                gostd::json::marshal(&format!("{}/{}", post.name, o.id))?
-            } else {
-                pptx_view::object_json(&o, &vo)?
-            }));
+        let (was, is) = changes(
+            &pre,
+            &post,
+            &p.units,
+            opt,
+            objects.entry(key.clone()).or_default(),
+        )?;
+        for b in was {
+            hz_pre.extend(changed_hazards(&pre, &b));
         }
+        for o in is {
+            hz_post.extend(changed_hazards(&post, &o));
+        }
+        let had = res.deleted.len();
         for o in &pre_objects {
             if after.contains(&o.id) {
-                cell_eqs.extend(deleted_cell_equations(tx, &pre, o)?);
+                res.deleted.extend(deleted_table_lines(tx, &pre, o));
             } else {
                 res.deleted.push(format!("{}/{}", pre.name, o.id));
             }
+        }
+        if !held.is_empty() || had < res.deleted.len() {
+            let address = |o: &Rc<Object>| lower(&format!("{}/{}", pre.name, o.id));
+            places.extend(pre_objects.iter().map(address).zip(0..));
         }
         present.insert(key, after);
         hz_pre.extend(hazards(&pre));
@@ -392,7 +442,7 @@ pub(crate) fn result(
     });
     let mut kept = created.clone();
     kept.extend(
-        p.slides()
+        addressed
             .iter()
             .map(|s| slide_name(s))
             .filter(|s| !made.contains(&lower(s)) && !gone.contains(&lower(s))),
@@ -407,27 +457,144 @@ pub(crate) fn result(
             .filter(|s| !made.contains(&lower(s)))
             .cloned(),
     );
-    // Each equation address is listed once.
-    let mut listed = BTreeSet::new();
-    res.deleted.extend(
-        tx.deleted_held()
-            .into_iter()
-            .chain(cell_eqs)
-            .filter(|e| listed.insert(e.clone())),
-    );
+    res.deleted.extend(held);
+    if !res.deleted.is_empty() {
+        res.deleted = deleted_in_order(&indexed(in_)?.2, &places, res.deleted);
+    }
     let restructured = !tx.moved_slides().is_empty() || !deleted_slides.is_empty() || created_any;
-    res.changed.extend(slide_changes(
-        in_,
-        out,
-        restructured,
-        &tx.noted_slides(),
-        &created,
-        opt,
-    )?);
+    let slides = slide_changes(in_, out, restructured, &tx.noted_slides(), &created, opt)?;
+    if tx.set_properties() {
+        res.changed.extend(document_change(in_, out, opt)?);
+    }
+    objects.retain(|_, entries| !entries.is_empty());
+    res.changed.extend(changed_in_order(out, slides, objects)?);
     Ok(ApplyResult {
         units: p.units.clone(),
         result: res,
     })
+}
+
+/// changed_in_order returns the changed entries of slides and, by slide, of
+/// objects in document order: slide by slide as the deck out shows them,
+/// each slide before its objects.
+fn changed_in_order(
+    out: &DeckFile,
+    slides: Vec<(String, RawMessage)>,
+    mut objects: BTreeMap<String, Vec<RawMessage>>,
+) -> Result<Vec<RawMessage>> {
+    if slides.is_empty() && objects.len() < 2 {
+        return Ok(objects.into_values().flatten().collect());
+    }
+    let mut slides: BTreeMap<String, RawMessage> = slides.into_iter().collect();
+    let mut res = Vec::new();
+    for part in &indexed(out)?.1.slides {
+        let k = lower(&short_name(part));
+        res.extend(slides.remove(&k));
+        res.extend(objects.remove(&k).into_iter().flatten());
+    }
+    Ok(res)
+}
+
+/// deleted_in_order returns the deleted addresses in the input's document
+/// order, each once: slides gives the index of each slide, places the paint
+/// position of each object. An address the input lacks is left out, for the
+/// plan made what it names, and one in something deleted whole, which stands
+/// for what it held.
+fn deleted_in_order(
+    slides: &BTreeMap<String, usize>,
+    places: &BTreeMap<String, i64>,
+    deleted: Vec<String>,
+) -> Vec<String> {
+    let place = |at: &str| -> Option<Vec<(u8, i64)>> {
+        let mut parts = at.split('/');
+        let slide = lower(parts.next()?);
+        let mut key = vec![(0, i64::try_from(*slides.get(&slide)?).ok()?)];
+        for part in parts {
+            key.push(match part.split_once(':') {
+                // An object, which no other object's address begins with.
+                None => (6, *places.get(&format!("{slide}/{}", lower(part)))?),
+                Some((kind, n)) => {
+                    let kinds = ["equation", "field", "row", "cell", "column"];
+                    let rank = (1..).zip(kinds).find(|(_, k)| *k == kind)?.0;
+                    (rank, n.parse().ok()?)
+                }
+            });
+        }
+        Some(key)
+    };
+    let placed: BTreeMap<Vec<(u8, i64)>, String> = deleted
+        .into_iter()
+        .filter_map(|at| Some((place(&at)?, at)))
+        .collect();
+    let gone: BTreeSet<String> = placed.values().map(|at| lower(at)).collect();
+    let within = |at: &str| {
+        let at = lower(at);
+        let column = at.split_once("/row:").and_then(|(table, cell)| {
+            let n = cell.split_once("/cell:")?.1.split('/').next()?;
+            Some(format!("{table}/column:{n}"))
+        });
+        at.match_indices('/').any(|(i, _)| gone.contains(&at[..i]))
+            || column.is_some_and(|c| gone.contains(&c))
+    };
+    let kept = placed.into_values().filter(|at| !within(at));
+    kept.collect()
+}
+
+/// changes adds to changed the entry of each object of post that is not in
+/// pre or reads otherwise there, and returns those objects as they were and
+/// as they are.
+#[allow(clippy::type_complexity)]
+fn changes(
+    pre: &Slide,
+    post: &Slide,
+    units: &str,
+    opt: &Options,
+    changed: &mut Vec<RawMessage>,
+) -> Result<(Vec<Rc<Object>>, Vec<Rc<Object>>)> {
+    let pre_objects = get(&pre.objects);
+    let before: BTreeMap<&str, &Rc<Object>> = pre_objects.iter().map(|o| (&*o.id, o)).collect();
+    let moved = reordered(pre, post);
+    let vo = pptx_view::Options {
+        units: units.into(),
+        slide: post.name.clone(),
+        ..Default::default()
+    };
+    let (mut was, mut is) = (Vec::new(), Vec::new());
+    for o in get(&post.objects) {
+        if let Some(b) = before.get(&*o.id) {
+            if !moved.contains(&o.id) && reads_same(b, &o, &post.name)? {
+                continue;
+            }
+            was.push(Rc::clone(b));
+        }
+        changed.push(RawMessage(if opt.changed_ids {
+            gostd::json::marshal(&format!("{}/{}", post.name, o.id))?
+        } else {
+            pptx_view::object_json(&o, &vo)?
+        }));
+        is.push(o);
+    }
+    Ok((was, is))
+}
+
+/// document_change is the changed entry of the deck itself: its address,
+/// document, and the core properties that read otherwise after the plan.
+/// None when none does.
+fn document_change(in_: &DeckFile, out: &DeckFile, opt: &Options) -> Result<Option<RawMessage>> {
+    let (_in, before) = in_.open_read()?;
+    let (_out, after) = out.open_read()?;
+    let before = before.properties().0;
+    let mut now = after.properties().0;
+    // The time of the save is every changing plan's, not a change of this one.
+    now.retain(|k, v| k != "modified" && before.get(k) != Some(v));
+    if now.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(RawMessage(if opt.changed_ids {
+        cli::marshal("document")?
+    } else {
+        pptx_view::document_entry_json(&now)?
+    })))
 }
 
 /// objectIDs returns the ids of every object of slide s.
@@ -464,7 +631,7 @@ fn indexed(src: &DeckFile) -> Result<Indexed> {
 /// wrote whose notes read differently, and of the slides slide.duplicate
 /// or slide.add created, in the output's order, each once: as `pptx read`
 /// lists it ({index, slide, part, title, objects, speaker_notes}), or its address
-/// with ChangedIDs.
+/// with ChangedIDs. Each comes with its address in lower case.
 pub(crate) fn slide_changes(
     in_: &DeckFile,
     out: &DeckFile,
@@ -472,7 +639,7 @@ pub(crate) fn slide_changes(
     noted: &[String],
     created: &[String],
     opt: &Options,
-) -> Result<Vec<RawMessage>> {
+) -> Result<Vec<(String, RawMessage)>> {
     let mut res = Vec::new();
     if !restructured && noted.is_empty() && created.is_empty() {
         return Ok(res);
@@ -491,7 +658,7 @@ pub(crate) fn slide_changes(
         if !changed {
             continue;
         }
-        res.push(RawMessage(if opt.changed_ids {
+        let entry = if opt.changed_ids {
             cli::marshal(&short_name(part))?
         } else {
             // A slide the reader cannot read moved: what can be
@@ -504,7 +671,8 @@ pub(crate) fn slide_changes(
                 ..Default::default()
             });
             pptx_view::slide_entry_json(i as i64 + 1, &info)?
-        }));
+        };
+        res.push((k, RawMessage(entry)));
     }
     Ok(res)
 }
@@ -594,7 +762,66 @@ pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
     out
 }
 
-/// insetHazards returns the inset-overflow hazard of an object whose text
+/// changed_hazards returns the hazards of an object of slide s that are
+/// checked only on objects a plan changed, so never reported by read.
+pub(crate) fn changed_hazards(s: &Slide, o: &Object) -> Vec<Hazard> {
+    let edge = o.off_page(s.w, s.h).filter(|(r, _)| *r == "crosses_edge");
+    let edge = edge.map(|(reason, detail)| Hazard {
+        kind: "off_page".into(),
+        reason: reason.into(),
+        at: format!("{}/{}", s.name, o.id),
+        detail,
+        ..Hazard::default()
+    });
+    let text = inset_hazards(&s.name, o).or_else(|| box_hazard(&s.name, o));
+    edge.into_iter().chain(text).collect()
+}
+
+/// box_hazard returns the text_overflow hazard of an object that has less
+/// room between its insets than its text needs whatever its lines: lower
+/// than the smallest font size in it, or, where the text wraps, narrower
+/// than a quarter of that size, less than letters take. An object whose
+/// text PowerPoint shrinks or turns has none, nor one with a value of these
+/// that is not known.
+fn box_hazard(slide: &str, o: &Object) -> Option<Hazard> {
+    let t = get(&o.text)?;
+    let b = o.box_.as_ref()?;
+    let size = t.min_size?;
+    let vert = t.attrs.get("vert").map_or("horz", |v| v);
+    if t.autofit.mode == "shrink" || vert != "horz" {
+        return None;
+    }
+    let [Some(l), Some(tp), Some(r), Some(bt)] = t.insets else {
+        return None;
+    };
+    let pt = |e: f64| e / pptx_model::EMU_PER_POINT as f64;
+    let (w, h) = (pt(b.w - l - r), pt(b.h - tp - bt));
+    let num = pptx_derive::format_num;
+    let detail = if h < size {
+        format!(
+            "{} pt high inside its insets: lower than a line of {} pt text",
+            num(h),
+            num(size)
+        )
+    } else if t.wrap != "none" && w < size / 4.0 {
+        format!(
+            "{} pt wide inside its insets: narrower than a character of {} pt text",
+            num(w),
+            num(size)
+        )
+    } else {
+        return None;
+    };
+    Some(Hazard {
+        kind: "text_overflow".into(),
+        reason: "box".into(),
+        at: format!("{slide}/{}", o.id),
+        detail,
+        ..Hazard::default()
+    })
+}
+
+/// insetHazards returns the text_overflow hazard of an object whose text
 /// insets leave no room for text: left + right at least the box width, or
 /// top + bottom at least its height (both in slide space). It is checked
 /// only on objects a plan changed, so it is reported at apply time, never
@@ -627,17 +854,15 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
         return None;
     }
     Some(Hazard {
-        kind: "inset-overflow".into(),
-        id: format!("{slide}/{}", o.id),
-        detail: format!(
-            "{}: no room for text (insets are [left, top, right, bottom], not CSS order)",
-            why.join("; ")
-        ),
-        new: false,
+        kind: "text_overflow".into(),
+        reason: "insets".into(),
+        at: format!("{slide}/{}", o.id),
+        detail: format!("{}: no room for text", why.join("; ")),
+        ..Hazard::default()
     })
 }
 
-/// stalePictures returns the stale-picture hazards of a plan: the objects,
+/// stalePictures returns the stale_picture hazards of a plan: the objects,
 /// among those present (ids by lower-case slide), whose text the plan
 /// changed while the picture that stands for it in programs that cannot show
 /// its equations stays as it was. Only the plan knows, so read never reports
@@ -651,10 +876,10 @@ fn stale_pictures(tx: &pptx_ops::Tx, present: &BTreeMap<String, BTreeSet<String>
             .is_some_and(|ids| ids.contains(id))
         {
             out.push(Hazard {
-                kind: "stale-picture".into(),
+                kind: "stale_picture".into(),
                 detail: "the picture that programs without equation support show instead of the text still shows the text as it was".into(),
-                id: at,
-                new: false,
+                at,
+                ..Hazard::default()
             });
         }
     }
@@ -665,9 +890,10 @@ fn stale_pictures(tx: &pptx_ops::Tx, present: &BTreeMap<String, BTreeSet<String>
 pub(crate) fn hazards(s: &Slide) -> Vec<Hazard> {
     let hazard = |h: &pptx_model::Hazard| Hazard {
         kind: h.kind.clone(),
-        id: format!("{}/{}", s.name, h.id),
-        detail: h.detail.clone(),
+        at: format!("{}/{}", s.name, h.at),
         new: false,
+        reason: h.reason.clone(),
+        detail: h.detail.clone(),
     };
     s.hazards.borrow().iter().map(hazard).collect()
 }
@@ -828,13 +1054,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            (h.kind.as_str(), h.id.as_str(), h.new),
-            ("inset-overflow", "slide1/s4", false)
+            (h.kind.as_str(), h.reason.as_str(), h.at.as_str(), h.new),
+            ("text_overflow", "insets", "slide1/s4", false)
         );
         assert_eq!(
             h.detail,
             "left + right insets 50 + 50 pt >= width 100 pt; top + bottom insets 10 + 10 pt >= height 20 pt: \
-             no room for text (insets are [left, top, right, bottom], not CSS order)"
+             no room for text"
         );
     }
 }

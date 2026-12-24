@@ -17,7 +17,7 @@ pub struct OpDef {
 /// Runner is what an implemented op's spec does: run against the edit
 /// workspace, given the plan's aliases so far, its units and the id
 /// source, and report the address it created (for as), the changed and
-/// deleted addresses, and a stale-values detail ("" when it left no value
+/// deleted addresses, and a stale_values detail ("" when it left no value
 /// stale). apply calls it inside the transaction.
 pub trait Runner: cli::PlanStruct {
     fn run(
@@ -106,6 +106,16 @@ pub static OPS: [OpDef; 19] = [
         new: || Box::<ObjectReorderSpec>::default(),
     },
     OpDef {
+        name: "object.group",
+        summary: "group shapes of one container into a new group",
+        new: || Box::<ObjectGroupSpec>::default(),
+    },
+    OpDef {
+        name: "object.ungroup",
+        summary: "move a group's children into its container and remove the group",
+        new: || Box::<ObjectUngroupSpec>::default(),
+    },
+    OpDef {
         name: "text.replace",
         summary: "replace exact text in a shape or in every shape of a page",
         new: || Box::<TextReplaceSpec>::default(),
@@ -124,16 +134,6 @@ pub static OPS: [OpDef; 19] = [
         name: "page.reorder",
         summary: "move a page before or after another",
         new: || Box::<PageReorderSpec>::default(),
-    },
-    OpDef {
-        name: "group.create",
-        summary: "group shapes of one container into a new group",
-        new: || Box::<GroupCreateSpec>::default(),
-    },
-    OpDef {
-        name: "group.ungroup",
-        summary: "move a group's children into its container and remove the group",
-        new: || Box::<GroupUngroupSpec>::default(),
     },
     OpDef {
         name: "document.set_properties",
@@ -191,7 +191,7 @@ spec! {
     PropDeleteSpec checker;
     PageDeleteSpec checker;
     PageReorderSpec checker;
-    GroupCreateSpec checker;
-    GroupUngroupSpec checker;
+    ObjectGroupSpec checker;
+    ObjectUngroupSpec checker;
     DocumentSetPropertiesSpec;
 }

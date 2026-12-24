@@ -12,6 +12,7 @@ ooxml_coreprops = { path = "../ooxml_coreprops" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 ooxml_tree = { path = "../ooxml_tree" }
 opc = { path = "../opc" }
+plan = { path = "../plan" }
 xlsx_cellfmt = { path = "../xlsx_cellfmt" }
 xlsx_formula = { path = "../xlsx_formula" }
 xlsx_model = { path = "../xlsx_model" }

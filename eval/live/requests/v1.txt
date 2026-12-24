@@ -1,0 +1,3 @@
+input: none
+
+Make me a new Visio drawing approval.vsdx on a landscape page: three boxes left to right labelled 'Request', 'Review', 'Approve', with arrows connecting them in order, and the middle box filled light yellow.

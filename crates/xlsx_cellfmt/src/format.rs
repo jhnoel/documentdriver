@@ -5,7 +5,8 @@ use std::borrow::Cow;
 /// the format leaves at Excel's default (General, not bold, no fill, no
 /// border, general and bottom alignment, no wrap) or one that cannot be
 /// shown faithfully in these fields (Of says why); a set one is what
-/// range.format would write to give a cell that format.
+/// range.format would write to give a cell that format. Colours are
+/// RRGGBB and enumerated values as OOXML spells them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Format {
     #[tag(json = "number_format,omitempty")]
@@ -65,7 +66,7 @@ pub struct Lists {
 
 /// The reasons Of gives for a field it leaves out (a note's reason: no
 /// document text but a style id).
-pub const REASON_THEME_COLOR: &str = "a font, fill or border colour from the theme or the indexed palette is not shown (range.format writes RRGGBB)";
+pub const REASON_THEME_COLOR: &str = "a font, fill or border colour from the theme or the indexed palette is not shown (range.format writes #RRGGBB)";
 
 pub const REASON_UNDERLINE: &str = "an underline other than single is not shown";
 

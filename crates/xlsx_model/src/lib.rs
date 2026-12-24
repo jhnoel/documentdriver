@@ -15,10 +15,12 @@ mod address;
 mod nameid;
 mod note;
 mod number;
+mod shows;
 mod value;
 
 pub use address::*;
 pub use nameid::*;
 pub use note::*;
 pub use number::*;
+pub use shows::*;
 pub use value::*;

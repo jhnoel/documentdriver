@@ -11,7 +11,39 @@ background, size, orientation, object count) and the masters. With
 their effective values after master and style inheritance, the glue
 between them (connections), its layers and hazards. Lengths are points
 on a page whose origin is the top-left corner, y down, unless --units
-in. Every result starts with base, the file's hash, and has notes.
+in; on a page with a drawing scale they are shown as stored, with a
+note. Every result starts with base, the file's hash, and has notes.
+Legacy .vsd, .vdx and .vsx files are refused. A page or master that
+cannot be read is a note in the list, and unreadable_target when it is
+asked for.
+
+The list: pages, each {id, name, background, background_page, size,
+orientation, print_orientation, objects}; masters, each {id, name,
+name_u, hidden, objects}; properties; hazards (stale_values, when Visio
+is to recalculate the drawing). orientation is left out for a
+square page; print_orientation is the printer's and may differ. A
+stencil has masters and no pages. A second page or shape that has the ID
+of another is page0~2, page0/s5~2; a background_page that is not there is
+#7.
+
+A page: page, name, units, size, orientation, layers, objects,
+connections, hazards. An object has
+  id, kind (shape, connector, group, picture, other), type (of other),
+  name, name_u, master, parent, hidden
+  box, rot, flip_h, flip_v; geom, closed, points, paths
+  from, to, from_glue, to_glue, from_side, to_side: a connector's ends,
+    what each is glued to and on which side; glued: its other glue
+  fill, line, shadow, text_block, html, text
+  image, media {type, bytes, sha256, px}, crop: a picture's
+  props [{id, label, type, value, format, unit, hidden, linked}],
+  hyperlinks, layers
+  omitted: what could not be derived, each {prop, reason}
+Each is there only when it has something to say, in the form a plan
+takes it (help object.set). from_glue also shows glue a plan cannot
+write: s12@Geometry1.X2, and #12 for a shape that is not there. Objects
+of a background page are shown with that page only. --detail sites adds
+sites; --detail full adds origins (each value local, inherited, master,
+style or theme), z, and cells {n, v, u, f}, the stored ones.
 
 With --format svg (and --page or --master) it writes the page as a
 self-contained SVG in points instead (the drawing view, the one render
@@ -27,7 +59,11 @@ was left out or approximated, as read's notes do. Text is wrapped with
 estimated widths (Carlito, Liberation Sans and Liberation Serif
 metrics, matching Calibri, Arial and Times New Roman), so a line may
 break a word early or late in another viewer. --ids and --region keep
-objects as they do for JSON; --detail and --units do not apply.
+objects as they do for JSON; --detail and --units are refused. The
+marks of an object carry data-role: fill, pattern-bg, pattern, line,
+arrowhead (with data-arrow), text, picture or shadow; the root has
+data-base, data-page and data-units. Objects on a hidden layer are not
+drawn, and the colours of layers are not applied.
 
 The drawing's limits:
 "#,
@@ -61,18 +97,12 @@ The drawing's limits:
                 help: "show this master's objects (read only)".into(),
                 ..Default::default()
             },
-            cli::Flag {
-                name: "format".into(),
-                value: "json|svg".into(),
-                enum_: vec!["json".into(), "svg".into()],
-                help: "the view: JSON (default) or a drawing of the page as SVG".into(),
-                ..Default::default()
-            },
+            cli::format_flag(&["json", "svg"], "json (default), or svg: the page drawn"),
             cli::Flag {
                 name: "detail".into(),
                 value: "sites|full".into(),
                 enum_: vec!["sites".into(), "full".into()],
-                help: "add connection sites, or origins and stored cells".into(),
+                help: "add connection sites ({n, at, side}; glue is s12:n), or origins and stored cells".into(),
                 ..Default::default()
             },
             cli::Flag {
@@ -132,6 +162,16 @@ pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+/// Gives err, the error of a command line that names no page, a hint that
+/// lists those of the file, when it can be read.
+pub(crate) fn pages_hint(file: &str, err: cli::Error) -> Error {
+    let input = read_input(file).ok();
+    match input.and_then(|input| vsdx_read::exist(&input, vsdx_vsd::KIND_PAGE)) {
+        Some(have) => err.with_hint(have).into(),
+        None => err.into(),
+    }
+}
+
 /// checkPageValue reports a usage error at flag when value is not
 /// an address of kind want, with the pages or masters of file as the hint,
 /// or the form read lists when file cannot be read. A well-formed address of that kind that the drawing lacks
@@ -146,9 +186,9 @@ pub(crate) fn check_page_value(
         return Ok(());
     }
     let hint = if want == vsdx_vsd::KIND_MASTER {
-        "want master<id>, as read lists them"
+        "a master is master<id>"
     } else {
-        "want page<id>, as read lists them"
+        "a page is page<id>"
     };
     let have = read_input(file)
         .ok()
@@ -160,7 +200,7 @@ pub(crate) fn check_page_value(
         "{} is not a {name} address",
         q(value)
     )
-    .with_hint(have.unwrap_or_else(|| hint.into()))
+    .with_hint(have.map_or(hint.into(), |have| format!("{hint}; {have}")))
     .into())
 }
 
@@ -196,19 +236,17 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     }
     if !paged {
         if svg {
-            return usage(
-                "--format",
-                "--format svg goes with --page or --master".to_string(),
-            );
+            let message = "--format svg goes with --page or --master";
+            let err = cli::Error::new(cli::CODE_USAGE, "--format", message);
+            return Err(pages_hint(&p.args[0], err));
         }
         if let Some(f) = ["detail", "ids", "region", "units"]
             .into_iter()
             .find(|f| p.has(f))
         {
-            return usage(
-                &format!("--{f}"),
-                format!("--{f} goes with --page or --master"),
-            );
+            let message = format!("--{f} goes with --page or --master");
+            let err = cli::Error::new(cli::CODE_USAGE, &format!("--{f}"), message);
+            return Err(pages_hint(&p.args[0], err));
         }
     }
     let mut region = None;

@@ -84,12 +84,12 @@ fn copies_of(r: &ApplyResult) -> Vec<BoxCopy> {
     docx_model::find_text_boxes(d.xml.root()).copies
 }
 
-/// unequal are the addresses of r's text-box-copy hazards.
+/// unequal are the addresses of r's text_box_copy hazards.
 fn unequal(r: &ApplyResult) -> Vec<&str> {
     r.hazards
         .iter()
-        .filter(|h| h.kind == "text-box-copy")
-        .map(|h| h.id.as_str())
+        .filter(|h| h.kind == "text_box_copy")
+        .map(|h| h.at.as_str())
         .collect()
 }
 
@@ -227,7 +227,7 @@ fn paragraphs_round_trip() {
     let revisions = listing(&path, "revisions", "revisions").unwrap();
     let at: Vec<_> = revisions
         .iter()
-        .map(|r| r.get("paragraph").and_then(|p| p.as_str()))
+        .map(|r| r.get("at").and_then(|p| p.as_str()))
         .collect();
     assert_eq!(at, [Some("0000001A"); 3]);
     let op = r#"{"op":"text.replace","at":"00000011~2","select":"Acme","with":"Zed"}"#;

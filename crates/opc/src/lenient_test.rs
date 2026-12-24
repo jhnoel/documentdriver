@@ -260,9 +260,9 @@ fn damaged_member_explain() {
         let err = p.part(name).unwrap().tree().err().unwrap();
         let want = match name {
             "/customXml/item1.xml" => {
-                "customXml/item1.xml is not well-formed XML (line 1: ".to_string()
+                "/customXml/item1.xml is not well-formed XML (line 1: ".to_string()
             }
-            _ => format!("{} cannot be read: its zip member is damaged", &name[1..]),
+            _ => format!("{} cannot be read: its zip member is damaged", name),
         };
         assert!(
             explained::<PartError>(&err).starts_with(&want),

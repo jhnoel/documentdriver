@@ -2,5 +2,5 @@ arg docx
 arg --help
 arg --help
 exit 0
-stdout 22afa7b9b6bae5ca8e58142d35ebf86c7864d425d4f4a8831b9c0dc71aa7e7cc
+stdout 5cdf82ed470e200ffcab0e60e6670569c0244fccb310f66b2d9b2586c1b64985
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

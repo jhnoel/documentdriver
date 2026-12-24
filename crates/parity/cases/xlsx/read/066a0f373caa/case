@@ -1,0 +1,7 @@
+arg xlsx
+arg read
+arg badrels.xlsx
+in 4d785d97cb082bd2fcb51913ee4570da4e4bee869a9291f9c31a6ef5e6e238ea badrels.xlsx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 81c6a72903d2e5de7057a437356cbc07728c43d43b2d981154fa5301da54cd5d

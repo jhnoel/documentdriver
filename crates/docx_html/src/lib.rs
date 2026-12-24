@@ -24,6 +24,7 @@ mod rust;
 mod styles;
 mod surface;
 mod types;
+mod vocabulary;
 
 pub use api_types::*;
 pub use document::*;
@@ -40,3 +41,4 @@ pub(crate) use rust::*;
 pub use styles::*;
 pub use surface::*;
 pub use types::*;
+pub use vocabulary::*;
