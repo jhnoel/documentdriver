@@ -9,7 +9,7 @@ with no `unsafe` code and one small dependency. A command is `documentdriver <fo
   and creates new decks.
 - `docx` reads Word documents (text, tables, sections, comments, tracked
   changes, equations as LaTeX), edits them, with changes tracked or direct,
-  and creates new ones from HTML.
+  and creates new ones, from HTML, a plan or both.
 - `xlsx` reads and edits Excel workbooks: cells, formulas, sheets,
   defined names and formats, and creates new workbooks.
 - `vsdx` reads, edits and creates Visio drawings: pages, shapes,
