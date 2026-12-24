@@ -11,10 +11,38 @@ pub struct FormatRow {
     )]
     pub at: String,
     #[tag(
-        json = "format",
-        doc = "The properties to set; those left out keep their value."
+        json = "height",
+        default_ = "null",
+        doc = "The height height_rule speaks of, 0 to 1584."
     )]
-    pub format: RowFormat,
+    pub height: Option<Points>,
+    #[tag(
+        json = "height_rule",
+        default_ = "null",
+        enum_ = "auto,at_least=atLeast,exact",
+        schema = "w:ST_HeightRule",
+        doc = "auto: as high as the content; at_least: height or more; exact: height, whatever the content."
+    )]
+    pub height_rule: Option<HeightRule>,
+    #[tag(
+        json = "repeating_header",
+        default_ = "null",
+        doc = "The row is repeated at the top of each page (with the rows above it)."
+    )]
+    pub repeating_header: Option<bool>,
+    #[tag(
+        json = "allow_split",
+        default_ = "null",
+        doc = "The row may break across pages."
+    )]
+    pub allow_split: Option<bool>,
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "height,height_rule,repeating_header,allow_split",
+        doc = "Properties to remove from the row."
+    )]
+    pub clear: Vec<String>,
 }
 
 impl Spec for FormatRow {
@@ -64,8 +92,7 @@ impl FormatRow {
         };
         let tr_pr = docx_model::child_w(tr, "trPr");
         if pending_record(tr_pr, "trPrChange") {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{} has a pending property change (w:trPrChange); accept or reject it first",
@@ -76,8 +103,7 @@ impl FormatRow {
         if let Some(m) = docx_model::row_revision(tr)
             && docx_model::attr_or(m, "author") != env.author
         {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "{} has another author's pending row {}; accept or reject it first",
@@ -86,7 +112,7 @@ impl FormatRow {
                 ),
             ));
         }
-        let f = &self.format;
+        let f = &*self;
         if tr_pr.is_none()
             && f.height.is_none()
             && f.height_rule.is_none()
@@ -105,18 +131,14 @@ impl FormatRow {
         env.reviser().property(&h, tr_pr, &mut || {
             if let Some(height) = f.height {
                 let n = w.ensure(tr_pr, "trHeight")?;
-                w.twips_attr(n, "val", height.0, "format.height")?;
+                w.twips_attr(n, "val", height.0, "height")?;
             }
             if let Some(rule) = &f.height_rule {
                 let n = w.ensure(tr_pr, "trHeight")?;
                 if docx_model::attr(n, "val").is_none() {
                     w.set(n, "val", "0")?;
                 }
-                w.set(
-                    n,
-                    "hRule",
-                    if rule == "at_least" { "atLeast" } else { rule },
-                )?;
+                w.set(n, "hRule", &rule.0)?;
             }
             if let Some(on) = f.repeating_header {
                 w.on_off("tblHeader", on)?;

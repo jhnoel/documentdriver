@@ -36,7 +36,8 @@ impl Sealed {
 impl Package {
     /// Seal serialises the package as it stands into memory, with the checks
     /// Save makes before it writes (every modified XML part well formed). With
-    /// no changes the bytes are the original file's.
+    /// no changes the bytes are the original file's. A package opened from
+    /// memory is sealed too, but cannot be committed.
     pub fn seal(&self) -> Result<Sealed> {
         self.seal_(true)
     }
@@ -51,9 +52,6 @@ impl Package {
 
     /// seal seals the package, checking modified XML parts only when check is true.
     pub(crate) fn seal_(&self, check: bool) -> Result<Sealed> {
-        if self.info.borrow().is_none() {
-            return Err(err_in_memory());
-        }
         let changes = self.collect(check)?;
         // The size is of a file already open, so it is no larger than that.
         let size = self.zr.borrow().size() as usize;

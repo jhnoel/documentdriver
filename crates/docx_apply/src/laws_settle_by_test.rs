@@ -130,6 +130,7 @@ fn settle_by_laws() {
                 )
             };
             ModeSuite {
+                class: ModeClass::Whole,
                 accept_authored: Some(Box::new(by_author)),
                 ..joined_suite(format!("accept by author {ops}"), ops)
             }

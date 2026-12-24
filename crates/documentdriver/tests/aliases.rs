@@ -44,7 +44,7 @@ impl Formats {
             let html = formats.0.join("new.html").display().to_string();
             let out = f.file.display().to_string();
             let args = match f.name {
-                "docx" => vec!["create", &html, "-o", &out],
+                "docx" => vec!["create", "--html", &html, "-o", &out],
                 _ => vec!["create", "-o", &out],
             };
             assert_eq!(run(f, &args).0, 0, "{}", f.name);

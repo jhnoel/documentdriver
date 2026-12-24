@@ -40,7 +40,7 @@ impl DeleteEquation {
         let reference = format!("{id}/equation:{n}");
         if env.sole_content(p, eq) {
             DeleteParagraphs {
-                at: vec![self.at.paragraph.clone()],
+                at: one_paragraph(self.at.paragraph.clone()),
             }
             .run(env)
             .map_err(|err| amend_rejection(err, |r| r.field = "at".into()))?;

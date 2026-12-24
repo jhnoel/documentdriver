@@ -75,6 +75,7 @@ impl Env {
             return self.track_story(&h, &root.elements(), &[], None);
         }
         let h = self.section_handle(sect)?;
+        self.work().release_story(&docx_model::attr_or(ref_, "id"));
         h.remove_node(ref_)?;
         match kind {
             "first" => self.drop_title_page(&h, sect),

@@ -122,10 +122,9 @@ fn cut(html: &str, start: i64, end: i64) -> &[u8] {
 /// paragraph outside its own element), then the read of each note it
 /// references outside the note's addressed paragraphs (noteReads): a
 /// change in content with no address of its own is listed under the
-/// nearest address read shows it under (ruling B38), so a note paragraph
-/// with no stored id is judged with the paragraph holding its reference,
-/// and a header or footer paragraph with none with its section; the text
-/// boxes that follow a note, header or footer count as part of it. The
+/// nearest address read shows it under (ruling B38): that of a note with
+/// the paragraph holding its reference, and that of a header or footer with
+/// its section; the text boxes that follow a note, header or footer count as part of it. The
 /// markup is parsed once by the shared HTML front end (htmlx, Aside for
 /// the notes), and each piece is the markup between a node's Start and
 /// its End or Off, so the tree needs no text nodes. A repeated address
@@ -428,15 +427,38 @@ pub(crate) fn paragraph_changes(
 
 /// Compare compares two documents' paragraphs by address, as an edit
 /// result's changed and deleted lists do (paragraphsByID with read's
-/// default render): changed are the paragraphs of after that are new or
-/// whose read differs, deleted those of before that after lacks.
+/// default render).
 pub fn compare(
     before: &Rc<docx_model::Document>,
     after: &Rc<docx_model::Document>,
-) -> gostd::Result<(Vec<String>, Vec<String>)> {
+) -> gostd::Result<Compared> {
     let (b, _) = paragraphs_by_id(before, &Default::default())?;
     let (a, _) = paragraphs_by_id(after, &Default::default())?;
-    Ok(paragraph_changes(&b, &a))
+    let (changed, gone) = paragraph_changes(&b, &a);
+    Ok(Compared {
+        changed,
+        gone,
+        stories: [b.stories, a.stories],
+    })
+}
+
+/// Compared is what compare found: changed are the paragraphs of the second
+/// document that are new or whose read differs, gone those of the first that
+/// the second lacks.
+pub struct Compared {
+    pub changed: Vec<String>,
+    pub gone: Vec<String>,
+    stories: [BTreeMap<i64, Sum>; 2],
+}
+
+impl Compared {
+    /// same_section reports whether section entry old of the first document
+    /// and now of the second show their headers and footers alike outside
+    /// their addressed paragraphs, for Changes.
+    pub fn same_section(&self, old: &docx_read::Object, now: &docx_read::Object) -> bool {
+        let [before, after] = &self.stories;
+        same_stories([before, after], old, now)
+    }
 }
 
 /// ParagraphCount is the number of paragraphs Compare and an edit result

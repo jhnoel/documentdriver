@@ -280,10 +280,10 @@ export * as vsdx from "./vsdx.js";
  * (72 to an inch) from the page's top left corner, y down, unless the plan sets
  * units.
  */
-export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
+export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 
 /** Checks what create would do and makes no document. See {@link create}. */
-export function createDryRun(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
+export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
   /** show this page's objects (page0: the page's stored ID) */

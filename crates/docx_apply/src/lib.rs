@@ -19,6 +19,7 @@ mod changed;
 mod deleted;
 mod narrow;
 mod readhash;
+mod things;
 mod units;
 
 pub(crate) use aliases::*;
@@ -28,14 +29,19 @@ pub use changed::*;
 pub(crate) use deleted::*;
 pub(crate) use narrow::*;
 pub(crate) use readhash::*;
+pub use things::*;
 pub use units::*;
 
 #[cfg(test)]
 mod affected_law_test;
 #[cfg(test)]
+mod aliases_test;
+#[cfg(test)]
 mod bookmark_copies_test;
 #[cfg(test)]
 mod boxcopies_test;
+#[cfg(test)]
+mod cell_paragraphs_test;
 #[cfg(test)]
 mod chrome_share_test;
 #[cfg(test)]
@@ -43,9 +49,13 @@ mod comment_run_test;
 #[cfg(test)]
 mod custom_xml_test;
 #[cfg(test)]
+mod damaged_packages_test;
+#[cfg(test)]
 mod delete_last_effects_test;
 #[cfg(test)]
 mod direction_test;
+#[cfg(test)]
+mod document_replace_test;
 #[cfg(test)]
 mod edits_test;
 #[cfg(test)]
@@ -93,14 +103,22 @@ mod numbering_revision_test;
 #[cfg(test)]
 mod other_forms_test;
 #[cfg(test)]
+mod page_break_test;
+#[cfg(test)]
+mod range_marker_test;
+#[cfg(test)]
 mod redline_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod section_header_test;
 #[cfg(test)]
+mod story_ids_test;
+#[cfg(test)]
 mod table_addresses_test;
 #[cfg(test)]
 mod table_structure_test;
 #[cfg(test)]
 mod track_sequence_test;
+#[cfg(test)]
+mod word_styles_test;

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_plan","path":"ops[0].redline","message":"redline is how tracked changes are marked, and change_mode direct tracks none: leave redline out","span":{"line":1,"column":181,"end_line":1,"end_column":187}}]}

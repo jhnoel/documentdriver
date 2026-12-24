@@ -5,8 +5,8 @@ arg 2020-01-02T03:04:05Z
 arg in.docx
 arg plan.json
 in 72eb39d02a133e8d4b65411feff8f7e020ae8437be25799705c9d01b3e0adf68 in.docx
-in 7d4a7a8fbc38ebac66644cdd5728c8260ce4ebfbe1de5f69cd0ce52e3efdfdbc plan.json
+in eed0bc73843eb069fba4dd271ed8bfcd0ef77548d3d747e9148012176c32947f plan.json
 ops paragraph.replace
 exit 0
-stdout 0b77036063a6051d227315b754fcfd25b523df3608ddcc72e3a0fb10a1b9b399
+stdout 556de7e7a381f78b4f8a74bac4a2451f0eccddc10c26520d3279f56c69fac34a
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

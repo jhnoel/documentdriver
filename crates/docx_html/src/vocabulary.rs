@@ -52,7 +52,7 @@ pub static ELEMENTS: &[Element] = &[
     element(&["equation"], Place::Text, "an equation: its LaTeX, as text"),
     element(&["footnote", "endnote"], Place::Text, "a new note of one paragraph: its reference stands here, its content is the note's text"),
     element(&["ul", "ol"], Place::Blocks, "a list"),
-    element(&["li"], Place::Blocks, "a list's item: text, or paragraphs and lists"),
+    element(&["li"], Place::Blocks, "a list's item: text, without the white space at its edges, or paragraphs and lists"),
     element(&["blockquote"], Place::Blocks, "paragraphs, or one paragraph in the style Quote"),
     element(&["div"], Place::Blocks, "paragraphs, or one paragraph"),
     element(&["html", "body", "main", "article"], Place::Blocks, "their content; nothing is stored of them"),
@@ -113,7 +113,7 @@ pub static ATTRIBUTES: &[Attribute] = &[
     attribute("data-highlight", &["mark"], "the highlight colour, by Word's name (yellow, darkBlue)"),
     attribute("data-break", &["br"], "page or column; left out, a line break"),
     attribute("display", &["equation"], "inline or block, required"),
-    attribute("data-list", &["ul", "ol"], "a number from 1: lists of one number are one numbering"),
+    attribute("data-list", &["ul", "ol"], "a number from 1: lists of one number are one numbering; left out, a nested list is the next level of the one around it"),
     attribute("data-level", &["ul", "ol"], "the list's level, 1 to 9; left out, its depth"),
     attribute("start", &["ol", "ul"], "the first item's number, from 1; left out, 1"),
     attribute("type", &["ol"], "1, a, A, i or I; left out, 1"),
@@ -121,6 +121,7 @@ pub static ATTRIBUTES: &[Attribute] = &[
     attribute("data-level-text", &["ol", "ul"], "the number's text, %n standing for level n's number (\"%1.%2.\")"),
     attribute("colspan", &["td", "th"], "how many grid columns the cell spans"),
     attribute("rowspan", &["td", "th"], "how many rows the cell spans"),
+    attribute("cellpadding", &["table"], "the padding of its cells, in CSS pixels, as padding in its style; in create only"),
     attribute("src", &["img", "image"], "the image's bytes: data:image/png;base64,... (or jpeg, gif)"),
     attribute("width", &["img", "image"], "in CSS pixels; with one of width and height the other keeps the aspect"),
     attribute("height", &["img", "image"], "in CSS pixels"),
@@ -208,6 +209,7 @@ pub static PARAGRAPH_PROPERTIES: &[Property] = &[
     property(&["margin-left", "margin-right"], "in pt or px"),
     property(&["text-indent"], "in pt or px; below 0 the first line hangs"),
     property(&["line-height"], "a number of lines, or in pt; 0 or more"),
+    property(&["break-before"], "page (it starts a new page) or auto (not, whatever its style says); page-break-before with always or auto is the same"),
 ];
 
 /// known_element is the table's row of element name.

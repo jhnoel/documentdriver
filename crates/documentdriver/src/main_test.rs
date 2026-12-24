@@ -157,7 +157,7 @@ fn test_packages_are_freed() {
     members(&deck, &deck, &mut ms);
     write(&dir, "in.pptx", &opc::build_zip(&ms).unwrap());
     assert_eq!(
-        run_frees(&["docx", "create", &html, "-o", &at("in.docx")]),
+        run_frees(&["docx", "create", "--html", &html, "-o", &at("in.docx")]),
         0
     );
     assert_eq!(run_frees(&["xlsx", "create", "-o", &at("in.xlsx")]), 0);
@@ -253,7 +253,9 @@ fn fixtures(dir: &TempDir) {
     for f in ["docx", "xlsx", "vsdx"] {
         let out = fixture(dir, f);
         let mut args = vec![f, "create", "-o", &out];
-        args.extend((f == "docx").then_some(html.as_str()));
+        if f == "docx" {
+            args.extend(["--html", &html]);
+        }
         assert_eq!(exec(&args).0, cli::EXIT_OK, "{f} create");
     }
 }
@@ -394,7 +396,6 @@ fn test_every_row_opens() {
 fn test_format_in_every_result() {
     let dir = mkdir_temp("main-").unwrap();
     fixtures(&dir);
-    let html = format!("{}/in.html", dir.path());
     for a in crate::main_::program().apps {
         let f = a.tool.as_str();
         let plan = match f {
@@ -416,7 +417,6 @@ fn test_format_in_every_result() {
                 ("find", _) => vec![&doc, "a"],
                 ("apply", _) => vec![&doc, &plan, "--dry-run"],
                 ("diff", _) => vec![&doc, &doc],
-                ("create", "docx") => vec![&html, "--dry-run"],
                 ("create", _) => vec!["-o", &created],
                 ("render", "vsdx") => {
                     vec![&doc, "--page", "page0", "--renderer", "svg", "-o", &picture]

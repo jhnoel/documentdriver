@@ -1,0 +1,1 @@
+{"base":"sha256:2d1355589d7485e769a373d3e1df9164837dde9f9afb616786f54fd7c64e29b6","author":"Recorder","change_mode":"track","ops":[{"op":"table.format","at":"table:2","width":{"value":50}},{"op":"cell.format","at":"table:2/row:1/cell:1","width":"72%"}]}

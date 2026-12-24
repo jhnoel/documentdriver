@@ -52,13 +52,13 @@ describe("native", () => {
     await fake("near", "echo '{\"near\":true}'");
     const engine = new Engine({ binary: relative(process.cwd(), join(dir, "near")), scratch: relative(process.cwd(), scratch) });
     assert.deepEqual(await engine.version(), { near: true });
-    const { document: doc } = await docx.create("<p>a</p>", { engine: new Engine({ scratch: relative(process.cwd(), scratch) }) });
+    const { document: doc } = await docx.create({ html: "<p>a</p>", engine: new Engine({ scratch: relative(process.cwd(), scratch) }) });
     assert.equal((await doc.read()).format, "docx");
   });
 
   it("fails each call, not the process, when no more files can be opened", () => {
     const script = `import { docx, EngineFailure } from ${JSON.stringify(new URL("../documentdriver/index.js", import.meta.url).href)};
-      const { document } = await docx.create("<p>a</p>");
+      const { document } = await docx.create({ html: "<p>a</p>" });
       const all = await Promise.allSettled(Array.from({ length: 120 }, () => document.read()));
       const failed = all.filter((r) => r.status === "rejected");
       const odd = failed.find((r) => !(r.reason instanceof EngineFailure || r.reason.name === "EngineError"));
@@ -69,7 +69,7 @@ describe("native", () => {
   });
 
   it("reports arguments the system does not take", async () => {
-    const { document: doc } = await docx.create("<p>a</p>");
+    const { document: doc } = await docx.create({ html: "<p>a</p>" });
     await assert.rejects(doc.find("q".repeat(200_000)), (/** @type {any} */ e) => e instanceof EngineFailure || process.platform !== "linux");
   });
 
@@ -86,7 +86,7 @@ describe("native", () => {
     setTimeout(() => controller.abort(reason), 50);
     await assert.rejects(call, (e) => e === reason);
     await assert.rejects(engine.version({ signal: AbortSignal.abort(reason) }), (e) => e === reason);
-    await assert.rejects(docx.create("<p>a</p>", { signal: AbortSignal.abort() }), { name: "AbortError" });
+    await assert.rejects(docx.create({ html: "<p>a</p>", signal: AbortSignal.abort() }), { name: "AbortError" });
   });
 
   it("reports a program that breaks, cannot run or prints no JSON", async () => {
@@ -109,12 +109,12 @@ describe("native", () => {
   });
 
   it("saves over a file at once, keeping its mode and a link to it", async () => {
-    const { document: doc } = await docx.create("<p>a</p>");
+    const { document: doc } = await docx.create({ html: "<p>a</p>" });
     const path = join(dir, "a.docx"), link = join(dir, "link.docx");
     await doc.save(path);
     await chmod(path, 0o640);
     await symlink("a.docx", link);
-    const { document: next } = await docx.create("<p>b</p>");
+    const { document: next } = await docx.create({ html: "<p>b</p>" });
     await next.save(pathToFileURL(link));
     assert.equal(await readlink(link), "a.docx");
     assert.equal((await stat(path)).mode & 0o777, 0o640);
@@ -127,7 +127,7 @@ describe("native", () => {
 
   it("does not keep a process running, and works from CommonJS", { skip: !process.features.require_module && "this Node cannot require() a module" }, () => {
     const script = `const { docx } = require(${JSON.stringify(new URL("../documentdriver/index.js", import.meta.url).pathname)});
-      docx.create("<p>a</p>").then(({ document }) => document.read()).then((r) => console.log(r.format));`;
+      docx.create({ html: "<p>a</p>" }).then(({ document }) => document.read()).then((r) => console.log(r.format));`;
     assert.equal(execFileSync(process.execPath, ["--no-warnings", "-e", script], { timeout: 20_000, encoding: "utf8" }), "docx\n");
   });
 });

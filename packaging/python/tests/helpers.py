@@ -13,7 +13,7 @@ import zlib
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 import documentdriver
-from documentdriver._document import Document
+from documentdriver._document import Document, Other
 from documentdriver._transport import Request, Response, Transport
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -55,7 +55,7 @@ class ScratchTest(unittest.TestCase):
 
     def report(self, engine: Optional[documentdriver.Engine] = None) -> Doc:
         """The two-paragraph document most tests edit."""
-        return Doc._create(REPORT, engine=engine or self.engine).document
+        return Doc._create(None, [("--html", Other(REPORT))], engine=engine or self.engine).document
 
     def file(self, name: str, data: bytes = b"") -> str:
         """Write a file of the test's own and return its path."""

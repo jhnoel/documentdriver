@@ -1,0 +1,1 @@
+{"change_mode":"direct","author":"A","ops":[{"op":"header.set","at":"section:final","html":"<p>old head</p>"},{"op":"text.replace","at":"document","select":"old","with":"new"}]}

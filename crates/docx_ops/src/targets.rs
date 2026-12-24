@@ -22,6 +22,14 @@ pub fn one_paragraph(at: impl Into<ParagraphAddress>) -> ParagraphTargets {
 }
 
 impl ParagraphTargets {
+    /// field is the plan field of the i-th address: at, or at[N] of a list.
+    pub(crate) fn field(&self, i: usize) -> String {
+        match self.list {
+            true => cli::index("at", self.origins.get(i).copied().unwrap_or(i as i64)),
+            false => "at".into(),
+        }
+    }
+
     /// DecodePlan reads one paragraph address or a nonempty list.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::Array {

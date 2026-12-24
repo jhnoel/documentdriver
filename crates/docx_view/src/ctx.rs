@@ -197,7 +197,7 @@ pub fn table_shown(t: Node) -> bool {
 }
 
 /// childrenW returns n's element children that are IsW local.
-pub(crate) fn children_w(n: Node, local: &str) -> Vec<Node> {
+pub fn children_w(n: Node, local: &str) -> Vec<Node> {
     n.children_seq()
         .filter(|&c| docx_model::is_w(c, local))
         .collect()

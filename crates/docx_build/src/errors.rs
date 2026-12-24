@@ -159,6 +159,18 @@ pub(crate) fn character_style_err(id: &str) -> gostd::Error {
     .into()
 }
 
+/// comment_mark_err refuses a comment's marker, atom a, in new content.
+pub(crate) fn comment_mark_err(a: &docx_html::Atom) -> gostd::Error {
+    let start = a.atom_object.as_ref().is_some_and(|o| o.start);
+    AttributeError {
+        attr: format!("data-comment-{}", if start { "start" } else { "end" }),
+        msg: "a comment is not content: leave its marker out, and add a comment with comment.add"
+            .into(),
+        source: String::new(),
+    }
+    .into()
+}
+
 /// one_node is the only node of a parsed fragment; a failed parse, or any
 /// other number of nodes, is an error saying what (Go joins a plain error
 /// with the parse's).

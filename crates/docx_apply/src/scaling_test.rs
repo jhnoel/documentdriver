@@ -277,12 +277,17 @@ fn operations() {
         (
             "cell.format",
             "",
-            r##""at":"TABLE/row:1/cell:1","format":{"fill":"#ABCDEF"}"##,
+            r##""at":"TABLE/row:1/cell:1","fill":"#ABCDEF""##,
         ),
         (
             "text.replace",
             "",
             r#""at":"MID","select":"ordinary text","with":"plain words""#,
+        ),
+        (
+            "text.replace",
+            "",
+            r#""at":"document","select":"ordinary","with":"plain","all":true"#,
         ),
         (
             "text.revise",
@@ -415,6 +420,13 @@ fn revisions_of_one_paragraph() {
     for (name, mode, open, one, close) in [
         ("one run", TRACK, "<w:r><w:t>", "old ", "end</w:t></w:r>"),
         ("many runs", DIRECT, "", run, ""),
+        (
+            "one run of texts and tabs",
+            DIRECT,
+            "<w:r>",
+            "<w:t>old</w:t><w:tab/>",
+            "</w:r>",
+        ),
         (
             "a hyperlink",
             TRACK,

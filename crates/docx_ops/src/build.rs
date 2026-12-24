@@ -72,7 +72,7 @@ mod tests {
             "Ann",
             vec![
                 Box::new(ReplaceText {
-                    at: ParagraphAddress("0000000A".into()),
+                    at: TextPlace("0000000A".into()),
                     select: "a".into(),
                     with: "b".into(),
                     occurrence: ptr(Whole(2)),

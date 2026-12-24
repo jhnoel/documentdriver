@@ -23,7 +23,7 @@ pub struct InsertRows {
     #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs."
+        doc = "A name for what is new; later operations write $name/row:1 for the row and $name/row:1/cell:1 for a cell or its paragraph."
     )]
     pub alias: Option<String>,
 }
@@ -50,12 +50,42 @@ pub(crate) fn op_row_insert() -> OpDef {
 }
 
 impl InsertRows {
-    /// Run inserts count rows before or after a row of a plain grid
-    /// (table_structure.rs edit, insert_rows): each new row has the row's
-    /// properties and an empty cell like each of its cells. Tracked, each is a
+    /// like is the number of cells of a row like row of g, refused where the
+    /// format has no such row at the place: row leaves out cells or is not as
+    /// wide as the grid, or cells merged down cross the place.
+    fn like(&self, g: &TableGrid, row: ooxml_tree::Node) -> gostd::Result<i64> {
+        let refuse = |why: String| Err(reject("operation_failed", "at", why));
+        let i = g.row_index(row) as usize;
+        let Some(like) = g.rows.get(i) else {
+            return refuse(format!("{} is no row of its table", self.at));
+        };
+        if like.cells.is_empty() || like.before != 0 || like.after != 0 {
+            return refuse(format!(
+                "{} leaves out cells at its start or end, so it is no pattern for a new row: name a row that has them all",
+                self.at
+            ));
+        }
+        let wide: i64 = like.cells.iter().map(|c| c.span).sum();
+        if !g.cols.is_empty() {
+            grid_fits(&self.at, g, wide)?;
+        }
+        let below = i + usize::from(self.position.0 == "after");
+        let crossing = |r: &GridRow| r.cells.iter().any(|c| c.merge == Vmerge::Continue);
+        if below > 0 && g.rows.get(below).is_some_and(crossing) {
+            return refuse(format!(
+                "cells merged down cross the place {} {}: insert above or below the merged rows, or split the merged cell first (cell.split)",
+                self.position.0, self.at
+            ));
+        }
+        Ok(like.cells.len() as i64)
+    }
+
+    /// Run inserts count rows before or after a row (table_structure.rs
+    /// edit, insert_rows): each new row has the row's properties and an
+    /// empty cell like each of its cells, as many columns wide. Tracked, each is a
     /// tracked row insertion (w:trPr/w:ins), and so is the content that cells
     /// gives the one new row. With `as`, "$as/row:N" and "$as/row:N/cell:M"
-    /// name the new rows and cells, and "$as_rNcM" the cell's paragraph.
+    /// name the new rows and cells.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let t = env.resolve_table(&self.at)?;
         let row = match t.row {
@@ -70,11 +100,9 @@ impl InsertRows {
         };
         let table = t.table.expect("a resolved address names a table");
         env.guard_table(table, &self.at)?;
-        let (g, width) = regular_table(table, &self.at)?;
+        let g = read_grid(table);
+        let width = self.like(&g, row)?;
         let count = self.count.int();
-        if !g.cols.is_empty() {
-            grid_fits(&self.at, &g, width)?;
-        }
         if (g.rows.len() as i64).wrapping_add(count) > STRUCTURAL_LIMIT {
             return Err(reject(
                 "operation_failed",
@@ -83,16 +111,13 @@ impl InsertRows {
             ));
         }
         let contents = line_html(self.cells.as_deref(), "row", width)?;
-        if let Some(alias) = &self.alias {
-            env.cell_aliases_free("row", alias, count, width)?;
-        }
         let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();
         let mut bound = std::collections::BTreeMap::new();
         let mut paras = Vec::new();
         let mut cursor = row;
         for i in 1..=count {
-            let (r, cells) = blank_row(env, row, width)?;
+            let (r, cells) = blank_row(env, row)?;
             let pos = if self.position.0 == "after" {
                 ooxml_edit::just_after(cursor)
             } else {
@@ -109,10 +134,7 @@ impl InsertRows {
                 paras.extend(docx_model::child_w(c, "p"));
             }
         }
-        let ids = match self.alias {
-            Some(_) => env.cell_ids(&h, &main, &paras)?,
-            None => Vec::new(),
-        };
+        env.cell_ids(&h, &main, &paras)?;
         let groups = env.fill_line(&h, &paras, &contents)?;
         if env.mode.0 == MODE_TRACK {
             for g in &groups {
@@ -120,10 +142,6 @@ impl InsertRows {
             }
         }
         env.refresh_tables()?;
-        env.bind_inserted(self.alias.as_ref(), &bound)?;
-        match &self.alias {
-            Some(alias) => env.name_cells(alias, &ids, width),
-            None => Ok(()),
-        }
+        env.bind_inserted(self.alias.as_ref(), &bound)
     }
 }

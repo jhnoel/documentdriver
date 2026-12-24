@@ -46,6 +46,16 @@ pub fn order_stories(
     });
 }
 
+/// is_separator_note reports whether n is a note of the footnotes or the
+/// endnotes that holds no content: the separator Word draws above the notes,
+/// the one above notes continued from another page, and the notice that they
+/// continue.
+pub fn is_separator_note(n: Node) -> bool {
+    const SEPARATORS: [&str; 3] = ["separator", "continuationSeparator", "continuationNotice"];
+    is_any_w(n, &["footnote", "endnote"])
+        && attr(n, "type").is_some_and(|t| SEPARATORS.contains(&&*t))
+}
+
 /// StoryPart is a part holding one of the main document's other stories: a
 /// header, a footer, the footnotes, the endnotes or the comments.
 #[derive(Copy, Clone, Debug)]
@@ -86,6 +96,7 @@ pub struct StoryParaID {
 /// These have no address, and a save leaves them as they are:
 /// - one in the stored copy of a text box (TextBoxes), whose stored id
 ///   counts all the same;
+/// - one of a separator note (is_separator_note), which is not content;
 /// - one of the comments part without a stored id: a comment is addressed
 ///   as a whole.
 pub fn resolve_story_ids(
@@ -110,6 +121,14 @@ pub fn resolve_story_ids(
         let comments = p.kind == StoryKind::Comments;
         let mut place = 0;
         p.root.walk(&mut |node| {
+            if is_separator_note(node) {
+                node.walk(&mut |n| {
+                    let stored = is_w(n, "p").then(|| attr(n, "paraId")).flatten();
+                    ids.occupied.extend(stored.and_then(|v| para_id_value(&v)));
+                    true
+                });
+                return false;
+            }
             if boxes.is_copy(node) || node.parent().is_some_and(|p| copied.contains(&p)) {
                 copied.insert(node);
             }
@@ -262,6 +281,22 @@ mod tests {
         let ids: Vec<String> = resolved(&parts, &[]).into_iter().map(|p| p.id).collect();
         assert_eq!(ids, [derived(0, 1, 0), derived(0, 2, 0), derived(0, 4, 0)]);
     }
+
+    /// A separator note's paragraphs have no address, and count for none.
+    #[test]
+    fn separator_notes() {
+        let note = |kind: &str| {
+            format!(
+                r#"<w:footnote w:type="{kind}"><w:p w14:paraId="0000000A"/><w:p/></w:footnote>"#
+            )
+        };
+        let content = ["separator", "continuationSeparator", "continuationNotice"].map(note);
+        let own = r#"<w:footnote><w:p w14:paraId="0000000A"/><w:p/></w:footnote>"#;
+        let parts = [part(&(content.concat() + own)), part("")];
+        let ids: Vec<String> = resolved(&parts, &[]).into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, ["0000000A".to_string(), derived(0, 2, 0)]);
+    }
+
     /// The headers and footers come as the sections name them.
     #[test]
     fn order() {

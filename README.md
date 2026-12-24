@@ -141,6 +141,7 @@ documentdriver pptx create plan.json -o new.pptx         # a new deck with the p
 
 documentdriver docx read report.docx                     # markup, tables, sections, comments
 documentdriver docx find report.docx "indemnif"          # paragraphs containing the text
+documentdriver docx create plan.json --html body.html -o new.docx  # a new document
 
 documentdriver xlsx read book.xlsx --sheet sheet:Budget  # cells, keyed by address
 documentdriver xlsx apply book.xlsx plan.json -o out.xlsx
