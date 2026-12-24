@@ -10,7 +10,11 @@ const RENDER_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
     keys: &[
         cli::key("saved", "the file written"),
         cli::key("px", "[width, height] of the picture, in pixels"),
-        cli::key("size", "[width, height] of what is drawn, in points"),
+        cli::key("size", "[width, height] in points: the page's"),
+        cli::maybe(
+            "region",
+            "with --region content: [x, y, width, height] of what the picture shows, in points",
+        ),
         cli::key("scale", "pixels for a point"),
         cli::key("hidden", "true when the page is hidden"),
         cli::key("key", "the numbers drawn, each {\"n\", \"id\"}"),
