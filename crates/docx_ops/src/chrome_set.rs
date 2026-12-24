@@ -5,7 +5,7 @@ use docx_html as html;
 use docx_model as model;
 use ooxml_ctypes as ctypes;
 use ooxml_tree::Node;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 /// LinkFn gives the relationship id of an external hyperlink to a target
@@ -270,27 +270,38 @@ impl Env {
     /// lacks (provide_style). Another style it does not define is refused,
     /// unless a paragraph of the story in part names it already.
     fn story_styles(&self, paras: &[Para], part: Option<&str>) -> gostd::Result<()> {
+        let mut styles = ProvidedStyles::default();
+        // The styles the story names, collected when first asked for.
+        let mut named: Option<HashSet<String>> = None;
         for p in paras {
             let id = build::style_of(&p.attrs);
-            if id.is_empty() || self.provide_style("html", &id, "paragraph")? {
+            if id.is_empty() || styles.provide(self, "html", &id)? {
                 continue;
             }
-            let named = match part {
-                Some(part) => {
-                    let mut named = false;
-                    self.story_root(part)?.walk(&mut |n| {
-                        named |= model::is_w(n, "pStyle") && model::attr_or(n, "val") == id;
-                        !named
-                    });
-                    named
-                }
-                None => false,
+            let named = match &mut named {
+                Some(named) => named,
+                none => none.insert(self.story_style_names(part)?),
             };
-            if !named {
+            if !named.contains(&*id) {
                 return Err(self.undeclared("html", &id, &format!(" (from <{}>)", p.attrs.tag)));
             }
         }
         Ok(())
+    }
+
+    /// story_style_names are the paragraph styles the story in part names;
+    /// none without a part.
+    fn story_style_names(&self, part: Option<&str>) -> gostd::Result<HashSet<String>> {
+        let mut names = HashSet::new();
+        if let Some(part) = part {
+            self.story_root(part)?.walk(&mut |n| {
+                if model::is_w(n, "pStyle") {
+                    names.insert(model::attr_or(n, "val").into_owned());
+                }
+                true
+            });
+        }
+        Ok(names)
     }
 
     /// fillStory gives story root of part (held by h) paras as its whole
