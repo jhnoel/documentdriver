@@ -2134,7 +2134,7 @@ from the same table.
 | `with` | replacement text, plain (no markup) |
 | `html` | content as HTML in the view's dialect (§7); `text.insert`'s is text, `<br>`, `<footnote>` and `<endnote>` only |
 | `text` | plain text of a new thing (a comment) |
-| `to` | destination address, for `move` and `reorder` |
+| `to` | destination address, for `move` and `reorder`; docx `comment.add`: the later paragraph the comment ends in |
 | `value` | xlsx: one cell value, in the form of §7a |
 | `values` | xlsx: rows of cell values (a list of lists, top row first) |
 | `image` | pptx, vsdx: the image of a picture: a local file path, or a media part as `read` shows it |
@@ -2149,7 +2149,11 @@ from the same table.
   header and footer ops name their section in `at`; `text.revise` takes
   `at` or `all: true` (the whole body), not both, and `within` narrows
   either (a plan that leaves the target out is `invalid_plan`); comment
-  ops take `at: "comment:3"`; bookmark ops
+  ops take `at: "comment:3"`, and `comment.add` a paragraph: with `to`,
+  a later paragraph, the comment covers everything from `select` in `at`
+  (or the start of `at`) to `to_select` in `to` (or the end of `to`),
+  `to_occurrence` saying which match; `to` that is `at`, comes before it,
+  or is in another text box is `operation_failed` at `to`; bookmark ops
   take `at: "bookmark:Name"`, with `name` only for the name being given
   and `to` for the new anchor of `bookmark.move`; equation ops take
   `at: "0A1B2C3D/equation:2"`, and

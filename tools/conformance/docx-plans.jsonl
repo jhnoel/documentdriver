@@ -85,6 +85,9 @@
 {"id":"comment.add/mixed/second-occurrence","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000012","select":"repeat","occurrence":2,"text":"Second repeat"}]}
 {"id":"comment.add/mixed/in-an-own-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000004","select":"insertion","text":"On my text"}]}
 {"id":"comment.add/mixed/add-then-reply-in-one-plan","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000014","text":"New"},{"op":"comment.reply","text":"Reply to new","at":"comment:3"}]}
+{"id":"comment.add/mixed/across-paragraphs","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000002","select":"beta gamma","to":"10000012","to_select":"repeat","to_occurrence":2,"text":"Across paragraphs"}]}
+{"id":"comment.add/mixed/into-a-table-cell","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000011","to":"20000003","text":"Across paragraphs"}]}
+{"id":"comment.add/mixed/across-then-reply","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000011","to":"10000012","text":"Across paragraphs"},{"op":"comment.reply","at":"comment:3","text":"Reply"}]}
 {"id":"comment.add/sample/comment-on-a-word","source":"testdata/docx/sample.docx","ops":[{"op":"comment.add","at":"2D4D22AD","select":"Payment","text":"Sample comment."}]}
 {"id":"comment.add/sample/comment-on-a-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"comment.add","at":"2D4D22AD","text":"Whole paragraph."}]}
 {"id":"comment.add/parity/comment-on-a-word","source":"testdata/docx/parity.docx","ops":[{"op":"comment.add","at":"99999998","select":"Inserted","text":"Sample comment."}]}

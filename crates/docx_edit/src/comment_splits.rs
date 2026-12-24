@@ -26,12 +26,16 @@ impl Workspace {
     /// NoteCommentSplit records that adding comment id split runs in
     /// paragraph s.Para, leaving it as s.Split.
     pub fn note_comment_split(&self, id: &str, s: CommentSplit) {
-        self.splits.borrow_mut().insert(id.into(), s);
+        self.splits
+            .borrow_mut()
+            .entry(id.into())
+            .or_default()
+            .push(s);
     }
 
-    /// TakeCommentSplit returns and forgets the split comment id's adding
-    /// recorded, and false when it recorded none.
-    pub fn take_comment_split(&self, id: &str) -> Option<CommentSplit> {
-        self.splits.borrow_mut().remove(id)
+    /// take_comment_splits returns and forgets the splits comment id's adding
+    /// recorded: at most one in each paragraph its range begins or ends in.
+    pub fn take_comment_splits(&self, id: &str) -> Vec<CommentSplit> {
+        self.splits.borrow_mut().remove(id).unwrap_or_default()
     }
 }

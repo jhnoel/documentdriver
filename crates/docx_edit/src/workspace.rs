@@ -40,7 +40,7 @@ pub struct Workspace {
     pub(crate) implied: RefCell<HashSet<Node>>,
     /// splits are the paragraphs comment.add split runs in, by comment
     /// id (comment_splits.go).
-    pub(crate) splits: RefCell<HashMap<String, CommentSplit>>,
+    pub(crate) splits: RefCell<HashMap<String, Vec<CommentSplit>>>,
     /// copied is the cost of the story parts CopyStory has copied
     /// (storyCost).
     pub(crate) copied: Cell<usize>,

@@ -40,7 +40,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "comment.add",
-                "Comment on the paragraph or the selected text. Applied directly in both change modes: Word does not track comments.",
+                "Comment on the paragraph or the selected text; with to, on everything from there to a later paragraph or to_select in it. Applied directly in both change modes: Word does not track comments.",
             ),
             (
                 "comment.delete",

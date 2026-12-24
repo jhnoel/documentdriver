@@ -12,8 +12,8 @@ impl Env {
         Ok(p.span_in(doc).is_some() && !p.modified())
     }
 
-    /// unsplit puts back the input's runs of the paragraph an earlier
-    /// comment.add of the plan split for comment id (rulings R2: a comment
+    /// unsplit puts back the input's runs of the paragraphs an earlier
+    /// comment.add of the plan split for comment id, each on its own (rulings R2: a comment
     /// added and deleted again writes nothing). It acts only when the
     /// paragraph, its markers gone, is exactly as the split left it, so that
     /// the split is the only change in it: each child the split made goes,
@@ -23,9 +23,15 @@ impl Env {
     /// address by node), is left as it is.
     pub(crate) fn unsplit(&self, id: &str) -> gostd::Result<()> {
         let ws = self.work();
-        let Some(s) = ws.take_comment_split(id) else {
-            return Ok(());
-        };
+        for s in ws.take_comment_splits(id) {
+            self.unsplit_paragraph(s)?;
+        }
+        Ok(())
+    }
+
+    /// unsplit_paragraph is unsplit for the paragraph of split s.
+    fn unsplit_paragraph(&self, s: docx_edit::CommentSplit) -> gostd::Result<()> {
+        let ws = self.work();
         let (main, _) = self.main()?;
         let doc = ws.tree(&main)?;
         let p = s.para;

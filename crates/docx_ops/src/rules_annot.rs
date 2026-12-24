@@ -190,6 +190,30 @@ pub(crate) fn comment_add_rules() -> Vec<Rule> {
             |c: &CommentAdd| c.occurrence.is_some() && c.select.is_none(),
             r#"{"op":"comment.add","at":"0000000A","occurrence":1,"text":"t"}"#,
         ),
+        rule(
+            "to_select must be non-empty; omit it to end with the paragraph to names",
+            "to_select",
+            |c: &CommentAdd| c.to_select.as_ref().is_some_and(|s| s.is_empty()),
+            r#"{"op":"comment.add","at":"0000000A","to":"0000000B","to_select":"","text":"t"}"#,
+        ),
+        rule(
+            "to_select requires to",
+            "to_select",
+            |c: &CommentAdd| c.to_select.is_some() && c.to.is_none(),
+            r#"{"op":"comment.add","at":"0000000A","to_select":"x","text":"t"}"#,
+        ),
+        rule(
+            "to_occurrence must be positive",
+            "to_occurrence",
+            |c: &CommentAdd| is_zero(c.to_occurrence.as_ref()),
+            r#"{"op":"comment.add","at":"0000000A","to":"0000000B","to_select":"x","to_occurrence":0,"text":"t"}"#,
+        ),
+        rule(
+            "to_occurrence requires to_select",
+            "to_occurrence",
+            |c: &CommentAdd| c.to_occurrence.is_some() && c.to_select.is_none(),
+            r#"{"op":"comment.add","at":"0000000A","to":"0000000B","to_occurrence":1,"text":"t"}"#,
+        ),
     ]
 }
 

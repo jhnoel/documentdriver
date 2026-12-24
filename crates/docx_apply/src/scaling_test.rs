@@ -324,6 +324,11 @@ fn operations() {
         ("revision.accept", "", r#""all":true,"author":"Bob""#),
         ("revision.reject", "", r#""at":["MID"]"#),
         (
+            "comment.add",
+            "",
+            r#""at":"MID","select":"ordinary","to":"NEXT","to_select":"text","text":"c""#,
+        ),
+        (
             "comment.reply",
             COMMENT,
             r#""at":"comment:0","text":"reply""#,

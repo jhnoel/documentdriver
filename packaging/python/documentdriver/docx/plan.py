@@ -1455,10 +1455,11 @@ class Plan(_Plan):
         return self._op("footer.delete", ("at", at), ("kind", kind))
 
     def comment_add(self, *, at: str, text: str, select: Optional[str] = None,
-                    occurrence: Optional[int] = None) -> "Plan":
+                    occurrence: Optional[int] = None, to: Optional[str] = None,
+                    to_select: Optional[str] = None, to_occurrence: Optional[int] = None) -> "Plan":
         r"""comment.add
 
-        Comment on the paragraph or the selected text. Applied directly in both change modes: Word does not track comments.
+        Comment on the paragraph or the selected text; with to, on everything from there to a later paragraph or to_select in it. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_add(at="0A1B2C3D", select="30 days", text="Check with finance.")
@@ -1467,17 +1468,25 @@ class Plan(_Plan):
           at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
+          to                 address, optional. The paragraph the comment ends in, a later one than at, for a comment across paragraphs. Left out: the comment stays in the paragraph at names.
+          to_select          string, optional. The text in to the comment ends with, as read shows it. Left out: to the end of that paragraph.
+          to_occurrence      integer, optional. Which match of to_select, counting from 1; needed when to_select is there more than once.
           text               string, required. The comment, plain text; \n starts a new paragraph.
 
         rules:
           comment text must be non-empty
           occurrence must be positive
           occurrence requires select
+          to_select must be non-empty; omit it to end with the paragraph to names
+          to_select requires to
+          to_occurrence must be positive
+          to_occurrence requires to_select
           select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
           operation_failed for text of a ruby, which read shows as one placeholder
           operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("comment.add", ("at", at), ("select", select), ("occurrence", occurrence),
+                        ("to", to), ("to_select", to_select), ("to_occurrence", to_occurrence),
                         ("text", text))
 
     def comment_reply(self, *, at: str, text: str) -> "Plan":

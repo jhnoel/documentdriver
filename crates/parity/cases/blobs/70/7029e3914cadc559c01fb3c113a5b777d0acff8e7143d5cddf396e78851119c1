@@ -1,0 +1,1 @@
+{"author": "A", "change_mode": "track", "ops": [{"op": "comment.add", "at": "10000002", "select": "beta gamma", "to": "10000012", "to_select": "repeat", "to_occurrence": 2, "text": "Across paragraphs"}]}

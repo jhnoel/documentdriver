@@ -202,3 +202,111 @@ fn comments_stay_on_new_text() {
         assert_eq!(got, want, "{op}");
     }
 }
+
+/// comment.add with to covers the text from select in one paragraph to
+/// to_select in a later one, in table cells too; reply and resolve keep the
+/// range, and deleting the comment in the same plan gives the input back.
+#[test]
+fn comment_across_paragraphs() {
+    let p = |id: &str, text: &str| {
+        format!(r#"<w:p w14:paraId="{id}"><w:r><w:t>{text}</w:t></w:r></w:p>"#)
+    };
+    let cell = |p: &str| format!("<w:tc>{p}</w:tc>");
+    let (dir, src) = write_docx(&format!(
+        r#"{}{}{}<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl>{}"#,
+        p("0A000001", "one two three two"),
+        p("0A000002", "middle"),
+        p("0A000003", "four five six five"),
+        cell(&p("0A000004", "left")),
+        cell(&p("0A000005", "right side")),
+        p("0A000006", "end"),
+    ));
+    let out = dir.file("out.docx");
+    let read = |path: &str| commented_text(path).replace("\\n", "");
+    for (at, want) in [
+        (
+            r#""at":"0A000001","select":"three","to":"0A000003","to_select":"four five""#,
+            "three twomiddlefour five",
+        ),
+        (
+            r#""at":"0A000001","select":"two","occurrence":2,"to":"0A000003","to_select":"five","to_occurrence":2"#,
+            "twomiddlefour five six five",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000002""#,
+            "one two three twomiddle",
+        ),
+        (
+            r#""at":"0A000003","select":"six","to":"0A000005","to_select":"right""#,
+            "six fiveleftright",
+        ),
+        (
+            r#""at":"0A000004","to":"0A000006","to_select":"en""#,
+            "leftright sideen",
+        ),
+    ] {
+        for mode in [laws::TRACK, laws::DIRECT] {
+            let add = format!(r#"{{"op":"comment.add",{at},"text":"c"}}"#);
+            let rest = r#"{"op":"comment.reply","at":"comment:0","text":"r"},{"op":"comment.set_status","at":"comment:0","status":"resolved"}"#;
+            run_plan(&src, &out, mode, &format!("[{add},{rest}]")).unwrap();
+            assert_eq!(read(&out), want, "{mode} {at}");
+            let undo = format!(r#"[{add},{{"op":"comment.delete","at":"comment:0"}}]"#);
+            run_plan(&src, &out, mode, &undo).unwrap();
+            assert_eq!(main_xml(&out), main_xml(&src), "{mode} {at} deleted");
+        }
+    }
+}
+
+/// What comment.add's to refuses, each at the field that is wrong.
+#[test]
+fn comment_across_paragraphs_refusals() {
+    let boxed = r#"<w:p w14:paraId="0A000004"><w:r><w:pict><w:txbxContent><w:p w14:paraId="0A000005"><w:r><w:t>in a box</w:t></w:r></w:p></w:txbxContent></w:pict></w:r></w:p>"#;
+    let (dir, src) = write_docx(&format!(
+        r#"<w:p w14:paraId="0A000001"><w:r><w:t>one two</w:t></w:r></w:p><w:p w14:paraId="0A000002"><w:r><w:t>three three</w:t></w:r></w:p>{boxed}"#
+    ));
+    let out = dir.file("out.docx");
+    for (at, want) in [
+        (
+            r#""at":"0A000002","to":"0A000001""#,
+            "operation_failed ops[0].to",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000001""#,
+            "operation_failed ops[0].to",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000005""#,
+            "operation_failed ops[0].to",
+        ),
+        (r#""at":"0A000001","to":"0A00000F""#, "not_found ops[0].to"),
+        (
+            r#""at":"0A000001","to":"0A000002","to_select":"four""#,
+            "not_found ops[0].to_select",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000002","to_select":"three""#,
+            "ambiguous ops[0].to_select",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000002","to_select":"three","to_occurrence":3"#,
+            "not_found ops[0].to_occurrence",
+        ),
+        (
+            r#""at":"0A000001","to_select":"three""#,
+            "invalid_operation ops[0].to_select",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000002","to_select":"""#,
+            "invalid_operation ops[0].to_select",
+        ),
+        (
+            r#""at":"0A000001","to":"0A000002","to_occurrence":1"#,
+            "invalid_operation ops[0].to_occurrence",
+        ),
+    ] {
+        let op = format!(r#"[{{"op":"comment.add",{at},"text":"c"}}]"#);
+        let err = run_plan(&src, &out, laws::DIRECT, &op).expect_err(at);
+        let d = refusal(&err).unwrap();
+        assert_eq!(format!("{} {}", d.code, d.path), want, "{at}: {err}");
+    }
+}

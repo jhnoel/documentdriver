@@ -1,0 +1,22 @@
+arg docx
+arg apply
+arg in.docx
+arg wrong.json
+arg -o
+arg out.docx
+arg --clock
+arg 2000-01-01T00:00:00Z
+in d1eb58787cdbb6fae574b9119b93ae01c49d0ff4b18bed21f4948ecfc1356089 across.json
+in fa855527d9736917f56b5b055efa4f9539936b34970f23d8b5f1c95aa9ea1a09 in.docx
+in 2f1bfbbe5860ea6cb6b28e3ca48aa3fd72936ccdd06b13e64154b919fc623d7c m1.docx
+in 3502dec187afef089c0a2a6fb6609b23ef7d35f49fe6dc337a30660afc3a1e01 m1.json
+in 4b97790ebf39850c13a9412edb9bfb385474104e79b15078d97fa32ab156976b m2.docx
+in 7029e3914cadc559c01fb3c113a5b777d0acff8e7143d5cddf396e78851119c1 m2.json
+in f62cb43589485e36d029dcf2b36fcb1316f611b22d7b5ee8cd6c742952c98f46 m3.docx
+in cbbce66b2b4baf73671f5c7a53f3d99e681d8b9ab0c97fd01430e3af3809d112 m3.json
+in 5a6d0b34304acb7683abb9898795d5adbe238c193380788977b75e2c969d304a two.json
+in 2e336047cc87959d3598878d19a6ca8def6c067eb0bc217fb1eea2c46f37aa89 wrong.json
+ops comment.add comment.reply comment.add comment.add comment.reply comment.add comment.add comment.add
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 004930ae0c29ed3b455bf68cd67b48568140413b360bbb911b2238b1acc27323
