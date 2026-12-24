@@ -1,0 +1,15 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+arg -o
+arg out.xlsx
+arg --clock
+arg 2020-01-02T03:04:05Z
+in 6a7216a88786f266425cc62a1d963db45df7fa8465799e3eca4dc3e0a9ca9c6f in.xlsx
+in dc541b3d751f76b0fddc42a42183c91a8a88a501c6476f74e284cb05ce6341b5 plan.json
+ops range.merge cell.unmerge name.add sheet.add sheet.move cell.set text.replace
+exit 0
+stdout 75f2ae061e8a01023b1c031da2bb073ab9c0fbb204867fdb29866ee6f07edbd1
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 48d62c84bb7b3301cb1a833103959edfffb983d28185392ee38a4f000a818217 out.xlsx

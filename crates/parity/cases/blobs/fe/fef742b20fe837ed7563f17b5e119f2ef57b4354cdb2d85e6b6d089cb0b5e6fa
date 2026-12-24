@@ -1,0 +1,1 @@
+{"ops":[{"op":"name.add","name":"Q1","refers_to":"=1"},{"op":"name.add","name":"TRUE","refers_to":"=1"},{"op":"name.add","name":"2024","refers_to":"=1"},{"op":"name.add","name":"Tax rate","refers_to":"=1"},{"op":"name.add","name":"","refers_to":"=1"},{"op":"table.add","at":"Tab1!A1:B3","name":"T1"},{"op":"row.format","at":"Tab1!1","height":"tall"}]}

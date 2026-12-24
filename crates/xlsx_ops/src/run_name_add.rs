@@ -6,16 +6,19 @@ use std::rc::Rc;
 pub struct NameAdd {
     #[tag(
         json = "name",
-        doc = "The name: starts with a letter, _ or \\; letters, digits, _ and . after; not a cell reference such as A1 or R1C1; at most 255 characters."
+        doc = "The name: starts with a letter, _ or \\; letters, digits, _ and . after; not a cell reference such as A1 or R1C1, TRUE or FALSE, nor the name of a table; at most 255 characters."
     )]
     pub name: String,
     #[tag(
         json = "refers_to",
-        doc = "What it refers to, as a formula: =Budget!$A$1:$B$10, =0.2.",
+        doc = "What it refers to, as a formula: =Budget!$A$1:$B$10, =0.2. The = may be left out.",
         chars = "xml"
     )]
     pub refers_to: String,
-    #[tag(json = "scope", doc = "workbook (default) or a sheet: sheet:Budget.")]
+    #[tag(
+        json = "scope",
+        doc = "\"document\" (default), the whole workbook, or a sheet: sheet:Budget."
+    )]
     pub scope: Option<NameScope>,
 }
 

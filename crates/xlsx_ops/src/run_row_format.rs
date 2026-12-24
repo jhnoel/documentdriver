@@ -8,7 +8,7 @@ use xlsx_edit::AttrEdit;
 pub struct RowFormat {
     #[tag(json = "at", doc = "The rows: Budget!5:7.")]
     pub at: RowsAddress,
-    #[tag(json = "height", doc = "Row height in points, 0 to 409.")]
+    #[tag(json = "height", type = "length", doc = "Row height, 0 to 409 points.")]
     pub height: Option<f64>,
     #[tag(json = "hidden", doc = "Hide (true) or show (false) the rows.")]
     pub hidden: Option<bool>,

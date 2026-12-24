@@ -13,11 +13,12 @@ pub(crate) fn table_add_rules() -> Vec<Rule> {
             r#"{"op":"table.add","at":"Budget!A:C","name":"Sales"}"#,
         ),
         rule(
-            r"a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters",
+            NAME_RULE,
             "name",
             |o: &TableAdd| !valid_defined_name(&o.name),
             r#"{"op":"table.add","at":"Budget!A1:C10","name":"A1"}"#,
-        ),
+        )
+        .because(|o: &TableAdd| name_fault(&o.name)),
         rule(
             "a table with a header row has at least two rows: the header and a data row",
             "at",

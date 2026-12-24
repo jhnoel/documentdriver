@@ -333,7 +333,7 @@ pub(crate) struct DocumentUnit {
 }
 
 /// nameKey is a defined name's lookup key: the simple case folds of its
-/// name and of its scope ("workbook" or a sheet address), equal exactly
+/// name and of its scope ("document" or a sheet address), equal exactly
 /// when strings.EqualFold says both are.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct NameKey {
@@ -367,7 +367,7 @@ pub(crate) fn find_name<'a>(
 ) -> Option<&'a NameEntry> {
     let r = parse_ref(id).ok().filter(|r| r.kind == REF_NAME)?;
     let scope = if r.sheet.is_empty() {
-        "workbook".into()
+        "document".into()
     } else {
         xlsx_model::sheet_id(&r.sheet)
     };
@@ -687,8 +687,8 @@ mod tests {
     #[test]
     fn a_name_is_found_by_its_address() {
         let names = [
-            name("Tax", "workbook", "=1"),
-            name("TAX", "workbook", "=2"),
+            name("Tax", "document", "=1"),
+            name("TAX", "document", "=2"),
             name("Local", "sheet:It's! here", "=3"),
         ];
         let index = name_index(&names);
@@ -720,14 +720,14 @@ mod tests {
         let got = cli::marshal(&NameUnit::new(
             NameEntry {
                 id: "name:Tax".into(),
-                ..name("Tax", "workbook", "=1")
+                ..name("Tax", "document", "=1")
             },
             String::new(),
         ))
         .unwrap();
         assert_eq!(
             String::from_utf8(got).unwrap(),
-            r#"{"id":"name:Tax","name":"Tax","scope":"workbook","refers_to":"=1"}"#
+            r#"{"id":"name:Tax","name":"Tax","scope":"document","refers_to":"=1"}"#
         );
     }
 
