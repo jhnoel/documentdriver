@@ -1,0 +1,1 @@
+{"author": "A", "change_mode": "track", "ops": [{"op": "text.replace", "at": "document", "select": "one", "with": "1", "all": true}]}

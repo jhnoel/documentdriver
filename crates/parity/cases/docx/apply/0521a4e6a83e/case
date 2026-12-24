@@ -5,7 +5,7 @@ arg 2020-01-02T03:04:05Z
 arg in.docx
 arg plan.json
 in 9673be8bfd9a661013153d720d892bde2f3a0ba01d701d80e291f4a16aac7725 in.docx
-in 64ee7cacaf74017f460e2ffae5968ed84de2729c6ca82f720d936f0683cbcc27 plan.json
+in 9be249799ecbe0ab19f3384bdf3fdf8f7e7e9319025a09964f08c92f9a462b37 plan.json
 ops cell.format
 exit 0
 stdout 009ec704d684a5007079810890eb1cb8caf8c06bacd77338578dd399a583b51c

@@ -110,11 +110,16 @@ impl Env {
             .filter(|name| ws.package().has(name)))
     }
 
-    /// storyRoot returns part's working tree root.
+    /// storyRoot returns the working tree root of part, a header or a footer.
     pub(crate) fn story_root(&self, part: &str) -> gostd::Result<Node> {
-        let doc = self.work().tree(part)?;
-        doc.root()
-            .ok_or_else(|| gostd::errorf!("{part} has no root element"))
+        let root = self.work().tree(part)?.root();
+        root.filter(|&r| model::is_w(r, "hdr") || model::is_w(r, "ftr"))
+            .ok_or_else(|| {
+                gostd::Error::of(docx_edit::UnreadablePartError {
+                    part: part.into(),
+                    why: "has no w:hdr or w:ftr root".into(),
+                })
+            })
     }
 
     /// newStory adds an empty story of c for sect's kind: a new part, its

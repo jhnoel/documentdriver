@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].select","message":"blocked in paragraph 0000000A: the selection crosses the edge of a comment — before editing this content, delete the comment (comment.delete), or select text wholly inside or wholly outside it"}]}

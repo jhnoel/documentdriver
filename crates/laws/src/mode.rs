@@ -12,6 +12,11 @@ pub const DIRECT: &str = "direct";
 pub enum ModeClass {
     /// Direct equals track with the revisions the plan authored accepted.
     AcceptAuthored,
+    /// The operation replaces or deletes content whole, and in direct mode
+    /// the revisions others left in that content go with it: AcceptAuthored,
+    /// except that on an input with revisions the two may differ in others'
+    /// revisions, and agree once every revision is accepted.
+    Whole,
     /// The operation writes no revision; both modes give one result.
     Same,
     /// Track mode refuses the operation.
@@ -22,7 +27,8 @@ pub enum ModeClass {
 }
 
 /// ModeSuite is the change-mode law of one operation (or plan) as a table
-/// entry. accept_authored is required for the AcceptAuthored class.
+/// entry. accept_authored is required for the AcceptAuthored and Whole
+/// classes.
 pub struct ModeSuite<'a> {
     /// name names the suite in failures.
     pub name: String,
@@ -59,6 +65,8 @@ impl ModeSuite<'_> {
     ///     OnlyDirect, where track is always refused;
     ///   - AcceptAuthored: direct projects as track with its authored
     ///     revisions accepted;
+    ///   - Whole: the same, or, when the input holds revisions, both with
+    ///     every revision accepted project the same;
     ///   - Same: track projects as direct;
     ///   - rejection: rejecting every revision of the tracked output
     ///     projects as rejecting every revision of the input (not as the
@@ -100,7 +108,7 @@ impl ModeSuite<'_> {
         }
         match self.class {
             ModeClass::Same => return self.same("track equals direct", &track, &direct),
-            ModeClass::AcceptAuthored => {
+            ModeClass::AcceptAuthored | ModeClass::Whole => {
                 let accepted = file("accepted");
                 let accept = self
                     .accept_authored
@@ -108,11 +116,13 @@ impl ModeSuite<'_> {
                     .expect("the class needs accept_authored");
                 accept(&track, &accepted)
                     .map_err(|e| format!("accepting the authored revisions: {e}"))?;
-                self.same(
-                    "direct equals accept(authored) of track",
-                    &accepted,
-                    &direct,
-                )?;
+                let law = "direct equals accept(authored) of track";
+                let strict = self.same(law, &accepted, &direct);
+                if self.class == ModeClass::Whole && strict.is_err() {
+                    self.settled_alike([&input.path, &accepted, &direct], file)?;
+                } else {
+                    strict?;
+                }
             }
             _ => {}
         }
@@ -121,6 +131,31 @@ impl ModeSuite<'_> {
             .map_err(|e| format!("rejecting the tracked output: {e}"))?;
         (self.settle)(&input.path, &ri, false).map_err(|e| format!("rejecting the input: {e}"))?;
         self.same("reject-all(track) equals reject-all(input)", &rt, &ri)
+    }
+
+    /// settled_alike fails unless the input holds revisions and accepting
+    /// every revision of the other two gives documents that project the same.
+    fn settled_alike(
+        &self,
+        [input, accepted, direct]: [&str; 3],
+        file: impl Fn(&str) -> String,
+    ) -> std::result::Result<(), String> {
+        let settled = |name: &str, src: &str| {
+            let dst = file(name);
+            (self.settle)(src, &dst, true)
+                .map(|()| dst)
+                .map_err(|e| format!("accepting every revision of {name}: {e}"))
+        };
+        let plain = settled("settled-input", input)?;
+        let law = "direct equals accept(authored) of track";
+        if self.same(law, input, &plain).is_ok() {
+            return self.same(law, accepted, direct);
+        }
+        self.same(
+            "accept-all(direct) equals accept-all(track)",
+            &settled("settled-track", accepted)?,
+            &settled("settled-direct", direct)?,
+        )
     }
 
     /// one_mode judges a refusal err in mode alone.

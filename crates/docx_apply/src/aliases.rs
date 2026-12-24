@@ -1,30 +1,30 @@
 use docx_edit::Registry;
 use docx_ops::{
-    InsertAnchor, InsertPosition, ParagraphAddress, ParagraphContent, ParagraphTargets, Rejection,
-    RevisionScope, Spec,
+    Env, EquationAddress, InsertAnchor, InsertPosition, MEMBER_INFIX, ParagraphAddress,
+    ParagraphContent, ParagraphTargets, Rejection, RevisionScope, Spec, TextPlace,
 };
 use gostd::strconv::quote;
 use std::any::Any;
 use std::collections::{BTreeMap, HashSet};
 
-// Aliases (contract.md section 6). An op's `as` names what it created;
+// Aliases (contract.md, Aliases). An op's `as` names what it created;
 // later ops address it as `$name`. A list paragraph.insert names a group:
-// `$name` for the whole group where an op takes several paragraphs (or
-// as an insertion anchor: before its first, after its last), and
-// `$name_N` for its Nth member (api.rs fold_typed and
-// resolve_typed_aliases). Aliases live for one plan; the result maps each
-// to the address it got.
+// `$name` for the whole group where an op takes several paragraphs (or as
+// an insertion anchor: before its first, after its last), and
+// `$name/paragraph:N` for its Nth member. Aliases live for one plan; the
+// result maps each to the address it got.
 //
-// Before an operation runs, the paragraph addresses in its fields that
-// are aliases are replaced by the ids they name (the plan's canonical
-// JSON, which seeds ids, is taken before the first operation runs).
-// Table aliases are left for the table operations, which resolve them
-// through the registry.
+// Before an operation runs, the paragraph addresses in its fields that are
+// no ids (aliases, and cells that hold one paragraph) are replaced by the
+// ids they name (the plan's canonical JSON, which seeds ids, is taken
+// before the first operation runs). The addresses of tables, rows and
+// cells are left for the table operations, which resolve them through the
+// registry.
 
-/// resolveAliases makes the paragraph addresses of spec that are aliases
-/// name the paragraphs' ids. An alias no earlier op defined is
-/// not_found; a group where one paragraph is meant is invalid_operation.
-pub(crate) fn resolve_aliases(reg: &Registry, spec: &mut dyn Spec) -> gostd::Result<()> {
+/// resolve_aliases makes the paragraph addresses of spec name the
+/// paragraphs' ids. An alias no earlier op defined is not_found; a group
+/// or a cell of several paragraphs where one is meant is ambiguous.
+pub(crate) fn resolve_aliases(env: &Env, spec: &mut dyn Spec) -> gostd::Result<()> {
     let mut before = false;
     spec.visit(&mut |_, x| {
         if let Some(p) = x.downcast_ref::<InsertPosition>() {
@@ -34,44 +34,54 @@ pub(crate) fn resolve_aliases(reg: &Registry, spec: &mut dyn Spec) -> gostd::Res
     let mut result = Ok(());
     spec.visit_mut(&mut |f, x| {
         if result.is_ok() {
-            result = resolve_field(reg, f.name, x, before);
+            result = resolve_field(env, f.name, x, before);
         }
     });
     result
 }
 
-/// resolve_field resolves the aliases of one field, named name, of an
-/// operation; before is whether the operation inserts before its anchor.
-fn resolve_field(reg: &Registry, name: &str, x: &mut dyn Any, before: bool) -> gostd::Result<()> {
+/// resolve_field resolves the paragraph addresses of one field, named name,
+/// of an operation; before is whether the operation inserts before its
+/// anchor.
+fn resolve_field(env: &Env, name: &str, x: &mut dyn Any, before: bool) -> gostd::Result<()> {
     if let Some(a) = x.downcast_mut::<ParagraphAddress>() {
-        a.0 = single(reg, &a.0, name)?;
+        a.0 = env.paragraph_id(&a.0, name)?;
+    } else if let Some(Some(a)) = x.downcast_mut::<Option<ParagraphAddress>>() {
+        a.0 = env.paragraph_id(&a.0, name)?;
+    } else if let Some(a) = x.downcast_mut::<EquationAddress>() {
+        a.paragraph.0 = env.paragraph_id(&a.paragraph.0, name)?;
     } else if let Some(a) = x.downcast_mut::<InsertAnchor>() {
-        a.0 = anchor(reg, &a.0, name, before)?;
+        a.0 = anchor(env, &a.0, name, before)?;
+    } else if let Some(a) = x.downcast_mut::<TextPlace>() {
+        if !a.is_document() {
+            a.0 = env.paragraph_id(&a.0, name)?;
+        }
     } else if let Some(a) = x.downcast_mut::<ParagraphTargets>() {
-        *a = resolve_paragraphs(reg, name, a)?;
-    } else if let Some(items) = x.downcast_mut::<Vec<ParagraphAddress>>() {
-        let targets = ParagraphTargets {
-            list: true,
-            items: std::mem::take(items),
-            ..Default::default()
-        };
-        *items = resolve_paragraphs(reg, name, &targets)?.items;
+        *a = resolve_paragraphs(env, name, a)?;
     } else if let Some(Some(scope)) = x.downcast_mut::<Option<RevisionScope>>() {
-        scope.paragraphs = std::mem::take(&mut scope.paragraphs)
-            .into_iter()
-            .flat_map(|at| match group_of(reg, &at.0) {
-                Some(g) => g.into_iter().map(ParagraphAddress).collect(),
-                None => vec![at],
-            })
-            .collect();
+        scope.paragraphs = resolve_list(env, name, std::mem::take(&mut scope.paragraphs))?;
     }
     Ok(())
+}
+
+/// resolve_list is resolve_paragraphs for a field that is always a list.
+fn resolve_list(
+    env: &Env,
+    name: &str,
+    items: Vec<ParagraphAddress>,
+) -> gostd::Result<Vec<ParagraphAddress>> {
+    let targets = ParagraphTargets {
+        list: true,
+        items,
+        ..Default::default()
+    };
+    Ok(resolve_paragraphs(env, name, &targets)?.items)
 }
 
 /// resolveParagraphs expands list aliases and remembers the source of each
 /// target, so failures still point at the address the caller supplied.
 pub(crate) fn resolve_paragraphs(
-    reg: &Registry,
+    env: &Env,
     name: &str,
     a: &ParagraphTargets,
 ) -> gostd::Result<ParagraphTargets> {
@@ -83,7 +93,7 @@ pub(crate) fn resolve_paragraphs(
         let mut path = name.to_string();
         if a.list {
             path = format!("{name}[{j}]");
-            if let Some(g) = group_of(reg, &at.0) {
+            if let Some(g) = group_of(env, &at.0) {
                 for id in g {
                     out.items.push(ParagraphAddress(id));
                     out.origins.push(j as i64);
@@ -91,53 +101,42 @@ pub(crate) fn resolve_paragraphs(
                 continue;
             }
         }
-        out.items.push(ParagraphAddress(single(reg, &at.0, &path)?));
+        out.items
+            .push(ParagraphAddress(env.paragraph_id(&at.0, &path)?));
         out.origins.push(j as i64);
     }
     Ok(out)
 }
 
-/// groupOf returns the members of the group alias a names.
-pub(crate) fn group_of(reg: &Registry, a: &str) -> Option<Vec<String>> {
-    reg.group(a.strip_prefix('$')?)
+/// registry is the registry of the workspace env edits.
+fn registry(env: &Env) -> &Registry {
+    env.ws.as_ref().expect("a running plan").registry()
 }
 
-/// single resolves a one-paragraph address: an id stays as it is.
-pub(crate) fn single(reg: &Registry, a: &str, field: &str) -> gostd::Result<String> {
-    let Some(name) = a.strip_prefix('$') else {
-        return Ok(a.to_string());
-    };
-    let refuse = |code: &str, msg: String| Rejection {
-        code: code.into(),
-        field: field.into(),
-        msg,
-        ..Default::default()
-    };
-    if let Some(g) = reg.group(name) {
-        let msg = format!(
-            "${name} names {} paragraphs; address one as ${name}_N",
-            g.len()
-        );
-        return Err(refuse("invalid_operation", msg).into());
-    }
-    let Ok(id) = reg.alias(name) else {
-        return Err(refuse("not_found", format!("unknown plan-local alias ${name}")).into());
-    };
-    if id.starts_with('$') {
-        // A table alias: the table operations resolve it.
-        return Ok(a.to_string());
-    }
-    Ok(id)
+/// groupOf returns the members of the group alias a names.
+fn group_of(env: &Env, a: &str) -> Option<Vec<String>> {
+    registry(env).group(a.strip_prefix('$')?)
 }
 
 /// anchor resolves an insertion anchor: a group stands for its first
-/// member when inserting before it, its last when inserting after.
-pub(crate) fn anchor(reg: &Registry, a: &str, field: &str, before: bool) -> gostd::Result<String> {
-    let group = group_of(reg, a).unwrap_or_default();
-    match if before { group.first() } else { group.last() } {
-        Some(id) => Ok(id.clone()),
-        None => single(reg, a, field),
+/// member when inserting before it, its last when inserting after, and the
+/// alias of a table for the table where it now is.
+fn anchor(env: &Env, a: &str, field: &str, before: bool) -> gostd::Result<String> {
+    let group = group_of(env, a).unwrap_or_default();
+    if let Some(id) = if before { group.first() } else { group.last() } {
+        return Ok(id.clone());
     }
+    let table = |a: &str| a.starts_with("table:") && !a.contains('/');
+    if table(a) {
+        return Ok(a.to_string());
+    }
+    if a.starts_with('$')
+        && let Ok((_, at)) = registry(env).table(a)
+        && table(&at)
+    {
+        return Ok(at);
+    }
+    env.paragraph_id(a, field)
 }
 
 /// asName returns the op's `as` name, or "".
@@ -186,7 +185,7 @@ pub(crate) fn claim_alias(reg: &Registry, spec: &dyn Spec) -> gostd::Result<()> 
 }
 
 /// defineAliases binds the op's `as` to what it created: one paragraph, or
-/// a group and its members name_1..name_N. An op that binds its own
+/// a group and its members name/paragraph:1 on. An op that binds its own
 /// aliases (the table operations, through the registry) reports nothing
 /// created.
 pub(crate) fn define_aliases(
@@ -202,19 +201,9 @@ pub(crate) fn define_aliases(
     if !is_group(spec) {
         return reg.define_alias(&name, &created[0]).map_err(taken);
     }
-    for i in 1..=created.len() {
-        let member = format!("{name}_{i}");
-        if reg.taken(&member) {
-            return Err(duplicate(format!(
-                "paragraph alias {} of alias {} is already defined",
-                quote(&member),
-                quote(&name)
-            )));
-        }
-    }
     reg.define_group(&name, created).map_err(taken)?;
     for (i, id) in created.iter().enumerate() {
-        reg.define_alias(&format!("{name}_{}", i + 1), id)
+        reg.define_alias(&format!("{name}{MEMBER_INFIX}{}", i + 1), id)
             .map_err(taken)?;
     }
     Ok(())

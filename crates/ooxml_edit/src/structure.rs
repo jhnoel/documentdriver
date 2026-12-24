@@ -123,23 +123,40 @@ impl Handle {
         else {
             return Err(errorf!("edit: split of {} at {at}: out of range", e.name()));
         };
-        let right = self.w.shell(e)?;
         let mut props = Vec::new();
         if let Some(keep) = keep.as_mut() {
-            for &c in before {
-                if c.kind() == Kind::ElementNode && keep(c) {
-                    props.push(self.w.copy(c)?);
-                }
-            }
+            let own = before.iter().copied();
+            props.extend(own.filter(|&c| c.kind() == Kind::ElementNode && keep(c)));
         }
-        self.w.note_placed(moved);
+        self.split_before(e, moved.first().copied(), &props)
+    }
+
+    /// split_before is split_at before the child first (none: after the last),
+    /// for a caller that knows the children both halves keep, props, which come
+    /// before it. It costs what the children from first on cost, however many
+    /// come before them.
+    pub fn split_before(
+        &self,
+        e: impl Into<Option<Node>>,
+        first: Option<Node>,
+        props: &[Node],
+    ) -> Result<Node> {
+        let e = self.owns(e)?;
+        if first.is_some_and(|c| c.parent() != Some(e)) {
+            return Err(errorf!("edit: split of {}: not at a child of it", e.name()));
+        }
+        let moved: Vec<Node> = std::iter::successors(first, |c| c.next_sibling()).collect();
+        let right = self.w.shell(e)?;
+        let copies = props.iter().map(|&c| self.w.copy(c));
+        let copies = copies.collect::<Result<Vec<_>>>()?;
+        self.w.note_placed(&moved);
         // Placed first, so the halves' children resolve their prefixes in the
         // document's scope.
         parent_of(e)?.insert_after(right, e)?;
-        for p in props {
+        for p in copies {
             right.append_child(p)?;
         }
-        for &c in moved {
+        for c in moved {
             e.remove_child(c)?;
             right.append_child(c)?;
         }

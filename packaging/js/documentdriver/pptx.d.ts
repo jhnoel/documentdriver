@@ -111,8 +111,9 @@ export class Document extends Base {
    *   group_frame      (read) an object extends outside the frame of its group
    *   off_page         (read) an object lies outside its slide or page
    *                    outside       no part of it is on the slide or page
-   *                    crosses_edge  part of it is; only for an object the plan
-   *                                  changed, so not in read
+   *                    crosses_edge  part of it is; only where the plan changed
+   *                                  the object or the size of its slide or page,
+   *                                  so not in read
    *   text_overflow    an object the plan changed cannot hold its text
    *                    insets  the insets of its text box leave no room for text
    *                    box     inside its insets the box is lower than its
@@ -249,10 +250,10 @@ export * as pptx from "./pptx.js";
  * {"op": "text.set", "at": "$plan/s6", "html": "<p>Extend the support pilot</p><p>Renew only the contracts in use</p>"}
  * ]}
  */
-export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
+export function create(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<Created<Document>>;
 
 /** Checks what create would do and makes no document. See {@link create}. */
-export function createDryRun(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<EditResult>;
+export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan | string | Uint8Array | undefined, options?: CreateOptions]): Promise<EditResult>;
 
 export interface ReadOptions extends CallOptions {
   /** show this slide's objects (a part name such as slide3) */

@@ -437,7 +437,7 @@ class Docx:
         return None
 
     def create(self, html, out):
-        result = subprocess.run([self.binary, 'docx', 'create', str(html), '-o', str(out)], capture_output=True, text=True)
+        result = subprocess.run([self.binary, 'docx', 'create', '--html', str(html), '-o', str(out)], capture_output=True, text=True)
         if result.returncode != 0 or not Path(out).exists():
             return (result.stderr or result.stdout).strip()[:300] or 'failed'
         return None
@@ -461,6 +461,8 @@ def check_docx_source(job):
         result['input'] = before
         for name, ops in plans:
             for mode in DOCX_MODES:
+                if mode == 'direct':  # redline is of a tracked plan alone
+                    ops = [{key: value for key, value in op.items() if key != 'redline'} for op in ops]
                 plan = work / 'plan.json'
                 plan.write_text(json.dumps({'author': 'Conformance', 'change_mode': mode, 'ops': ops}))
                 out = work / 'out.docx'

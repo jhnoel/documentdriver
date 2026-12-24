@@ -29,8 +29,25 @@ pub fn parse_font_family(value: &str) -> gostd::Result<FontFamily> {
 pub type Decl = htmlx::StyleDecl;
 
 /// Declarations parses an inline style; it forwards to htmlx.StyleDecls.
+///
+/// The older page-break-before is returned as break-before, where always
+/// is page.
 pub fn declarations(css: &str) -> gostd::Result<Vec<Decl>> {
-    htmlx::style_decls(css)
+    let mut decls = htmlx::style_decls(css)?;
+    let named = decls.iter().any(|d| d.name == "break-before");
+    let old = decls.iter().position(|d| d.name == "page-break-before");
+    if let Some(i) = old {
+        let mut d = decls.remove(i);
+        if !named {
+            d.name = "break-before".into();
+            if d.value == "always" {
+                d.value = "page".into();
+            }
+            let at = decls.partition_point(|o| o.name < d.name);
+            decls.insert(at, d);
+        }
+    }
+    Ok(decls)
 }
 
 /// signedPoints parses a CSS point value that may carry a leading minus.
@@ -161,7 +178,7 @@ pub(crate) fn round_twips(points: f64) -> i64 {
 }
 
 /// ParagraphProperties validates a paragraph's inline style and returns its
-/// w:pPr children (alignment, spacing, indentation) as XML, in the
+/// w:pPr children (alignment, page break, spacing, indentation) as XML, in the
 /// Transitional names. Run properties in the style are accepted and left
 /// to the paragraph's content.
 pub fn paragraph_properties(css: &str) -> gostd::Result<String> {
@@ -195,6 +212,7 @@ pub fn paragraph_properties_with(
     let mut spacing: BTreeMap<String, i64> = BTreeMap::new();
     let mut indent: BTreeMap<String, i64> = BTreeMap::new();
     let mut line_exact = false;
+    let mut page_break = "";
     for d in declarations(css)? {
         let value = d.value.as_str();
         match d.name.as_str() {
@@ -246,6 +264,13 @@ pub fn paragraph_properties_with(
                 spacing.insert("line".to_string(), line);
                 line_exact = exact;
             }
+            "break-before" => {
+                page_break = match value {
+                    "page" => "<w:pageBreakBefore/>",
+                    "auto" => "<w:pageBreakBefore w:val=\"0\"/>",
+                    _ => gostd::bail!("break-before must be page or auto"),
+                };
+            }
             "color"
             | "font-size"
             | "font-family"
@@ -259,6 +284,7 @@ pub fn paragraph_properties_with(
             name => gostd::bail!("unsupported paragraph CSS property {name}"),
         }
     }
+    out.push_str(page_break);
     indent_chars_into(&mut indent, ic, side);
     for (tag, values) in [("spacing", &spacing), ("ind", &indent)] {
         if values.is_empty() {

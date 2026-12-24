@@ -183,8 +183,9 @@ fn a_shared_story_left_as_it_is_stays_shared() {
     }
 }
 
-/// A change of a footer whose paragraphs have no address is one of each
-/// section that names it, a copy made for one section of that one only.
+/// A change of a footer's paragraph, stored without an id, is listed at its
+/// address; one of the footer outside its paragraphs is one of each section
+/// that names it, a copy made for one section of that one only.
 #[test]
 fn a_shared_story_is_reported_for_each_section() {
     let foot = format!("<w:p><w:r><w:t>Foot</w:t></w:r>{LATE}</w:p>");
@@ -195,8 +196,8 @@ fn a_shared_story_is_reported_for_each_section() {
     let second = r#"<w:p w14:paraId="1B000001"><w:ins w:id="41" w:author="Bea" w:date="2020-01-01T00:00:00Z"><w:r><w:pict/></w:r></w:ins><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent><w:p w14:paraId="1B000002"/></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"#.to_string();
     let accept = r#""revision.accept","all":true"#;
     for (foot, op, want) in [
-        (&foot, accept, &[1, 2, 3][..]),
-        (&boxed, accept, &[1, 2, 3]),
+        (&foot, accept, &[][..]),
+        (&boxed, accept, &[]),
         (&second, r#""revision.reject","all":true"#, &[1, 2, 3]),
         (
             &foot,
@@ -226,6 +227,8 @@ fn a_shared_story_is_reported_for_each_section() {
         );
         let changed: Vec<i64> = (1..=3).filter(|n| before.get(n) != after.get(n)).collect();
         assert_eq!(changed, want, "{op}");
+        let own: Vec<_> = r.changed.iter().filter(|p| !p.starts_with("0A")).collect();
+        assert!(!own.is_empty(), "{op}: {:?}", r.changed);
     }
 }
 

@@ -1,5 +1,6 @@
 //! The change-mode law of paragraph.delete.
 use crate::laws_test::{body_paragraph_ids, joined_suite, law_inputs};
+use laws::{ModeClass, ModeSuite};
 
 /// delete_op is the plan that deletes the paragraphs ids.
 pub(crate) fn delete_op(ids: &[String]) -> String {
@@ -31,7 +32,11 @@ fn delete_paragraphs_laws() {
             plans.extend(ids.chunks(1).map(|id| ("paragraph", id)));
         }
         for (name, at) in plans {
-            joined_suite(format!("paragraph.delete {name} {at:?}"), delete_op(at)).check(&input);
+            ModeSuite {
+                class: ModeClass::Whole,
+                ..joined_suite(format!("paragraph.delete {name} {at:?}"), delete_op(at))
+            }
+            .check(&input);
         }
     }
 }

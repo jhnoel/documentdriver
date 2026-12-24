@@ -269,9 +269,9 @@ const FORMAT_LAWS: [FormatLaw; 3] = [
         read: read_width,
         json: |v| {
             if v == "auto" {
-                r#"{"unit":"auto"}"#.into()
+                r#""auto""#.into()
             } else {
-                format!(r#"{{"unit":"points","value":{v}}}"#)
+                v.to_string()
             }
         },
         vary: |rng| (100 + rng.int_n(300)).to_string(),
@@ -287,7 +287,7 @@ impl FormatLaw {
         } else {
             format!(r#""{key}":{}"#, (self.json)(v))
         };
-        format!(r#"{{"op":"{op}","at":"{at}","format":{{{format}}}}}"#)
+        format!(r#"{{"op":"{op}","at":"{at}",{format}}}"#)
     }
 
     /// suite is the property's value suite.
@@ -322,11 +322,11 @@ impl FormatLaw {
             apply: Box::new(|src, dst, ops| {
                 run_plan(src, dst, laws::DIRECT, &format!("[{}]", ops.join(",")))
             }),
-            refused: Box::new(|e| refusal(e).is_some()),
+            refused: Box::new(refused),
             units: docx_edit::units(),
             owns: Box::new(|t, e| unit_address(e).is_some_and(|at| at == t.addr)),
             fail: Box::new(|| {
-                r##"{"op":"cell.format","at":"table:9999/row:1/cell:1","format":{"fill":"#000000"}}"##.into()
+                r##"{"op":"cell.format","at":"table:9999/row:1/cell:1","fill":"#000000"}"##.into()
             }),
             undo: None,
             sticky: None,
@@ -345,13 +345,13 @@ fn stored_table_ids(input: &str) -> Private {
     let format = |op: &str, units: &[Unit], json: &str| -> Vec<String> {
         units
             .iter()
-            .map(|(at, _)| format!(r#"[{{"op":"{op}","at":"{at}","format":{json}}}]"#))
+            .map(|(at, _)| format!(r#"[{{"op":"{op}","at":"{at}",{json}}}]"#))
             .collect()
     };
     let tries = [
-        format("cell.format", &units.cells, r##"{"fill":"#123456"}"##),
-        format("row.format", &units.rows, r#"{"height":17}"#),
-        format("table.format", &units.tables, r#"{"layout":"fixed"}"#),
+        format("cell.format", &units.cells, r##""fill":"#123456""##),
+        format("row.format", &units.rows, r#""height":17"#),
+        format("table.format", &units.tables, r#""layout":"fixed""#),
     ];
     let doc = private(input);
     let _saved = tries
@@ -402,24 +402,24 @@ fn table_format_mode_laws() {
             (
                 "table.format",
                 &units.tables,
-                r##"{"width":{"unit":"percent","value":80},"alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5}},"padding":{"left":4}}"##,
+                r##""width":"80%","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5}},"padding":{"left":4}"##,
             ),
             (
                 "row.format",
                 &units.rows,
-                r#"{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}"#,
+                r#""height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false"#,
             ),
             (
                 "cell.format",
                 &units.cells,
-                r##"{"fill":"#DDEEFF","vertical_alignment":"center","borders":{"bottom":{"style":"double","width":0.75}},"width":{"unit":"points","value":90}}"##,
+                r##""fill":"#DDEEFF","vertical_alignment":"center","borders":{"bottom":{"style":"double","width":0.75}},"width":90"##,
             ),
         ] {
             if let Some((at, _)) = units.first() {
                 table_suite(
                     op,
                     ModeClass::AcceptAuthored,
-                    &[format!(r#"{{"op":"{op}","at":"{at}","format":{format}}}"#)],
+                    &[format!(r#"{{"op":"{op}","at":"{at}",{format}}}"#)],
                 )
                 .check(input);
             }
@@ -468,7 +468,8 @@ fn table_structure_mode_laws() {
                     format!(
                         r#"{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"}}"#
                     ),
-                    r#"{"op":"text.replace","at":"$r_r1c1","select":"text","with":"word"}"#.into(),
+                    r#"{"op":"text.replace","at":"$r/row:1/cell:1","select":"text","with":"word"}"#
+                        .into(),
                 ],
             ),
             (
@@ -507,7 +508,8 @@ fn table_structure_mode_laws() {
                     format!(
                         r#"{{"op":"column.insert","at":"{tb}/column:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"c"}}"#
                     ),
-                    r#"{"op":"text.replace","at":"$c_r1c1","select":"text","with":"word"}"#.into(),
+                    r#"{"op":"text.replace","at":"$c/row:1/cell:1","select":"text","with":"word"}"#
+                        .into(),
                 ],
             ),
             (
@@ -591,12 +593,16 @@ fn insert_table_mode_laws() {
             format!(
                 r#"{{"op":"table.insert","at":"{first}","position":"after","rows":2,"columns":3,"cells":[["one","<b>two</b>"],["","","<i>six</i>"]],"as":"t"}}"#
             ),
-            r#"{"op":"paragraph.format","at":"$t_r1c2","alignment":"center"}"#.to_string(),
+            r#"{"op":"paragraph.format","at":"$t/row:1/cell:2","alignment":"center"}"#.to_string(),
         ];
         table_suite("table.insert", ModeClass::AcceptAuthored, &after).check(input);
         let before = [format!(
             r#"{{"op":"table.insert","at":"{last}","position":"before","rows":1,"columns":1}}"#
         )];
         table_suite("table.insert before", ModeClass::AcceptAuthored, &before).check(input);
+        let header = [format!(
+            r#"{{"op":"table.insert","at":"{first}","position":"after","cells":[["one","two"],["three"]],"column_widths":[72,144.5],"header":true}}"#
+        )];
+        table_suite("table.insert header", ModeClass::AcceptAuthored, &header).check(input);
     });
 }

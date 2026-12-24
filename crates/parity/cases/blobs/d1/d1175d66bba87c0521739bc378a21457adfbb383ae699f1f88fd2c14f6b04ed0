@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"table:2/row:1/cell:1 holds another author's pending w:ins: accept or reject it before a structural edit","hint":"settle the tracked change first: revision.accept keeps what it did and revision.reject undoes it, each with the change's address (revision:N, listed by read with --kind revisions)"}]}

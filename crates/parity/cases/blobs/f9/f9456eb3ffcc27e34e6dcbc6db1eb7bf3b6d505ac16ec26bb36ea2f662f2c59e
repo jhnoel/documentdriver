@@ -1,0 +1,15 @@
+{
+  "format": "docx",
+  "change_mode": "direct",
+  "dry_run": true,
+  "aliases": {},
+  "changed": [],
+  "deleted": [],
+  "hazards": [],
+  "parts": [],
+  "contents": {
+    "paragraphs": 1,
+    "tables": 0,
+    "pictures": 0
+  }
+}

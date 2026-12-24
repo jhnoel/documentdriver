@@ -91,10 +91,19 @@ pub(crate) fn decode_spec(
     d.errs().len() == n
 }
 
+/// plan_length is the length v in points: a number of them, or text with a
+/// unit, which is rounded to the twentieth of a point a document stores.
+fn plan_length(d: &mut cli::Decoder, v: &cli::Value, path: &str) -> Option<f64> {
+    if v.kind == cli::Kind::String {
+        return d.length(v, path).map(|f| (f * 20.0).round() / 20.0);
+    }
+    plan_number(d, v, path)
+}
+
 impl Points {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        let Some(f) = plan_number(d, v, path) else {
+        let Some(f) = plan_length(d, v, path) else {
             return;
         };
         if f < 0.0 {
@@ -102,7 +111,7 @@ impl Points {
                 d,
                 v,
                 path,
-                format!("expected a length from 0 points, found {}", v.num),
+                format!("expected a length from 0 points, found {}{}", v.num, v.str),
             );
             return;
         }
@@ -116,7 +125,7 @@ impl Points {
 impl SignedPoints {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        let Some(f) = plan_number(d, v, path) else {
+        let Some(f) = plan_length(d, v, path) else {
             return;
         };
         match points_from(f) {
@@ -126,21 +135,15 @@ impl SignedPoints {
     }
 }
 
-/// paragraphForm is what a paragraph address is, for the message that
+/// PARAGRAPH_FORM is what a paragraph address is, for the message that
 /// refuses one.
-pub(crate) const PARAGRAPH_FORM: &str = "a paragraph address is the paragraph's id as read shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it), or an alias $name an earlier operation's as defined";
+pub(crate) const PARAGRAPH_FORM: &str = "a paragraph address is the paragraph's id as read shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it); a table cell that holds one paragraph, table:1/row:2/cell:1; or $name, $name/paragraph:2 or $name/row:2/cell:1 with the as of an earlier operation";
 
 /// parseParagraphAddress checks a paragraph address; the error says what
 /// is wrong.
 pub(crate) fn parse_paragraph_address(s: &str) -> std::result::Result<ParagraphAddress, String> {
-    if let Some(name) = s.strip_prefix('$') {
-        if cli::valid_alias(name) {
-            return Ok(ParagraphAddress(s.into()));
-        }
-        return Err(format!(
-            "{} is not a paragraph address: an alias is $ and a name of letters, digits, _ and -, and names the paragraph alone; {PARAGRAPH_FORM}",
-            quote(s)
-        ));
+    if s.strip_prefix('$').is_some_and(valid_paragraph_alias) || is_cell_address(s) {
+        return Ok(ParagraphAddress(s.into()));
     }
     let (id, dup) = s
         .split_once('~')
@@ -169,22 +172,6 @@ pub(crate) fn bad_address(
     d.fail(cli::CODE_INVALID_OPERATION, path, v, msg);
 }
 
-/// bad_address for s, which stands where a paragraph is wanted. A cell of
-/// what an alias names ($n/row:1/cell:2) has a paragraph with an alias of its
-/// own, which the hint gives.
-fn bad_paragraph(d: &mut cli::Decoder, v: &cli::Value, path: &str, s: &str, msg: String) {
-    let mut err = cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg);
-    let number = |n| address_number(n).filter(|&n| n > 0);
-    if let Some((alias, rest)) = s.split_once("/row:")
-        && alias.strip_prefix('$').is_some_and(cli::valid_alias)
-        && let Some((row, cell)) = rest.split_once("/cell:")
-        && let (Some(r), Some(c)) = (number(row), number(cell))
-    {
-        err = err.with_hint(format!("the paragraph of that cell is {alias}_r{r}c{c}"));
-    }
-    d.add(err, v);
-}
-
 impl ParagraphAddress {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -193,7 +180,7 @@ impl ParagraphAddress {
         };
         match parse_paragraph_address(&s) {
             Ok(p) => *self = p,
-            Err(msg) => bad_paragraph(d, v, path, &s, msg),
+            Err(msg) => bad_address(d, v, path, msg),
         }
     }
 }
@@ -204,7 +191,9 @@ impl InsertAnchor {
         let Some(s) = plan_string(d, v, path) else {
             return;
         };
-        if let Some(rest) = s.strip_prefix("table:") {
+        if let Some(rest) = s.strip_prefix("table:")
+            && !rest.contains('/')
+        {
             match address_number(rest) {
                 Some(n) if n > 0 => *self = InsertAnchor(format!("table:{n}")),
                 _ => bad_address(
@@ -221,7 +210,24 @@ impl InsertAnchor {
         }
         match parse_paragraph_address(&s) {
             Ok(p) => *self = InsertAnchor(p.0),
-            Err(msg) => bad_paragraph(d, v, path, &s, msg),
+            Err(msg) => bad_address(d, v, path, msg),
+        }
+    }
+}
+
+impl TextPlace {
+    /// Reads a paragraph address or "document".
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = plan_string(d, v, path) else {
+            return;
+        };
+        if s == WHOLE_DOCUMENT {
+            *self = TextPlace(s);
+            return;
+        }
+        match parse_paragraph_address(&s) {
+            Ok(p) => *self = TextPlace(p.0),
+            Err(msg) => bad_address(d, v, path, msg),
         }
     }
 }
@@ -302,96 +308,100 @@ impl ChromeKind {
     }
 }
 
-impl HighlightColor {
-    /// DecodePlan implements cli.PlanDecoder.
+impl CellPadding {
+    /// Reads one number for all four sides, or an object of the sides.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        cli::decode_enum(d, v, path, unit_enum("HighlightColor"), self);
-    }
-}
-
-/// percentage is the value of a width in percent.
-#[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
-pub(crate) struct Percentage(pub f64);
-
-impl Percentage {
-    /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        if let Some(f) = plan_number(d, v, path) {
-            *self = Percentage(f);
+        match v.kind {
+            cli::Kind::Number | cli::Kind::String => {
+                let mut points = Points::default();
+                points.decode_plan(v, path, d);
+                let side = Some(points);
+                *self = CellPadding {
+                    top: side,
+                    right: side,
+                    bottom: side,
+                    left: side,
+                };
+            }
+            cli::Kind::Object if v.members.is_empty() => {
+                let msg = format!("give at least one of {}", cli::SIDES.join(", "));
+                bad(d, v, path, msg);
+            }
+            _ => d.struct_(v, path, self, &[]),
         }
     }
 }
 
 impl TableWidth {
-    /// DecodePlan implements cli.PlanDecoder: an object whose unit names the
-    /// kind, with a value for points and percent.
+    /// Reads points as a number, a percentage as "50%", or "auto".
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        #[derive(Default, godrive::Plan)]
-        struct InPoints {
-            #[tag(json = "value")]
-            value: Points,
-        }
-        #[derive(Default, godrive::Plan)]
-        struct InPercent {
-            #[tag(json = "value")]
-            value: Percentage,
-        }
-        #[derive(Default, godrive::Plan)]
-        struct Auto {}
-        if v.kind != cli::Kind::Object {
-            bad(
-                d,
-                v,
-                path,
-                format!(
-                    "expected an object with unit (auto, points or percent), found {}",
-                    v.kind
-                ),
-            );
-            return;
-        }
-        let at = cli::join(path, "unit");
-        let Some(u) = v.get("unit") else {
-            bad(
-                d,
-                v,
-                &at,
-                "missing field \"unit\" (auto, points or percent)",
-            );
-            return;
-        };
-        // The other spellings that can only mean one unit are taken as it,
-        // and shown nowhere.
-        let mut unit = match u.str.as_str() {
-            _ if u.kind != cli::Kind::String => String::new(),
-            "pt" => "points".into(),
-            "percentage" => "percent".into(),
-            _ => String::new(),
-        };
-        if unit.is_empty()
-            && !cli::decode_enum(d, u, &at, &["auto", "points", "percent"], &mut unit)
-        {
-            return;
-        }
-        *self = TableWidth {
-            unit,
-            ..Default::default()
-        };
-        match self.unit.as_str() {
-            "points" => {
-                let mut f = InPoints::default();
-                d.struct_(v, path, &mut f, &["unit"]);
-                self.points = f.value;
+        *self = match (v.kind, v.str.as_str()) {
+            (cli::Kind::Number, _) => {
+                let mut points = Points::default();
+                points.decode_plan(v, path, d);
+                TableWidth::Points(points)
             }
-            "percent" => {
-                let mut f = InPercent::default();
-                d.struct_(v, path, &mut f, &["unit"]);
-                self.percent = f.value.0;
+            (cli::Kind::String, "auto") => TableWidth::Auto,
+            (cli::Kind::String, s) if cli::length(s).is_some() => {
+                let mut points = Points::default();
+                points.decode_plan(v, path, d);
+                TableWidth::Points(points)
             }
-            _ => d.struct_(v, path, &mut Auto {}, &["unit"]),
-        }
+            (cli::Kind::String, s) => match docx_model::percent(s) {
+                Some(percent) => TableWidth::Percent(percent),
+                None => {
+                    let q = strconv::quote(s);
+                    let msg = format!("{q} is not a width: {WIDTH_FORMS}");
+                    return bad(d, v, path, msg);
+                }
+            },
+            _ => {
+                let msg = format!("expected a width, found {}: {WIDTH_FORMS}", v.kind);
+                let mut err = cli::Error::new(cli::CODE_INVALID_PLAN, path, msg);
+                if let Some(form) = width_of_object(v) {
+                    let field = path.rsplit('.').next().unwrap_or(path);
+                    err = err.with_hint(format!("write \"{field}\": {form}"));
+                }
+                return d.add(err, v);
+            }
+        };
     }
 }
+
+/// width_of_object is how a width written as an object of a number and its
+/// unit is written, None when v does not say one.
+fn width_of_object(v: &cli::Value) -> Option<String> {
+    let number = |v: &cli::Value| {
+        let (count, one) = v.members.iter().fold((0, None), |(n, one), m| {
+            match m.value.kind == cli::Kind::Number {
+                true => (n + 1, Some(m.value.num.clone())),
+                false => (n, one),
+            }
+        });
+        one.filter(|_| count == 1)
+    };
+    let unit = |v: &cli::Value| {
+        let unit = v
+            .members
+            .iter()
+            .find(|m| m.key == "unit" || m.key == "type")?;
+        Some(unit.value.str.to_ascii_lowercase())
+    };
+    if v.kind != cli::Kind::Object {
+        return None;
+    }
+    let (number, unit) = (number(v), unit(v)?);
+    match unit.as_str() {
+        "auto" => Some("\"auto\"".into()),
+        "%" | "percent" | "percentage" | "pct" => Some(format!("\"{}%\"", number?)),
+        "pt" | "point" | "points" => number,
+        _ => None,
+    }
+}
+
+/// The forms of a table or cell width, as a refusal lists them.
+const WIDTH_FORMS: &str =
+    "points as a number, a length with its unit as \"2cm\", a percentage as \"50%\", or \"auto\"";
 
 impl LineSpacing {
     /// DecodePlan implements cli.PlanDecoder: an object with a mode and a
@@ -411,15 +421,9 @@ impl LineSpacing {
         for m in &v.members {
             match m.key.as_str() {
                 "mode" => {
-                    let mut mode = String::new();
-                    if cli::decode_enum(
-                        d,
-                        &m.value,
-                        &cli::join(path, "mode"),
-                        &["multiple", "exact", "at_least"],
-                        &mut mode,
-                    ) {
-                        self.mode = mode;
+                    let modes = ["multiple", "exact", "atLeast"];
+                    if let Some(mode) = d.token(&m.value, &cli::join(path, "mode"), &modes) {
+                        self.mode = cli::snake(mode);
                     }
                 }
                 "value" => content = Some(&m.value),
@@ -503,13 +507,21 @@ impl RevisionAuthor {
 }
 
 impl RevisionScope {
-    /// DecodePlan implements cli.PlanDecoder: one revision address, or a list
-    /// of paragraph addresses.
+    /// DecodePlan implements cli.PlanDecoder: one revision address, or one
+    /// paragraph address or a list of them.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        const FORM: &str = "at must be a revision address (revision:N, N the revision's decimal id, with ~k (k from 2) for the kth revision read lists with that id) or a list of paragraph addresses";
+        const FORM: &str = "at is a revision as read shows it (revision:7, or revision:7~2 for the second with that id), a paragraph (0A1B2C3D) or a list of paragraphs";
         match v.kind {
             cli::Kind::String => match v.str.strip_prefix("revision:") {
-                None => bad(d, v, path, FORM),
+                None => match parse_paragraph_address(&v.str) {
+                    Ok(p) => {
+                        *self = RevisionScope {
+                            id: String::new(),
+                            paragraphs: vec![p],
+                        }
+                    }
+                    Err(_) => bad_address(d, v, path, FORM),
+                },
                 // A malformed address is a value that breaks a rule, found with
                 // the plan (contract section 6), as a malformed paragraph
                 // address is.
@@ -531,12 +543,7 @@ impl RevisionScope {
                 }
                 *self = out;
             }
-            _ => bad(
-                d,
-                v,
-                path,
-                "at is a revision address (revision:7) or a list of paragraph addresses",
-            ),
+            _ => bad(d, v, path, FORM),
         }
     }
 }

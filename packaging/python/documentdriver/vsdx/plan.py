@@ -11,7 +11,7 @@ __all__ = ["Plan", "Path", "FillHex", "Color", "FillPattern", "Fill", "LineEnd",
 
 
 _PathRequired = TypedDict("_PathRequired", {
-    "points": Sequence[Sequence[float]],
+    "points": Sequence[Sequence[Union[float, str]]],
 })
 
 
@@ -19,7 +19,7 @@ class Path(_PathRequired, total=False):
     r"""Path
 
     fields:
-      points             list of list of 2 numbers, required. [[x, y], ...], y down.
+      points             list of list of 2 lengths, required. [[x, y], ...], y down.
       closed             boolean, optional. The path returns to its first point.
     """
 
@@ -81,7 +81,7 @@ class Line(TypedDict, total=False):
     r"""Line
 
     fields:
-      width              number, optional. The width, 0 or more, in points or the plan's units.
+      width              length, optional. The width, 0 or more, in points or the plan's units.
       color              string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
         color.hex        string, required. The colour, #RRGGBB.
       dash               string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored.
@@ -91,7 +91,7 @@ class Line(TypedDict, total=False):
       end                string or object, optional. The same at to. Its fields are those of begin.
     """
 
-    width: float
+    width: Union[float, str]
     color: Union[str, Color]
     dash: Union[str, int]
     begin: Union[str, LineEnd]
@@ -105,28 +105,28 @@ class Shadow(TypedDict, total=False):
       color              string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
         color.hex        string, required. The colour, #RRGGBB.
       transparency       number, optional. 0, opaque, to 100 percent.
-      offset             list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
+      offset             list of 2 lengths, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
     """
 
     color: Union[str, Color]
     transparency: float
-    offset: Sequence[float]
+    offset: Sequence[Union[float, str]]
 
 
 class Sides(TypedDict, total=False):
     r"""Sides
 
     fields:
-      left               number, optional. The left side.
-      top                number, optional. The top side.
-      right              number, optional. The right side.
-      bottom             number, optional. The bottom side.
+      left               length, optional. The left side.
+      top                length, optional. The top side.
+      right              length, optional. The right side.
+      bottom             length, optional. The bottom side.
     """
 
-    left: float
-    top: float
-    right: float
-    bottom: float
+    left: Union[float, str]
+    top: Union[float, str]
+    right: Union[float, str]
+    bottom: Union[float, str]
 
 
 _ClearColorRequired = TypedDict("_ClearColorRequired", {
@@ -149,20 +149,20 @@ class TextBlock(TypedDict, total=False):
     r"""TextBlock
 
     fields:
-      box                list of 4 numbers, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
+      box                list of 4 lengths, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
       angle              number, optional. The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.
       valign             top|middle|bottom, optional. Where the text stands in the block.
       insets             number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value.
-        insets.left      number, optional. The left side.
-        insets.top       number, optional. The top side.
-        insets.right     number, optional. The right side.
-        insets.bottom    number, optional. The bottom side.
+        insets.left      length, optional. The left side.
+        insets.top       length, optional. The top side.
+        insets.right     length, optional. The right side.
+        insets.bottom    length, optional. The bottom side.
       background         string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
         background.hex   string, required. The colour, #RRGGBB.
         background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
-    box: Sequence[float]
+    box: Sequence[Union[float, str]]
     angle: float
     valign: Literal["top", "middle", "bottom"]
     insets: Union[float, Sides]
@@ -241,13 +241,14 @@ class Plan(_Plan):
                    kind: Optional[Literal["connector", "picture"]] = None,
                    master: Optional[str] = None,
                    geom: Optional[Literal["rect", "ellipse", "polyline", "curve"]] = None,
-                   points: Optional[Sequence[Sequence[float]]] = None,
+                   points: Optional[Sequence[Sequence[Union[float, str]]]] = None,
                    closed: Optional[bool] = None, paths: Optional[Sequence[Path]] = None,
-                   box: Optional[Sequence[float]] = None, pin: Optional[Sequence[float]] = None,
-                   name: Optional[str] = None, html: Optional[str] = None,
-                   fill: Optional[Union[str, Fill]] = None,
+                   box: Optional[Sequence[Union[float, str]]] = None,
+                   pin: Optional[Sequence[Union[float, str]]] = None, name: Optional[str] = None,
+                   html: Optional[str] = None, fill: Optional[Union[str, Fill]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None,
-                   from_: Optional[Sequence[float]] = None, to: Optional[Sequence[float]] = None,
+                   from_: Optional[Sequence[Union[float, str]]] = None,
+                   to: Optional[Sequence[Union[float, str]]] = None,
                    from_glue: Optional[str] = None, to_glue: Optional[str] = None,
                    shadow: Optional[Union[Literal["none"], Shadow]] = None,
                    image: Optional[str] = None, crop: Optional[Union[float, Sides]] = None,
@@ -267,13 +268,13 @@ class Plan(_Plan):
           kind               connector|picture, optional. connector for a straight connector that is not from a master, picture for a picture; left out for a shape.
           master             string, optional. A master's address (master2), or the name or name_u read shows for it, when only one master has that name; an address is looked for first.
           geom               rect|ellipse|polyline|curve, optional. The form of a shape that is not from a master: rect or ellipse, placed by box or pin, or polyline or curve, placed by points. A rect or ellipse has four connection sites, 1 top, 2 right, 3 bottom and 4 left; a polyline, a curve and a picture have none.
-          points             list of list of 2 numbers, optional. The points of a polyline or curve, [[x, y], ...], in points or the plan's units, y down, as read shows points; the shape's box is their bounds. A curve passes through every point.
+          points             list of list of 2 lengths, optional. The points of a polyline or curve, [[x, y], ...], in points or the plan's units, y down, as read shows points; the shape's box is their bounds. A curve passes through every point.
           closed             boolean, optional. true: the polyline or curve returns to its first point, and may be filled. Left out or false: an open path, which may have arrowheads.
           paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
-            paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
+            paths[].points   list of list of 2 lengths, required. [[x, y], ...], y down.
             paths[].closed   boolean, optional. The path returns to its first point.
-          box                list of 4 numbers, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
-          pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
+          box                list of 4 lengths, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+          pin                list of 2 lengths, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
           name               string, optional. The shape's name, as read shows name.
           html               string, optional. The shape's text as HTML (help html), as read shows html.
           fill               string or object, optional. "none", a colour for a solid fill, or an object for a pattern fill, as read shows fill. A colour on an object that has a pattern makes it solid. When read names fill.bg in omitted, a pattern sent back needs bg. An open path takes only "none". It takes hex; or pattern [hex, bg].
@@ -282,7 +283,7 @@ class Plan(_Plan):
             fill.bg          string or object, optional. What is behind the pattern, only with pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
               fill.bg.hex    string, required. The colour, #RRGGBB.
           line               object|"none", optional. "none", or any of its fields, as read shows line; a new connector has no arrowheads unless begin or end gives one.
-            line.width       number, optional. The width, 0 or more, in points or the plan's units.
+            line.width       length, optional. The width, 0 or more, in points or the plan's units.
             line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
               line.color.hex string, required. The colour, #RRGGBB.
             line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored.
@@ -290,23 +291,23 @@ class Plan(_Plan):
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
               line.begin.size integer, optional. A whole number from 0 to 6; left out, the end keeps the size it has.
             line.end         string or object, optional. The same at to. Its fields are those of line.begin.
-          from               list of 2 numbers, optional. [x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector or a 1-D master. Left out, a glued end is at its site.
-          to                 list of 2 numbers, optional. [x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector or a 1-D master. Left out, a glued end is at its site.
+          from               list of 2 lengths, optional. [x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector or a 1-D master. Left out, a glued end is at its site.
+          to                 list of 2 lengths, optional. [x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector or a 1-D master. Left out, a glued end is at its site.
           from_glue          string, optional. What the end at from is glued to: s12:3, the site `read(detail="sites")` shows as n 3 of page0/s12 (n counts from 1); s12:top, right, bottom or left, the site nearest the middle of that side of the shape as it is drawn; s12, the whole shape. page0/s12:3, and $name:3 for a shape the plan adds, are taken too. The end goes to the site, or to from when that is given: off the site it is reported as a hazard.
           to_glue            string, optional. What the end at to is glued to, in the forms of from_glue.
           shadow             object|"none", optional. "none", or an object, as read shows shadow; for a shape or a group, not a connector or a picture. An object with no shadow needs all three fields.
             shadow.color     string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
               shadow.color.hex string, required. The colour, #RRGGBB.
             shadow.transparency number, optional. 0, opaque, to 100 percent.
-            shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
+            shadow.offset    list of 2 lengths, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
           image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation.
           crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
-            crop.left        number, optional. The left side.
-            crop.top         number, optional. The top side.
-            crop.right       number, optional. The right side.
-            crop.bottom      number, optional. The bottom side.
+            crop.left        length, optional. The left side.
+            crop.top         length, optional. The top side.
+            crop.right       length, optional. The right side.
+            crop.bottom      length, optional. The bottom side.
           text_block         object, optional. The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture.
-            text_block.box   list of 4 numbers, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
+            text_block.box   list of 4 lengths, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
             text_block.angle number, optional. The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
             text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value. Its fields are those of crop.
@@ -386,12 +387,13 @@ class Plan(_Plan):
                         ("to_glue", to_glue), ("shadow", shadow), ("image", image), ("crop", crop),
                         ("text_block", text_block), ("hyperlinks", hyperlinks), ("layers", layers))
 
-    def object_set(self, *, at: str, box: Optional[Sequence[float]] = None,
+    def object_set(self, *, at: str, box: Optional[Sequence[Union[float, str]]] = None,
                    rot: Optional[float] = None, flip_h: Optional[bool] = None,
                    flip_v: Optional[bool] = None, name: Optional[str] = None,
                    fill: Optional[Union[str, Fill]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None,
-                   from_: Optional[Sequence[float]] = None, to: Optional[Sequence[float]] = None,
+                   from_: Optional[Sequence[Union[float, str]]] = None,
+                   to: Optional[Sequence[Union[float, str]]] = None,
                    from_glue: Optional[str] = None, to_glue: Optional[str] = None,
                    shadow: Optional[Union[Literal["none"], Shadow]] = None,
                    image: Optional[str] = None, crop: Optional[Union[float, Sides]] = None,
@@ -407,7 +409,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box. Children of a group whose size follows the group's scale with it; other children keep their place in it. Ends of connectors glued to the shape follow it, and those that cannot are reported as a hazard.
+          box                list of 4 lengths, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box. Children of a group whose size follows the group's scale with it; other children keep their place in it. Ends of connectors glued to the shape follow it, and those that cannot are reported as a hazard.
           rot                number, optional. The rotation in degrees clockwise, as read shows rot.
           flip_h             boolean, optional. Flip horizontally, as read shows flip_h.
           flip_v             boolean, optional. Flip vertically, as read shows flip_v.
@@ -418,7 +420,7 @@ class Plan(_Plan):
             fill.bg          string or object, optional. What is behind the pattern, only with pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
               fill.bg.hex    string, required. The colour, #RRGGBB.
           line               object|"none", optional. "none", or any of its fields, as read shows line; a field left out keeps its value.
-            line.width       number, optional. The width, 0 or more, in points or the plan's units.
+            line.width       length, optional. The width, 0 or more, in points or the plan's units.
             line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
               line.color.hex string, required. The colour, #RRGGBB.
             line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored.
@@ -426,23 +428,23 @@ class Plan(_Plan):
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
               line.begin.size integer, optional. A whole number from 0 to 6; left out, the end keeps the size it has.
             line.end         string or object, optional. The same at to. Its fields are those of line.begin.
-          from               list of 2 numbers, optional. [x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector. Without from_glue it also takes the glue off, unless it is the point read shows.
-          to                 list of 2 numbers, optional. [x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector. Without to_glue it also takes the glue off, unless it is the point read shows.
+          from               list of 2 lengths, optional. [x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector. Without from_glue it also takes the glue off, unless it is the point read shows.
+          to                 list of 2 lengths, optional. [x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector. Without to_glue it also takes the glue off, unless it is the point read shows.
           from_glue          string, optional. What the end at from is glued to: s12:3, the site `read(detail="sites")` shows as n 3 of page0/s12 (n counts from 1); s12:top, right, bottom or left, the site nearest the middle of that side of the shape as it is drawn; s12, the whole shape. page0/s12:3, and $name:3 for a shape the plan adds, are taken too. "none" takes the glue off. The end goes to the site, or to from when that is given: off the site it is reported as a hazard.
           to_glue            string, optional. What the end at to is glued to, in the forms of from_glue.
           shadow             object|"none", optional. "none", or an object, as read shows shadow; for a shape or a group, not a connector or a picture. An object with no shadow needs all three fields; on one that has a shadow, a field left out keeps its value.
             shadow.color     string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
               shadow.color.hex string, required. The colour, #RRGGBB.
             shadow.transparency number, optional. 0, opaque, to 100 percent.
-            shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
+            shadow.offset    list of 2 lengths, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
           image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing.
           crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop.
-            crop.left        number, optional. The left side.
-            crop.top         number, optional. The top side.
-            crop.right       number, optional. The right side.
-            crop.bottom      number, optional. The bottom side.
+            crop.left        length, optional. The left side.
+            crop.top         length, optional. The top side.
+            crop.right       length, optional. The right side.
+            crop.bottom      length, optional. The bottom side.
           text_block         object, optional. The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture.
-            text_block.box   list of 4 numbers, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
+            text_block.box   list of 4 lengths, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
             text_block.angle number, optional. The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
             text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value. Its fields are those of crop.
@@ -583,7 +585,7 @@ class Plan(_Plan):
 
     def page_add(self, *, name: str, as_: Optional[str] = None, to: Optional[str] = None,
                  position: Optional[Literal["before", "after"]] = None,
-                 size: Optional[Sequence[float]] = None,
+                 size: Optional[Sequence[Union[float, str]]] = None,
                  orientation: Optional[Literal["portrait", "landscape"]] = None,
                  background: Optional[bool] = None,
                  background_page: Optional[str] = None) -> "Plan":
@@ -599,7 +601,7 @@ class Plan(_Plan):
           as                 string, optional. A name for the new page; later operations write $name for it.
           to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
           position           before|after, optional. Before or after to.
-          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
+          size               list of 2 lengths, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
           background         boolean, optional. true: a background page; false or left out: a foreground page.
           background_page    string, optional. A background page's address for this page to use, as read shows background_page.
@@ -642,7 +644,7 @@ class Plan(_Plan):
         """
         return self._op("page.rename", ("at", at), ("name", name))
 
-    def page_set(self, *, at: str, size: Optional[Sequence[float]] = None,
+    def page_set(self, *, at: str, size: Optional[Sequence[Union[float, str]]] = None,
                  orientation: Optional[Literal["portrait", "landscape"]] = None,
                  background: Optional[bool] = None, background_page: Optional[str] = None,
                  layers: Optional[Sequence[Layer]] = None) -> "Plan":
@@ -655,7 +657,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
-          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
+          size               list of 2 lengths, optional. [width, height] in points, or the plan's units, as read shows size.
           orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
           background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
           background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
@@ -689,8 +691,8 @@ class Plan(_Plan):
                         ("background", background), ("background_page", background_page),
                         ("layers", layers))
 
-    def object_move(self, *, at: str, dx: Optional[float] = None,
-                    dy: Optional[float] = None) -> "Plan":
+    def object_move(self, *, at: str, dx: Optional[Union[float, str]] = None,
+                    dy: Optional[Union[float, str]] = None) -> "Plan":
         r"""object.move
 
         translate an object by dx, dy
@@ -700,8 +702,8 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          dx                 number, default 0. How far to the right, in points or the plan's units. A connector moves by its ends that are not glued; ends glued to a shape that moves follow it, and those that cannot are reported as a hazard.
-          dy                 number, default 0. How far down, in points or the plan's units.
+          dx                 length, default 0. How far to the right, in points or the plan's units. A connector moves by its ends that are not glued; ends glued to a shape that moves follow it, and those that cannot are reported as a hazard.
+          dy                 length, default 0. How far down, in points or the plan's units.
 
         rules:
           at must be a shape address or $name
@@ -738,7 +740,8 @@ class Plan(_Plan):
         return self._op("object.delete", ("at", at))
 
     def object_duplicate(self, *, at: str, as_: Optional[str] = None, name: Optional[str] = None,
-                         dx: Optional[float] = None, dy: Optional[float] = None) -> "Plan":
+                         dx: Optional[Union[float, str]] = None,
+                         dy: Optional[Union[float, str]] = None) -> "Plan":
         r"""object.duplicate
 
         copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy
@@ -750,8 +753,8 @@ class Plan(_Plan):
           at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
           as                 string, optional. A name for the copy; later operations write $name for it.
           name               string, optional. The copy's name, as read shows name; left out, the original's.
-          dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
-          dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
+          dx                 length, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
+          dy                 length, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
 
         rules:
           at must be a shape address or $name

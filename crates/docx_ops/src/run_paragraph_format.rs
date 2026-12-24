@@ -8,13 +8,13 @@ use std::rc::Rc;
 pub struct FormatParagraph {
     #[tag(
         json = "at",
-        doc = "One address or a nonempty list. Group aliases expand in a list."
+        doc = "One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs."
     )]
     pub at: ParagraphTargets,
     #[tag(
         json = "style",
         default_ = "null",
-        doc = "The id of a paragraph style of the document."
+        doc = "The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it."
     )]
     pub style: Option<String>,
     #[tag(
@@ -39,7 +39,7 @@ pub struct FormatParagraph {
     pub indent_right: Option<SignedPoints>,
     #[tag(
         json = "first_line_indent",
-        doc = "Signed first-line offset: negative means hanging; zero explicitly disables it."
+        doc = "The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584."
     )]
     pub first_line_indent: Option<SignedPoints>,
     #[tag(json = "space_before", default_ = "null", doc = "0 to 1584.")]
@@ -53,10 +53,16 @@ pub struct FormatParagraph {
     )]
     pub line_spacing: Option<LineSpacing>,
     #[tag(
+        json = "page_break_before",
+        default_ = "null",
+        doc = "Whether the paragraph starts a new page; false also where its style says so."
+    )]
+    pub page_break_before: Option<bool>,
+    #[tag(
         json = "clear",
         default_ = "[]",
         doc = "Properties to remove from the paragraph, so that it has its style's.",
-        enum_ = "style,alignment,indent_left,indent_right,first_line_indent,space_before,space_after,line_spacing"
+        enum_ = "style,alignment,indent_left,indent_right,first_line_indent,space_before,space_after,line_spacing,page_break_before"
     )]
     pub clear: Vec<String>,
 }
@@ -139,6 +145,8 @@ pub(crate) struct PprState {
     pub(crate) space_after: Option<i64>,
     pub(crate) line: Option<i64>,
     pub(crate) line_rule: Option<String>,
+    /// page_break_before is w:pageBreakBefore, absent when not stored.
+    pub(crate) page_break_before: Option<bool>,
 }
 
 /// attrInt returns node n's attribute local as an integer pointer, or nil.
@@ -179,6 +187,7 @@ pub(crate) fn read_p_pr(p: impl Into<Option<Node>>) -> PprState {
         space_after: attr_twips(sp, "after"),
         line: attr_twips(sp, "line"),
         line_rule: attr_str(sp, "lineRule"),
+        page_break_before: docx_model::child_w(ppr, "pageBreakBefore").map(page_break),
     }
 }
 
@@ -314,8 +323,12 @@ impl FormatParagraph {
                 _ => {}
             }
         }
+        if self.page_break_before.is_some() {
+            t.page_break_before = self.page_break_before;
+        }
         for c in &self.clear {
             match c.as_str() {
+                "page_break_before" => t.page_break_before = None,
                 "style" => t.style = None,
                 "alignment" => t.jc = None,
                 "indent_left" => (t.left, t.left_forms) = (None, String::new()),
@@ -393,27 +406,6 @@ impl FormatParagraph {
     }
 }
 
-impl Env {
-    /// paragraphStyleExists reports whether the styles part declares a
-    /// paragraph style with id (layout.rs paragraph_style_exists).
-    pub(crate) fn paragraph_style_exists(&self, snap: &docx_model::Package, id: &str) -> bool {
-        let Some(root) = self.part(&snap.styles_part_name()).and_then(|x| x.root()) else {
-            return false;
-        };
-        let mut found = false;
-        root.walk(&mut |n| {
-            if found {
-                return false;
-            }
-            if docx_model::is_w(n, "style") && docx_model::attr_or(n, "styleId") == id {
-                found = docx_model::attr(n, "type").is_none_or(|t| t == "paragraph");
-            }
-            true
-        });
-        found
-    }
-}
-
 impl FormatParagraph {
     /// Run formats the addressed paragraphs (typed.rs format_paragraph_typed): its style,
     /// alignment, indentation and spacing, recorded as a w:pPrChange with the
@@ -427,15 +419,8 @@ impl FormatParagraph {
             if !fault.is_empty() {
                 return Err(style_unreadable("style", style, &fault));
             }
-            if !env.paragraph_style_exists(&env.read_model(), style) {
-                return Err(reject(
-                    "not_found",
-                    "style",
-                    format!(
-                        "style {} is not a declared paragraph style — paragraph.format requires an existing paragraph style",
-                        gostd::fmt::q(style)
-                    ),
-                ));
+            if !env.provide_style("style", style, "paragraph")? {
+                return Err(env.undeclared("style", style, ""));
             }
         }
         let mut seen = HashSet::with_capacity(self.at.items.len());
@@ -445,9 +430,8 @@ impl FormatParagraph {
             }
             self.format_one(env, at).map_err(|err| {
                 amend_rejection(err, |r| {
-                    if r.field == "at" && self.at.list {
-                        r.field =
-                            cli::index("at", self.at.origins.get(i).copied().unwrap_or(i as i64));
+                    if r.field == "at" {
+                        r.field = self.at.field(i);
                     }
                 })
             })?;
@@ -469,8 +453,7 @@ impl FormatParagraph {
         if docx_model::child_w(p, "pPr")
             .is_some_and(|ppr| docx_model::child_w(ppr, "pPrChange").is_some())
         {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "blocked in paragraph {id}: the paragraph already has a pending format change (w:pPrChange) — incompatible with a new change; accept or reject it before formatting again"
@@ -617,6 +600,38 @@ pub(crate) fn apply_p_pr(
                 ),
             ],
         )?;
+    }
+    if cur.page_break_before != want.page_break_before {
+        set_page_break(h, ppr, want.page_break_before)?;
+    }
+    Ok(())
+}
+
+/// page_break reports whether w:pageBreakBefore element n is on.
+pub(crate) fn page_break(n: Node) -> bool {
+    !matches!(&*docx_model::attr_or(n, "val"), "0" | "false" | "off")
+}
+
+/// set_page_break gives paragraph properties ppr the page break on, or none
+/// of their own; one that says the same stays as it is stored.
+pub(crate) fn set_page_break(
+    h: &ooxml_edit::Handle,
+    ppr: Node,
+    on: Option<bool>,
+) -> std::result::Result<(), gostd::Error> {
+    let stored = docx_model::child_w(ppr, "pageBreakBefore");
+    match (on, stored) {
+        (None, None) => {}
+        (Some(on), Some(c)) if page_break(c) == on => {}
+        (None, Some(c)) => h.remove_node(c)?,
+        (Some(true), Some(c)) => remove_w(h, c, "val")?,
+        (Some(true), None) => {
+            h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
+        }
+        (Some(false), _) => {
+            let c = h.ensure_in(ppr, &docx_edit::w("pageBreakBefore"))?;
+            h.set_node_attr(c, &qname(ppr, "val"), "0")?;
+        }
     }
     Ok(())
 }
