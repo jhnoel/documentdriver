@@ -105,7 +105,7 @@ pub struct NameAddress {
     pub sheet: String,
 }
 
-/// NameScope is a defined name's scope: "workbook", or "sheet:Budget".
+/// NameScope is a defined name's scope: "document", or "sheet:Budget".
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct NameScope {
     #[tag(go = "Raw")]
@@ -366,10 +366,10 @@ impl TextScope {
         let Some(s) = address_string(d, v, path) else {
             return;
         };
-        if s == "document" {
+        if s == "document" || s == "workbook" {
             *self = TextScope {
                 document: true,
-                ..whole_sheet(&s, "")
+                ..whole_sheet("document", "")
             };
             return;
         }
@@ -475,9 +475,9 @@ impl NameScope {
         let Some(s) = address_string(d, v, path) else {
             return;
         };
-        if s == "workbook" {
+        if s == "document" || s == "workbook" {
             *self = NameScope {
-                raw: s,
+                raw: "document".into(),
                 sheet: String::new(),
             };
             return;
@@ -501,7 +501,7 @@ impl NameScope {
                 v,
                 path,
                 r.err().as_ref(),
-                "\"workbook\" or a sheet, such as sheet:Budget",
+                "\"document\" or a sheet, such as sheet:Budget",
             ),
         }
     }

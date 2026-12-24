@@ -170,7 +170,7 @@ fn add_parts_is_add_part_of_each() {
         ("/y.\u{e4}bc".to_string(), b"y"),
         ("/new.rels".to_string(), b"<r/>"),
     ];
-    for typ in ["t/c", "t/abc", "t/rels", "t/new"] {
+    for typ in ["t/c", "t/abc", "t/rels", "t/new", ""] {
         let [one, all] = [(); 2].map(|()| fixture());
         for (p, _) in [&one, &all] {
             p.delete_part("/c.xml").unwrap();

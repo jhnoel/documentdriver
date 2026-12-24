@@ -383,7 +383,7 @@ class Plan(_Plan):
         """
         return self._op("column.delete", ("at", at))
 
-    def row_format(self, *, at: str, height: Optional[float] = None,
+    def row_format(self, *, at: str, height: Optional[Union[float, str]] = None,
                    hidden: Optional[bool] = None) -> "Plan":
         r"""row.format
 
@@ -394,7 +394,7 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The rows: Budget!5:7.
-          height             number, optional. Row height in points, 0 to 409.
+          height             length, optional. Row height, 0 to 409 points.
           hidden             boolean, optional. Hide (true) or show (false) the rows.
 
         rules:
@@ -952,12 +952,12 @@ class Plan(_Plan):
           plan.name_add(name="TaxRate", refers_to="=Budget!$F$1")
 
         fields:
-          name               string, required. The name: starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference such as A1 or R1C1; at most 255 characters.
-          refers_to          string, required. What it refers to, as a formula: =Budget!$A$1:$B$10, =0.2.
-          scope              workbook|sheet:Name, optional. workbook (default) or a sheet: sheet:Budget.
+          name               string, required. The name: starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference such as A1 or R1C1, TRUE or FALSE, nor the name of a table; at most 255 characters.
+          refers_to          string, required. What it refers to, as a formula: =Budget!$A$1:$B$10, =0.2. The = may be left out.
+          scope              document|sheet:Name, optional. "document" (default), the whole workbook, or a sheet: sheet:Budget.
 
         rules:
-          a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
+          a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1), TRUE or FALSE, and is at most 255 characters
           refers_to must be a formula: = and a valid formula
 
         refuses (operation_failed at at, unless said):
@@ -976,7 +976,7 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The name: name:Tax_Rate or name:Budget!Local.
-          refers_to          string, required. What it refers to, as a formula.
+          refers_to          string, required. What it refers to, as a formula. The = may be left out.
 
         rules:
           refers_to must be a formula: = and a valid formula
@@ -1082,7 +1082,7 @@ class Plan(_Plan):
 
         rules:
           at must be a cell or an area, not whole rows or columns
-          a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
+          a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1), TRUE or FALSE, and is at most 255 characters
           a table with a header row has at least two rows: the header and a data row
           style must be a non-empty text without control characters
           id is table: and the name

@@ -52,6 +52,27 @@ pub struct Rule {
     /// Example is an operation (JSON, in the contract's grammar) that
     /// breaks this rule and no earlier one (TestRuleExamples).
     pub example: String,
+    /// Why says what is wrong with the values that break the rule, and what
+    /// to write; None when Msg says it.
+    pub why: Option<Why>,
+}
+
+/// Why gives the message and the hint for an operation that breaks a rule.
+pub(crate) type Why = Rc<dyn Fn(&dyn Spec) -> Option<(String, String)>>;
+
+impl Rule {
+    /// because has a refusal say why the operation breaks the rule instead
+    /// of the rule: its message and hint.
+    pub(crate) fn because<T: Spec>(
+        self,
+        why: impl Fn(&T) -> Option<(String, String)> + 'static,
+    ) -> Rule {
+        let why = move |s: &dyn Spec| (s as &dyn Any).downcast_ref::<T>().and_then(&why);
+        Rule {
+            why: Some(Rc::new(why)),
+            ..self
+        }
+    }
 }
 
 /// rule builds a Rule over one op struct type.
@@ -67,6 +88,7 @@ pub(crate) fn rule<T: Spec>(
         path: path.into(),
         bad: Rc::new(bad),
         example: example.into(),
+        why: None,
     }
 }
 
@@ -178,7 +200,8 @@ mod tests {
     }
 
     /// Each rule's example breaks that rule: it is refused with
-    /// invalid_operation at the rule's path.
+    /// invalid_operation at the rule's path, and says the rule or why it is
+    /// broken.
     #[test]
     fn rule_examples_break_their_rule() {
         for (d, r) in ops()
@@ -189,21 +212,11 @@ mod tests {
             let first = errs
                 .first()
                 .unwrap_or_else(|| panic!("{}: {} is accepted", d.name, r.example));
-            let got = (
-                first.code.as_str(),
-                first.path.clone(),
-                first.message.as_str(),
-            );
-            assert_eq!(
-                got,
-                (
-                    cli::CODE_INVALID_OPERATION,
-                    cli::join("ops[0]", &r.path),
-                    r.msg.as_str()
-                ),
-                "{}",
-                r.example
-            );
+            let got = (first.code.as_str(), first.path.clone());
+            let want = (cli::CODE_INVALID_OPERATION, cli::join("ops[0]", &r.path));
+            assert_eq!(got, want, "{}", r.example);
+            // A rule with a why refuses with that, not with the rule.
+            assert_eq!(first.message == r.msg, r.why.is_none(), "{}", r.example);
         }
     }
 }

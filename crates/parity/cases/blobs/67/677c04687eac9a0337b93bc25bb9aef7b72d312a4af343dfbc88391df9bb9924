@@ -21,13 +21,13 @@
     {
       "id": "name:Rate",
       "name": "Rate",
-      "scope": "workbook",
+      "scope": "document",
       "refers_to": "=0.2"
     },
     {
       "id": "name:Costs",
       "name": "Costs",
-      "scope": "workbook",
+      "scope": "document",
       "refers_to": "=Budget!$B$2:$B$3"
     }
   ],

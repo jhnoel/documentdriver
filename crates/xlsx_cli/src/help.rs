@@ -4,7 +4,7 @@ use std::any::TypeId;
 /// generated from ops.Ops with cli.OpsHelp and cli.OpHelp (Summary;
 /// fields from cli.FieldDocs with an xlsx typeName: the address types as
 /// "address", Grid as "rows of values", CellValue as "value", Position as
-/// "before|after", NameScope as "workbook|sheet:Name"; rules' Msg and
+/// "before|after", NameScope as "document|sheet:Name"; rules' Msg and
 /// refuses; and for structural ops and sheet.rename the Adjusts list as one
 /// more paragraph). Never a hand-written list.
 pub(crate) fn ops_help() -> String {
@@ -61,7 +61,7 @@ pub(crate) fn xlsx_type_name(t: &cli::Type) -> String {
         return "before|after".into();
     }
     if t.is::<xlsx_ops::NameScope>() {
-        return "workbook|sheet:Name".into();
+        return "document|sheet:Name".into();
     }
     match t.elem() {
         Some(elem) if t.kind == cli::TypeKind::Slice => {

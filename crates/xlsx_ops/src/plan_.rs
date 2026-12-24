@@ -88,7 +88,12 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             } else {
                 (cli::join(&path, &r.path), v.get(&r.path).map(|v| &**v))
             };
-            d.add(cli::err!(cli::CODE_INVALID_OPERATION, at, "{}", r.msg), val);
+            let refused = |msg: &str| cli::err!(cli::CODE_INVALID_OPERATION, at, "{msg}");
+            let err = match r.why.as_ref().and_then(|why| why(&*spec)) {
+                Some((msg, hint)) => refused(&msg).with_hint(hint),
+                None => refused(&r.msg),
+            };
+            d.add(err, val);
             continue;
         }
         p.ops.push(Op {

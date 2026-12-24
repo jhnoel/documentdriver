@@ -81,7 +81,7 @@ pub struct NameEntry {
     /// Name is the stored name.
     #[tag(json = "name")]
     pub name: String,
-    /// Scope is "workbook" or the scope sheet's address ("sheet:Budget");
+    /// Scope is "document" or the scope sheet's address ("sheet:Budget");
     /// left out when localSheetId is invalid (a NoteName note).
     #[tag(json = "scope,omitempty")]
     pub scope: String,

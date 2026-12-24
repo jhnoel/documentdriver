@@ -72,7 +72,7 @@ impl Book {
         match n.local {
             -1 => {
                 e.id = xlsx_model::name_id("", &n.name);
-                e.scope = "workbook".into();
+                e.scope = "document".into();
             }
             -2 => self.notes.add(
                 xlsx_model::NOTE_NAME,

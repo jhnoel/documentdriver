@@ -1,0 +1,1 @@
+{"ops":[{"op":"sheet.add","name":"Q 1","as":"q-1"},{"op":"cell.set","at":"$q-1!A1","value":1},{"op":"column.format","at":"$q-1!A:A","width":20},{"op":"row.format","at":"$q-1!2:3","height":"0.5in"},{"op":"name.add","name":"Rate_1","refers_to":"0.2","scope":"document"},{"op":"name.add","name":"Local","refers_to":"Tab1!$A$1","scope":"$q-1"}]}

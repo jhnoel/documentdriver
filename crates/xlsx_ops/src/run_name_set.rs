@@ -8,7 +8,7 @@ pub struct NameSet {
     pub at: NameAddress,
     #[tag(
         json = "refers_to",
-        doc = "What it refers to, as a formula.",
+        doc = "What it refers to, as a formula. The = may be left out.",
         chars = "xml"
     )]
     pub refers_to: String,

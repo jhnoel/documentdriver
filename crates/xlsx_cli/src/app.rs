@@ -231,7 +231,7 @@ mod tests {
             ("cell.set", "value, required"),
             ("range.set", "rows of values, required"),
             ("row.insert", "before|after, required"),
-            ("name.add", "workbook|sheet:Name, optional"),
+            ("name.add", "document|sheet:Name, optional"),
             ("text.replace", "address, required"),
         ] {
             let text = op_help(op).unwrap();

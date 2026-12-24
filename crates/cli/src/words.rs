@@ -82,7 +82,7 @@ fn parse(s: &str) -> Option<Word> {
         "html, or a list of html" => "string or list of string",
         "rows of values" => "list of list of value",
         r#"object|"none""# => r#""none" or object"#,
-        "workbook|sheet:Name" => "string",
+        "document|sheet:Name" => "string",
         _ => s,
     };
     let all = alternatives(s);
