@@ -202,7 +202,9 @@ impl Env {
 }
 
 /// removeBookmark removes the bookmark's start with its copies (starts) and
-/// every end with its id in its part.
+/// every end with its id in its part. It refuses at field at
+/// a bookmark with a marker outside the content h covers (beside the body,
+/// where the format has none).
 pub(crate) fn remove_bookmark(
     h: &ooxml_edit::Handle,
     b: &KnownBookmark,
@@ -216,7 +218,16 @@ pub(crate) fn remove_bookmark(
     });
     marks.extend(b.starts());
     for n in marks {
-        h.remove_node(n)?;
+        h.remove_node(n).map_err(|err| {
+            if !err.is(&ooxml_edit::err_outside()) {
+                return err;
+            }
+            unreadable(
+                "at",
+                format!("bookmark {:?} is damaged and cannot be changed", b.name),
+                format!("its {} stands outside the document's body", n.name()),
+            )
+        })?;
     }
     Ok(())
 }

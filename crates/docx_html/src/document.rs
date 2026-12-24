@@ -309,10 +309,7 @@ mod tests {
         let secs = parse("<p>x</p><header><p>h</p></header>");
         let err = secs[0].body_err.as_ref().expect("refused");
         assert!(
-            secs.len() == 1
-                && err
-                    .to_string()
-                    .starts_with("<header> is a document-surface element")
+            secs.len() == 1 && crate::fault_path(err, "html").as_deref() == Some("html<header>")
         );
     }
 

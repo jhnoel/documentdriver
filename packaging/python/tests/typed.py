@@ -31,10 +31,11 @@ def nested(deck: pptx.Document) -> None:
 
 
 def closed(deck: pptx.Document) -> None:
-    """Closed lists, required flags, and a list where one string is none."""
+    """Closed lists, required flags, and an address that is text or a list."""
     plan = docx.Plan(change_mode="direct")
     plan.paragraph_delete(at=["0A1B2C3D"]).paragraph_delete(at=("0A1B2C3D",))
-    plan.paragraph_delete(at="0A1B2C3D")  # type: ignore[arg-type]
+    plan.paragraph_delete(at="0A1B2C3D")
+    plan.paragraph_delete(at=5)  # type: ignore[arg-type]
     plan.paragraph_format(at="0A1B2C3D", clear=["style"])
     plan.paragraph_format(at="0A1B2C3D", clear=["styl"])  # type: ignore[list-item]
     vsdx.Plan().object_add(at="page0", kind="connector")

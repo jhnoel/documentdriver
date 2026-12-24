@@ -121,7 +121,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
     };
 
     it("edits a document read and saved by path, as the package does", async () => {
-      const { document } = await docx.create("<p>Ünïcode 報 draft</p><p>other</p>", { engine });
+      const { document } = await docx.create({ html: "<p>Ünïcode 報 draft</p><p>other</p>", engine });
       await document.save(join(dir, `${name}.docx`));
       const plan = `{ change_mode: "direct", ops: [{ op: "text.replace", at, select: "draft", with: "final 🎉" }] }`;
       const out = await inside(host, `
@@ -153,7 +153,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
 
     it("refuses as the package does", async () => {
       assert.deepEqual(await inside({ run: host.run }, `
-        const { document } = await docx.create("<p>a</p>");
+        const { document } = await docx.create({ html: "<p>a</p>" });
         const said = [];
         for (const call of [() => document.xml("nope"), () => document.apply("{"), () => document.save("a"), () => docx.open("a"), () => document.find("a", { ignorecase: true }), () => docx.open(new Uint8Array(3), { engine: new dd.Engine({ wasm: true }) }).then((d) => d.read())]) {
           await call().then(() => said.push("ok"), (e) => said.push(e instanceof dd.EngineError ? e.code : e.name));
@@ -162,7 +162,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
     });
 
     it("edits by handle, and no document crosses", async () => {
-      const { document } = await docx.create("<p>Ünïcode 報 draft</p><p>other</p>", { engine });
+      const { document } = await docx.create({ html: "<p>Ünïcode 報 draft</p><p>other</p>", engine });
       await document.save(join(dir, `${name}-h.docx`));
       const { kept, crossed, run } = keeper(engine);
       const out = await run(`
@@ -230,7 +230,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
           (await kept.apply(picture("l.png"), { files: { "l.png": "${name}.png" } })).written,
           (await own.apply(picture("l.png"), { files: { "l.png": png } })).written,
         ];
-        const word = (await docx.create("<p>one</p>")).document, other = (await docx.create("<p>two</p>")).document;
+        const word = (await docx.create({ html: "<p>one</p>" })).document, other = (await docx.create({ html: "<p>two</p>" })).document;
         const theirs = await docx.open(await other.toBytes());
         const diffs = [await word.diff(other), await word.diff(theirs), await theirs.diff(word), await word.diff(await other.toBytes())].map((d) => d.format);
         const book = (await xlsx.create({ ops: [{ op: "range.set", at: "Sheet1!A1", values: [[1, "x"]] }] })).document;
@@ -250,7 +250,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
     it("reports a handle the host refuses", async () => {
       const { run } = keeper(engine);
       assert.deepEqual(await run(`
-        const { document } = await docx.create("<p>a</p>");
+        const { document } = await docx.create({ html: "<p>a</p>" });
         const made = { $handle: "../../etc/passwd" };
         const said = [];
         const calls = [() => docx.open(made), () => dd.open(made), () => document.diff(made), () => document.apply({ change_mode: "direct", ops: [] }, { files: { a: made } }),
@@ -262,7 +262,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
     it("frees what the script releases, once nothing has it", async () => {
       const { kept, run } = keeper(engine);
       const out = await run(`
-        let { document: doc } = await docx.create("<p>0</p>");
+        let { document: doc } = await docx.create({ html: "<p>0</p>" });
         const written = [];
         for (const [select, put] of [["0", "1"], ["1", "1"], ["1", "2"], ["2", "2"]]) {
           const { matches: [{ at }] } = await doc.find(select);
@@ -281,14 +281,14 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
     });
 
     it("lets go of what a call read by path, and of nothing in use", async () => {
-      const { document } = await docx.create("<p>a</p>", { engine });
+      const { document } = await docx.create({ html: "<p>a</p>", engine });
       await document.save(join(dir, `${name}-p.docx`));
       await writeFile(join(dir, `${name}-p.pptx`), deck);
       const { kept, busy, run } = keeper(engine);
       busy.add("release");
       const out = await run(`
         const path = "${name}-p.docx", none = { change_mode: "direct", ops: [{ op: "text.replace", select: "a", with: "a" }] };
-        const { document: made } = await docx.create("<p>a</p>");
+        const { document: made } = await docx.create({ html: "<p>a</p>" });
         const busy = await dd.release(made).catch((e) => e.message);
         const [doc, content] = [await dd.open(path), await given.readFile(path)];
         none.ops[0].at = (await doc.find("a")).matches[0].at;
@@ -312,7 +312,7 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
 
     it("edits a document larger than the script's memory", async () => {
       const png = Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), randomBytes(24 << 20)]);
-      const { document } = await docx.create(`<p>draft</p><p><img src="data:image/png;base64,${png.toString("base64")}" alt="x"></p>`, { engine });
+      const { document } = await docx.create({ html: `<p>draft</p><p><img src="data:image/png;base64,${png.toString("base64")}" alt="x"></p>`, engine });
       await document.save(join(dir, `${name}-big.docx`));
       const { run } = keeper(engine);
       await run(`
@@ -342,7 +342,7 @@ describe("the parts of embed.js", () => {
       run: async (/** @type {any} */ r) => new Response(await engine.run({ ...r, args: r.args.map((/** @type {any} */ a) => (a.$handle ? kept : a)) })),
       toBytes: () => kept,
     });
-    const { document } = await dd.docx.create("<p>a</p>");
+    const { document } = await dd.docx.create({ html: "<p>a</p>" });
     (await document.toBytes()).fill(0);
     assert.equal((await document.find("a")).matches.length, 1);
   });

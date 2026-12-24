@@ -435,8 +435,7 @@ itself). The names are a closed table; another name fails generation:
 | --- | --- |
 | `query`, `address` | `query: str`, `address: str` |
 | `part\|address` (optional) | `part_or_address: Optional[str] = None` |
-| `plan.json\|-` | `plan: PlanInput`; when optional (pptx, xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
-| `doc.html\|-` | `html: Text`, passed as `text_bytes(html)` |
+| `plan.json\|-` | `plan: PlanInput`; when optional (create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
 | `other.<format>` | `other: Union[Document, Source]`, passed as `Other(other)` |
 | the `place` of a command (`read`, `render`: the argument after the file) | short for one flag: that flag's parameter, positional too (`slide`, `page`); for several: one of its own, `page_or_master`, `sheet_or_range`, passed on as the argument |
 
@@ -445,6 +444,7 @@ order, by this closed table:
 
 | Flag | Parameter |
 | --- | --- |
+| `doc.html\|-` (`--html`) | `html: Optional[Text] = None`, held in a file for the call: `Other(text_bytes(html))` |
 | hidden (`--seed`, `--clock`) | none: outside the contract; `run()` reaches them |
 | `out`, `dry-run` | none: the shape supplies them |
 | `plain` | none: text in place of the result a method returns |
@@ -475,9 +475,10 @@ changes whitespace only, and help is `help()`.
         return self._apply(plan, (("--changed", changed),), files=files)
 
     @classmethod
-    def create(cls, html: Text, *, files: Optional[Files] = None,
+    def create(cls, plan: Optional[PlanInput] = None, *, html: Optional[Text] = None, files: Optional[Files] = None,
                engine: Optional[Engine] = None) -> "Created[Document]":
-        return cls._create(text_bytes(html), (), files=files, engine=engine)
+        return cls._create(None if plan is None else plan_bytes(plan, "docx"),
+                           (("--html", None if html is None else Other(text_bytes(html))),), files=files, engine=engine)
 ```
 
 A command method's docstring opens with the command's summary from the
@@ -613,7 +614,7 @@ format's `Document`.
 | docx | `diff <other> [--changed]` | `D.diff(other, changed=)` |
 | docx | `validate [--against]` | `D.validate(against=)` |
 | docx | `xml [<part\|address>]` | `D.xml(part_or_address=None)`, `D.xml_bytes(...)` |
-| docx | `create <doc.html\|-> [-o] [--dry-run]` | `docx.create(html, files=, engine=)`, `docx.create_dry_run(...)` |
+| docx | `create [<plan>] [--html] [--dry-run] -o` | `docx.create(plan=None, *, html=, files=, engine=)`, `docx.create_dry_run(...)` |
 | all | topics `ops`, `schema`, ..., `<op>` | `docx.help("schema")` |
 | pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `read --format svg` | `D.read_svg(slide=None, *, detail=, ids=, region=, units=)` |

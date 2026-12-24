@@ -239,7 +239,6 @@ fn argument(format: &str, arg: &str, optional: bool) -> Result<Param> {
         "query" | "address" => (arg, "string", "string"),
         "part|address" => ("partOrAddress", "string", "string"),
         "plan.json|-" => ("plan", "plan", "Plan | string | Uint8Array"),
-        "doc.html|-" => ("html", "text", "string | Uint8Array"),
         _ if arg == format!("other.{format}") => ("other", "document", "Document | Source"),
         _ => {
             return Err(format!(
@@ -274,6 +273,7 @@ fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> 
             "" => ("boolean", "boolean".to_string()),
             _ if !f.enum_.is_empty() => ("string", union(&f.enum_)),
             v if v.ends_with(&format!(".{format}")) => ("document", "Document | Source".into()),
+            "doc.html|-" => ("text", "string | Uint8Array".into()),
             "n" => ("number", "number".into()),
             "ids" | "ids,sites,glue" | "colours" | "names" => {
                 ("strings", "string | readonly string[]".into())

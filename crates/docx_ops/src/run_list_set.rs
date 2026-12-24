@@ -14,9 +14,9 @@ pub struct SetList {
     pub levels: Option<Vec<ListLevel>>,
     #[tag(
         json = "at",
-        doc = "The body paragraphs that become list items, in order."
+        doc = "The body paragraphs that become list items, in order: one address or a nonempty list. In a list, $name of a list html stands for all its paragraphs."
     )]
-    pub at: Vec<ParagraphAddress>,
+    pub at: ParagraphTargets,
     #[tag(
         json = "num_id",
         default_ = "null",
@@ -26,11 +26,11 @@ pub struct SetList {
     #[tag(
         json = "format",
         default_ = "null",
-        enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman",
+        enum_ = "bullet,decimal,lower_letter=lowerLetter,upper_letter=upperLetter,lower_roman=lowerRoman,upper_roman=upperRoman",
         schema = "w:ST_NumberFormat",
         doc = "A new list: bullets, or numbers of this kind."
     )]
-    pub format: Option<String>,
+    pub format: Option<ListFormat>,
     #[tag(
         json = "level",
         default_ = "1",
@@ -68,7 +68,6 @@ pub(crate) fn op_list_set() -> OpDef {
             })
         })),
         rules: set_list_rules(),
-        normalize: Some(Rc::new(normalize_set_list)),
         ..Default::default()
     }
 }
@@ -87,8 +86,8 @@ impl SetList {
         let (part, x) = env.main()?;
         let mut targets: Vec<(Node, String)> = Vec::new();
         let mut seen = HashSet::new();
-        for (i, at) in self.at.iter().enumerate() {
-            let field = format!("at[{i}]");
+        for (i, at) in self.at.items.iter().enumerate() {
+            let field = self.at.field(i);
             let (p, id) = env
                 .body_paragraph(at, "list.set")
                 .map_err(|err| amend_rejection(err, |r| r.field = field.clone()))?;
@@ -309,7 +308,7 @@ impl SetList {
                 .enumerate()
                 .map(|(i, l)| {
                     let mut b = docx_build::ListLevel {
-                        format: l.format.clone(),
+                        format: l.format.0.clone(),
                         label: l.label.clone(),
                         restart_after: l.restart_after.map_or(-1, |r| r.int() - 1),
                         indent_left: l.indent_left.map(|v| v.0),
@@ -318,7 +317,7 @@ impl SetList {
                         marker_bold: l.marker_bold,
                         marker_italic: l.marker_italic,
                         marker_font: l.marker_font.clone().unwrap_or_default(),
-                        marker_color: l.marker_color.clone().unwrap_or_default(),
+                        marker_color: l.marker_color.as_ref().map_or("", cli::Rgb::digits).into(),
                         ..Default::default()
                     };
                     if let Some(start) = l.start.or_else(|| selected(i)) {
@@ -328,7 +327,7 @@ impl SetList {
                 })
                 .collect();
         }
-        let format = self.format.as_deref().unwrap_or("decimal");
+        let format = self.format.as_ref().map_or("decimal", |f| &f.0);
         (0..9)
             .map(|i| {
                 let label = if format == "bullet" {

@@ -8,25 +8,10 @@ const APPLY_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
     keys: &[cli::key("unchanged", "how many parts are as they were")],
 }];
 
-/// The keys of create: it writes no parts, for every part is new.
-const XLSX_CREATE_KEYS: [cli::ResultKey; 7] = {
-    let [
-        new_base,
-        dry_run,
-        saved,
-        aliases,
-        changed,
-        deleted,
-        hazards,
-        _,
-    ] = cli::CREATE_KEYS;
-    [new_base, dry_run, saved, aliases, changed, deleted, hazards]
-};
-
 /// The keys of what create prints.
 const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
     of: "",
-    shared: &XLSX_CREATE_KEYS,
+    shared: &cli::CREATE_KEYS,
     keys: &[],
 }];
 

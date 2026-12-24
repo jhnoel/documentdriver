@@ -37,10 +37,12 @@
 + Without an argument, lists the package's parts as JSON text:
 - yet prints without w14:paraId
 + yet is shown without w14:paraId
-- Makes a new Word document whose body is the HTML (a file, or - for stdin) and writes it to the file named by -o, which is required unless --dry-run.
-+ Makes a new Word document whose body is the HTML.
-- The result names the file and its hash, the base of a plan on the new document, and counts its body: {"dry_run", "saved", "new_base", "contents": {
-+ The result holds the document and its hash, new_base, the base of a plan on the new document, and counts its body: {"contents": {
+- Writes a new document and applies the plan to it when one is given. The document has
++ Makes a new document and applies the plan to it when one is given. The document has
+- or with --html the body the HTML gives
++ or with `html` the body the HTML gives
+- --html takes the dialect
++ `html` takes the dialect
 - Refused, with nothing written
 + Refused, with no document made
 - Rasterises one slide through headless LibreOffice to the PNG named by -o (required).

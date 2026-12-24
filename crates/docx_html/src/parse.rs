@@ -325,6 +325,7 @@ impl DialectState {
                 } else {
                     "decimal".to_string()
                 },
+                parent: number("list-parent").unwrap_or_default(),
                 start: number("list-start").unwrap_or(1),
                 start_set: t.is("list-start-set", "true"),
                 key: t.value("list-key"),
@@ -604,9 +605,20 @@ impl DialectState {
                     "<{name}> was removed — use <section/>, <header>, and <footer> in the package-wide projection"
                 )
             }
-            "section" | "header" | "footer" => gostd::bail!(
-                "<{name}> is a document-surface element — editHtml matches the full projection; structural chrome edits are applied by the surface compiler, not the body fragment parser"
-            ),
+            "section" => {
+                return Err(fault(
+                    "<section>",
+                    "<section> stands between the paragraphs of a document, not in one",
+                ));
+            }
+            "header" | "footer" => {
+                return Err(fault(
+                    format!("<{name}>"),
+                    format!(
+                        "<{name}> stands before the first paragraph of the document, or right after the <section/> it belongs to, not after other content"
+                    ),
+                ));
+            }
             _ => {
                 let slash = if t.closing { "/" } else { "" };
                 gostd::bail!(

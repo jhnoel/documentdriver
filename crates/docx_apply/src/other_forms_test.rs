@@ -129,9 +129,10 @@ fn comment_text_box() {
         text_of(found[0].get("root").unwrap(), "text"),
         "Said Boxed Acme"
     );
-    for id in ["0000000B", "0000000B~2"] {
+    // The copy for older programs has no address.
+    for (id, why) in [("0000000B", "a comment"), ("0000000B~2", "not found")] {
         let op = format!(r#"{{"op":"text.replace","at":"{id}","select":"Acme","with":"Zed"}}"#);
         let message = refused(&path, &op);
-        assert!(message.contains("a comment"), "{message}");
+        assert!(message.contains(why), "{message}");
     }
 }

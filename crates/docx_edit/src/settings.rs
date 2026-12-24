@@ -31,7 +31,7 @@ impl Workspace {
         self.pkg.registers_types()?;
         let name = path::join(&[&path::dir(&self.doc), "settings.xml"]);
         if self.pkg.has(&name) {
-            gostd::bail!("edit: {name} exists but the document does not relate to it as settings");
+            return Err(unrelated(&name, "settings"));
         }
         self.add_sibling(
             &name,

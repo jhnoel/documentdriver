@@ -19,7 +19,7 @@ impl Lower<'_> {
     /// and whether its start was given.
     pub(crate) fn list_attributes(&self, n: &htmlx::Node, mut li: List) -> gostd::Result<List> {
         if let Some(outer) = self.lists.last() {
-            li.level = outer.level + 1;
+            (li.parent, li.level) = (outer.id, outer.level + 1);
         }
         if let Some(v) = n.attr("data-level") {
             let Some(level) = parse_u32(v).filter(|lv| (1..=MAX_LIST_LEVEL + 1).contains(lv))

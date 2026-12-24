@@ -6,7 +6,7 @@ arg --dry-run
 arg in.docx
 arg plan.json
 in 679c27950b40ac8541ae865dcea652fd30926c3a358ea2c8d20d3efaaf4f69ef in.docx
-in dfe6030156265d281852baa5979155b79429eab81cba2f2d4917f218fe0f2b07 plan.json
+in 50025b47474cb33da2ebcf4507e7160331296e51448a698243d1ec1c12bdbdd0 plan.json
 ops row.format
 exit 0
 stdout e51a6e6e6bf9128d8c254a2f670c62a0d598e3da98a821712750a4ca9855d5e3

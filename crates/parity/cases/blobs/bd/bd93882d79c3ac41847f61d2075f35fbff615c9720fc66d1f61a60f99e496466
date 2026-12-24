@@ -1,0 +1,1 @@
+{"base":"sha256:9673be8bfd9a661013153d720d892bde2f3a0ba01d701d80e291f4a16aac7725","author":"Ann","change_mode":"direct","ops":[{"op":"row.format","at":"table:1/row:1","height":24,"height_rule":"exact","repeating_header":true,"allow_split":false}]}

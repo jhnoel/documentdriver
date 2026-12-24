@@ -11,11 +11,11 @@
   {"id": "header.set", "ops": [{"op": "header.set", "at": "section:1", "html": "<p style=\"margin-top:6pt;margin-left:10pt;text-indent:-3pt;line-height:14pt;\">x</p><ul><li>x</li></ul>"}]},
   {"id": "comment.add", "ops": [{"op": "comment.add", "at": "@P", "text": "note"}]},
   {"id": "document.set_even_odd_headers", "ops": [{"op": "document.set_even_odd_headers", "even_and_odd": true}]},
-  {"id": "table.format", "ops": [{"op": "table.format", "at": "@TABLE", "format": {"alignment": "right", "padding": {"left": 5, "right": 3}, "borders": {"left": {"style": "single", "width": 1}, "right": {"style": "single", "width": 1}}}}]},
-  {"id": "cell.format", "ops": [{"op": "cell.format", "at": "@TABLE/row:1/cell:1", "format": {"padding": {"left": 5, "right": 3}, "borders": {"left": {"style": "single", "width": 1}}, "fill": "#FFFF00", "vertical_alignment": "center"}}]},
-  {"id": "row.format", "ops": [{"op": "row.format", "at": "@TABLE/row:1", "format": {"repeating_header": false, "height": 20, "height_rule": "at_least"}}]},
-  {"id": "table.format width auto", "ops": [{"op": "table.format", "at": "@TABLE", "format": {"width": {"unit": "auto"}}}]},
-  {"id": "table.format width percent", "ops": [{"op": "table.format", "at": "@TABLE", "format": {"width": {"unit": "percent", "value": 50}}}]},
-  {"id": "cell.format width", "ops": [{"op": "cell.format", "at": "@TABLE/row:1/cell:1", "format": {"width": {"unit": "points", "value": 60}}}]},
+  {"id": "table.format", "ops": [{"op": "table.format", "at": "@TABLE", "alignment": "right", "padding": {"left": 5, "right": 3}, "borders": {"left": {"style": "single", "width": 1}, "right": {"style": "single", "width": 1}}}]},
+  {"id": "cell.format", "ops": [{"op": "cell.format", "at": "@TABLE/row:1/cell:1", "padding": {"left": 5, "right": 3}, "borders": {"left": {"style": "single", "width": 1}}, "fill": "#FFFF00", "vertical_alignment": "center"}]},
+  {"id": "row.format", "ops": [{"op": "row.format", "at": "@TABLE/row:1", "repeating_header": false, "height": 20, "height_rule": "at_least"}]},
+  {"id": "table.format width auto", "ops": [{"op": "table.format", "at": "@TABLE", "width": "auto"}]},
+  {"id": "table.format width percent", "ops": [{"op": "table.format", "at": "@TABLE", "width": "50%"}]},
+  {"id": "cell.format width", "ops": [{"op": "cell.format", "at": "@TABLE/row:1/cell:1", "width": 60}]},
   {"id": "cell.merge", "ops": [{"op": "cell.merge", "at": "@TABLE/row:1/cell:1", "row_span": 1, "column_span": 2}]}
 ]

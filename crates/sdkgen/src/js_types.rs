@@ -116,6 +116,16 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
                 m.result,
             );
         }
+        if let [a] = &m.args[..]
+            && m.function()
+            && a.optional
+        {
+            // The options may come alone, as above.
+            sig = format!(
+                "{}(...given: [options?: {options}] | [{}: {} | undefined, options?: {options}]): Promise<{}>;\n",
+                m.name, a.name, a.typ, m.result,
+            );
+        }
         if m.function() {
             surface += &format!("\n{}export function {sig}", comment("", &doc));
         } else {

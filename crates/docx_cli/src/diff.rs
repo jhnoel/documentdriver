@@ -189,29 +189,30 @@ pub(crate) fn run_diff(
         other: db.source_string(),
         ..Default::default()
     };
-    let (paras, gone) = docx_apply::compare(&da, &db)?;
+    let found = docx_apply::compare(&da, &db)?;
     let markup = docx_view::affected_markup(
         &db,
-        &paras,
+        &found.changed,
         &docx_view::Options {
             equation: ropt.equation.clone(),
             ..Default::default()
         },
     )?;
-    out.unchanged.paragraphs = docx_apply::paragraph_count(&db) - paras.len() as i64;
+    out.unchanged.paragraphs = docx_apply::paragraph_count(&db) - found.changed.len() as i64;
     let mut kept = docx_apply::Kept::default();
     let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(
-        &docx_read::units(&da),
-        Some(&docx_read::units(&db)),
-        &paras,
-        &gone,
-        &markup,
-        None,
+    let same_section =
+        |old: &docx_read::Object, now: &docx_read::Object| found.same_section(old, now);
+    let changes = docx_apply::Changes {
+        changed: &found.changed,
+        gone: &found.gone,
+        markup: Some(&markup),
+        same_section: Some(&same_section),
         ids_only,
-        None,
-        &mut kept,
-    );
+        ..Default::default()
+    };
+    let (was, now) = (docx_apply::things(&da), docx_apply::things(&db));
+    (out.changed, out.deleted) = changes.lists(&was, Some(&now), &mut kept);
     out.unchanged.keep(kept);
     (out.parts, out.unchanged.parts) = part_changes(&a, Some(&b), &HashSet::new())
         .map_err(|err| cli::err!(cli::CODE_INVALID_DOCUMENT, "", "{err}"))?;

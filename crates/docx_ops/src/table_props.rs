@@ -151,20 +151,20 @@ impl PropWriter {
         let typ = model::attr_or(n, "type");
         let strict = model::is_strict(self.container());
         let (mut kind, mut value) = ("auto", model::format_twips("", false, strict, 0));
-        match tw.unit.as_str() {
-            "points" => {
+        match tw {
+            TableWidth::Points(points) => {
                 kind = "dxa";
                 let held = model::table_width(&cur, has, &typ)
                     .filter(|t| t.type_ == kind)
                     .map(|t| t.twips);
-                beyond_stored(tw.points.0, 0, MAX_LENGTH, held, field, DIMENSION_MSG)?;
-                value = model::format_twips(&cur, has && typ == kind, strict, tw.points.0);
+                beyond_stored(points.0, 0, MAX_LENGTH, held, field, DIMENSION_MSG)?;
+                value = model::format_twips(&cur, has && typ == kind, strict, points.0);
             }
-            "percent" => {
+            TableWidth::Percent(percent) => {
                 kind = "pct";
-                value = model::format_percent(&cur, has && typ == kind, strict, tw.percent);
+                value = model::format_percent(&cur, has && typ == kind, strict, *percent);
             }
-            _ => {
+            TableWidth::Auto => {
                 if typ == kind && !has {
                     // An auto width needs no w:w (it is optional, and unused):
                     // one held without it stays so.
@@ -222,16 +222,12 @@ impl PropWriter {
             ("right", p.right),
         ] {
             let Some(points) = v else { continue };
-            let width = TableWidth {
-                unit: "points".into(),
-                points,
-                ..Default::default()
-            };
+            let width = TableWidth::Points(points);
             self.width(
                 n,
                 model::side(self.container(), side),
                 &width,
-                &format!("format.padding.{side}"),
+                &format!("padding.{side}"),
             )?;
         }
         Ok(())
@@ -253,9 +249,9 @@ impl PropWriter {
         ] {
             let Some(v) = v else { continue };
             let e = self.ensure(n, model::side(self.container(), side))?;
-            self.set(e, "val", &v.style)?;
+            self.set(e, "val", &v.style.0)?;
             if let Some(color) = &v.color {
-                self.set(e, "color", color.strip_prefix('#').unwrap_or(color))?;
+                self.set(e, "color", color.digits())?;
                 for a in ["themeColor", "themeTint", "themeShade"] {
                     self.unset(e, a)?;
                 }

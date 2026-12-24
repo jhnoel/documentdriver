@@ -1,0 +1,9 @@
+arg docx
+arg create
+arg plan.json
+arg -o
+arg out.docx
+in 981ca28f9aacf817ceabeb34dfd065272369fed2cbd16af647ba63312b9c62e2 plan.json
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 62b4363152a517ef16c14c679c6c717a918952d24cff24e1ccb627338ffccd6b

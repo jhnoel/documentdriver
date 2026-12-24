@@ -86,6 +86,7 @@ impl Workspace {
     /// made a comment, a header or a hyperlink and deleted it again then
     /// changes nothing. It declares what it changes.
     pub fn drop_unused(&self) -> gostd::Result<()> {
+        self.drop_released()?;
         while self.drop_unused_once()? {}
         self.drop_empty_new_rels()
     }
@@ -134,7 +135,7 @@ impl Workspace {
                     continue;
                 }
                 if !self.targeted(&target)? {
-                    self.drop_part(&target)?;
+                    self.drop_part(&target, &|t| Ok(self.is_made(t) && !self.targeted(t)?))?;
                 }
             }
         }
@@ -251,15 +252,18 @@ impl Workspace {
         Ok(false)
     }
 
-    /// dropPart deletes part name, which this plan added, with its
-    /// relationships part, and then each part this plan added that only name
-    /// related (a new header's picture). It declares what it changes.
-    pub(crate) fn drop_part(&self, name: &str) -> gostd::Result<()> {
+    /// dropPart deletes part name with its relationships part, and then each
+    /// part it related that goes now holds of (a header's picture that
+    /// nothing else shows). It declares what it changes.
+    pub(crate) fn drop_part(
+        &self,
+        name: &str,
+        goes: &dyn Fn(&str) -> gostd::Result<bool>,
+    ) -> gostd::Result<()> {
         let rels = self.pkg.rels(name)?;
         let internal = rels.all().into_iter().filter(|rel| !rel.external());
         let related: Vec<String> = internal
             .filter_map(|rel| rels.target_part(&rel).ok())
-            .filter(|t| self.is_made(t))
             .collect();
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
@@ -270,8 +274,8 @@ impl Workspace {
             self.pkg.delete_part(&rels_name)?;
         }
         for t in related {
-            if self.pkg.has(&t) && !self.targeted(&t)? {
-                self.drop_part(&t)?;
+            if self.pkg.has(&t) && goes(&t)? {
+                self.drop_part(&t, goes)?;
             }
         }
         Ok(())

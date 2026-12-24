@@ -17,28 +17,45 @@ gostd::sentinel! {
 
 /// NewTable returns a detached new table of rows x columns empty cells,
 /// parsed for placement under element at (a body or a cell), and its cell
-/// paragraphs in row-major order. The caller places it (Handle.PlaceAt)
-/// and fills the paragraphs.
+/// paragraphs in row-major order. widths are the columns' widths in
+/// twentieths of a point, empty for the default width; header makes the
+/// first row repeat on each page. The caller places the table
+/// (Handle.PlaceAt) and fills the paragraphs.
 pub fn new_table(
     h: &ooxml_edit::Handle,
     at: Node,
     rows: i64,
     columns: i64,
+    widths: &[i64],
+    header: bool,
 ) -> std::result::Result<(Node, Vec<Node>), gostd::Error> {
     let size = 1..=MAX_TABLE_SIZE;
     if !size.contains(&rows) || !size.contains(&columns) {
         return Err(err_table_size());
     }
     let (rows, columns) = (rows as usize, columns as usize);
-    let frag = format!(
-        r#"<w:tbl><w:tblPr><w:tblW w:w="{}" w:type="auto"/></w:tblPr><w:tblGrid>{}</w:tblGrid>{}</w:tbl>"#,
-        new_twips(at, 0),
+    let grid: String = (0..columns)
+        .map(|i| {
+            let w = widths.get(i).copied().unwrap_or(DEFAULT_COLUMN_WIDTH);
+            format!(r#"<w:gridCol w:w="{}"/>"#, new_twips(at, w))
+        })
+        .collect();
+    let row = |props: &str| {
         format!(
-            r#"<w:gridCol w:w="{}"/>"#,
-            new_twips(at, DEFAULT_COLUMN_WIDTH)
+            "<w:tr>{props}{}</w:tr>",
+            "<w:tc><w:p/></w:tc>".repeat(columns)
         )
-        .repeat(columns),
-        format!("<w:tr>{}</w:tr>", "<w:tc><w:p/></w:tc>".repeat(columns)).repeat(rows)
+    };
+    let first = if header {
+        "<w:trPr><w:tblHeader/></w:trPr>"
+    } else {
+        ""
+    };
+    let frag = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="{}" w:type="auto"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{}{}</w:tbl>"#,
+        new_twips(at, 0),
+        row(first),
+        row("").repeat(rows - 1)
     );
     let nodes = h.workspace().parse(at, frag.as_bytes(), ns_w())?;
     let [t] = nodes[..] else {

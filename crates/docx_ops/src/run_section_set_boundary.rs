@@ -20,11 +20,11 @@ pub struct SetSectionBoundary {
     #[tag(
         json = "break_type",
         default_ = "null",
-        enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
+        enum_ = "next_page=nextPage,continuous,odd_page=oddPage,even_page=evenPage,next_column=nextColumn",
         schema = "w:ST_SectionMark",
-        doc = "Where the next page or column of text starts."
+        doc = "How the section after the boundary starts: on a new page, on the same page (continuous), and so on. Left out, as the section it was split from does. The section before the boundary starts as it did."
     )]
-    pub break_type: Option<String>,
+    pub break_type: Option<SectionBreak>,
 }
 
 impl Spec for SetSectionBoundary {
@@ -52,7 +52,8 @@ impl SetSectionBoundary {
     /// so track mode refuses. Adding a boundary at paragraph X splits the
     /// section holding X: the new section, section:X, ends at X and starts as
     /// a copy of the properties of the section it was split from (its
-    /// headers and footers included), with break_type as its w:type. Removing
+    /// headers and footers included). The rest of that section, the one after
+    /// the boundary, starts as break_type says (its w:type). Removing
     /// X's boundary merges its section into the one after it, which keeps
     /// its own properties and takes the removed section's header and footer
     /// references of the kinds it has none of, so its stories do not change;
@@ -80,8 +81,7 @@ impl SetSectionBoundary {
         };
         let ppr = docx_model::child_w(p, "pPr");
         if ppr.is_some_and(|n| docx_model::child_w(n, "pPrChange").is_some()) {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "paragraph {id} has a pending paragraph property change; settle it before editing a section boundary"
@@ -121,8 +121,7 @@ impl SetSectionBoundary {
         };
         let following = nodes[next];
         if docx_model::child_w(following, "sectPrChange").is_some() {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "the section holding {id} has a pending section property change; settle it first"
@@ -153,8 +152,7 @@ impl SetSectionBoundary {
             }
             carry_stories(&h, existing, after)?;
             h.remove_node(existing)?;
-            env.drop_made_empty(&part, &h, ppr)?;
-            env.deleted.borrow_mut().push(format!("section:{id}"));
+            env.drop_emptied(&h, ppr)?;
             return Ok(());
         }
         if existing.is_some() {
@@ -169,7 +167,7 @@ impl SetSectionBoundary {
         let pp = h.ensure_in(p, &docx_edit::w("pPr"))?;
         h.place_new(pp, clone)?;
         if let Some(break_type) = &self.break_type {
-            set_val(&h, clone, "type", break_type)?;
+            set_val(&h, following, "type", &break_type.0)?;
         }
         Ok(())
     }

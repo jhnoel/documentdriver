@@ -171,10 +171,22 @@ impl Env {
 impl SectionTarget {
     /// ensure returns the section's w:sectPr, creating the body's final one
     /// where the schema puts it when the section is the implicit final
-    /// section.
+    /// section. It refuses a w:sectPr that stands where the format has none
+    /// (in a run): what it may hold there is not known.
     pub(crate) fn ensure(&mut self) -> gostd::Result<Node> {
         if let Some(sect) = self.sect {
-            return Ok(sect);
+            let place = sect.parent();
+            if place == Some(self.body) || place.is_some_and(|p| model::is_w(p, "pPr")) {
+                return Ok(sect);
+            }
+            return Err(unreadable(
+                "at",
+                format!("section {} cannot be changed", self.n),
+                format!(
+                    "its settings (w:sectPr) stand in {}, where the format has none",
+                    place.map_or("no element".into(), |p| p.name().to_string())
+                ),
+            ));
         }
         let ws = self.env.work();
         ws.core().declare_container(&self.part, self.body);
@@ -212,8 +224,7 @@ impl SectionTarget {
         };
         if self.env.mode.0 == MODE_DIRECT {
             if any_change {
-                return Err(reject(
-                    "operation_failed",
+                return Err(reject_pending(
                     "at",
                     format!(
                         "blocked in {}: the section already has a pending property change (w:sectPrChange); accept or reject it first",
@@ -224,8 +235,7 @@ impl SectionTarget {
             return Ok(());
         }
         if model::attr_or(c, "author") != self.env.author {
-            return Err(reject(
-                "operation_failed",
+            return Err(reject_pending(
                 "at",
                 format!(
                     "blocked in {}: the section already has a pending property change by another author; accept or reject it first",

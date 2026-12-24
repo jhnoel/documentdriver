@@ -350,7 +350,7 @@ const UNDOCUMENTED: &[(&str, usize)] = &[
     ("docx_edit", 6),
     ("docx_html", 2),
     ("docx_integrity", 4),
-    ("docx_ops", 38),
+    ("docx_ops", 37),
     ("godrive", 7),
     ("gostd", 154),
     ("ooxml_edit", 5),

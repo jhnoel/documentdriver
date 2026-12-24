@@ -100,6 +100,7 @@ fn exact_names() {
             &[
                 b"docx",
                 b"create",
+                b"--html",
                 b"d\xff/in\xc3.html",
                 b"-o",
                 b"d\xff/a\xff.docx",
@@ -112,6 +113,7 @@ fn exact_names() {
             &[
                 b"docx",
                 b"create",
+                b"--html",
                 b"d\xff/in\xc3.html",
                 b"-o",
                 b"d\xff/a\xfe.docx",

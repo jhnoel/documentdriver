@@ -320,10 +320,9 @@ class Document(_Document):
         run with, which a document made keeps; None is Engine().
 
         Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-        when one is given (a plan of apply's form, without base).
-
-        The result has dry_run, saved and new_base (the new file's hash); with a plan
-        also its aliases, changed, deleted and hazards, as apply returns them.
+        when one is given. Returns the edit result without base: dry_run, saved,
+        new_base, aliases, changed, deleted, hazards and parts. The plan must not have
+        base.
 
         result:
           new_base    the hash of the new document: the base of the next plan
@@ -334,6 +333,7 @@ class Document(_Document):
           deleted     the addresses of what the plan removed
           hazards     what is wrong with the document or may surprise its reader, each
                       {"kind", "at", "detail"}; "new": true when the plan brought it
+          parts       the parts of the file whose bytes differ; [] when nothing changed
 
         Keyword arguments:
           recalc: bool - compute formula values with LibreOffice, as

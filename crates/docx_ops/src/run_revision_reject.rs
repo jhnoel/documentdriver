@@ -7,13 +7,13 @@ use std::rc::Rc;
 pub struct RejectRevisions {
     #[tag(
         json = "at",
-        doc = "One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.",
+        doc = "One revision (`revision:7`), or the body paragraph, or list of them, whose revisions are settled. Not with `all`.",
         default_ = "null"
     )]
     pub at: Option<RevisionScope>,
     #[tag(
         json = "all,omitzero",
-        doc = "Every revision of the document.",
+        doc = "Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.",
         default_ = "false"
     )]
     pub all: bool,

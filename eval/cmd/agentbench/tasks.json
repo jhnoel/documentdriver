@@ -13,7 +13,7 @@
   {"id": "docx-bold-names", "input": "agreement.docx", "prompt": "Make the names of the two companies bold in the first paragraph of the agreement.",
    "plan": {"change_mode": "direct", "ops": [{"op": "text.format", "at": "@This agreement is", "select": "Northwind Ltd", "bold": true}, {"op": "text.format", "at": "@This agreement is", "select": "Contoso GmbH", "bold": true}]}},
   {"id": "docx-shade", "input": "agreement.docx", "held_out": true, "prompt": "Give both cells of the first row of the price table the light blue background #DDEBF7.",
-   "plan": {"change_mode": "direct", "ops": [{"op": "cell.format", "at": "table:1/row:1/cell:1", "format": {"fill": "#DDEBF7"}}, {"op": "cell.format", "at": "table:1/row:1/cell:2", "format": {"fill": "#DDEBF7"}}]}},
+   "plan": {"change_mode": "direct", "ops": [{"op": "cell.format", "at": "table:1/row:1/cell:1", "fill": "#DDEBF7"}, {"op": "cell.format", "at": "table:1/row:1/cell:2", "fill": "#DDEBF7"}]}},
   {"id": "docx-comment", "input": "agreement.docx", "prompt": "Leave a comment on the sentence about how long the prices hold, from Ada: Please confirm the date.",
    "plan": {"author": "Ada", "change_mode": "direct", "ops": [{"op": "comment.add", "at": "@Prices hold until", "text": "Please confirm the date."}]}},
   {"id": "docx-footer", "input": "agreement.docx", "prompt": "Put the word Confidential, centred, in the footer of every page.",
