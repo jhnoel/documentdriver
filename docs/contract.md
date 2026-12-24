@@ -1039,7 +1039,7 @@ a value.
 ### 10.2 Commands
 
 ```
-documentdriver xlsx read   <file> [<sheet|range>] [--sheet Name] [--range A] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
+documentdriver xlsx read   <file> [<sheet|range>] [--sheet Name] [--range A] [--view cells|values|formulas] [--group] [--detail styles] [--kind document|names|tables|styles|comments] [--limit n]
 documentdriver xlsx find   <file> <query> [--ignore-case] [--sheet Name] [--view values|formulas] [--limit n] [--format json|text]
 documentdriver xlsx apply  … [--recalc]
 documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
