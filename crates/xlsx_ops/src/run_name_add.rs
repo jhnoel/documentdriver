@@ -23,6 +23,10 @@ impl Spec for NameAdd {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         NameAdd::run(self, env)
     }
+
+    fn respell(&mut self) {
+        respell_formula(&mut self.refers_to);
+    }
 }
 
 /// opNameAdd is name.add's entry in the operation table.

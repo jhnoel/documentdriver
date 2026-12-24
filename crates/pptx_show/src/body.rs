@@ -12,7 +12,7 @@ pub struct Body {
 }
 
 /// bodyLen are the attributes shown as lengths in the view's units.
-const BODY_LEN: &[&str] = &["spcCol"];
+const BODY_LEN: &[&str] = &["lIns", "tIns", "rIns", "bIns", "spcCol"];
 
 /// bodyBool are the boolean attributes.
 const BODY_BOOL: &[&str] = &[
@@ -24,6 +24,33 @@ const BODY_BOOL: &[&str] = &[
     "fromWordArt",
     "forceAA",
 ];
+
+/// VALIGN names where a text stands in its shape, with the values the file
+/// stores.
+pub const VALIGN: [(&str, &str); 5] = [
+    ("top", "t"),
+    ("middle", "ctr"),
+    ("bottom", "b"),
+    ("justify", "just"),
+    ("distributed", "dist"),
+];
+
+/// BODY_TOKENS are the other enumerated attributes and their types.
+pub const BODY_TOKENS: [(&str, &str); 4] = [
+    ("wrap", "a:ST_TextWrappingType"),
+    ("vert", "a:ST_TextVerticalType"),
+    ("vertOverflow", "a:ST_TextVertOverflowType"),
+    ("horzOverflow", "a:ST_TextHorzOverflowType"),
+];
+
+/// body_key is the key a stored attribute is shown under: valign for
+/// anchor, its snake_case name for any other.
+pub fn body_key(attr: &str) -> String {
+    match attr {
+        "anchor" => "valign".into(),
+        a => cli::snake(a),
+    }
+}
 
 /// BodyValue shows one stored body value as the views show it under key
 /// (an attribute of derive.BodyAttrs, "fontScale" or "lnSpcReduction"),
@@ -54,21 +81,27 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
             }
             Some(pptx_derive::format_num(int(v)? as f64 / 1000.0).into())
         }
-        _ => Some(str(v).into()),
+        "anchor" => {
+            let named = VALIGN.iter().find(|(_, stored)| *stored == v);
+            Some(str(named.map_or(v, |(name, _)| name)).into())
+        }
+        _ => {
+            let typ = BODY_TOKENS.iter().find(|(k, _)| *k == key)?.1;
+            Some(str(&token(typ, v)).into())
+        }
     }
 }
 
-/// BodyJSON shows a text body's properties: the "text" object of --detail
-/// full. Keys are derive.BodyAttrs in the contract's spelling (cli.Snake), with the four insets as one array
-/// shown only when all are derived, and autofit (with fontScale and
+/// BodyJSON shows a text body's properties: the "text_block" object of
+/// --detail full. Keys are derive.BodyAttrs as body_key names them, with the
+/// four insets as one object shown only when all are derived, and autofit (with fontScale and
 /// lnSpcReduction when a:normAutofit stores them) after the insets.
 pub fn body_json(b: &Body, num: &mut dyn FnMut(f64) -> String) -> RawMessage {
     let mut j = Obj::default();
     let attr = |k: &str| b.attrs.get(k).map_or("", |v| v);
     for k in ["anchor", "wrap"] {
-        let v = attr(k);
-        if !v.is_empty() {
-            j.str(k, v);
+        if let Some(v) = body_value(k, attr(k), num) {
+            j.raw(&body_key(k), &v);
         }
     }
     let mut ins = Vec::new();
@@ -77,10 +110,10 @@ pub fn body_json(b: &Body, num: &mut dyn FnMut(f64) -> String) -> RawMessage {
             ins.clear();
             break;
         };
-        ins.push(num(n as f64));
+        ins.push(num(n as f64).into());
     }
-    if ins.len() == 4 {
-        j.raw("insets", format!("[{}]", ins.join(",")).as_bytes());
+    if let Ok(four) = <[RawMessage; 4]>::try_from(ins) {
+        j.raw("insets", &sides_of(four));
     }
     if !b.autofit.mode.is_empty() {
         j.str("autofit", &b.autofit.mode);
@@ -89,13 +122,13 @@ pub fn body_json(b: &Body, num: &mut dyn FnMut(f64) -> String) -> RawMessage {
             ("lnSpcReduction", &b.autofit.ln_spc_reduction),
         ] {
             if let Some(v) = body_value(k, v, num) {
-                j.raw(&cli::snake(k), &v);
+                j.raw(&body_key(k), &v);
             }
         }
     }
     for k in &pptx_derive::BODY_ATTRS[6..] {
         if let Some(v) = body_value(k, attr(k), num) {
-            j.raw(&cli::snake(k), &v);
+            j.raw(&body_key(k), &v);
         }
     }
     j.done()

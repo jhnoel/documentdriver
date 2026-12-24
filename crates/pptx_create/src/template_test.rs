@@ -128,7 +128,9 @@ fn accents_and_fonts_are_read() {
     );
     look.set_fonts("Georgia, Arial").unwrap();
     assert_eq!((&*look.heading, &*look.body), ("Georgia", "Arial"));
-    for bad in ["", "C0392B", "#C0392", "#C0392G", "#C0392B,", "red"] {
+    look.set_accents("c0392b, #abc").unwrap();
+    assert_eq!(look.accents[..2], ["C0392B", "AABBCC"]);
+    for bad in ["", "#C0392", "#C0392G", "#C0392B,", "red"] {
         let err = look.set_accents(bad).unwrap_err().to_string();
         assert!(err.contains("--accents"), "{bad}: {err}");
     }

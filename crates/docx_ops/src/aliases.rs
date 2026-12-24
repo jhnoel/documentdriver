@@ -28,4 +28,17 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::value_alias("alignment", "both", "justify", "trials"),
     cli::flag_alias("find", "plain", "format=text", "0.4.1"),
     cli::flag_alias("read", "plain", "format=text", "0.4.1"),
+    cli::address_alias(
+        "a part, in xml",
+        "word/document.xml",
+        "/word/document.xml",
+        "trials",
+    ),
 ];
+
+/// The operations that people look for and docx does not have.
+pub const NO_OPS: &[cli::NoOp] = &[cli::NoOp {
+    name: "text.delete",
+    instead: &["text.replace", "paragraph.delete"],
+    how: "text.replace with \"\" as with deletes words, paragraph.delete a paragraph",
+}];

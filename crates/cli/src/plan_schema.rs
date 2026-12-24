@@ -1,238 +1,213 @@
-//! The JSON Schema of a format's plans, built from the tables its help is
-//! generated from.
+//! `help schema`: the JSON Schema of a format's plans, made of the tables
+//! that `help <op>` prints. It holds the standard spellings only.
 use crate::*;
-use gostd::json::Value as Json;
 use std::collections::BTreeMap;
 
-/// The JSON Schema (draft-07) of the plans of `format`, one line of JSON: its
-/// `settings`, the members of a plan besides ops, base and contract, and its
-/// operations. It names each value in the form results and help show; the
-/// decoder also takes the other forms the contract lists.
-pub fn plan_schema(format: &str, settings: &[FieldDoc], ops: &[OpDoc]) -> String {
-    let schema = schema(format, settings, ops);
-    // Text, numbers and lists of them have a JSON form.
-    let json = marshal(&schema).unwrap_or_default();
-    String::from_utf8_lossy(&json).into_owned() + "\n"
-}
-
-fn schema(format: &str, settings: &[FieldDoc], ops: &[OpDoc]) -> Json {
-    let mut defs = Defs::new();
-    let choices = ops.iter().map(|op| {
-        let mut one = object(&op.fields, &mut defs);
-        let name = members([("const", text(&op.name))]);
-        put(&mut one, "properties", "op", name);
-        require(&mut one, "op");
-        describe(&mut one, &op.summary);
-        one
-    });
-    let ops = members([
-        ("type", text("array")),
-        (
-            "items",
-            members([("oneOf", Json::Array(choices.collect()))]),
-        ),
-        ("description", text("Applied in order, all or none.")),
-    ]);
-    let mut plan = object(settings, &mut defs);
-    put(&mut plan, "properties", "ops", ops);
-    require(&mut plan, "ops");
-    let base = members([
-        ("type", text("string")),
-        ("pattern", text("^sha256:[0-9a-f]{64}$")),
-        (
+/// The schema of the plans of the format of app, one definition or operation
+/// a line.
+pub fn plan_schema(app: &App) -> String {
+    let mut s = Schema::default();
+    let mut fields = settings(app);
+    fields.extend(plan_fields());
+    let ops = app.op_docs.map_or_else(Vec::new, |f| f());
+    let ops: Vec<String> = ops.iter().map(|op| s.operation(op)).collect();
+    let all = Keys::default()
+        .text("type", "array")
+        .raw("minItems", "1")
+        .raw("items", format!("{{\"anyOf\":[\n{}\n]}}", ops.join(",\n")));
+    let properties = s.properties(&fields, "", &|f| (f.name == "ops").then(|| all.clone()));
+    let kinds: Vec<String> = (s.kinds.iter())
+        .map(|(name, schema)| format!("{}:{schema}", string(name)))
+        .collect();
+    let mut plan = Keys::default()
+        .text("$schema", "https://json-schema.org/draft/2020-12/schema")
+        .text("title", &format!("{} plan", app.tool))
+        .text(
             "description",
-            text("The document the plan was written for, as read shows it."),
-        ),
-    ]);
-    put(&mut plan, "properties", "base", base);
-    if let Json::Object(top) = &mut plan {
-        let draft = "http://json-schema.org/draft-07/schema#";
-        top.insert("$schema".into(), text(draft));
-        top.insert("title".into(), text(&format!("{format} plan")));
-        if !defs.is_empty() {
-            top.insert("definitions".into(), Json::Object(defs));
-        }
+            &format!(
+                "What {} takes. The rules of an operation, and what it refuses, are in {}.",
+                spell(&app.tool, "apply"),
+                spell(&app.tool, "help <op>")
+            ),
+        );
+    plan.0.extend(object(&fields, "", properties).0);
+    if !kinds.is_empty() {
+        plan = plan.raw("$defs", format!("{{\n{}\n}}", kinds.join(",\n")));
     }
-    plan
+    // One key a line at the top.
+    format!("{{\n{}\n}}\n", plan.0.join(",\n"))
 }
 
-/// The objects several fields hold, by name.
-type Defs = BTreeMap<String, Json>;
+/// The keys of a JSON object, each with its value as JSON.
+#[derive(Clone, Default)]
+struct Keys(Vec<String>);
 
-fn text(s: &str) -> Json {
-    Json::String(s.into())
-}
-
-fn members<const N: usize>(of: [(&str, Json); N]) -> Json {
-    Json::Object(of.map(|(name, v)| (name.to_string(), v)).into())
-}
-
-/// Sets the member `name` of the object that `at` holds in `schema`.
-fn put(schema: &mut Json, at: &str, name: &str, v: Json) {
-    if let Json::Object(m) = schema
-        && let Json::Object(inner) = m.entry(at.into()).or_insert_with(|| members([]))
-    {
-        inner.insert(name.into(), v);
+impl Keys {
+    /// With a key whose value is JSON.
+    fn raw(mut self, key: &str, value: impl AsRef<str>) -> Keys {
+        self.0.push(format!("{}:{}", string(key), value.as_ref()));
+        self
     }
-}
 
-fn require(schema: &mut Json, name: &str) {
-    if let Json::Object(m) = schema
-        && let Json::Array(names) = m
-            .entry("required".into())
-            .or_insert_with(|| Json::Array(Vec::new()))
-    {
-        names.push(text(name));
+    /// With a key whose value is a string.
+    fn text(self, key: &str, value: &str) -> Keys {
+        self.raw(key, string(value))
+    }
+
+    /// The object.
+    fn json(&self) -> String {
+        format!("{{{}}}", self.0.join(","))
     }
 }
 
-fn describe(schema: &mut Json, doc: &str) {
-    if let Json::Object(m) = schema
-        && !doc.is_empty()
-    {
-        m.insert("description".into(), text(doc));
-    }
+/// A JSON string.
+fn string(s: &str) -> String {
+    let text = gostd::json::marshal_with(s, false).unwrap_or_default();
+    String::from_utf8(text).unwrap_or_default()
 }
 
-/// An object of `fields` and no others.
-fn object(fields: &[FieldDoc], defs: &mut Defs) -> Json {
-    let mut out = members([
-        ("type", text("object")),
-        ("additionalProperties", Json::Bool(false)),
-    ]);
-    for f in fields {
-        // A nested field is named by its path.
-        let name = f.name.rsplit('.').next().unwrap_or(&f.name);
-        put(&mut out, "properties", name, field(f, defs));
-        if f.required {
-            require(&mut out, name);
-        }
-    }
-    out
+/// A JSON list of JSON values.
+fn list(items: impl IntoIterator<Item = String>) -> String {
+    format!("[{}]", items.into_iter().collect::<Vec<_>>().join(","))
 }
 
-/// What one field holds.
-fn field(f: &FieldDoc, defs: &mut Defs) -> Json {
-    let mut out = typed(&f.type_, f, defs);
-    // Members beside a $ref are ignored in this draft.
-    if matches!(&out, Json::Object(m) if m.contains_key("$ref")) {
-        out = members([("allOf", Json::Array(vec![out]))]);
-    }
-    describe(&mut out, &f.doc);
-    // A default of null means left out, which a plan cannot say as null.
-    if let Json::Object(m) = &mut out
-        && !matches!(&*f.default, "" | "null")
-    {
-        let v = gostd::json::parse(f.default.as_bytes()).unwrap_or_else(|_| text(&f.default));
-        m.insert("default".into(), v);
-    }
-    out
+/// A closed object with properties as [`Schema::properties`] gives them,
+/// needing the required ones of fields, whose paths start with prefix.
+fn object(fields: &[FieldDoc], prefix: &str, properties: String) -> Keys {
+    let needed: Vec<String> = (fields.iter().filter(|f| f.required))
+        .map(|f| string(key(f, prefix)))
+        .collect();
+    let keys = Keys::default()
+        .text("type", "object")
+        .raw("properties", properties);
+    let keys = match needed.is_empty() {
+        true => keys,
+        false => keys.raw("required", list(needed)),
+    };
+    keys.raw("additionalProperties", "false")
 }
 
-/// The object whose fields f lists: by its kind's name where others hold the
-/// same, and one of its forms where not every field goes with every other.
-fn held(f: &FieldDoc, defs: &mut Defs) -> Json {
-    if f.fields.is_empty() {
-        return members([("type", text("object"))]);
-    }
-    let whole = |defs: &mut Defs| {
-        if f.forms.is_empty() {
-            return object(&f.fields, defs);
-        }
-        let last = |f: &FieldDoc| f.name.rsplit('.').next().unwrap_or(&f.name).to_string();
-        let forms = f.forms.iter().map(|(needs, may)| {
-            let with = f.fields.iter().filter_map(|part| {
-                let name = last(part);
-                let required = needs.contains(&&*name);
-                (required || may.contains(&&*name)).then(|| FieldDoc {
-                    required,
-                    ..part.clone()
-                })
-            });
-            object(&with.collect::<Vec<_>>(), defs)
+/// The key of a field whose path starts with prefix.
+fn key<'a>(f: &'a FieldDoc, prefix: &str) -> &'a str {
+    f.name.strip_prefix(prefix).unwrap_or(&f.name)
+}
+
+/// The kinds of object several fields hold, by name.
+#[derive(Default)]
+struct Schema {
+    kinds: BTreeMap<&'static str, String>,
+}
+
+impl Schema {
+    /// The schema of an operation.
+    fn operation(&mut self, op: &OpDoc) -> String {
+        let name = FieldDoc {
+            required: true,
+            enum_: vec![op.name.clone()],
+            ..field_doc("op", "string", "")
+        };
+        let fields: Vec<FieldDoc> = [name].into_iter().chain(op.fields.clone()).collect();
+        let properties = self.properties(&fields, "", &|f| {
+            (f.name == "as").then(|| {
+                Keys::default()
+                    .text("type", "string")
+                    .text("pattern", ALIAS_PATTERN)
+            })
         });
-        members([("anyOf", Json::Array(forms.collect()))])
-    };
-    if f.object.is_empty() {
-        return whole(defs);
+        let mut keys = Keys::default().text("description", op.summary.trim());
+        keys.0.extend(object(&fields, "", properties).0);
+        keys.json()
     }
-    if !defs.contains_key(f.object) {
-        let v = whole(defs);
-        defs.insert(f.object.into(), v);
-    }
-    members([("$ref", text(&format!("#/definitions/{}", f.object)))])
-}
 
-/// What a type word of help says. A word it does not know is any value.
-fn typed(word: &str, f: &FieldDoc, defs: &mut Defs) -> Json {
-    let word = match word {
-        "html, or a list of html" => "string or list of string",
-        "rows of values" => "list of list of value",
-        r#"object|"none""# => r#""none" or object"#,
-        _ => word,
-    };
-    let (mut depth, mut from, mut any) = (0, 0, Vec::new());
-    for (i, c) in word.char_indices() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            ' ' if depth == 0 && i >= from && word[i..].starts_with(" or ") => {
-                any.push(typed(&word[from..i], f, defs));
-                from = i + " or ".len();
+    /// The properties of an object with fields, whose paths start with
+    /// prefix. own gives the schema of a field that its type does not say.
+    fn properties(
+        &mut self,
+        fields: &[FieldDoc],
+        prefix: &str,
+        own: &dyn Fn(&FieldDoc) -> Option<Keys>,
+    ) -> String {
+        let mut keys = Keys::default();
+        for f in fields {
+            let word = word(f).unwrap_or(Word::Json);
+            let mut s = own(f).unwrap_or_else(|| self.word(f, &word));
+            if !f.doc.is_empty() {
+                s = s.text("description", f.doc.trim());
             }
-            _ => {}
+            if !f.default.is_empty() {
+                let text = matches!(word, Word::Str | Word::Names(_)) && f.default != "\"\"";
+                s = match text {
+                    true => s.text("default", &f.default),
+                    false => s.raw("default", &f.default),
+                };
+            }
+            keys = keys.raw(key(f, prefix), s.json());
         }
+        keys.json()
     }
-    if from > 0 {
-        any.push(typed(&word[from..], f, defs));
-        return members([("anyOf", Json::Array(any))]);
-    }
-    if let Some(inner) = word.strip_prefix('(').and_then(|w| w.strip_suffix(')')) {
-        return typed(inner, f, defs);
-    }
-    if let Some(item) = word.strip_prefix("list of ") {
-        let counted = item
-            .split_once(' ')
-            .and_then(|(n, rest)| Some((n.parse::<i64>().ok()?, rest)));
-        let mut out = members([("type", text("array"))]);
-        if let Json::Object(m) = &mut out {
-            m.insert(
-                "items".into(),
-                typed(counted.map_or(item, |(_, rest)| rest), f, defs),
-            );
-            if let Some((n, _)) = counted {
-                m.insert("minItems".into(), Json::Int(n));
-                m.insert("maxItems".into(), Json::Int(n));
+
+    /// The schema of what a type word of the field f says.
+    fn word(&mut self, f: &FieldDoc, word: &Word) -> Keys {
+        let one = Keys::default();
+        match word {
+            Word::Str => one.text("type", "string"),
+            Word::Names(names) => one
+                .text("type", "string")
+                .raw("enum", list(names.iter().map(|n| string(n)))),
+            Word::Bool => one.text("type", "boolean"),
+            Word::Int => one.text("type", "integer"),
+            Word::Num => one.text("type", "number"),
+            Word::Json => one,
+            Word::List(item, n) => {
+                let items = self.word(f, item).json();
+                let one = one.text("type", "array").raw("items", items);
+                match n {
+                    Some(n) => one
+                        .raw("minItems", n.to_string())
+                        .raw("maxItems", n.to_string()),
+                    None => one,
+                }
+            }
+            Word::Map(item) => {
+                let item = self.word(f, item).json();
+                one.text("type", "object").raw("additionalProperties", item)
+            }
+            Word::Any(all) => {
+                let all: Vec<String> = all.iter().map(|w| self.word(f, w).json()).collect();
+                one.raw("anyOf", list(all))
+            }
+            Word::Object if f.fields.is_empty() => one.text("type", "object"),
+            Word::Object if f.object.is_empty() => {
+                let prefix = format!("{}{}", f.name, separator(f));
+                let properties = self.properties(&f.fields, &prefix, &|_| None);
+                object(&f.fields, &prefix, properties)
+            }
+            Word::Object => {
+                if !self.kinds.contains_key(f.object) {
+                    // Named before it is made: it may hold one of its kind.
+                    self.kinds.insert(f.object, String::new());
+                    let made = self.kind(f).json();
+                    self.kinds.insert(f.object, made);
+                }
+                one.text("$ref", &format!("#/$defs/{}", f.object))
             }
         }
-        return out;
     }
-    if let Some(value) = word.strip_prefix("object of ") {
-        return members([
-            ("type", text("object")),
-            ("additionalProperties", typed(value, f, defs)),
-        ]);
-    }
-    let of = |name: &str| members([("type", text(name))]);
-    let names =
-        |values: Vec<Json>| members([("type", text("string")), ("enum", Json::Array(values))]);
-    match word {
-        "string" | "strings" if !f.enum_.is_empty() => {
-            names(f.enum_.iter().map(|v| text(v)).collect())
+
+    /// The schema of the kind of object f holds: one object, or any of its
+    /// forms.
+    fn kind(&mut self, f: &FieldDoc) -> Keys {
+        let fields = held(f);
+        let mut one = |fields: &[FieldDoc]| {
+            let properties = self.properties(fields, "", &|_| None);
+            object(fields, "", properties)
+        };
+        if f.forms.is_empty() {
+            return one(&fields);
         }
-        "string" | "strings" | "address" | "addresses" | "arrowhead" | "workbook|sheet:Name" => {
-            of("string")
-        }
-        "boolean" | "booleans" => of("boolean"),
-        "integer" | "integers" => of("integer"),
-        "number" | "numbers" | "points" | "point" => of("number"),
-        "length" | "lengths" => {
-            let forms = ["number", "string"].map(text).to_vec();
-            members([("type", Json::Array(forms))])
-        }
-        "object" | "objects" => held(f, defs),
-        r#""none""# => names(vec![text("none")]),
-        _ if word.contains('|') => names(word.split('|').map(text).collect()),
-        _ => members([]),
+        let forms = (f.forms.iter())
+            .map(|form| form_fields(&fields, form).unwrap_or_else(|_| fields.clone()))
+            .map(|fields| one(&fields).json());
+        Keys::default().raw("anyOf", list(forms))
     }
 }

@@ -27,7 +27,7 @@ pub(crate) fn op_comment_add() -> OpDef {
     ],
         ..new_op::<CommentAdd>(
             "comment.add",
-            "Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
+            "Adds a comment (a note, Excel's legacy comment) to a cell that has none. Its author is the plan's, which the plan must name beside ops: {\"author\": \"Ann\", \"ops\": [...]}. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.",
         )
     }
 }
@@ -120,7 +120,11 @@ impl Spec for CommentAdd {
             let elem = legacy_element(&s.prefix(), &format!("<w{}>", s.root_declarations()), &rid)?;
             s.set_element("legacyDrawing", &elem)?;
         }
-        env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
+        env.changed_facts(
+            &a.sheet,
+            [a.row, a.col, a.row, a.col],
+            xlsx_model::Shows::COMMENTS,
+        );
         Ok(())
     }
 }

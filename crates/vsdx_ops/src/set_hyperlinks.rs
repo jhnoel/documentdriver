@@ -197,8 +197,7 @@ pub(crate) fn check_new_links(
     let stored = TEXTS.map(|(_, _, get)| cur.iter().map(get).collect::<HashSet<&str>>());
     for (i, h) in want.iter().enumerate() {
         let path = cli::index("hyperlinks", i as i64);
-        if !h.name.is_empty() && !named.contains(h.name.as_str()) && !cli::valid_identifier(&h.name)
-        {
+        if !h.name.is_empty() && !named.contains(h.name.as_str()) && !cli::valid_name(&h.name) {
             return Err(name_error(&cli::join(&path, "name"), &h.name).into());
         }
         for ((member, get, _), stored) in TEXTS.iter().zip(&stored) {

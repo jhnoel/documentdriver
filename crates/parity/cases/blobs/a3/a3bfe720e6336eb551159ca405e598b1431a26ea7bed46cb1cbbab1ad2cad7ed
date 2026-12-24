@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:12d17c931e900cd623ea2df66d00f952746ec4163598709d96a51af837fed59a","styles":[],"columns":[],"rows":[],"truncated":{"next":"Sheet1!A2:D3"},"notes":[{"at":"Sheet1!A2:D3","reason":"read stopped at --limit cells: the rest of this sheet and the sheets after it are not read; --kind styles --sheet reads one"}]}

@@ -73,6 +73,8 @@ pub(crate) fn create_command() -> cli::Command {
                 &[],
                 "compute formula values with LibreOffice, as apply --recalc",
             ),
+            hidden("seed", "n"),
+            hidden("clock", "rfc3339"),
         ],
         help: CREATE_HELP.into(),
         ..Default::default()
@@ -121,6 +123,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topic: Some(Rc::new(op_help)),
         ops: Some(xlsx_ops::op_names),
         aliases: xlsx_ops::ALIASES,
+        no_ops: xlsx_ops::NO_OPS,
         op_docs: Some(crate::op_docs),
         settings: Some(settings),
         debug: None,
@@ -218,7 +221,7 @@ mod tests {
             &["read", "b.xlsx", "--kind", "names", "--limit", "x"],
             cli::EXIT_USAGE,
             cli::CODE_USAGE,
-            "--kind",
+            "--limit",
         );
     }
 

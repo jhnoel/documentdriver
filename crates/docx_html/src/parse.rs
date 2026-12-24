@@ -1108,7 +1108,7 @@ mod tests {
             ),
             (
                 "<p>&amp</p>",
-                "invalid HTML: missing-semicolon-after-character-reference at line 1, column 8",
+                "invalid HTML: missing-semicolon-after-character-reference at line 1, column 7",
             ),
             ("<script>x</script>", "unsupported HTML element <script>"),
             (

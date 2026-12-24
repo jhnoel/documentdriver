@@ -71,9 +71,12 @@ fn create_help() -> String {
     format!(
         r#"Writes a new deck and applies the plan to it when one is given. The deck
 starts with no slides: each slide.add of the plan makes one, in order.
-Without a plan it has one empty title slide. Prints the edit result without
-base: new_base, dry_run, saved, units, aliases, changed, deleted, hazards
-and parts. The plan must not have base.
+Without a plan it has one empty title slide. Prints units, new_base,
+dry_run, saved, aliases, changed, deleted, hazards and parts.
+The plan must not have base. A file that exists is replaced. Accent colours
+not given keep their defaults; accent1 also colours the bullets. Fonts are
+neither checked nor embedded. The deck has one slide master and a notes
+master, so slide.set_speaker_notes works on every slide.
 
 Layouts, as slide.add takes them, with the placeholders of the new slide:
 {layouts}
@@ -85,11 +88,16 @@ show in the slide show, but in the editor it does.
 
 Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
 content [48, 114, 864, 368], columns [48, 114, 416, 368] and
-[496, 114, 416, 368]. With --size 4:3, title [48, 28, 624, 70], content
-[48, 114, 624, 368], columns [48, 114, 296, 368] and [376, 114, 296, 368].
+[496, 114, 416, 368]; on slideLayout1 title [48, 132, 704, 154] and subtitle
+[48, 298, 704, 84]; on slideLayout3 title [80, 150, 832, 120] and text
+[80, 280, 832, 90]. With --size 4:3, title [48, 28, 624, 70], content
+[48, 114, 624, 368], columns [48, 114, 296, 368] and [376, 114, 296, 368]; on
+slideLayout1 [48, 132, 504, 154] and [48, 298, 504, 84]; on slideLayout3
+[80, 150, 592, 120] and [80, 280, 592, 90]. A closing slide is slideLayout1 or
+slideLayout3 again.
 
 Shapes and pictures are object.add. A new shape has no fill and no line, and
-its text is 18 pt, dark, at the top left: set fill, text {{"anchor": "ctr"}}
+its text is 18 pt, dark, at the top left: set fill, text_block {{"valign": "middle"}}
 and in html <p style="text-align:center">, <span
 style="color:var(--bg1);font-size:14pt">. Colours of the theme: bg1 (white),
 tx1 (text), bg2 (light grey), tx2 (titles), accent1 to accent6; bg1 is
@@ -194,10 +202,13 @@ mod tests {
             let args = [&["create", &plan, "-o", &deck][..], more].concat();
             let (code, out, err) = run(&args);
             assert_eq!(code, 0, "{err}");
-            assert!(out.contains("\"hazards\": []"), "{out}");
+            // The example's boxes are for 16:9: a narrower slide cuts them.
+            let whole = !more.contains(&"4:3");
+            assert_eq!(out.contains("\"hazards\": []"), whole, "{out}");
+            assert_eq!(!out.contains("\"reason\":\"crosses_edge\""), whole, "{out}");
             assert!(!out.contains("\"base\""), "{out}");
-            assert!(out.contains("\"slide\":\"slide4\""), "{out}");
-            assert!(!out.contains("\"slide\":\"slide5\""), "{out}");
+            assert!(out.contains("\"id\":\"slide4\""), "{out}");
+            assert!(!out.contains("\"id\":\"slide5\""), "{out}");
         }
         let (_, out, _) = run(&["read", &deck, "--slide", "slide2"]);
         assert!(out.contains("\"accent1\":\"#C0392B\""), "{out}");
@@ -223,6 +234,7 @@ mod tests {
             }
             let mut told = boxes(&deck, "slide4");
             told.push(boxes(&deck, "slide2")[1].clone());
+            told.extend(["slide1", "slide3"].iter().flat_map(|s| boxes(&deck, s)));
             if size == "16:9" {
                 told.push(boxes(&deck, "slide9")[1].clone());
             }
@@ -249,7 +261,18 @@ mod tests {
         }
         let (code, out, _) = run(&["create", "--dry-run", "-o", &deck]);
         assert_eq!(code, 0);
-        assert!(out.contains("\"dry_run\": true"), "{out}");
+        assert_eq!(
+            run(&["create", "--dry-run"]),
+            (0, out.clone(), String::new())
+        );
+        for key in [
+            r#""units": "pt""#,
+            r#""dry_run": true"#,
+            r#"{"id":"slide1","#,
+            r#""hazards": []"#,
+        ] {
+            assert!(out.contains(key), "{out}");
+        }
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }

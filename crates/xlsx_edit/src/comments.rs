@@ -11,6 +11,15 @@ pub struct RelPart {
     pub part: String,
 }
 
+/// parts_dir is Sheet::parts_dir for the sheet part named part.
+pub(crate) fn parts_dir(part: &str) -> (String, &'static str) {
+    let d = path::dir(part);
+    if d == "/" {
+        return ("/".into(), "");
+    }
+    (path::dir(&d), "../")
+}
+
 impl Sheet {
     /// RelParts returns the sheet's internal relationships whose type is
     /// relType (ctypes.Is), in order, with their target parts (a target that
@@ -32,11 +41,7 @@ impl Sheet {
     /// parts, and the relative target prefix that reaches it from the sheet
     /// ("../"; "" for a sheet at the package root).
     pub(crate) fn parts_dir(&self) -> (String, &'static str) {
-        let d = path::dir(&self.part_name());
-        if d == "/" {
-            return ("/".into(), "");
-        }
-        (path::dir(&d), "../")
+        parts_dir(&self.part_name())
     }
 
     /// AddCommentsPart adds a comments part holding text beside the sheet's

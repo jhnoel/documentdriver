@@ -174,7 +174,7 @@ fn comment_parts(path: &str) -> gostd::Result<HashMap<String, String>> {
 /// is the comments part, the only part a text change writes. Its undo pair
 /// adds a comment on the target's sheet at the grid's last cell and
 /// deletes it, which writes nothing.
-fn comments_suite() -> Suite<'static, String, LawOp> {
+pub(crate) fn comments_suite() -> Suite<'static, String, LawOp> {
     Suite {
         name: "comments".into(),
         read: Box::new(|path| {

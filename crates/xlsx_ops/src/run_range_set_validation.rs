@@ -147,7 +147,7 @@ impl Spec for RangeSetValidation {
         let wrapped = validation_element(&s.prefix(), &spec, old, true)?;
         let out = splice_validations(&xml, &list, &inside, &elem, &wrapped)?;
         s.set_element("dataValidations", &out)?;
-        changed_areas(env, a);
+        changed_areas(env, a, xlsx_model::Shows::VALIDATIONS);
         Ok(())
     }
 }
@@ -302,10 +302,10 @@ pub(crate) fn x14_check_of(
     x14_meets(&list, &s.name(), at, what)
 }
 
-/// changedAreas reports each area of a as changed.
-pub(crate) fn changed_areas(env: &Env, a: &SqrefAddress) {
+/// changedAreas reports each area of a as changed in shows.
+pub(crate) fn changed_areas(env: &Env, a: &SqrefAddress, shows: xlsx_model::Shows) {
     for b in &a.areas {
-        env.changed_range(&a.sheet, b.r1, b.c1, b.r2, b.c2);
+        env.changed_facts(&a.sheet, [b.r1, b.c1, b.r2, b.c2], shows);
     }
 }
 

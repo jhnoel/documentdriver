@@ -1,6 +1,8 @@
 //! The bookmark operations' laws: bookmark.rename's value laws, and the
 //! change-mode law of every bookmark operation.
+use crate::boxcopies_test::reviewed;
 use crate::laws_test::*;
+use crate::{Changes, Kept, REJECTED, read_input, things};
 use gostd::Result;
 use gostd::json::Value;
 use laws::{Report, Suite, Target};
@@ -178,4 +180,88 @@ fn bookmark_laws() {
             && sum(|r| r.sequence_pairs) > 0,
         "{reports:?}"
     );
+}
+
+/// A bookmark a plan renames is one entry of changed with its old address,
+/// whatever else the plan does to it, and is not deleted.
+#[test]
+fn renamed_bookmarks_say_what_they_were() {
+    let mark = |id: u8, name: &str, text: &str| {
+        format!(
+            r#"<w:p w14:paraId="0000000{id}"><w:bookmarkStart w:id="{id}" w:name="{name}"/><w:r><w:t>{text}</w:t></w:r><w:bookmarkEnd w:id="{id}"/></w:p>"#
+        )
+    };
+    let (_dir, path) = write_docx(&(mark(1, "A", "one") + &mark(2, "B", "two")));
+    let input = docx_model::open_document(&read_input(&path).unwrap()).unwrap();
+    let before = things(&input);
+    let rename = |at: &str, name: &str| {
+        format!(r#"{{"op":"bookmark.rename","at":"bookmark:{at}","name":"{name}"}}"#)
+    };
+    for (ops, changed, deleted) in [
+        (vec![rename("A", "C")], "C was A", ""),
+        (
+            vec![
+                rename("A", "C"),
+                r#"{"op":"bookmark.move","at":"bookmark:C","to":"00000002"}"#.into(),
+            ],
+            "C was A",
+            "",
+        ),
+        (vec![rename("A", "X"), rename("X", "C")], "C was A", ""),
+        (
+            vec![rename("A", "X"), rename("B", "A"), rename("X", "B")],
+            "A was B,B was A",
+            "",
+        ),
+        (vec![rename("A", "X"), rename("X", "A")], "", ""),
+        (
+            vec![
+                rename("A", "C"),
+                r#"{"op":"bookmark.delete","at":"bookmark:C"}"#.into(),
+            ],
+            "",
+            "A",
+        ),
+        (
+            vec![
+                r#"{"op":"bookmark.delete","at":"bookmark:A"}"#.into(),
+                r#"{"op":"bookmark.add","at":"00000001","name":"C"}"#.into(),
+            ],
+            "C",
+            "A",
+        ),
+    ] {
+        let r = reviewed(&path, laws::DIRECT, &ops.join(","));
+        assert_ne!(r.outcome, REJECTED, "{ops:?}: {:?}", r.diagnostic);
+        let changes = Changes {
+            changed: &r.changed,
+            gone: &r.deleted,
+            markup: Some(&r.markup),
+            renamed: Some(&r.renamed),
+            ..Default::default()
+        };
+        let after = r.output.as_ref().map(things);
+        let (units, gone) = changes.lists(&before, after.as_ref(), &mut Kept::default());
+        let name = |v: Option<&gostd::json::Value>| {
+            let address = v.and_then(|v| v.as_str())?;
+            address.strip_prefix("bookmark:").map(str::to_string)
+        };
+        let mut said: Vec<String> = units
+            .iter()
+            .filter_map(|u| {
+                let was = name(u.get("was")).map(|w| format!(" was {w}"));
+                Some(name(u.get("id"))? + &was.unwrap_or_default())
+            })
+            .collect();
+        said.sort();
+        let gone: Vec<&str> = gone
+            .iter()
+            .filter_map(|g| g.strip_prefix("bookmark:"))
+            .collect();
+        assert_eq!(
+            (&*said.join(","), &*gone.join(",")),
+            (changed, deleted),
+            "{ops:?}"
+        );
+    }
 }

@@ -1,1 +1,0 @@
-{"format":"xlsx","dry_run":false,"saved":"out.xlsx","new_base":"sha256:71ab6bdc2e21c898574fbc81b68afaeadef780c2c32665fa3c198abb06525218","aliases":{},"changed":[{"id":"Sheet1!A1:B1","cells":{}}],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"]}

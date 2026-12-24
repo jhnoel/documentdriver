@@ -28,7 +28,7 @@ var noise = map[string]bool{
 
 // reads are the commands that show all of a document but its pages.
 var reads = map[string][][]string{
-	"docx": {{"--view", "final"}, {"--view", "original"}, {"--kind", "comments"}},
+	"docx": {{"--view", "final"}, {"--view", "original"}, {"--kind", "comments"}, {"--kind", "bookmarks"}},
 	"xlsx": {{}, {"--kind", "comments"}},
 	"vsdx": {{}},
 	"pptx": {{}},

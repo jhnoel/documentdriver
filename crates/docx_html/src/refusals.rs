@@ -6,15 +6,17 @@ use std::collections::HashSet;
 pub type TableCheck<'a> = &'a dyn Fn(&str, &str) -> Vec<gostd::Error>;
 
 /// tableAttrErr refuses HTML's table formatting attribute attr on element
-/// tag in document HTML, naming the style property or operation that does
-/// what it asks.
-pub(crate) fn table_attr_err(tag: &str, attr: &str) -> gostd::Error {
+/// tag, naming what does what it asks: in document HTML the style property
+/// or operation, in a fragment the operations.
+pub(crate) fn table_attr_err(tag: &str, attr: &str, document: bool) -> gostd::Error {
+    let instead = if document {
+        format!(": {}", table_attr_instead(tag, attr))
+    } else {
+        "; set table formatting with table.format, row.format or cell.format".to_string()
+    };
     fault(
         format!("@{attr}"),
-        format!(
-            "unsupported table formatting attribute {attr} on <{tag}>: {}",
-            table_attr_instead(tag, attr)
-        ),
+        format!("unsupported table formatting attribute {attr} on <{tag}>{instead}"),
     )
 }
 
@@ -58,12 +60,24 @@ fn table_attr_instead(tag: &str, attr: &str) -> &'static str {
 /// fault once for an element; table gives those of the style of a table,
 /// row or cell element. Input that does not parse has none.
 pub fn style_refusals(input: &str, table: TableCheck<'_>) -> Vec<gostd::Error> {
+    refusals(input, true, table)
+}
+
+/// fragment_refusals are style_refusals of an operation's html, where no
+/// table, row or cell has a style.
+pub fn fragment_refusals(input: &str) -> Vec<gostd::Error> {
+    refusals(input, false, &|_, _| Vec::new())
+}
+
+/// refusals are the refusals of input, document HTML or a fragment.
+fn refusals(input: &str, document: bool, table: TableCheck<'_>) -> Vec<gostd::Error> {
     let mut r = Refusals {
+        document,
         table,
         seen: HashSet::new(),
         out: Vec::new(),
     };
-    if let Ok(root) = parse_html(input, true) {
+    if let Ok(root) = parse_html(input, document) {
         r.node(&root);
     }
     r.out
@@ -71,6 +85,7 @@ pub fn style_refusals(input: &str, table: TableCheck<'_>) -> Vec<gostd::Error> {
 
 /// refusals gathers the refusals of a tree.
 struct Refusals<'a> {
+    document: bool,
     table: TableCheck<'a>,
     /// The element and message of each refusal kept.
     seen: HashSet<(String, String)>,
@@ -94,19 +109,20 @@ impl Refusals<'_> {
         if tag == "head" || tag == "opaque" {
             return; // not content the lowering styles
         }
-        let styled = one_of(tag, &["table", "tr", "td", "th"]);
-        if styled || one_of(tag, &["tbody", "thead", "tfoot"]) {
+        let cells = one_of(tag, &["table", "tr", "td", "th"]);
+        let styled = self.document && cells;
+        let table = cells || one_of(tag, &["tbody", "thead", "tfoot"]);
+        if table {
             for a in &n.attrs {
                 if one_of(&a.name, TABLE_FORMATTING_ATTRS)
                     && (a.name != "style" || !styled)
-                    && !is_cell_padding(tag, &a.name)
+                    && !(self.document && is_cell_padding(tag, &a.name))
                 {
-                    self.add(tag, [table_attr_err(tag, &a.name)]);
+                    self.add(tag, [table_attr_err(tag, &a.name, self.document)]);
                 }
             }
         }
         if known_element(tag).is_some() {
-            let table = styled || one_of(tag, &["tbody", "thead", "tfoot"]);
             for a in n.attrs.iter().filter(|a| {
                 !(table && one_of(&a.name, TABLE_FORMATTING_ATTRS))
                     && !one_of(&a.name, &["style", INDENT_CHARS_ATTR])

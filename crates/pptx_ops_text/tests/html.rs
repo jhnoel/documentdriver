@@ -65,6 +65,10 @@ fn normalises() {
             r##"<p><span data-color="tx1 lumMod=50000 #?">r</span></p>"##,
         ),
         (
+            r##"<span style="color:ff0000">r</span><span style="color:#0a8">s</span>"##,
+            r##"<p><span style="color:#FF0000" data-color="#FF0000">r</span><span style="color:#00AA88" data-color="#00AA88">s</span></p>"##,
+        ),
+        (
             r##"<span style="color:transparent">r</span>"##,
             r##"<p><span style="color:transparent">r</span></p>"##,
         ),
@@ -79,6 +83,10 @@ fn normalises() {
         (
             r##"<span style="font-family:&quot;Bob's; Font&quot;">r</span>"##,
             r##"<p><span style="font-family:'Bob\'s; Font'">r</span></p>"##,
+        ),
+        (
+            r##"<span style="font-weight:bold;font-style:italic;text-decoration:underline line-through">r</span>"##,
+            r##"<p><b><i><u><s>r</s></u></i></b></p>"##,
         ),
         (
             r##"<span style="font-weight:normal;font-style:normal;text-decoration:none">r</span>"##,
@@ -205,8 +213,8 @@ fn normalises_formatting() {
             r##"<p><a href="mailto:a@b.test" title="Mail">x</a></p>"##,
         ),
         (
-            r##"<a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a>"##,
-            r##"<p><a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"##,
+            r##"<a href="#" data-href="ppaction://hlinkshowjump?jump=nextslide">x</a>"##,
+            r##"<p><a href="#" data-href="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"##,
         ),
     ]);
 }
@@ -257,25 +265,25 @@ fn refuses() {
         ("<ol><li data-char=\"•\">x</li></ol>", "attribute data-char"),
         (
             "<ol><li data-type=\"bogus\">x</li></ol>",
-            "a:ST_TextAutonumberScheme",
+            "want one of alphaLcParenBoth",
         ),
-        (r##"<p data-algn="middle">x</p>"##, "a:ST_TextAlignType"),
-        (r##"<u data-u="squiggle">x</u>"##, "a:ST_TextUnderlineType"),
+        (r##"<p data-algn="middle">x</p>"##, "want one of l, ctr"),
+        (r##"<u data-u="squiggle">x</u>"##, "want one of none"),
         (
             r##"<span data-color="sys:notAColour">x</span>"##,
-            "a:ST_SystemColorVal",
+            "want one of scrollBar",
         ),
         (
             r##"<span data-color="prst:reddish">x</span>"##,
-            "a:ST_PresetColorVal",
+            "want one of aliceBlue",
         ),
         (
             r##"<span data-color="hsl:21600000,0,0">x</span>"##,
-            "a:ST_PositiveFixedAngle",
+            "want an integer from 0",
         ),
         (
             r##"<span data-color="accent1 alpha=100001">x</span>"##,
-            "a:ST_PositiveFixedPercentage",
+            "want an integer from 0 to 100000",
         ),
         (
             r##"<span data-color="accent1 inv=1">x</span>"##,
@@ -292,8 +300,16 @@ fn refuses() {
         (r##"<p data-level="10">x</p>"##, "data-level"),
         (r##"<p data-bullet="char">x</p>"##, "data-bullet"),
         (
-            r##"<span style="font-weight:bold">x</span>"##,
-            "font-weight:bold",
+            r##"<span style="font-weight:normal"><span style="font-weight:bold">x</span></span>"##,
+            "font-weight:bold inside a span that sets it normal",
+        ),
+        (
+            r##"<span style="font-weight:900">x</span>"##,
+            "want bold or normal",
+        ),
+        (
+            r##"<span style="text-decoration:overline">x</span>"##,
+            "want underline, line-through or none",
         ),
         (
             r##"<b><span style="font-weight:normal">x</span></b>"##,
@@ -310,7 +326,7 @@ fn refuses() {
         (r##"<span style="color:red">x</span>"##, "color:red"),
         (
             r##"<span style="color:var(--accent9)">x</span>"##,
-            "a:ST_SchemeColorVal",
+            "want one of bg1",
         ),
         (
             r##"<span style="color:#FF0000" data-color="accent1 lumMod=50000 #00FF00">x</span>"##,
@@ -348,10 +364,6 @@ fn refuses() {
         (r##"<u data-u="dbl"><u>x</u></u>"##, "contradicts"),
         (r##"<u data-u="none">x</u>"##, "text-decoration:none"),
         (
-            r##"<span style="text-decoration:underline">x</span>"##,
-            "only none",
-        ),
-        (
             r##"<span style="x:1;x:1">x</span>"##,
             "not in the text grammar",
         ),
@@ -382,36 +394,30 @@ fn refuses_formatting() {
         ),
         (
             r##"<p style="margin-top:20000pt">x</p>"##,
-            "a:ST_TextSpacingPoint",
+            "want 0pt to 1584pt",
         ),
         (r##"<p style="margin-left:-1pt">x</p>"##, "margin-left"),
         (
             r##"<p style="text-indent:5000pt">x</p>"##,
-            "a:ST_TextIndent",
+            "want -4032pt to 4032pt",
         ),
         (r##"<p style="color:red">x</p>"##, "paragraphs take"),
         (r##"<p data-start="2">x</p>"##, "data-start"),
         (
             r##"<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>"##,
-            "a:ST_TextBulletStartAtNum",
+            "want an integer from 1 to 32767",
         ),
         (r##"<p data-bu-size="10%">x</p>"##, "25%"),
         (r##"<p data-bu-size="75.0005%">x</p>"##, "25%"),
         (r##"<p data-bu-font="Arial">x</p>"##, "data-bu-font"),
-        (
-            r##"<p data-bu-color="accent9">x</p>"##,
-            "a:ST_SchemeColorVal",
-        ),
-        (
-            r##"<p data-tabs="36pt:left">x</p>"##,
-            "a:ST_TextTabAlignType",
-        ),
+        (r##"<p data-bu-color="accent9">x</p>"##, "want one of bg1"),
+        (r##"<p data-tabs="36pt:left">x</p>"##, "want one of l, ctr"),
         (r##"<p data-tabs="">x</p>"##, "empty data-tabs"),
         (r##"<p dir="auto">x</p>"##, "dir"),
         (r##"<s data-strike="noStrike">x</s>"##, "span data-strike"),
         (
             r##"<s data-strike="tripleStrike">x</s>"##,
-            "a:ST_TextStrikeType",
+            "want one of noStrike",
         ),
         (
             r##"<s><s data-strike="dblStrike">x</s></s>"##,
@@ -444,7 +450,8 @@ fn refuses_formatting() {
         (r##"<span lang="en US">x</span>"##, "no spaces"),
         ("<a>x</a>", "needs href"),
         (r##"<a href="">x</a>"##, "empty href"),
-        (r##"<a href="https://a.test" data-link="x">x</a>"##, "both"),
+        (r##"<a data-href="file:///x">x</a>"##, "needs href"),
+        (r##"<a href="#" data-link="x">x</a>"##, "data-link"),
         (
             r##"<a href="https://a.test"><a href="https://b.test">x</a></a>"##,
             "<a> inside an open <a>",

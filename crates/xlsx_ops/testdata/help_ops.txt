@@ -31,7 +31,7 @@ name.delete                      at
 comment.add                      at, text
 comment.set                      at, text
 comment.delete                   at
-table.add                        at, name [header, style]
+table.add                        at, name [header, style, columns, id]
 table.delete                     at
 document.set_properties          [title, subject, creator, keywords, description, category, content_status]
 

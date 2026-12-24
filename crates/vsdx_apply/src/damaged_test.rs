@@ -127,3 +127,70 @@ fn drawings_without_the_normal_style() {
         }
     }
 }
+
+/// A drawing without style sheets takes a new shape, connector and group,
+/// which name none.
+#[test]
+fn drawings_without_style_sheets() {
+    let mut members = members_of("v20-refs");
+    for (name, body) in &mut members {
+        if name.ends_with(".xml") {
+            let mut text = String::from_utf8(body.clone()).unwrap();
+            if let (Some(from), Some(to)) = (text.find("<StyleSheets"), text.find("</StyleSheets>"))
+            {
+                text.replace_range(from..to + "</StyleSheets>".len(), "");
+            }
+            for name in ["LineStyle", "FillStyle", "TextStyle"] {
+                for id in ["0", "1", "2", "3"] {
+                    text = text.replace(&format!(" {name}='{id}'"), "");
+                }
+            }
+            *body = text.into_bytes();
+        }
+    }
+    let d = write(&members);
+    for op in [
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[1,1,50,50],"html":"<p>A</p>"}"#,
+        r#"{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[50,50]}"#,
+        r#"{"op":"page.add","name":"Two"}"#,
+    ] {
+        assert_eq!(codes(&d.path, op), [], "{op}");
+    }
+}
+
+/// A shape whose place cannot be read is refused with the cell that is
+/// missing or wrong.
+#[test]
+fn a_shape_without_a_transform_names_the_cell() {
+    let shape = |cells: &str| {
+        let end = "</Shapes>";
+        let cells = format!(
+            "<Shape ID='90' Type='Shape'><Cell N='PinX' V='1'/><Cell N='PinY' V='1'/><Cell N='Width' V='1'/><Cell N='Height' V='1'/><Cell N='LocPinX' V='0.5'/><Cell N='LocPinY' V='0.5'/>{cells}</Shape>{end}"
+        );
+        patched("v5-glue", &[("visio/pages/page1.xml", end, &cells)])
+    };
+    for (cells, want) in [
+        ("", "its cell Angle is not stored"),
+        ("<Cell N='Angle' V='x'/>", "its cell Angle is not a number"),
+        (
+            "<Cell N='Angle' V='0'/><Cell N='FlipX' V='0'/>",
+            "its cell FlipY is not stored",
+        ),
+    ] {
+        let d = shape(cells);
+        for op in [
+            r#"{"op":"object.move","at":"page0/s90","dx":1,"dy":1}"#,
+            r#"{"op":"object.set","at":"page0/s90","box":[1,1,50,50]}"#,
+            r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s90","to":[50,50]}"#,
+        ] {
+            let (plan, errs) = vsdx_ops::parse_plan(format!(r#"{{"ops":[{op}]}}"#).as_bytes());
+            assert!(errs.is_empty(), "{op}: {errs}");
+            let opt = Options {
+                dry_run: true,
+                ..Default::default()
+            };
+            let err = run(&d.path, plan.as_ref(), &opt).err().unwrap();
+            assert!(err.to_string().ends_with(want), "{op}: {err}");
+        }
+    }
+}

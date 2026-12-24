@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","message":"vsdx create: unexpected argument \"-\": \"-\" is the input already, leave the \"-\" out","hint":"give the plan as a file or as -, not both"}]}

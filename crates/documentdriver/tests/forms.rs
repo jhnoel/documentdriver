@@ -29,18 +29,22 @@ impl Files {
 
     /// Applies ops to the document: its error, and the file it wrote.
     fn apply(&self, format: &str, ops: &str) -> (String, Vec<u8>) {
-        std::fs::write(self.0.join("plan.json"), format!(r#"{{"ops":[{ops}]}}"#)).unwrap();
+        let mode = if format == "docx" {
+            r#""change_mode":"direct","#
+        } else {
+            ""
+        };
+        std::fs::write(
+            self.0.join("plan.json"),
+            format!(r#"{{{mode}"ops":[{ops}]}}"#),
+        )
+        .unwrap();
         let (input, out) = (format!("in.{format}"), format!("out.{format}"));
-        let done = self.run(&[
-            format,
-            "apply",
-            &input,
-            "plan.json",
-            "-o",
-            &out,
-            "--seed",
-            "1",
-        ]);
+        let mut args = vec![format, "apply", &input, "plan.json", "-o", &out];
+        if matches!(format, "pptx" | "xlsx") {
+            args.extend(["--seed", "1"]);
+        }
+        let done = self.run(&args);
         let file = std::fs::read(self.0.join(out)).unwrap_or_default();
         (String::from_utf8(done.stderr).unwrap(), file)
     }
@@ -111,6 +115,30 @@ fn other_forms() {
             r##"slide1/s4:2"##,
             r##"s4:2"##,
         ),
+        (
+            "xlsx",
+            r##""op":"row.insert","at":"VALUE","position":"before""##,
+            r##"Sheet1!2"##,
+            r##"Sheet1!2:2"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"row.delete","at":"VALUE""##,
+            r##"'Sheet1'!2"##,
+            r##"'Sheet1'!2:2"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"column.format","at":"VALUE","width":20"##,
+            r##"Sheet1!B"##,
+            r##"Sheet1!B:B"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"sheet.rename","at":"VALUE","name":"Data""##,
+            r##"Sheet1"##,
+            r##"sheet:Sheet1"##,
+        ),
     ] {
         let [a, b] = [other, standard].map(|v| write(format, &op.replace("VALUE", v)));
         assert!(!a.is_empty() && a == b, "{op}: {other} and {standard}");
@@ -122,26 +150,6 @@ fn other_forms() {
 fn refused_forms() {
     let files = Files::new("two");
     for (format, op, hint) in [
-        (
-            "xlsx",
-            r##""op":"row.insert","at":"Sheet1!2","position":"before""##,
-            r##"write Sheet1!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"row.delete","at":"'Q1 A'!2""##,
-            r##"write 'Q1 A'!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"column.format","at":"Sheet1!B","width":20"##,
-            r##"write Sheet1!B:B"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"sheet.rename","at":"Sheet1","name":"Data""##,
-            r##"write sheet:Sheet1"##,
-        ),
         (
             "xlsx",
             r##""op":"range.set_validation","at":"Sheet1!A1:A2","type":"none","show_input_message":true,"prompt":"Pick one""##,
@@ -164,13 +172,8 @@ fn refused_forms() {
         ),
         (
             "pptx",
-            r##""op":"object.set","at":"slide1/s4","fill":"#FF0000""##,
-            r##"write {"hex":"#FF0000"}"##,
-        ),
-        (
-            "pptx",
             r##""op":"object.set","at":"slide1/s4","line":"#FF0000""##,
-            r##"write {"color":{"hex":"#FF0000"}}"##,
+            r##"write {"color":"#FF0000"}"##,
         ),
         (
             "pptx",
@@ -182,5 +185,50 @@ fn refused_forms() {
         let want = format!(r#""hint":"{}""#, hint.replace('"', r#"\""#));
         assert!(file.is_empty() && !err.is_empty(), "{op}");
         assert_eq!(err.contains(&want), !hint.is_empty(), "{op}: {err}");
+    }
+}
+
+/// A name of what an operation makes is letters, digits, _ and - in every
+/// format, in any order, and nothing else.
+#[test]
+fn alias_names() {
+    let files = Files::new("alias");
+    files.run(&["vsdx", "create", "-o", "in.vsdx"]);
+    std::fs::write(files.0.join("in.html"), "<p>One</p>").unwrap();
+    files.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
+    let read = files.run(&["docx", "read", "in.docx"]);
+    let read = String::from_utf8(read.stdout).unwrap();
+    let id = read.split("<p id=\\\"").nth(1).unwrap_or(&read);
+    let id = id.split('\\').next().unwrap();
+    let paragraph = r#"{"op":"paragraph.insert","at":"ID","position":"after","as":"NAME","html":"x"},{"op":"text.replace","at":"$NAME","select":"x","with":"y"}"#
+        .replace("ID", id);
+    for (format, ops) in [
+        ("docx", paragraph.as_str()),
+        (
+            "pptx",
+            r#"{"op":"slide.duplicate","at":"slide1","as":"NAME"},{"op":"slide.duplicate","at":"$NAME"}"#,
+        ),
+        (
+            "xlsx",
+            r#"{"op":"sheet.add","name":"New","as":"NAME"},{"op":"sheet.rename","at":"$NAME","name":"Data"}"#,
+        ),
+        (
+            "vsdx",
+            r#"{"op":"page.add","name":"New","as":"NAME"},{"op":"object.add","at":"$NAME","as":"b","geom":"rect","box":[1,1,50,50]},{"op":"page.rename","at":"$NAME","name":"Data"}"#,
+        ),
+    ] {
+        for name in ["a", "row-2", "2-b", "_x", "-"] {
+            let (err, file) = files.apply(format, &ops.replace("NAME", name));
+            assert!(err.is_empty() && !file.is_empty(), "{format} {name}: {err}");
+            std::fs::remove_file(files.0.join(format!("out.{format}"))).unwrap();
+        }
+        for name in ["a b", "a.b", "é"] {
+            let (err, file) = files.apply(format, &ops.replace("NAME", name));
+            assert!(file.is_empty(), "{format} {name}");
+            assert!(
+                err.contains("letters, digits, _ and -"),
+                "{format} {name}: {err}"
+            );
+        }
     }
 }

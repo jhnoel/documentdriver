@@ -11,8 +11,8 @@ use pptx_show as show;
 
 use crate::*;
 
-/// BodyVal is a text body's properties as the views show them (`text` in
-/// --detail full): the stored value of each attribute of derive.BodyAttrs
+/// BodyVal is a text body's properties as the views show them (`text_block`
+/// in --detail full): the stored value of each attribute of derive.BodyAttrs
 /// ("" where not derived) and the autofit choice (mode, and for shrink the
 /// stored fontScale and lnSpcReduction).
 pub type BodyVal = show::Body;
@@ -38,7 +38,7 @@ gostd::sentinel! {
 pub fn body(u: &Units) -> Codec<BodyVal> {
     let (wu, su) = (u.clone(), u.clone());
     Codec {
-        name: "text".into(),
+        name: "text_block".into(),
         read: Rc::new(read_body),
         write: Rc::new(move |h: &Handle, b: &BodyVal| write_body(h, b, &mut |emu| wu.length(emu))),
         show: Rc::new(move |b: &BodyVal| {
@@ -117,18 +117,25 @@ pub(crate) fn write_body(
             continue;
         }
         if w.is_empty() {
-            gostd::bail!("text {a}: cannot unset an inherited value");
+            gostd::bail!(
+                "text_block.{}: cannot unset an inherited value",
+                show::body_key(a)
+            );
         }
         sets.push((a, w));
     }
     // Every value in its schema type before anything is written.
     for &(attr, v) in &sets {
-        edit::check_attr("a:CT_TextBodyProperties", attr, v)
-            .map_err(|err| gostd::errorf!(wrap err; "text {attr}: {err}"))?;
+        edit::check_attr("a:CT_TextBodyProperties", attr, v).map_err(
+            |err| gostd::errorf!(wrap err; "text_block.{}: {err}", show::body_key(attr)),
+        )?;
     }
     let (wa, ca) = (&want.autofit, &cur.autofit);
     let Some(&elem) = pptx_derive::AUTOFIT_ELEMS.get(wa.mode.as_str()) else {
-        gostd::bail!("text autofit {}: want none, shape or shrink", q(&wa.mode));
+        gostd::bail!(
+            "text_block.autofit: {} is not one of none, shape, shrink",
+            q(&wa.mode)
+        );
     };
     // Each scale attribute with its value wanted and its current one.
     let scales = [
@@ -138,14 +145,18 @@ pub(crate) fn write_body(
     if wa.mode != "shrink" {
         for (attr, want, _) in scales {
             if !want.is_empty() {
-                gostd::bail!("text {attr}: only with autofit shrink");
+                gostd::bail!(
+                    "text_block.{}: only with autofit shrink",
+                    show::body_key(attr)
+                );
             }
         }
     }
     for (attr, want, _) in scales {
         if !want.is_empty() {
-            edit::check_attr("a:CT_TextNormalAutofit", attr, want)
-                .map_err(|err| gostd::errorf!(wrap err; "text {attr}: {err}"))?;
+            edit::check_attr("a:CT_TextNormalAutofit", attr, want).map_err(
+                |err| gostd::errorf!(wrap err; "text_block.{}: {err}", show::body_key(attr)),
+            )?;
         }
     }
     for &(attr, v) in &sets {

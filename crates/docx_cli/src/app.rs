@@ -32,7 +32,6 @@ pub fn app(version: &str) -> Rc<cli::App> {
     let mut topics = std::collections::BTreeMap::<String, Rc<dyn Fn() -> String>>::new();
     topics.insert("ops".into(), Rc::new(ops_help));
     topics.insert("html".into(), Rc::new(html_help));
-    topics.insert("schema".into(), Rc::new(schema_help));
     Rc::new(cli::App {
         tool: "docx".into(),
         alias: "word",
@@ -46,13 +45,9 @@ pub fn app(version: &str) -> Rc<cli::App> {
         topic: Some(Rc::new(op_help)),
         ops: Some(docx_ops::op_names),
         aliases: docx_ops::ALIASES,
+        no_ops: docx_ops::NO_OPS,
         op_docs: Some(crate::op_docs),
         settings: Some(crate::settings),
         ..Default::default()
     })
-}
-
-/// The JSON Schema of a docx plan, `docx help schema`.
-pub(crate) fn schema_help() -> String {
-    cli::plan_schema("docx", &settings(), &op_docs())
 }

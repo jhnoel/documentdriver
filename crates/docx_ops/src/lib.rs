@@ -7,8 +7,9 @@
 //! whose tags give the contract's field name, default, plan enum, the
 //! WordprocessingML simple type a stored value must satisfy, and doc
 //! text) and its Run. An entry holds the validation rules, the
-//! change-mode class and how direct mode is made. Help and the plan's
-//! JSON Schema are generated from the table.
+//! change-mode class and how direct mode is made. Help, the plan's JSON
+//! Schema and the operation reference (docs/docx-plan.md, written by
+//! crates/sdkgen) are generated from the table.
 //!
 //! NewPlan builds a plan from Go values. Plans are JSON only: the docx
 //! CLI does not read TOML.
@@ -36,6 +37,7 @@ mod equation_target;
 mod field_hints;
 mod fields;
 mod hidden_paragraph;
+mod html_faults;
 mod ind_forms;
 mod kept_images;
 mod link_kept;
@@ -143,6 +145,7 @@ pub(crate) use delete_plan_made::*;
 pub use env::*;
 pub(crate) use fields::*;
 pub(crate) use hidden_paragraph::*;
+pub(crate) use html_faults::*;
 pub(crate) use ind_forms::*;
 pub(crate) use link_kept::*;
 pub(crate) use link_place::*;

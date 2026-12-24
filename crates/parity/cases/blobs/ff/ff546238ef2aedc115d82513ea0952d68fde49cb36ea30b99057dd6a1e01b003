@@ -1,0 +1,18 @@
+{"format":"pptx",
+ "base": "sha256:741f16e9c5d2f86bdbb06738a16266c01c166525744b379ee60d083ce7a2e6b6",
+ "units": "pt",
+ "new_base": "sha256:8d19ed62a0497dce1e4fc871b220cec7b61afff53f9aff2544e5ae68c2f99103",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s2","kind":"shape","name":"API","geom":"rect","box":[82,144,180,90],"fill":{"scheme":"accent1","hex":"#4472C4"},"html":"<p lang=\"en-US\"><b>API</b> Gateway</p>","text":"API Gateway"}
+ ],
+ "deleted": [],
+ "hazards": [
+  {"kind":"stale_connector","at":"slide1/s4","new":false,"reason":"off_site","detail":"start is 10 pt from s2:3"},
+  {"kind":"stale_connector","at":"slide1/s4","new":false,"reason":"off_site","detail":"end is 100.62 pt from s3:1"}
+ ],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":12}
+}

@@ -28,6 +28,16 @@ pub struct TableAdd {
         doc = "The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none."
     )]
     pub style: Option<String>,
+    #[tag(
+        json = "columns",
+        doc = "The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ..."
+    )]
+    pub columns: Option<Vec<String>>,
+    #[tag(
+        json = "id",
+        doc = "The table's address, as read lists it: table: and the name. It adds nothing."
+    )]
+    pub id: Option<String>,
 }
 
 /// opTableAdd is table.add's entry in the operation table.
@@ -39,6 +49,7 @@ pub(crate) fn op_table_add() -> OpDef {
         no("a range that overlaps a table, merged cells, the sheet's filter, an array formula, a data table or a pivot table").detail("what it overlaps, such as merged cells Budget!A1:B2"),
         no("a header cell that is empty, holds a number, a boolean, an error, a date or a formula, or repeats another's name (ignoring case)").detail("header Budget!B1"),
         no("a style the workbook does not name (its default table style, its own table styles and those its tables use; the message lists them)").at("style").detail("style Name"),
+        no("columns that are not the names in the header cells or, without a header row, are not one name a column, each its own").at("columns").detail("columns Item, Total"),
         no("a sheet other than a worksheet, or a Strict workbook"),
         no("merges, tables, pivot tables or table styles that cannot be read").unreadable(),
         CONTENT_TYPES,
@@ -82,6 +93,19 @@ pub(crate) fn box_of(r: xlsx_formula::Range) -> SheetBox {
 /// area_of is the address of b on sheet.
 fn area_of(sheet: &str, b: SheetBox) -> String {
     xlsx_model::area(sheet, b.r1, b.c1, b.r2, b.c2)
+}
+
+impl TableAdd {
+    /// check_columns is operation_failed at columns when they are given and
+    /// not those the table has.
+    fn check_columns(&self, have: &[String]) -> gostd::Result<()> {
+        if self.columns.as_deref().is_none_or(|c| c == have) {
+            return Ok(());
+        }
+        let list = have.join(", ");
+        let msg = format!("the table's columns are named by its header cells: {list}");
+        Err(failed("columns", msg, format!("columns {list}")))
+    }
 }
 
 impl Spec for TableAdd {
@@ -140,6 +164,7 @@ impl Spec for TableAdd {
                 && (t.header_rows == 1) == header
                 && self.style.as_deref().is_none_or(|s| s == style())
             {
+                self.check_columns(&t.columns)?;
                 return Ok(());
             }
             let msg = format!(
@@ -190,8 +215,14 @@ impl Spec for TableAdd {
         let columns = if header {
             header_names(env, &s, box_)?
         } else {
-            generated_columns(box_.c2 - box_.c1 + 1)
+            let width = box_.c2 - box_.c1 + 1;
+            match &self.columns {
+                Some(names) => given_columns(names, width)
+                    .map_err(|(msg, detail)| failed("columns", msg, detail))?,
+                None => generated_columns(width),
+            }
         };
+        self.check_columns(&columns)?;
         let spec = TableSpec {
             ns: s.namespace(),
             id: book.max_id.wrapping_add(1),

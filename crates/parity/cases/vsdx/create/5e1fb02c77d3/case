@@ -1,0 +1,9 @@
+arg vsdx
+arg create
+arg plan.json
+arg --dry-run
+in 8e614eafc7bee05cff718b70d8302fe457761ddd773ea35442319943c567500e plan.json
+ops page.add object.add
+exit 0
+stdout 7b62dab6e37827594913d3e7322ef18a67acfa0e42bea30d5fb76faa675033f7
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

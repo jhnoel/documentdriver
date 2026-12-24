@@ -120,28 +120,41 @@ fn test_settings() {
 #[test]
 fn test_objects() {
     /// The fields of f that hold an object, at every depth.
-    fn objects<'a>(fields: &'a [cli::FieldDoc], out: &mut Vec<&'a cli::FieldDoc>) {
+    /// with the values the objects around it must have.
+    fn objects<'a>(
+        fields: &'a [cli::FieldDoc],
+        around: &[String],
+        out: &mut Vec<(&'a cli::FieldDoc, Vec<String>)>,
+    ) {
         for f in fields.iter().filter(|f| !f.fields.is_empty()) {
-            out.push(f);
-            objects(&f.fields, out);
+            out.push((f, around.to_vec()));
+            let mut around = around.to_vec();
+            around.push(kinds(f).join(","));
+            objects(&f.fields, &around, out);
         }
+    }
+    /// The members of f that must be there and have a list of values.
+    fn kinds(f: &cli::FieldDoc) -> Vec<String> {
+        let mut out = Vec::new();
+        for sub in f.fields.iter().filter(|s| s.required) {
+            if let Some(v) = sub.enum_.last() {
+                out.push(format!("{:?}:{v:?}", sub.name.rsplit('.').next().unwrap()));
+            }
+        }
+        out
     }
     let mut seen = 0;
     for f in formats() {
         for op in &f.ops {
             let mut all = Vec::new();
-            objects(&op.fields, &mut all);
-            for field in all {
+            objects(&op.fields, &[], &mut all);
+            for (field, around) in all {
                 let sep = crate::words::separator(field);
                 let path = format!("{}{}", field.name, sep.trim_end_matches('.'));
                 // Some readers look for unknown keys once the kind is known.
                 let mut members = vec![r#""zz":1"#.to_string()];
-                for sub in field.fields.iter().filter(|s| s.required) {
-                    if let Some(v) = sub.enum_.last() {
-                        members.push(format!("{:?}:{v:?}", sub.name.rsplit('.').next().unwrap()));
-                    }
-                }
-                let value = nested(&path, format!("{{{}}}", members.join(",")));
+                members.extend(kinds(field));
+                let value = within(&path, format!("{{{}}}", members.join(",")), &around);
                 let member = format!(r#"{{"op":{:?},{}"#, op.name, &value[1..]);
                 let mut plan = vec![format!(r#""ops":[{member}]"#)];
                 if f.name == "docx" {
@@ -182,11 +195,20 @@ fn test_objects() {
 }
 
 /// The object that holds value at a field's path, such as "levels[].format".
-fn nested(path: &str, mut value: String) -> String {
+fn nested(path: &str, value: String) -> String {
+    within(path, value, &[])
+}
+
+/// The object that holds value at a field's path, where the objects around
+/// the field, outermost first, also have the members around gives.
+fn within(path: &str, mut value: String, around: &[String]) -> String {
+    let mut around = around.iter().rev();
     for key in path.rsplit('.') {
+        let more = around.next().filter(|m| !m.is_empty());
+        let more = more.map_or(String::new(), |m| format!(",{m}"));
         value = match key.strip_suffix("[]") {
-            Some(k) => format!("{{{k:?}:[{value}]}}"),
-            None => format!("{{{key:?}:{value}}}"),
+            Some(k) => format!("{{{k:?}:[{value}]{more}}}"),
+            None => format!("{{{key:?}:{value}{more}}}"),
         };
     }
     value

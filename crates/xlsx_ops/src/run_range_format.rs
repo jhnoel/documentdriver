@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use xlsx_edit::{AttrEdit, EditCell};
 use xlsx_formula::RangeKind;
+use xlsx_model::Shows;
 
 /// RangeFormat is range.format.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
@@ -144,7 +145,7 @@ impl Spec for RangeFormat {
                         s.cell(r, c).and_then(|v| cell(&v)).map_err(at)?;
                     }
                 }
-                env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+                env.changed_facts(&a.sheet, [a.r1, a.c1, a.r2, a.c2], Shows::STYLES);
             }
             RangeKind::Rows => {
                 // Restyle cells before changing the inherited row styles.
@@ -197,6 +198,8 @@ impl Spec for RangeFormat {
                     )
                     .map_err(at)?;
                 }
+                let shows = Shows::CELLS.or(Shows::STYLES);
+                env.changed_lines(&a.sheet, Lines::Rows, [a.r1, a.r2], shows);
             }
             RangeKind::Cols => {
                 s.each(a.r1, a.c1, a.r2, a.c2, &mut cell).map_err(at)?;
@@ -237,6 +240,8 @@ impl Spec for RangeFormat {
                 if cols != orig {
                     s.set_element("cols", &cols).map_err(at)?;
                 }
+                let shows = Shows::CELLS.or(Shows::STYLES);
+                env.changed_lines(&a.sheet, Lines::Columns, [a.c1, a.c2], shows);
             }
         }
         Ok(())

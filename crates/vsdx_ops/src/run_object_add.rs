@@ -27,6 +27,8 @@ pub(crate) struct AddLocated {
     pub(crate) t: vsdx_place::Transform,
     pub(crate) f: vsdx_place::Frame,
     pub(crate) ok: bool,
+    /// Which transform cell cannot be read, unless ok.
+    pub(crate) gap: String,
     pub(crate) typ: String,
     pub(crate) pts: Vec<AddConnPt>,
     pub(crate) one_d: bool,
@@ -745,6 +747,50 @@ pub(crate) fn add_transform(
     })
 }
 
+/// transform_gap names the first transform cell of a shape that is not
+/// stored, in it or in what it inherits from, or that holds no number or
+/// boolean.
+fn transform_gap(r: &vsdx_inherit::Resolver, h: &vsdx_inherit::Shape) -> String {
+    for name in [
+        vsdx_vsd::CELL_PIN_X,
+        vsdx_vsd::CELL_PIN_Y,
+        vsdx_vsd::CELL_WIDTH,
+        vsdx_vsd::CELL_HEIGHT,
+        vsdx_vsd::CELL_LOC_PIN_X,
+        vsdx_vsd::CELL_LOC_PIN_Y,
+        vsdx_vsd::CELL_ANGLE,
+        vsdx_vsd::CELL_FLIP_X,
+        vsdx_vsd::CELL_FLIP_Y,
+    ] {
+        let flip = name == vsdx_vsd::CELL_FLIP_X || name == vsdx_vsd::CELL_FLIP_Y;
+        match r.cell(Some(h), &vsdx_sheet::shape_cell(name.to_string())) {
+            None => return format!("its cell {name} is not stored"),
+            Some((c, _)) if flip && vsdx_vsd::bool(&c.v).is_none() => {
+                return format!("its cell {name} is not a boolean");
+            }
+            Some((c, _)) if !flip && vsdx_vsd::number(&c.v).is_none() => {
+                return format!("its cell {name} is not a number");
+            }
+            Some(_) => {}
+        }
+    }
+    String::new()
+}
+
+/// no_transform is the refusal, at field, of the shape at address, which
+/// cannot be placed for the reason why.
+pub(crate) fn no_transform(address: &str, field: &str, why: &str) -> gostd::Error {
+    cli::err!(
+        cli::CODE_OPERATION_FAILED,
+        field,
+        "{address} has no readable transform: {why}"
+    )
+    .into()
+}
+
+/// The reason of a shape whose group cannot be placed.
+pub(crate) const GROUP_GAP: &str = "a group it is in has none";
+
 /// addPoints reads the effective connection points of one shape.
 pub(crate) fn add_points(
     r: &vsdx_inherit::Resolver,
@@ -871,6 +917,11 @@ fn located_at(
         t: t.unwrap_or_default(),
         f,
         ok,
+        gap: if ok {
+            String::new()
+        } else {
+            transform_gap(r, h)
+        },
         typ,
         pts: add_points(r, Some(h)),
         one_d: r
@@ -973,12 +1024,7 @@ pub(crate) fn add_parent_frame(parent: &str, located: &Located) -> Result<vsdx_p
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{parent} is not a group").into());
     }
     if !loc.ok {
-        return Err(cli::err!(
-            cli::CODE_OPERATION_FAILED,
-            "at",
-            "{parent} has no readable transform"
-        )
-        .into());
+        return Err(no_transform(parent, "at", &loc.gap));
     }
     Ok(loc.f.child(&loc.t))
 }
@@ -1875,6 +1921,7 @@ pub(crate) fn add_site_view(
             g.target,
             point_list(loc, height)
         )
+        .with_hint(no_points_hint(loc, &g.target, glue_field))
         .into()),
     }
 }

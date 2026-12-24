@@ -48,7 +48,7 @@ style as style: and its id, and
 id document with the properties that changed; was is the old address of a
 renamed bookmark), the addresses that are gone (a row, column or table
 stands for what it held), hazards, the parts changed and unchanged (how many
-paragraphs, tables, sections, comments and parts are as they were).
+paragraphs, tables, sections, comments, bookmarks and parts are as they were).
 Without -o the document is replaced in place, atomically; --dry-run prints
 the result and writes nothing. A plan that fails changes no file.
 
@@ -120,12 +120,12 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
         let mut fields = docx_ops::field_docs(&*d.new_spec(), Some(&type_name));
         rules.extend(crate::refusals::refusals(d, &fields));
         name_lengths(&mut fields);
-        rules.extend(d.refuses.iter().map(|r| r.help()));
         cli::OpDoc {
             name: d.name.clone(),
             summary: d.description(),
             fields,
             rules,
+            refuses: d.refuses.iter().map(|r| r.help()).collect(),
             example: cli::example(docs::DOCX_EXAMPLES, &d.name),
         }
     };

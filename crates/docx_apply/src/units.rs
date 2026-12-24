@@ -1,16 +1,17 @@
 use crate::*;
 use docx_read::Object;
 use gostd::json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-/// Kept counts the tables, sections and comment threads read shows the
+/// Kept counts the tables, sections, comment threads and bookmarks read shows the
 /// same before and after a plan (the result's unchanged counts).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Kept {
     pub tables: i64,
     pub sections: i64,
     pub comments: i64,
+    pub bookmarks: i64,
 }
 
 /// SameSection judges two section entries read shows the same
@@ -79,8 +80,12 @@ impl Changes<'_> {
         let was = &before.read;
         let Some(now) = now else {
             let count = |kind| entries(was, kind).len() as i64;
-            (kept.tables, kept.sections, kept.comments) =
-                (count("tables"), count("sections"), count("comments"));
+            (kept.tables, kept.sections, kept.comments, kept.bookmarks) = (
+                count("tables"),
+                count("sections"),
+                count("comments"),
+                count("bookmarks"),
+            );
             return Default::default();
         };
         let read = &now.read;
@@ -139,16 +144,24 @@ impl Changes<'_> {
         let old = by_id(was, "bookmarks");
         let is = by_id(read, "bookmarks");
         let mut names = HashSet::new();
+        // Those of one name, in order.
+        let mut had: HashMap<String, VecDeque<&Object>> = HashMap::new();
+        for (id, unit) in addressed(was, "bookmarks") {
+            had.entry(id).or_default().push_back(unit);
+        }
         for (id, unit) in addressed(read, "bookmarks") {
-            if old.get(&id).is_some_and(|old| same_thing(old, unit)) {
+            let had = had.get_mut(&id).and_then(VecDeque::pop_front);
+            if had.is_some_and(|old| same_thing(old, unit)) {
+                kept.bookmarks += 1;
                 continue;
             }
             let mut unit = unit.clone();
-            if let Some(name) = renamed.get(&id).filter(|name| old.contains_key(*name))
-                && !is.contains_key(name)
+            // A plan's rename is known, whatever has the old name now.
+            let known = |name: &&String| **name != id && old.contains_key(*name);
+            if let Some(name) = renamed.get(&id).filter(known)
+                && names.insert(name.clone())
             {
                 unit.insert("was".into(), name.as_str().into());
-                names.insert(name.clone());
             }
             changed.push((id, now.place_of(&unit), unit));
         }
@@ -232,17 +245,28 @@ fn table_number(id: &str) -> Option<usize> {
 
 /// document_changes is the entry of the document itself when a setting of
 /// its own changed: the keys that changed, each as read shows it after the
-/// plan. A property that was cleared is not among the properties.
+/// plan, the properties without modified. A property that was cleared is not
+/// among the properties.
 fn document_changes(was: &Object, now: &Object) -> Option<Object> {
     let mut out = Object::new();
     let mut changed = false;
+    // The time of the save, which every plan that changes the document
+    // sets, is no change of its own.
+    let own = |o: &Object, key: &str| {
+        let mut value = o.get(key).cloned();
+        if let Some(Value::Object(properties)) = &mut value {
+            properties.remove("modified");
+        }
+        value
+    };
     for key in ["properties", "even_and_odd"] {
-        if was.get(key) == now.get(key) {
+        let value = own(now, key);
+        if own(was, key) == value {
             continue;
         }
         changed = true;
-        if let Some(value) = now.get(key) {
-            out.insert(key.into(), value.clone());
+        if let Some(value) = value {
+            out.insert(key.into(), value);
         }
     }
     out.insert("id".into(), DOCUMENT.into());
@@ -457,6 +481,88 @@ mod tests {
             ("id".to_string(), id.into()),
             ("index".to_string(), index.into()),
         ])
+    }
+
+    /// parsed is a list of units as read prints them.
+    fn parsed(kind: &str, list: &str) -> Things {
+        Things {
+            read: Object::from([(
+                kind.to_string(),
+                gostd::json::parse(list.as_bytes()).unwrap(),
+            )]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn bookmarks_and_comments_change_with_what_they_say() {
+        let mark = |name: &str, id: i64, start: &str, text: &str| {
+            format!(
+                r#"{{"id":"bookmark:{name}","name":"{name}","ooxml_id":"{id}","start":"{start}","end":"P2","part":"/d","text":"{text}"}}"#
+            )
+        };
+        let note = |start: i64, select: &str| {
+            format!(
+                r#"[{{"id":"comment:1","anchor":{{"ranges":[{{"at":"P1","start":{start},"end":9,"select":"{select}"}}]}}}}]"#
+            )
+        };
+        let list = |marks: &[String]| format!("[{}]", marks.join(","));
+        let a = mark("A", 1, "P1", "x");
+        for (kind, before, now, changed, deleted, kept) in [
+            // Renamed.
+            (
+                "bookmarks",
+                list(std::slice::from_ref(&a)),
+                list(&[mark("B", 1, "P1", "x")]),
+                "bookmark:B was bookmark:A",
+                "",
+                0,
+            ),
+            // Another bookmark in its place.
+            (
+                "bookmarks",
+                list(std::slice::from_ref(&a)),
+                list(&[mark("B", 2, "P1", "x")]),
+                "bookmark:B",
+                "bookmark:A",
+                0,
+            ),
+            (
+                "bookmarks",
+                list(std::slice::from_ref(&a)),
+                list(&[mark("A", 1, "P2", "x")]),
+                "bookmark:A",
+                "",
+                0,
+            ),
+            // Two of one name, unchanged.
+            (
+                "bookmarks",
+                list(&[a.clone(), mark("A", 3, "P2", "z")]),
+                list(&[a.clone(), mark("A", 3, "P2", "z")]),
+                "",
+                "",
+                2,
+            ),
+            ("comments", note(2, "s"), note(5, "s"), "", "", 1),
+            ("comments", note(2, "s"), note(2, "t"), "comment:1", "", 0),
+        ] {
+            let mut n = Kept::default();
+            let (units, gone) =
+                Changes::default().lists(&parsed(kind, &before), Some(&parsed(kind, &now)), &mut n);
+            let said = |u: &Value| {
+                let f = |k| u.get(k).and_then(Value::as_str);
+                let was = f("was").map(|w| format!(" was {w}")).unwrap_or_default();
+                f("id").unwrap().to_string() + &was
+            };
+            let units: Vec<String> = units.iter().map(said).collect();
+            assert_eq!(
+                (&*units.join(","), &*gone.join(",")),
+                (changed, deleted),
+                "{now}"
+            );
+            assert_eq!(n.bookmarks + n.comments, kept, "{now}");
+        }
     }
 
     #[test]

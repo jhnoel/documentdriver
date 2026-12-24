@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"usage","message":"vsdx create: unexpected argument \"-\": \"-\" is the input already, leave the \"-\" out","hint":"run `documentdriver vsdx help create`"}]}

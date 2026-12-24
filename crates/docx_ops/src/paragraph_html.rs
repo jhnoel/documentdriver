@@ -129,7 +129,9 @@ pub(crate) fn parse_paragraph(
         })
     };
     if !block_start(s) {
-        let items = parse(&format!("<p>{s}</p>"))?;
+        // A syntax error's place is the one in s.
+        let items = parse(&format!("<p>{s}</p>"))
+            .map_err(|err| docx_html::syntax_error(s).map_or(err, |(syntax, _)| syntax))?;
         return Ok(ParagraphHTML {
             atoms: inline(&items)?,
             ..Default::default()

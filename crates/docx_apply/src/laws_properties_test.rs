@@ -175,9 +175,14 @@ fn set_properties_new_part() {
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
         "\r\n",
         r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">"#,
-        "<dc:title>A &amp; B</dc:title><cp:keywords></cp:keywords></cp:coreProperties>",
+        "<dc:title>A &amp; B</dc:title><cp:keywords></cp:keywords>",
     );
-    assert_eq!(part_of(&dst, CORE), want);
+    let mut got = read_props(&dst).unwrap();
+    let time = got.remove("modified").expect("the time of the save");
+    let modified = format!(
+        r#"<dcterms:modified xsi:type="dcterms:W3CDTF">{time}</dcterms:modified></cp:coreProperties>"#
+    );
+    assert_eq!(part_of(&dst, CORE), format!("{want}{modified}"));
     let part = core_part(&dst)
         .unwrap()
         .expect("a part of the core properties type");
@@ -187,7 +192,7 @@ fn set_properties_new_part() {
         "the package relates to the part"
     );
     let props = [("keywords", ""), ("title", "A & B")].map(|(k, v)| (k.to_string(), v.to_string()));
-    assert_eq!(read_props(&dst).unwrap(), BTreeMap::from(props));
+    assert_eq!(got, BTreeMap::from(props));
     let before = read_file(&dst);
     run_plan(&dst, &dst, laws::DIRECT, ops).unwrap();
     assert_eq!(

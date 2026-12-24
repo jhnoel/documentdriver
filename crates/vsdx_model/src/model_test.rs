@@ -423,9 +423,9 @@ fn off_page_objects() {
             got,
             [Hazard {
                 kind: "off_page".into(),
+                reason: "outside".into(),
                 at: "page0/s1".into(),
                 detail,
-                ..Hazard::default()
             }],
             "{name}"
         );

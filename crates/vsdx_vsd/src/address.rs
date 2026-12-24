@@ -151,7 +151,7 @@ pub fn glue(shape: u32, to_cell: &str, resolved: bool) -> String {
 pub fn parse(s: &str) -> std::result::Result<Address, gostd::Error> {
     if let Some(name) = s.strip_prefix('$') {
         if !cli::valid_alias(name) {
-            return Err(bad_address(s, "$alias (ASCII letters, digits, _ and -)"));
+            return Err(bad_address(s, "$alias (letters, digits, _ and -)"));
         }
         return Ok(Address {
             kind: KIND_ALIAS,
@@ -445,7 +445,7 @@ mod tests {
             ("page0/s5/field:01", "/field:<n>"),
             ("page99999999999", "page<id>"),
             ("$", "$alias"),
-            ("$1 x", "$alias"),
+            ("$1.x", "$alias"),
             ("master2~2", "master<id>"),
             ("", "page<id>"),
             ("master", "master<id>"),

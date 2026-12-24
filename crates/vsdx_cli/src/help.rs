@@ -41,12 +41,14 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
         for f in &mut fields {
             f.doc = examples.replace(&f.doc);
         }
-        let rules = vsdx_ops::help_for(d.name).map_or(Vec::new(), |info| info.rules);
+        let (rules, refuses) = vsdx_ops::help_for(d.name)
+            .map_or_else(Default::default, |info| (info.rules, info.refuses));
         out.push(cli::OpDoc {
             name: d.name.into(),
             summary: d.summary.into(),
             fields,
             rules,
+            refuses,
             example: cli::example(docs::VSDX_EXAMPLES, d.name),
         });
     }
@@ -59,17 +61,7 @@ pub(crate) fn ops_help() -> String {
 }
 
 /// opHelp is `vsdx help <op>`: the summary, fields with their notes,
-/// rules and refuses, as xlsx prints them. The refuses (the
-/// document-dependent refusals of the op, one per line) are appended
-/// after cli.OpHelp, which prints summary, fields and rules.
+/// rules and the document-dependent refusals.
 pub(crate) fn op_help(name: &str) -> Option<String> {
-    let mut text = cli::find_op_help(&op_docs(), name)?;
-    let refuses = vsdx_ops::help_for(name).map_or(Vec::new(), |info| info.refuses);
-    if !refuses.is_empty() {
-        text += "\nrefuses:\n";
-        for r in refuses {
-            text += &format!("  {r}\n");
-        }
-    }
-    Some(text)
+    cli::find_op_help(&op_docs(), name)
 }

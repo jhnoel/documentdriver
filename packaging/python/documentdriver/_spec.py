@@ -40,7 +40,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": False,
             "flags": {
-                "kind": {"value": "kind", "enum": ("document", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
@@ -176,7 +176,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "no_document": False,
             "flags": {
                 "slide": {"value": "slideN", "enum": (), "hidden": False, "required": True},
-                "out": {"value": "file", "enum": (), "hidden": False, "required": False},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "overlay": {"value": "ids,sites,glue", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},
                 "scale": {"value": "n", "enum": (), "hidden": False, "required": False},
@@ -212,11 +212,14 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             },
         },
         "xml": {
-            "args": ("drawing.vsdx", "address"),
+            "args": ("drawing.vsdx",),
             "optional": (),
             "json": False,
             "no_document": False,
-            "flags": {},
+            "flags": {
+                "page": {"value": "pageN", "enum": (), "hidden": False, "required": False},
+                "master": {"value": "masterN", "enum": (), "hidden": False, "required": False},
+            },
         },
         "media": {
             "args": ("drawing.vsdx", "address"),
@@ -262,6 +265,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "overlay": {"value": "ids,sites,glue", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},
+                "region": {"value": "content", "enum": ("content",), "hidden": False, "required": False},
                 "scale": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "renderer": {"value": "auto|libreoffice|svg", "enum": ("auto", "libreoffice", "svg"), "hidden": False, "required": False},
             },
@@ -279,7 +283,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "view": {"value": "view", "enum": ("cells", "values", "formulas"), "hidden": False, "required": False},
                 "group": {"value": "", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "kind": {"value": "kind", "enum": ("workbook", "comments"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("workbook", "names", "tables", "styles", "comments"), "hidden": False, "required": False},
                 "detail": {"value": "detail", "enum": ("styles",), "hidden": False, "required": False},
             },
         },
@@ -319,16 +323,18 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "recalc": {"value": "", "enum": (), "hidden": False, "required": False},
+                "seed": {"value": "n", "enum": (), "hidden": True, "required": False},
+                "clock": {"value": "rfc3339", "enum": (), "hidden": True, "required": False},
             },
         },
     },
 }
 
 TOPICS: Dict[str, Tuple[str, ...]] = {
-    "docx": ("html", "ops", "schema"),
-    "pptx": ("html", "ops"),
-    "vsdx": ("fonts", "html", "ops"),
-    "xlsx": ("hazards", "ops", "values"),
+    "docx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "pptx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "vsdx": ("addresses", "errors", "fonts", "html", "ops", "plans", "results", "schema", "values"),
+    "xlsx": ("addresses", "errors", "hazards", "ops", "plans", "results", "schema", "values"),
 }
 
 OPS: Dict[str, Tuple[str, ...]] = {
@@ -386,9 +392,10 @@ OPS: Dict[str, Tuple[str, ...]] = {
         "object.reorder",
         "text.set",
         "text.replace",
-        "group.create",
-        "group.ungroup",
-        "group.fit",
+        "object.group",
+        "object.ungroup",
+        "object.fit",
+        "table.add",
         "row.insert",
         "row.delete",
         "column.insert",

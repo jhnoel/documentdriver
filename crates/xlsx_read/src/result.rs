@@ -65,12 +65,19 @@ pub struct SheetEntry {
     /// the top-level tables list has the details).
     #[tag(json = "tables")]
     pub tables: Vec<String>,
+    /// Comments is how many comments the sheet has (read --kind comments
+    /// lists them); left out when it has none.
+    #[tag(json = "comments,omitempty")]
+    pub comments: i64,
 }
 
-/// NameEntry is one defined name (approved shape {name, scope,
-/// refers_to, hidden}).
+/// NameEntry is one defined name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct NameEntry {
+    /// ID is the name's address ("name:Tax", "name:Budget!Local"); left out
+    /// when localSheetId is invalid, which has none.
+    #[tag(json = "id,omitempty")]
+    pub id: String,
     /// Name is the stored name.
     #[tag(json = "name")]
     pub name: String,
@@ -86,18 +93,24 @@ pub struct NameEntry {
     pub hidden: bool,
 }
 
-/// TableEntry is one table (approved shape {name, sheet, ref, columns}).
+/// TableEntry is one table: with op added, the table.add that made it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct TableEntry {
+    /// ID is the table's address, "table:Sales".
+    #[tag(json = "id")]
+    pub id: String,
+    /// At is the table's range, sheet-qualified ("Budget!A1:D20"),
+    /// header and totals rows included.
+    #[tag(json = "at")]
+    pub at: String,
     #[tag(json = "name")]
     pub name: String,
-    /// Sheet is the holding sheet's address, "sheet:Budget".
-    #[tag(json = "sheet")]
-    pub sheet: String,
-    /// Ref is the table's range, sheet-qualified ("Budget!A1:D20"),
-    /// header and totals rows included.
-    #[tag(json = "ref")]
-    pub ref_: String,
+    /// Header is whether the first row holds the column names.
+    #[tag(json = "header")]
+    pub header: bool,
+    /// Style is the table style's name; left out when it has none.
+    #[tag(json = "style,omitempty")]
+    pub style: String,
     #[tag(json = "columns")]
     pub columns: Vec<String>,
 }
@@ -158,6 +171,10 @@ pub struct CellsResult {
     /// range.set_auto_filter takes it back as it is.
     #[tag(json = "auto_filter,omitempty")]
     pub auto_filter: Option<AutoFilterEntry>,
+    /// Comments are the comments on cells in Range (every comment of the
+    /// sheet for --sheet), as read --kind comments lists them.
+    #[tag(json = "comments")]
+    pub comments: Vec<CommentEntry>,
     /// Hidden are the hidden row runs ("Budget!5:7") then hidden column
     /// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
     /// clipping approved); with --sheet, every run of the sheet, inside
@@ -169,6 +186,13 @@ pub struct CellsResult {
     /// the order of their top-left cells; left out without --detail.
     #[tag(json = "styles,omitempty")]
     pub styles: Option<Vec<StyleRegion>>,
+    /// Columns and Rows are --detail styles' runs of columns and rows whose
+    /// width or height is set by hand (customWidth, customHeight), clipped to
+    /// Range as Hidden is.
+    #[tag(json = "columns,omitempty")]
+    pub columns: Option<Vec<ColumnEntry>>,
+    #[tag(json = "rows,omitempty")]
+    pub rows: Option<Vec<RowEntry>>,
     /// Truncated is set when --limit cut the read (decision 6).
     #[tag(json = "truncated,omitempty")]
     pub truncated: Option<cli::Truncated>,
@@ -177,6 +201,28 @@ pub struct CellsResult {
     pub hazards: Vec<Hazard>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
+}
+
+/// ColumnEntry is a run of columns ("Budget!C:E") of one width set by hand,
+/// in characters. With "op":"column.format" added it is the operation that
+/// writes it as it is (a no-op).
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
+pub struct ColumnEntry {
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "width")]
+    pub width: f64,
+}
+
+/// RowEntry is a run of rows ("Budget!5:7") of one height set by hand, in
+/// points. With "op":"row.format" added it is the operation that writes it
+/// as it is (a no-op).
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
+pub struct RowEntry {
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "height")]
+    pub height: f64,
 }
 
 /// HyperlinkEntry is one cell hyperlink as read shows it: At, its range

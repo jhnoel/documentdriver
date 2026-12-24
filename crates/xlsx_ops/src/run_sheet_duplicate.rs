@@ -17,7 +17,7 @@ pub struct SheetDuplicate {
     pub name: String,
     #[tag(
         json = "as",
-        doc = "A name for the copy; later operations write $name for it."
+        doc = "A name for the copy; later operations write $name for it, and $name!B2 for its cells."
     )]
     pub as_: Option<String>,
     #[tag(
@@ -40,7 +40,7 @@ pub(crate) fn op_sheet_duplicate() -> OpDef {
         refuses: DUPLICATE_REFUSES.to_vec(),
         ..new_op::<SheetDuplicate>(
             "sheet.duplicate",
-            "Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.",
+            "Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks, print settings and tables, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. Each table gets a new name, made as Excel makes one (Sales copied is Sales3), and the copy's formulas that name a table of the sheet name its copy. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy, each copied table and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.",
         )
     }
 }
@@ -58,14 +58,14 @@ impl Spec for SheetDuplicate {
     /// written: not_found for at or to; operation_failed at at for a sheet
     /// that is not a worksheet, a workbook with a VBA project (its document
     /// modules are bound to sheets by code name), a relationship the copy
-    /// cannot keep (edit.CopyableRel: tables, drawings and charts, comments
+    /// cannot keep (edit.CopyableRel: drawings and charts, comments
     /// and VML, pivot tables, controls, anything else; detail names it),
     /// and a sheet-scoped name whose formula DuplicateNameText cannot
-    /// rewrite; operation_failed at name for a name in use (ignoring case);
+    /// rewrite, and what copy_tables refuses; operation_failed at name for a name in use (ignoring case);
     /// unreadable_target at at for a sheet or relationships part that cannot
     /// be read. Then the sheet's text as the plan leaves it is copied
     /// (DuplicateSheetXML) into a new part with its relationships
-    /// (Workspace.CopySheet), its sheet-scoped names are copied scoped to the
+    /// (Workspace.CopySheet) and its tables (copy_tables), its sheet-scoped names are copied scoped to the
     /// copy (CopyDefinedNames, DuplicateNameText), and the copy moves next to
     /// to, or right after at (MoveSheet; names by tab index follow). The save
     /// asks for recalculation when the copy lands inside a 3-D span, and
@@ -141,6 +141,7 @@ impl Spec for SheetDuplicate {
                 rel_construct(&r.type_)
             )));
         }
+        let (tables, renames) = copy_tables(env, &ref_, &rels)?;
         let mut copies = Vec::new();
         let mut scoped = HashSet::new();
         for (i, n) in ws.defined_names()?.into_iter().enumerate() {
@@ -152,6 +153,15 @@ impl Spec for SheetDuplicate {
                     "the formula of the sheet's name {} names the sheet and cannot be rewritten for the copy",
                     n.name
                 )));
+            };
+            let text = match renamed_formula(&text, &renames) {
+                Ok(renamed) => renamed.unwrap_or(text),
+                Err(table) => {
+                    return Err(unreadable(format!(
+                        "the formula of the sheet's name {} names the table {table} and cannot be rewritten for the copy",
+                        n.name
+                    )));
+                }
             };
             if !scoped.insert(casefold::simple(&n.name)) {
                 return Err(unreadable(format!(
@@ -165,13 +175,17 @@ impl Spec for SheetDuplicate {
                 text,
             });
         }
-        let copied = duplicate_sheet_xml(&s.text()?, &mut || env.ids.guid())
-            .map_err(|e| unreadable(format!("its markup cannot be read: {e}")))?;
+        let markup = |e| as_refusal(e, |e| unreadable(format!("its markup cannot be read: {e}")));
+        let mut copied = duplicate_sheet_xml(&s.text()?, &mut || env.ids.guid()).map_err(markup)?;
+        if !tables.is_empty() {
+            copied = rename_copied(&copied, &renames).map_err(markup)?;
+        }
         let had_formulas = sheet_has_formulas(env, &ref_)?;
 
         let before = ws.order();
+        let (names, parts): (Vec<_>, Vec<_>) = tables.into_iter().map(|t| (t.name, t.part)).unzip();
         let nref = ws
-            .copy_sheet(&ref_, &self.name, &copied)
+            .copy_sheet(&ref_, &self.name, &copied, &parts)
             .map_err(|e| from_edit(e, "at"))?;
         drop(copied);
         let nc: Vec<_> = copies
@@ -189,6 +203,9 @@ impl Spec for SheetDuplicate {
         }
         env.created.replace(xlsx_model::sheet_id(&nref.name));
         env.changed_sheet(&nref.name, 0);
+        for name in &names {
+            env.changed_table(&nref.name, name);
+        }
         for c in &copies {
             env.changed_name(&xlsx_model::name_id(&nref.name, &c.name));
         }

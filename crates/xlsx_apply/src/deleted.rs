@@ -90,17 +90,14 @@ impl Origins {
     /// records what the op made, its structural edits and its renames for
     /// the ops after it. tables are the input tables on a sheet the op
     /// deletes (sheetTables, taken before it ran): they follow the sheet's
-    /// address, before its names. A sheet the op renamed lists its input
-    /// address and those of its scoped names, in read's order (ruling C14):
-    /// they no longer resolve unless a later op makes them again
-    /// (outputLacks).
+    /// address, before its names. A sheet the op renamed and its scoped names
+    /// are not deleted: their entries in changed say what they were (was).
     pub(crate) fn step(
         &mut self,
         name: &str,
         env: &Reported,
-        ws: &xlsx_edit::Workspace,
         mut tables: Vec<String>,
-    ) -> Result<Vec<String>> {
+    ) -> Vec<String> {
         let mut out = Vec::new();
         let mut deletes = env
             .shifted
@@ -171,9 +168,6 @@ impl Origins {
         }
         for [old, now] in &env.renamed {
             let input = self.sheet(old);
-            if let Some(input) = &input {
-                out.append(&mut self.renamed_away(ws, input, old, now)?);
-            }
             let folded = casefold::simple(old);
             self.sheets.remove(&folded);
             self.sheets
@@ -192,7 +186,7 @@ impl Origins {
                     });
             self.new_names = names.collect();
         }
-        Ok(out)
+        out
     }
 }
 
@@ -291,6 +285,21 @@ pub(crate) fn new_name_key(ref_: &xlsx_model::Ref) -> String {
 }
 
 impl Origins {
+    /// was is the input's address of the sheet or scoped name now at id, when
+    /// a rename gave it another; None for anything else, and for what the
+    /// plan made.
+    pub(crate) fn was(&self, id: &str) -> Option<String> {
+        let r = parse_ref(id).ok()?;
+        let input = self.sheet(&r.sheet).filter(|input| *input != r.sheet)?;
+        match r.kind {
+            REF_SHEET => Some(xlsx_model::sheet_id(&input)),
+            REF_NAME if !r.sheet.is_empty() && !self.new_names.contains(&new_name_key(&r)) => {
+                Some(xlsx_model::name_id(&input, &r.name))
+            }
+            _ => None,
+        }
+    }
+
     /// inputLines returns the rows or columns delete e removed, as the input
     /// numbered them: e's lines mapped back through the edits made before
     /// it on its sheet, without those an earlier insert made. They may come
@@ -355,35 +364,6 @@ pub(crate) fn undo(runs: &[[i64; 2]], p: &Edit) -> Vec<[i64; 2]> {
         }
     }
     out
-}
-
-impl Origins {
-    /// renamedAway returns the input addresses a rename of the sheet old to
-    /// now took away: the sheet's (in, its input name) and those of the
-    /// names scoped to it that the plan did not make, in read's order, under
-    /// the input name. outputLacks drops those that still resolve (a
-    /// case-only rename, ruling C20).
-    pub(crate) fn renamed_away(
-        &self,
-        ws: &xlsx_edit::Workspace,
-        in_: &str,
-        old: &str,
-        now: &str,
-    ) -> Result<Vec<String>> {
-        let mut out = vec![xlsx_model::sheet_id(in_)];
-        for n in ws.defined_names()? {
-            if n.sheet.is_empty()
-                || !gostd::strings::equal_fold(&n.sheet, now)
-                || self
-                    .new_names
-                    .contains(&casefold::simple(&xlsx_model::name_id(old, &n.name)))
-            {
-                continue;
-            }
-            out.push(xlsx_model::name_id(in_, &n.name));
-        }
-        Ok(out)
-    }
 }
 
 /// lastOnce returns addresses with each listed once, at its last place:

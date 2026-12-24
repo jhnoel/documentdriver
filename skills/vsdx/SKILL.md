@@ -10,19 +10,20 @@ usage: documentdriver vsdx <command> [arguments]
 commands:
   read     list the pages and masters, or show one page's objects
   find     list the shapes and shape data whose text contains the query
-  xml      print the source XML of one shape
+  xml      print the source XML of one shape, a page or a master
   media    write the bytes of one image to a file
   apply    apply a plan of operations, all or nothing
   create   write a new drawing, optionally with a plan applied
   render   rasterise a page to a PNG, with optional overlays
-  help     help [<command>|aliases|fonts|html|ops|<op>]...
+  help     help [<command>|addresses|aliases|errors|fonts|html|ops|plans|results|schema|values|<op>]...
 
 How to work:
   1. documentdriver vsdx read in.vsdx
      shows the document and the address of everything in it.
-  2. Write plan.json: {"ops": [...]}, the operations in order. One plan can
-     hold every change; an operation that makes something names it with
-     "as", and later ones write $name for it.
+  2. Write plan.json, the operations in order:
+     {"ops": [...]}
+     One plan can hold every change; an operation that makes something
+     names it with "as", and later ones write $name for it.
   3. documentdriver vsdx apply in.vsdx plan.json --dry-run
      checks the plan and shows what it would change. An error names the
      field at fault (ops[2].at) and what it takes.
@@ -81,8 +82,8 @@ Easily got wrong:
   - kind is for a connector or a picture; a shape has geom (rect, ellipse,
     polyline, curve) or master instead.
   - Glue counts connection points from 1: a new rect has 1 top, 2 right,
-    3 bottom, 4 left. A new connector also takes from and to, the points
-    themselves.
+    3 bottom, 4 left. A new connector takes from_glue and to_glue, or from
+    and to, the points themselves, or one of each.
   - The arrowhead at a connector's end is line.end, the one at its start
     line.begin.
   - A new drawing holds no masters; to use some, start from a file that has

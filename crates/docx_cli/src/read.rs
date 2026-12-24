@@ -29,16 +29,17 @@ pub(crate) fn read_command() -> cli::Command {
                 name: "kind".into(),
                 value: "kind".into(),
                 enum_: docx_read::KINDS.iter().map(|k| k.to_string()).collect(),
+                hint: format!(
+                    "without --kind, `{}` shows the whole document; with --format text, its markup alone",
+                    cli::spell("docx", "read <file>")
+                ),
                 help: "what to list (default document)".into(),
                 ..Default::default()
             },
             view_flag(
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
-            cli::Flag {
-                help: "at most n paragraphs of the document, or entries of another --kind (default 0, no limit)".into(),
-                ..cli::limit_flag("")
-            },
+            cli::limit_flag("paragraphs of the document, or entries of another --kind"),
             cli::format_flag(
                 &["json", "text"],
                 "json (default), or text: the markup alone",
@@ -47,8 +48,8 @@ pub(crate) fn read_command() -> cli::Command {
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
-markup refers to. --kind lists one kind of thing instead: comments,
-revisions, bookmarks, styles or assets. Read never writes.
+markup refers to. --kind lists one kind of thing instead: sections, tables,
+comments, revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or
 the header, footer or note) that holds it, each with its id. data-box is
@@ -127,6 +128,13 @@ that character in with. The empty query matches every paragraph with text."#,
     }
 }
 
+/// cut is where --limit cut a result, None when it did not.
+fn cut(res: &docx_read::ReadResult) -> Option<cli::Truncated> {
+    let cut = res.value.get("truncated")?;
+    let after = cut.get("after").and_then(|a| a.as_str());
+    Some(cli::Truncated::after(after.unwrap_or_default()))
+}
+
 /// readFile reads the document at the path the caller gave.
 pub(crate) fn read_file(path: &str) -> gostd::Result<Vec<u8>> {
     docx_apply::read_input(path)
@@ -150,7 +158,7 @@ pub(crate) fn run_read(
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
-    let limit = if p.has("limit") { p.limit()? } else { 0 };
+    let limit = p.limit()?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
@@ -178,7 +186,11 @@ pub(crate) fn run_read(
     if p.is_text()
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
-        return p.write_text(stdout, &format!("{markup}\n"));
+        let mut text = format!("{markup}\n");
+        if let Some(cut) = cut(&res) {
+            text += &format!("<!-- more after {}: --limit cut the read -->\n", cut.after);
+        }
+        return p.write_text(stdout, &text);
     }
     write_result(p, stdout, res)
 }
@@ -208,9 +220,7 @@ pub(crate) fn run_find(
         let matches = res.value.get("matches").and_then(|m| m.as_array());
         let lines = matches.into_iter().flatten();
         let line = |m| (text_of(m, "at"), text_of(m, "text"));
-        let after = res.value.get("truncated").map(|t| text_of(t, "after"));
-        let cut = after.map(cli::Truncated::after);
-        return p.write_matches(stdout, lines.map(line), cut.as_ref());
+        return p.write_matches(stdout, lines.map(line), cut(&res).as_ref());
     }
     write_result(p, stdout, res)
 }

@@ -7,8 +7,8 @@ arg plan.json
 arg -o
 arg out.pptx
 in 7a11bf1afa905caaeed09026aa998d01653ab85212a3b1f9d6c89a74f73d18b8 in.pptx
-in 29feb849f94fcd6d1159505fbf6d4a5cc0c47ad9ee0148282896e578b18f61d0 plan.json
-ops group.fit
+in bcbbfe30eb60b3eff0747b1a124b6a9ab78453edf4c2c77833059f42895951ed plan.json
+ops object.fit
 exit 0
 stdout 71b7c7dfae58d0ca1694689a94bc2b33ec1c0b26d29f00c729a6d887ec71cf2b
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

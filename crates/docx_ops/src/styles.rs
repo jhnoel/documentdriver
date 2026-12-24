@@ -61,7 +61,7 @@ impl Plan {
         for (i, s) in self.styles.iter().enumerate() {
             let path = cli::index("styles", i as i64);
             let fresh = seen.insert(casefold::simple(&s.id));
-            if !cli::valid_identifier(&s.id) || s.id.len() > 253 || !fresh {
+            if !cli::valid_name(&s.id) || s.id.len() > 253 || !fresh {
                 errs.push(diag(
                     "invalid_plan",
                     format!("{path}.id"),

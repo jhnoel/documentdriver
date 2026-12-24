@@ -1,24 +1,20 @@
 use crate::*;
 use docx_model::{LeafKind, RevWrap, View};
 use ooxml_tree::Node;
+use plan::refused;
 use std::iter::Peekable;
 use std::slice::Iter;
-
-// Why text.replace refuses to replace a match find reports
-// (not_replaceable, plan::NOT_REPLACEABLE): what it refuses in a tracked
-// replacement of the whole match. Direct mode also refuses text in a tracked
-// change or a comment range.
 
 /// refused_label is the reason a blocking structure with the label
 /// (blocker_label) gives.
 fn refused_label(label: &'static str) -> &'static str {
     match label {
-        "structured document tag" => plan::refused::CONTENT_CONTROL,
-        "comment" => plan::refused::COMMENT,
-        "drawing" => plan::refused::DRAWING,
-        "field" => plan::refused::FIELD,
-        "note" => plan::refused::NOTE,
-        label => label,
+        "structured document tag" => refused::CONTENT_CONTROL,
+        "comment" => refused::COMMENT,
+        "drawing" => refused::DRAWING,
+        "field" => refused::FIELD,
+        "note" => refused::NOTE,
+        _ => refused::UNREADABLE,
     }
 }
 
@@ -53,7 +49,9 @@ struct Obstacle {
 }
 
 /// not_replaceable returns why text.replace refuses to replace one of the
-/// matches in paragraph p's current text, ranges of its characters, left to
+/// matches (a value of plan::NOT_REPLACEABLE; what it refuses in a tracked
+/// replacement of the whole match, direct mode also refusing text in a
+/// tracked change or a comment range) in paragraph p's current text, ranges of its characters, left to
 /// right and apart: the reason of the first it refuses, or None. It costs
 /// one walk of the paragraph, however many matches there are.
 pub fn not_replaceable(p: Node, matches: &[Range]) -> Option<&'static str> {
@@ -170,19 +168,14 @@ impl Walk<'_> {
                 self.visit(c, direction);
             }
             if let Some(x) = order {
-                self.add(
-                    (start, self.off),
-                    Rule::Order(x),
-                    plan::refused::UNREADABLE,
-                    2,
-                );
+                self.add((start, self.off), Rule::Order(x), refused::UNREADABLE, 2);
             }
         }
         let at = (start, self.off);
         if docx_model::is_w(n, "ruby") {
-            self.add(at, Rule::Touch, plan::refused::RUBY, 0);
+            self.add(at, Rule::Touch, refused::RUBY, 0);
         } else if docx_model::is_local(n, "AlternateContent") {
-            self.add(at, Rule::Part, plan::refused::ALTERNATE_CONTENT, 2);
+            self.add(at, Rule::Part, refused::ALTERNATE_CONTENT, 2);
         } else if let Some(label) = blocker_label(n) {
             let rule = if at.0 == at.1 {
                 Rule::Point
@@ -194,7 +187,7 @@ impl Walk<'_> {
             // A branch of alternate content is not content of its own.
             && !n.parent().is_some_and(|p| docx_model::is_local(p, "AlternateContent"))
         {
-            self.add(at, Rule::Touch, plan::refused::UNREADABLE, 2);
+            self.add(at, Rule::Touch, refused::UNREADABLE, 2);
         }
     }
 
@@ -204,7 +197,7 @@ impl Walk<'_> {
         self.off = g.end;
         let at = (g.start, g.end);
         if g.stray {
-            self.add(at, Rule::Point, plan::refused::UNREADABLE, 1);
+            self.add(at, Rule::Point, refused::UNREADABLE, 1);
             return;
         }
         if g.start == g.end {
@@ -212,16 +205,16 @@ impl Walk<'_> {
         }
         let whole = g.run.is_some() && g.leaf.parent() == g.run && g.leaf.text() == g.text;
         if g.end - g.start > 1 && !whole {
-            self.add(at, Rule::Part, plan::refused::UNREADABLE, 2);
+            self.add(at, Rule::Part, refused::UNREADABLE, 2);
         }
         if g.wrap == RevWrap::WrapDel {
             return;
         }
         if in_alternate(g.leaf, self.p) {
-            self.add(at, Rule::Touch, plan::refused::ALTERNATE_CONTENT, 4);
+            self.add(at, Rule::Touch, refused::ALTERNATE_CONTENT, 4);
         }
         if self.direction.is_some_and(|d| d != direction) {
-            self.add(at, Rule::Point, plan::refused::DIRECTION, 5);
+            self.add(at, Rule::Point, refused::DIRECTION, 5);
         }
         self.direction = Some(direction);
     }

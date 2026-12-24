@@ -6,7 +6,7 @@ use vsdx_text::Match as ReplaceMatch;
 impl TextReplaceSpec {
     /// Run implements text.replace: it replaces exact text in a shape's
     /// plain text (at a shape) or in every shape of a page in paint order
-    /// (at a page), keeping the formatting of the run where a match starts.
+    /// (at a page) or of every page (at "document"), keeping the formatting of the run where a match starts.
     /// With occurrence it replaces that one match (1-based, across the
     /// scope in order), with all it replaces every match, and with neither
     /// a scope with more than one match is ambiguous and a scope with none
@@ -61,13 +61,52 @@ impl TextReplaceSpec {
                 );
             }
         }
+        if self.at == plan::DOCUMENT {
+            return self.replace_pages(ws, &all_pages(ws)?);
+        }
         let (resolved, a) = replace_address(&self.at, aliases)?;
         let page = load_replace_page(ws, &a, &resolved)?;
         if a.kind == vsdx_vsd::KIND_SHAPE {
             return self.replace_shape(ws, &page, &a, &resolved);
         }
-        self.replace_page(ws, &page)
+        self.replace_pages(ws, &[page])
     }
+}
+
+/// all_pages returns the pages of the drawing in the order of its page list,
+/// refusing a stencil and a page that cannot be read.
+fn all_pages(ws: &vsdx_edit::Workspace) -> std::result::Result<Vec<ReplacePage>, gostd::Error> {
+    let mut seen = std::collections::HashMap::<u32, i64>::new();
+    let doc = ws.doc();
+    if doc.kind.get() == vsdx_doc::STENCIL {
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "the file is a stencil: stencils cannot be edited"
+        )
+        .into());
+    }
+    let ids: Vec<u32> = doc.pages.borrow().iter().map(|e| e.id).collect();
+    let res = vsdx_inherit::new(&doc);
+    ids.into_iter()
+        .map(|id| {
+            let dup = seen.entry(id).or_default();
+            *dup += 1;
+            let a = vsdx_vsd::Address {
+                kind: vsdx_vsd::KIND_PAGE,
+                container: id,
+                page_dup: *dup,
+                ..Default::default()
+            };
+            let (part, root) = page_contents(ws, &a)?;
+            Ok(ReplacePage {
+                res: res.clone(),
+                part,
+                root,
+                addr: vsdx_vsd::page_id(id, *dup),
+            })
+        })
+        .collect()
 }
 
 /// replaceAddress resolves s.At through aliases to a shape or page
@@ -242,38 +281,42 @@ impl TextReplaceSpec {
         ))
     }
 
-    /// replacePage runs text.replace at a page: a first walk counts the
-    /// matches of every shape in paint order without writing anything, a
+    /// replacePages runs text.replace over pages: a first walk counts the
+    /// matches of every shape, page by page in paint order, without writing anything, a
     /// second walk collects the shapes the choice picks, and only then
     /// are they written, so an ambiguous or missing match writes nothing.
     /// A container, list or callout is skipped in both walks (chunk CC6),
     /// like a Foreign or guide shape, and never counted.
-    pub(crate) fn replace_page(
+    pub(crate) fn replace_pages(
         &self,
         ws: &vsdx_edit::Workspace,
-        page: &ReplacePage,
+        pages: &[ReplacePage],
     ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         let mut total = 0;
-        page.scan(&self.select, &mut |_, _, _, matches| {
-            total += matches.len() as i64
-        })?;
+        for page in pages {
+            page.scan(&self.select, &mut |_, _, _, matches| {
+                total += matches.len() as i64
+            })?;
+        }
         let choice = replace_choice_for(total, self.occurrence, self.all, &self.select)?;
         if self.select == self.with {
             return Ok(Default::default());
         }
         let mut targets = Vec::new();
         let mut cumulative = 0;
-        page.scan(&self.select, &mut |n, id, seen, matches| {
-            let selected = replace_selected(&matches, cumulative, choice);
-            cumulative += matches.len() as i64;
-            if selected.is_empty() {
-                return;
-            }
-            let mut st =
-                build_replace_shape(n, &vsdx_vsd::shape_id(&page.addr, id, seen), &page.res);
-            st.matches = selected;
-            targets.push(st);
-        })?;
+        for page in pages {
+            page.scan(&self.select, &mut |n, id, seen, matches| {
+                let selected = replace_selected(&matches, cumulative, choice);
+                cumulative += matches.len() as i64;
+                if selected.is_empty() {
+                    return;
+                }
+                let mut st =
+                    build_replace_shape(n, &vsdx_vsd::shape_id(&page.addr, id, seen), &page.res);
+                st.matches = selected;
+                targets.push(st);
+            })?;
+        }
         let mut changed = Vec::with_capacity(targets.len());
         for st in targets {
             st.write(ws, &st.matches, &self.with)?;

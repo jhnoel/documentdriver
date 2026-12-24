@@ -149,7 +149,7 @@ impl Op for SlideDuplicate {
             )?;
         }
         t.ws.slides_changed();
-        t.created_slides.borrow_mut().push(slide_name(&copied));
+        t.slide_made(&copied)?;
         t.copy_stale_pictures(&[(slide_name(&part), slide_name(&copied))].into());
         t.bind_slide(&self.alias, &copied);
         Ok(())
@@ -865,6 +865,20 @@ pub(crate) fn rewrite_attrs(
 }
 
 impl Tx {
+    /// slide_made records the slide part the plan made, as it is now.
+    pub(crate) fn slide_made(&self, part: &str) -> gostd::Result<()> {
+        let bytes = self.pkg.part(part)?.bytes()?;
+        self.created_bytes.borrow_mut().insert(part.into(), bytes);
+        self.created_slides.borrow_mut().push(slide_name(part));
+        Ok(())
+    }
+
+    /// created_bytes returns the parts of the slides the plan made, by name,
+    /// as each was when it was made.
+    pub fn created_bytes(&self) -> BTreeMap<String, Vec<u8>> {
+        self.created_bytes.take()
+    }
+
     /// CreatedSlides returns the addresses of the slides slide.duplicate made
     /// so far, in the order made.
     pub fn created_slides(&self) -> Vec<String> {

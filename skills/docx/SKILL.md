@@ -14,16 +14,17 @@ commands:
   apply    apply a plan of operations, all or nothing
   diff     show what turns one document into the other
   validate list every fault in the document
-  xml      list the parts, or print the XML of a part or a paragraph
+  xml      list the parts, or print the XML of a part, a paragraph or a table
   create   write a new document, optionally with a plan applied
-  help     help [<command>|aliases|html|ops|schema|<op>]...
+  help     help [<command>|addresses|aliases|errors|html|ops|plans|results|schema|values|<op>]...
 
 How to work:
   1. documentdriver docx read in.docx
      shows the document and the address of everything in it.
-  2. Write plan.json: {"ops": [...]}, the operations in order. One plan can
-     hold every change; an operation that makes something names it with
-     "as", and later ones write $name for it.
+  2. Write plan.json, the operations in order:
+     {"change_mode": "track", "author": "Ada", "ops": [...]}
+     One plan can hold every change; an operation that makes something
+     names it with "as", and later ones write $name for it.
   3. documentdriver docx apply in.docx plan.json --dry-run
      checks the plan and shows what it would change. An error names the
      field at fault (ops[2].at) and what it takes.

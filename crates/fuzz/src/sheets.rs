@@ -353,7 +353,8 @@ fn plan(r: &mut Rng, last: usize, large: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xlsx_read::{CellsReader, CellsRequest, Options, RangesRequest, cells};
+    use xlsx_model::Shows;
+    use xlsx_read::{CellsReader, CellsRequest, Options, RangeRequest, cells};
 
     /// Many ranges read in one scan are read as each alone, whatever is
     /// wrong with their sheets.
@@ -384,8 +385,13 @@ mod tests {
             };
             let (limit, hyperlinks) = (*r.pick(&[0, 1, 5, 40]), r.below(2) == 0);
             let mut together = vec![None; ids.len()];
+            let shows = match hyperlinks {
+                true => Shows::CELLS.or(Shows::HYPERLINKS),
+                false => Shows::CELLS,
+            };
+            let asked: Vec<_> = ids.iter().map(|&at| RangeRequest { at, shows }).collect();
             CellsReader::new(&inputs["in.xlsx"], &opt)
-                .ranges(&ids, RangesRequest { limit, hyperlinks }, |i, read| {
+                .ranges(&asked, limit, |i, read| {
                     together[i] = Some(
                         read.map(|c| (c.cells.marshal_json().unwrap(), c.truncated, c.hyperlinks))
                             .map_err(|e| e.to_string()),

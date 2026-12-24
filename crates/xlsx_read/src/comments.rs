@@ -92,7 +92,6 @@ impl Book {
         if !sheet_name.is_empty() && self.sheet(sheet_name).is_none() {
             return Err(not_found("--sheet", &format!("sheet {sheet_name}")));
         }
-        let note = |kind: &str, at: &str, reason: &str| self.notes.add(kind, at, reason);
         let mut res = CommentsResult {
             base: self.base.clone(),
             ..CommentsResult::default()
@@ -104,89 +103,105 @@ impl Book {
             {
                 continue;
             }
-            let rels = match self.pkg.rels(&sh.part) {
-                Ok(rels) => rels,
-                Err(err) => {
-                    self.record_limit(&err);
-                    note(
-                        xlsx_model::NOTE_PART,
-                        &sh.part,
-                        "the sheet's relationships cannot be read; its comments are left out",
-                    );
-                    continue;
-                }
-            };
-            let threads = self.threads(&rels);
-            if threads.is_some() && persons.is_none() {
-                persons = Some(self.persons());
-            }
-            let threads = threads.unwrap_or_default();
-            let no_one = BTreeMap::new();
-            let persons = persons.as_ref().unwrap_or(&no_one);
-            let mut legacy = BTreeSet::new();
-            for r in rels.all() {
-                if r.external() || !ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_COMMENTS) {
-                    continue;
-                }
-                let Some(part) = self.small_text(&rels, &r) else {
-                    continue;
-                };
-                let Some(list) = part
-                    .text
-                    .and_then(|text| xlsx_sheet::read_comments(&text).ok())
-                else {
-                    note(
-                        xlsx_model::NOTE_PART,
-                        &part.name,
-                        "the comments part cannot be read; its comments are left out",
-                    );
-                    continue;
-                };
-                for c in list.comments {
-                    if !c.cell_ok {
-                        note(
-                            xlsx_model::NOTE_COMMENT,
-                            &xlsx_model::sheet_id(&sh.name),
-                            "a comment whose ref is not one cell is left out",
-                        );
-                        continue;
-                    }
-                    let at = xlsx_model::cell(&sh.name, c.row, c.col);
-                    let cell = [c.row, c.col];
-                    legacy.insert(cell);
-                    if let Some(t) = threads.by.get(&cell) {
-                        res.comments.push(self.thread_entry(&at, t, persons));
-                        continue;
-                    }
-                    let author = usize::try_from(c.author_id)
-                        .ok()
-                        .filter(|_| c.author_ok)
-                        .and_then(|i| list.authors.get(i));
-                    if author.is_none() {
-                        note(
-                            xlsx_model::NOTE_COMMENT,
-                            &at,
-                            "the comment's authorId names no author; author is left out",
-                        );
-                    }
-                    let author = author.cloned().unwrap_or_default();
-                    res.comments.push(CommentEntry {
-                        at,
-                        author,
-                        text: c.text,
-                        ..CommentEntry::default()
-                    });
-                }
-            }
-            for t in threads.order.iter().filter(|t| !legacy.contains(*t)) {
-                let at = xlsx_model::cell(&sh.name, t[0], t[1]);
-                res.comments
-                    .push(self.thread_entry(&at, &threads.by[t], persons));
-            }
+            res.comments
+                .append(&mut self.sheet_comments(sh, &mut persons, true));
         }
         res.notes = self.notes.list();
         self.err().map_err(over_limit)?;
         Ok(res)
+    }
+
+    /// sheet_comments are the comments of worksheet sh, as comments lists
+    /// them. persons are the workbook's, read once for the first sheet with
+    /// threads; authors is whether a comment whose author is left out gets a
+    /// note, which one that is only counted does not.
+    pub(crate) fn sheet_comments(
+        &self,
+        sh: &SheetInfo,
+        persons: &mut Option<BTreeMap<String, String>>,
+        authors: bool,
+    ) -> Vec<CommentEntry> {
+        let note = |kind: &str, at: &str, reason: &str| self.notes.add(kind, at, reason);
+        let mut out = Vec::new();
+        let rels = match self.pkg.rels(&sh.part) {
+            Ok(rels) => rels,
+            Err(err) => {
+                self.record_limit(&err);
+                note(
+                    xlsx_model::NOTE_PART,
+                    &sh.part,
+                    "the sheet's relationships cannot be read; its comments are left out",
+                );
+                return out;
+            }
+        };
+        let threads = self.threads(&rels);
+        if threads.is_some() && persons.is_none() {
+            *persons = Some(self.persons());
+        }
+        let threads = threads.unwrap_or_default();
+        let no_one = BTreeMap::new();
+        let persons = persons.as_ref().unwrap_or(&no_one);
+        let mut legacy = BTreeSet::new();
+        for r in rels.all() {
+            if r.external() || !ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_COMMENTS) {
+                continue;
+            }
+            let Some(part) = self.small_text(&rels, &r) else {
+                continue;
+            };
+            let Some(list) = part
+                .text
+                .and_then(|text| xlsx_sheet::read_comments(&text).ok())
+            else {
+                note(
+                    xlsx_model::NOTE_PART,
+                    &part.name,
+                    "the comments part cannot be read; its comments are left out",
+                );
+                continue;
+            };
+            for c in list.comments {
+                if !c.cell_ok {
+                    note(
+                        xlsx_model::NOTE_COMMENT,
+                        &xlsx_model::sheet_id(&sh.name),
+                        "a comment whose ref is not one cell is left out",
+                    );
+                    continue;
+                }
+                let at = xlsx_model::cell(&sh.name, c.row, c.col);
+                let cell = [c.row, c.col];
+                legacy.insert(cell);
+                if let Some(t) = threads.by.get(&cell) {
+                    out.push(self.thread_entry(&at, t, persons));
+                    continue;
+                }
+                let author = usize::try_from(c.author_id)
+                    .ok()
+                    .filter(|_| c.author_ok)
+                    .and_then(|i| list.authors.get(i));
+                if author.is_none() && authors {
+                    note(
+                        xlsx_model::NOTE_COMMENT,
+                        &at,
+                        "the comment's authorId names no author; author is left out",
+                    );
+                }
+                let author = author.cloned().unwrap_or_default();
+                out.push(CommentEntry {
+                    at,
+                    author,
+                    text: c.text,
+                    ..CommentEntry::default()
+                });
+            }
+        }
+        for t in threads.order.iter().filter(|t| !legacy.contains(*t)) {
+            let at = xlsx_model::cell(&sh.name, t[0], t[1]);
+            out.push(self.thread_entry(&at, &threads.by[t], persons));
+        }
+        out
     }
 
     /// smallText returns the text of relationship r's target part; false,

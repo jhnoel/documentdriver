@@ -68,7 +68,7 @@ impl Default for Look {
 }
 
 impl Look {
-    /// set_accents reads `--accents`: one to six colours #RRGGBB, separated
+    /// set_accents reads `--accents`: one to six colours (cli::COLOR_FORMS), separated
     /// by commas, for accent1 on; the others keep their defaults.
     pub fn set_accents(&mut self, arg: &str) -> Result<()> {
         let fail = |msg: String| {
@@ -84,16 +84,13 @@ impl Look {
             .into());
         }
         for (slot, color) in self.accents.iter_mut().zip(colors) {
-            match color.strip_prefix('#') {
-                Some(hex) if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) => {
-                    *slot = hex.to_ascii_uppercase();
-                }
-                _ => {
-                    return Err(
-                        fail(format!("a colour is #RRGGBB, not {}", gostd::fmt::q(color))).into(),
-                    );
-                }
-            }
+            let Some(hex) = cli::hex_color(color) else {
+                let got = gostd::fmt::q(color);
+                return Err(
+                    fail(format!("{got} is not a colour: want {}", cli::COLOR_FORMS)).into(),
+                );
+            };
+            *slot = hex.trim_start_matches('#').into();
         }
         Ok(())
     }

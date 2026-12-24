@@ -793,7 +793,7 @@ impl Reader<'_> {
         }
     }
 
-    /// hazards detects stale, dangling, and group_frame hazards.
+    /// hazards detects stale, dangling, group_frame and off_page hazards.
     pub(crate) fn hazards(&mut self) {
         let objects = self.s.objects.get_mut();
         let by_id: HashMap<&str, &Rc<Object>> =
@@ -832,6 +832,12 @@ impl Reader<'_> {
                         );
                         continue;
                     };
+                    let site = usize::try_from(g.site)
+                        .ok()
+                        .and_then(|i| t.sites.borrow().get(i).copied());
+                    if let Some(site) = site {
+                        g.side.set(t.side(site.pt));
+                    }
                     if *c.first.borrow() == "?" {
                         o.omit(&stale, "endpoint not derived; staleness unknown");
                         continue;
@@ -844,10 +850,7 @@ impl Reader<'_> {
                         );
                         continue;
                     }
-                    let Some(site) = usize::try_from(g.site)
-                        .ok()
-                        .and_then(|i| t.sites.borrow().get(i).copied())
-                    else {
+                    let Some(site) = site else {
                         hazard(
                             "stale_connector",
                             "site_not_derived",
@@ -866,6 +869,11 @@ impl Reader<'_> {
                         );
                     }
                 }
+            }
+            if let Some((reason, detail)) = o.off_page(self.s.w, self.s.h)
+                && reason == "outside"
+            {
+                hazard("off_page", reason, detail);
             }
             if let Some(stored) = &o.stored
                 && !o.parent.is_empty()

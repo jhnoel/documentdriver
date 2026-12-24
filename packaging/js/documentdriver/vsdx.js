@@ -115,17 +115,22 @@ options:
   page: string - search one page (default every page, in stored order)
   limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
-  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [],
-    help: `doc.xml(address)
+  { name: "xml", command: "xml", shape: "text", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"]],
+    help: `doc.xml(pageOrMaster?, { page?, master? })
 
-Get the source XML of one shape.
+Get the source XML of one shape, a page or a master.
 
 Returns the exact source bytes of one shape, addressed as \`read()\` shows it
-(page0/s17, master2/s5), its nested shapes included. The output is XML, not
-JSON.
+(page0/s17, master2/s5), its nested shapes included, or of all that is on a
+page or in a master (page0, master2; \`page\` and \`master\` name one too). The
+output is XML, not JSON.
+
+options:
+  page: string - print all of the page
+  master: string - print all of the master
 ` },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [],
-    help: `doc.xmlBytes(address)
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["pageOrMaster", "place", true]], flags: [["page", "page", "string"], ["master", "master", "string"]],
+    help: `doc.xmlBytes(pageOrMaster?, { page?, master? })
 
 The same as xml, as undecoded bytes. See help("xml").
 ` },
@@ -151,13 +156,14 @@ Apply a plan of operations, all or nothing.
 The result's document is a new one; this one never changes.
 
 Applies a plan to the drawing and returns the edit result: base and new_base
-(the drawing's hash before and after), the addresses given to aliases, every
-changed object as \`read()\` shows it, deleted addresses, the hazards on the
-drawing after the plan (new marks those the plan introduced), the parts
-touched and unchanged ({"parts": n}, the parts that are as they were).
-\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
-nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
-read only.
+(the drawing's hash before and after), the addresses given to aliases,
+everything that is new or reads differently (pages, layers, objects, shape
+data, and the document for its properties), once, as \`read()\` shows it,
+deleted addresses, the hazards on the drawing after the plan (new marks those
+the plan introduced), the parts touched and unchanged ({"parts": n}, the parts
+that are as they were). \`applyDryRun()\` checks a plan and makes no document. A
+plan that fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited;
+stencils (.vssx, .vssm) are read only.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash \`read()\` shows: the plan is refused if
@@ -199,7 +205,15 @@ had it. read lists those marked (read) too, without new.
                    site_not_derived       the shape moved, and where on it the
                                           end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
-  off_page         (read) an object lies wholly outside its page
+  off_page         (read) an object lies outside its slide or page
+                   outside       no part of it is on the slide or page
+                   crosses_edge  part of it is; only for an object the plan
+                                 changed, so not in read
+  text_overflow    an object the plan changed cannot hold its text
+                   insets  the insets of its text box leave no room for text
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
   dead_reference   a formula, a link or a form control still names a shape,
                    page or sheet the plan deleted; at is the object or cell
                    that names it, or the sheet of a drawing or form control
@@ -233,12 +247,13 @@ Make a new drawing, optionally with a plan applied.
 
 The result's document is the new one.
 
-Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
-masters, and applies the plan to it when one is given. Returns the edit result
-without base: dry_run, new_base, aliases, changed, deleted, hazards and parts,
-and units when the plan sets it. The plan must not have base. The page is
+Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
+masters, and applies the plan to it when one is given. Returns what apply
+returns, without base and unchanged. The plan must not have base. The page is
 page0; object.add with a master is not_found until there is one, which only a
-drawing that has masters can give.
+drawing that has masters can give. A box is [x, y, width, height] in points
+(72 to an inch) from the page's top left corner, y down, unless the plan sets
+units.
 
 options:
   files: { [name]: source } - The files the input names, by plain file
@@ -249,8 +264,8 @@ options:
 
 Checks what create would do and makes no document. See help("create").
 ` },
-  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
-    help: `doc.render(page?, { overlay?, ids?, scale?, renderer? })
+  { name: "render", command: "render", shape: "file", args: [["page", "place", true]], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["region", "region", "string"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render(page?, { overlay?, ids?, region?, scale?, renderer? })
 
 Rasterise a page to a PNG, with optional overlays.
 
@@ -285,15 +300,19 @@ what Visio draws. Overlays come from the read model, in the page's
 coordinates.
 
 The result: saved, px [width, height] in pixels, size [width, height] in
-points, scale, hidden, key [{n, id}] (the number each marked object has in the
-picture), renderer, notes [{at, reason}] (what svg left out; always empty for
-libreoffice).
+points (the page's), region [x, y, width, height] in points with
+\`region: "content"\`, scale, hidden, key [{n, id}] (the number each marked
+object has in the picture), renderer, notes [{at, reason}] (what svg left out;
+always empty for libreoffice).
 
 options:
   page: string - the page (required)
   overlay: string | readonly string[] - marks to draw
   ids: string | readonly string[] - limit the marks to these objects and
       their descendants
+  region: "content" - content: cut the picture to what is drawn, with a
+      small margin (default: the whole page); the result's region [x, y,
+      width, height] says which part of the page it is, in points
   scale: number - pixels per point (default 1.5)
   renderer: "auto" | "libreoffice" | "svg" - who draws the page: auto
       (default; LibreOffice when installed, else svg), libreoffice, or svg
@@ -319,13 +338,13 @@ Methods, each giving a promise:
   doc.read(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
   doc.readSvg(pageOrMaster?, { page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
-  doc.xml(address) - Get the source XML of one shape
+  doc.xml(pageOrMaster?, { page?, master? }) - Get the source XML of one shape, a page or a master
   doc.media(address) - Get the bytes of one image
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
-  doc.render(page?, { overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+  doc.render(page?, { overlay?, ids?, region?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
 Common operations:
   change text: text.set (html), text.replace
@@ -340,11 +359,24 @@ look up the fields of an operation before you use it. vsdx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
+  ["documentdriver vsdx help schema", "`vsdx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver vsdx help ops", "`vsdx.help(\"ops\")`"],
   ["documentdriver vsdx read", "`read()`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
   ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --page", "`read({ page })`"],
+  ["--units", "`units`"],
 ], {
   diff: "compare what `read()` shows of each document",
   validate: "the notes of `read()` say what of the file cannot be read",

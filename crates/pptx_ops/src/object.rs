@@ -89,17 +89,13 @@ impl Compiler {
         let Err(err) = err else {
             return;
         };
+        let missing = err.is(&err_missing());
         let msg = err.to_string();
         let lead = msg
-            .strip_prefix(&format!("{}: ", err_missing()))
+            .strip_prefix(&format!("{} \"", err_missing()))
             .unwrap_or(&msg);
-        let end = lead
-            .find(|r: char| r != '_' && !r.is_ascii_lowercase() && !r.is_ascii_digit())
-            .unwrap_or(lead.len());
-        let mut field = String::new();
-        if self.fields.iter().any(|f| *f.name == lead[..end]) {
-            field = lead[..end].to_string();
-        }
+        let known = |name: &str| self.fields.iter().any(|f| *f.name == *name);
+        let mut field = lead_path(lead, &known).to_string();
         // Inside an html field the path goes on to the attribute or element
         // at fault (ops[1].html@data-foo, ops[1].html<div>).
         if field == "html" {
@@ -109,7 +105,33 @@ impl Compiler {
                 field = format!("html<{name}>");
             }
         }
-        self.fail(&field, msg.strip_prefix("ops: ").unwrap_or(&msg));
+        // The path says which field it is; the message need not again.
+        let cut = msg
+            .strip_prefix(lead_path(lead, &known))
+            .and_then(|rest| rest.strip_prefix(": "));
+        self.fail(&field, cut.unwrap_or(&msg));
+        if let Some(e) = self.errs.last_mut() {
+            if missing {
+                e.code = cli::CODE_INVALID_PLAN.into();
+            }
+            e.cause = Some(err);
+        }
+    }
+}
+
+impl Compiler {
+    /// fail_html records the fault err of the html in the field at path,
+    /// whose path goes on to the attribute or element at fault.
+    pub(crate) fn fail_html(&mut self, path: &str, err: gostd::Error) {
+        let msg = err.to_string();
+        let path = if let Some(name) = html_attr(&msg) {
+            format!("{path}@{name}")
+        } else if let Some(name) = html_element(&msg) {
+            format!("{path}<{name}>")
+        } else {
+            path.into()
+        };
+        self.fail(&path, msg);
         if let Some(e) = self.errs.last_mut() {
             e.cause = Some(err);
         }
@@ -141,10 +163,11 @@ fn html_name(s: &str) -> Option<&str> {
     Some(&s[..end])
 }
 
-/// missing_field is ErrMissing about a field: "missing field: " and what.
-fn missing_field(what: std::fmt::Arguments<'_>) -> gostd::Error {
+/// missing_field is ErrMissing about the field name: why it is needed, or
+/// what it holds.
+pub(crate) fn missing_field(name: &str, why: &str) -> gostd::Error {
     let e = err_missing();
-    errorf!(wrap e; "{e}: {what}")
+    errorf!(wrap e; "{e} {} ({why})", q(name))
 }
 
 impl Compiler {
@@ -314,9 +337,8 @@ impl Compiler {
     /// check_position checks a required position, before or after to.
     fn check_position(&mut self, pos: &Opt<String>, to: &str) {
         if !pos.set {
-            self.check(Err(missing_field(format_args!(
-                "position (before or after {to})"
-            ))));
+            let why = format!("before or after {to}");
+            self.check(Err(missing_field("position", &why)));
         } else if pos.v != "before" && pos.v != "after" {
             self.fail(
                 "position",
@@ -377,6 +399,7 @@ impl Compiler {
         let any: &dyn Any = spec;
         if let Some(s) = any.downcast_ref::<AddSpec>() {
             let mut s = s.clone();
+            s.geom.v = stored(pptx_show::SHAPE, &s.geom.v);
             let at = self.addr("at", &s.at, false);
             if let Some((slide, _)) = &at {
                 own_glue(slide, &mut s.start);
@@ -391,6 +414,8 @@ impl Compiler {
                 None,
             ));
             let (slide, id) = at?;
+            self.glue("from_glue", &s.start, &slide);
+            self.glue("to_glue", &s.end, &slide);
             if !id.is_empty() {
                 s.parent = some(id);
             }
@@ -403,6 +428,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<SetSpec>() {
             let mut s = s.clone();
+            s.geom.v = stored(pptx_show::SHAPE, &s.geom.v);
             let at = self.addr("at", &s.target, true);
             if let Some((slide, _)) = &at {
                 own_glue(slide, &mut s.start);
@@ -417,6 +443,8 @@ impl Compiler {
                 Some(&mut kept),
             ));
             let (slide, id) = at?;
+            self.glue("from_glue", &s.start, &slide);
+            self.glue("to_glue", &s.end, &slide);
             s.target = id;
             return Some(Box::new(Set {
                 slide,
@@ -427,7 +455,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<TextSetSpec>() {
             let (slide, target, cell) = self.text_addr(&s.target);
-            self.check_html(&s.html, "html (the new text body; \"\" for an empty one)");
+            self.check_html(&s.html, "the new text body; \"\" for an empty one");
             return Some(Box::new(TextSet {
                 slide,
                 target,
@@ -437,15 +465,18 @@ impl Compiler {
             }));
         }
         if let Some(s) = any.downcast_ref::<TextReplaceSpec>() {
-            let (slide, target, cell) = self.text_addr(&s.target);
-            if !s.find.set || s.find.v.is_empty() {
-                self.check(Err(missing_field(format_args!(
-                    "select (the text to replace, not empty)"
-                ))));
+            let whole = s.target == plan::DOCUMENT;
+            let (slide, target, cell) = if whole {
+                Default::default()
+            } else {
+                self.text_addr(&s.target)
+            };
+            if !s.find.set {
+                self.check(Err(missing_field("select", "the text to replace")));
+            } else if s.find.v.is_empty() {
+                self.fail("select", "select is empty; give the text to replace");
             } else if !s.with.set {
-                self.check(Err(missing_field(format_args!(
-                    "with (the replacement; \"\" deletes)"
-                ))));
+                self.check(Err(missing_field("with", "the replacement; \"\" deletes")));
             } else if s.occ.set && s.all.set && s.all.v {
                 self.fail("occurrence", "occurrence and all exclude each other");
             } else if s.occ.set && s.occ.v < 1 {
@@ -454,7 +485,7 @@ impl Compiler {
             if s.with.set {
                 self.check(check_chars("with", &s.with.v));
             }
-            return Some(Box::new(TextReplace {
+            let op = TextReplace {
                 slide,
                 target,
                 cell,
@@ -462,7 +493,12 @@ impl Compiler {
                 with: s.with.v.clone(),
                 all: s.all.v,
                 occurrence: s.occ.v,
-            }));
+            };
+            return Some(if whole {
+                Box::new(DocumentReplace(op))
+            } else {
+                Box::new(op)
+            });
         }
         if let Some(s) = any.downcast_ref::<MoveSpec>() {
             let (slide, target) = self.object(&s.target);
@@ -487,6 +523,9 @@ impl Compiler {
             self.define(&s.alias, &slide);
             self.check(check_delta("dx", units, s.dx));
             self.check(check_delta("dy", units, s.dy));
+            if s.name.set {
+                self.check(check_chars("name", &s.name.v));
+            }
             return Some(Box::new(Duplicate {
                 slide,
                 units: units.clone(),
@@ -524,7 +563,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<SlideSetSpeakerNotesSpec>() {
             let slide = self.slide("at", &s.at);
-            self.check_html(&s.html, "html (the notes; \"\" for none)");
+            self.check_html(&s.html, "the notes; \"\" for none");
             return Some(Box::new(SlideSetSpeakerNotes {
                 slide,
                 html: s.html.v.clone(),
@@ -561,6 +600,9 @@ impl Compiler {
                 alias,
             }));
         }
+        if let Some(s) = any.downcast_ref::<TableAddSpec>() {
+            return Some(self.compile_table_add(s, units));
+        }
         if let Some(s) = any.downcast_ref::<RowInsertSpec>() {
             return Some(self.compile_insert(&s.at, Line::Rows, s.count, &s.pos, units));
         }
@@ -594,7 +636,7 @@ impl Compiler {
     /// check_html checks a required html field, what naming it when missing.
     fn check_html(&mut self, html: &Opt<String>, what: &str) {
         if !html.set {
-            self.check(Err(missing_field(format_args!("{what}"))));
+            self.check(Err(missing_field("html", what)));
         } else if let Err(err) = text::parse_edit(&html.v) {
             self.check(Err(errorf!(wrap err; "html: {err}")));
         }
@@ -631,13 +673,11 @@ impl Compiler {
         Box::new(Reorder { slide, spec: s })
     }
 
-    /// compile_group_create compiles group.create.
+    /// compile_group_create compiles object.group.
     fn compile_group_create(&mut self, mut s: GroupCreateSpec) -> Box<dyn Op> {
         let mut slide = String::new();
         if s.targets.is_empty() {
-            self.check(Err(missing_field(format_args!(
-                "at (the objects to group)"
-            ))));
+            self.fail("at", "at is empty; give the objects to group");
         }
         let mut ids = Vec::with_capacity(s.targets.len());
         let mut named: HashMap<String, usize> = HashMap::new();
@@ -664,11 +704,7 @@ impl Compiler {
             }
             ids.push(id);
         }
-        if !s.name.set {
-            self.check(Err(missing_field(format_args!(
-                "name (every object has a name; give one, \"\" allowed)"
-            ))));
-        } else {
+        if s.name.set {
             self.check(check_chars("name", &s.name.v));
         }
         s.targets = ids;
@@ -721,19 +757,24 @@ impl Compiler {
 /// checkAdd checks that object.add names every choice DrawingML requires
 /// and that it does not use fields that are not implemented.
 pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
-    let missing = |f: &str, why: &str| Err(missing_field(format_args!("{f} ({why})")));
+    let missing = |f: &str, why: &str| Err(missing_field(f, why));
     let freeform = s.path.set || s.custom.set;
-    if (s.html.set || s.text.set) && s.kind == "connector" {
+    let geom = pptx_show::geom(false, &s.geom.v);
+    // What the other fields may be depends on the kind.
+    const KINDS: [&str; 3] = ["shape", "connector", "picture"];
+    if !KINDS.contains(&s.kind.as_str()) {
+        let more = if s.kind == "table" {
+            "; a table is made with table.add".into()
+        } else {
+            String::new()
+        };
+        bail!("kind: {}{more}", cli::not_a_token(&s.kind, &KINDS));
+    }
+    if (s.html.set || s.text_block.set) && s.kind == "connector" {
         bail!("html: connectors hold no text; add a shape");
     }
-    if s.text.set && !s.html.set {
-        return missing(
-            "html",
-            "text body properties need a text body, which html creates",
-        );
-    }
-    if !s.name.set {
-        return missing("name", "every object has a name; give one, \"\" allowed");
+    if s.text_block.set && !s.html.set {
+        return missing("html", "text_block needs a text, which html gives");
     }
     if freeform && s.kind != "shape" {
         bail!(
@@ -744,13 +785,11 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
         return check_add_picture(s);
     }
     if s.picture_fields.any() {
-        bail!("image, svg, crop, fit, fill_rect and locks are for pictures (kind picture)");
+        let name = s.picture_fields.field();
+        bail!("{name}: only for pictures (kind picture)");
     }
     if freeform && s.geom.set && s.geom.v != "custom" {
-        bail!(
-            "path: geom {} is a preset; give geom custom (or leave geom out) with a path",
-            s.geom.v
-        );
+        bail!("path: geom {geom} is a preset; give geom custom (or leave geom out) with a path");
     }
     if s.custom.set && !s.path.set {
         return missing(
@@ -767,17 +806,14 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
     if !s.geom.set && !s.path.set {
         return missing(
             "geom",
-            "the preset geometry, such as rect or straightConnector1, or a path for a freeform",
+            "the preset geometry, such as rect or straight_connector1, or a path for a freeform",
         );
     }
     let t = &s.transform;
     match s.kind.as_str() {
         "shape" => {
             if pptx_derive::is_connector_preset(&s.geom.v) {
-                bail!(
-                    "geom {} is a connector preset: use kind connector",
-                    s.geom.v
-                );
+                bail!("geom: {geom} is a connector preset: use kind connector");
             }
             if !t.box_.set {
                 return missing("box", "[x, y, w, h] of the new shape");
@@ -790,15 +826,16 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 (s.first.set, "first"),
             ] {
                 if set {
-                    bail!("{name} is for connectors");
+                    bail!("{name}: only for connectors");
                 }
             }
         }
-        "connector" => {
+        // Pictures are checked above.
+        _ => {
             if !pptx_derive::is_connector_preset(&s.geom.v) {
                 bail!(
-                    "geom {} is not a connector preset (line, straightConnector1, bentConnector2-5, curvedConnector2-5)",
-                    q(&s.geom.v)
+                    "geom: {} is not a connector preset (line, straight_connector1, bent_connector2 to 5, curved_connector2 to 5)",
+                    q(&geom)
                 );
             }
             if t.box_.set || t.rot.set || t.flip_h.set || t.flip_v.set {
@@ -810,17 +847,16 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 );
             }
             if s.non_visual.tx_box.set {
-                bail!("tx_box is for shapes");
+                bail!("tx_box: only for shapes");
             }
-            if !s.from.set || !s.to.set {
-                let mut why = "from and to are the connector's endpoints".to_string();
-                if s.start.set || s.end.set {
-                    why += &format!(
-                        ", of a glued one too: `{}` shows where the sites of an object are",
-                        cli::spell("pptx", "read <file> <slideN> --detail sites")
-                    );
+            for (end, name, glue, field) in [
+                (s.from, "from", &s.start, "from_glue"),
+                (s.to, "to", &s.end, "to_glue"),
+            ] {
+                if !end.set && (!glue.set || glue.v == "none") {
+                    let why = format!("the end's point, [x, y]; not needed with {field}");
+                    return missing(name, &why);
                 }
-                return missing("from", &why);
             }
             if s.geom.v.starts_with("bentConnector") && !s.first.set {
                 return missing(
@@ -829,17 +865,16 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 );
             }
         }
-        _ => bail!("kind {}: want shape, connector or picture", q(&s.kind)),
     }
     Ok(())
 }
 
-/// checkAddPicture checks object.add of a picture: name, box and image are
-/// required (the schema needs a name; where the picture goes and what it
-/// shows are the agent's choices); geometry, line, crop, fit, fill
+/// checkAddPicture checks object.add of a picture: box and image are
+/// required (where the picture goes and what it shows are the agent's
+/// choices); geometry, line, crop, fit, fill
 /// rectangle, locks and svg are written only when given.
 pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
-    let missing = |f: &str, why: &str| Err(missing_field(format_args!("{f} ({why})")));
+    let missing = |f: &str, why: &str| Err(missing_field(f, why));
     if !s.transform.box_.set {
         return missing("box", "[x, y, w, h] of the new picture");
     }
@@ -859,7 +894,7 @@ pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
         (s.end.set, "to_glue"),
         (s.first.set, "first"),
         (s.html.set, "html"),
-        (s.text.set, "text"),
+        (s.text_block.set, "text_block"),
         (s.non_visual.tx_box.set, "tx_box"),
     ] {
         if set {
@@ -867,7 +902,8 @@ pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
         }
     }
     if s.geom.set && pptx_derive::is_connector_preset(&s.geom.v) {
-        bail!("geom {} is a connector preset", s.geom.v);
+        let geom = pptx_show::geom(false, &s.geom.v);
+        bail!("geom: {geom} is a connector preset");
     }
     Ok(())
 }
@@ -1152,7 +1188,10 @@ impl Op for Move {
 
     /// apply moves the target object by the operation's dx and dy in its units.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let h = t.target(&self.slide, &self.target)?;
+        let r = t.placed(&self.slide, &self.target)?;
+        let h =
+            t.ws.target(&r)
+                .map_err(|e| refuse_at("at", &r.string(), e))?;
         let u = &self.units;
         prop::move_(
             &h,
@@ -1181,7 +1220,7 @@ impl Op for Delete {
 
     /// apply removes the target object and releases its pictures' unused media.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.target)?;
+        let r = t.placed(&self.slide, &self.target)?;
         // The media the object's pictures embed (a group's included) is
         // released as an image replace releases it: the relationship when no
         // attribute in the slide uses its id any more, the part when no
@@ -1209,7 +1248,7 @@ impl Op for Reorder {
 
     /// apply moves the target object to the requested position in its container.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.spec.target)?;
+        let r = t.placed(&self.slide, &self.spec.target)?;
         let at = match self.spec.to.as_str() {
             "front" => edit::front(),
             "back" => edit::back(),
@@ -1249,7 +1288,7 @@ impl Op for Duplicate {
 
     /// apply duplicates the target object in front of it, then offsets the copy when requested.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.spec.target)?;
+        let r = t.placed(&self.slide, &self.spec.target)?;
         let ids = t.ids();
         let cp =
             t.ws.duplicate_object(&r, &mut || ids.guid())
@@ -1266,6 +1305,11 @@ impl Op for Duplicate {
             t.copy_stale_pictures(&copies);
         }
         t.bind(&self.spec.alias, &cp)?;
+        if self.spec.name.set {
+            let h = t.ws.target(&cp)?;
+            prop::set(&h, &prop::name(), &self.spec.name.v)
+                .map_err(|e| refuse_at("name", &format!("the copy {cp}"), e))?;
+        }
         let (dx, dy) = (self.spec.dx, self.spec.dy);
         if dx.set || dy.set {
             let h = t.ws.target(&cp)?;

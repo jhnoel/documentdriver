@@ -8,6 +8,6 @@ arg -o
 arg out.pptx
 stdin 99d67bc28ab734dd123c6157ef35513a102a9a4e627c265758e6bb816b7c49cd
 exit 0
-stdout 49124cefef5e233f5a2d0d84bb4cf8559c182a0809086a2e773f973a2a55425f
+stdout 11dcd45aa1860e1fee6bd346b0f1eec900361ced126c272d430b44b3fcddde5b
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 ops slide.add slide.set_speaker_notes text.set

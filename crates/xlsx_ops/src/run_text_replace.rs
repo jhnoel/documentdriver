@@ -11,7 +11,7 @@ use xlsx_edit::{Content, ContentKind};
 pub struct TextReplace {
     #[tag(
         json = "at",
-        doc = "A range (Budget!A1:D10) or a sheet (sheet:Budget)."
+        doc = "A range (Budget!A1:D10), a sheet (sheet:Budget) or \"document\", every worksheet."
     )]
     pub at: TextScope,
     #[tag(
@@ -23,7 +23,7 @@ pub struct TextReplace {
     pub with: String,
     #[tag(
         json = "occurrence",
-        doc = "1-based: which match, counting every match of every cell in row-major order.",
+        doc = "1-based: which match, counting every match of every cell in row-major order, the sheets in tab order.",
         default_ = "null"
     )]
     pub occurrence: Option<u32>,
@@ -45,7 +45,7 @@ impl Spec for TextReplace {
 pub(crate) fn op_text_replace() -> OpDef {
     let op = new_op::<TextReplace>(
         "text.replace",
-        "Replaces exact text inside text cells of a range or a whole sheet. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.",
+        "Replaces exact text inside text cells of a range, a whole sheet or the whole workbook. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.",
     );
     OpDef {
         rules: text_replace_rules(),
@@ -98,7 +98,6 @@ impl TextReplace {
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let at = |e| from_edit(e, "at");
         let area = &self.at.range_address;
-        let s = env.sheet(&area.sheet, "at")?;
         if self.select.is_empty() || self.occurrence.is_some_and(|n| n == 0 || self.all) {
             return Err(refuse(
                 cli::CODE_INVALID_OPERATION,
@@ -107,68 +106,86 @@ impl TextReplace {
             )
             .into());
         }
-        let unreadable = |row, col, detail: String| {
-            gostd::Error::of(xlsx_edit::Unreadable {
-                target: xlsx_model::cell(&s.name(), row, col),
-                detail,
-            })
+        let names = if self.at.document {
+            (env.ws.sheets().into_iter())
+                .filter(|r| r.kind == xlsx_edit::SheetKind::KindWorksheet)
+                .map(|r| r.name)
+                .collect()
+        } else {
+            vec![area.sheet.clone()]
         };
-        let mut candidates = Vec::new();
+        // The cells with a match, by sheet.
+        let mut found = Vec::new();
         let mut sst = None;
         let mut matches = 0;
         // The matches of a shared string, by index.
         let mut counts = HashMap::new();
-        s.each(area.r1, area.c1, area.r2, area.c2, &mut |c| {
-            let raw = &c.raw;
-            if raw.f.present {
-                return Ok(());
-            }
-            let select = self.select.as_str();
-            let (text, count) = match raw.t.as_str() {
-                "inlineStr" if raw.has_is => {
-                    let text = xlsx_sml::unescape_x(&raw.is).into_owned();
-                    let count = text.matches(select).count();
-                    (TextOf::Inline(text, raw.rich), count)
-                }
-                "s" if raw.has_v => {
-                    let index = strconv::atoi(&raw.v).ok().filter(|i| *i >= 0);
-                    let index = index.ok_or_else(|| {
-                        unreadable(c.row, c.col, "invalid shared string index".into())
-                    })?;
-                    if sst.is_none() {
-                        sst = env.ws.sst()?;
-                    }
-                    let table = sst.as_ref().ok_or_else(|| {
-                        unreadable(c.row, c.col, "shared strings are missing".into())
-                    })?;
-                    let count = match counts.entry(index) {
-                        Entry::Occupied(n) => *n.get(),
-                        Entry::Vacant(n) => {
-                            let text = table
-                                .text(index)
-                                .map_err(|e| unreadable(c.row, c.col, e.to_string()))?;
-                            *n.insert(text.matches(select).count())
-                        }
-                    };
-                    (TextOf::Shared(index), count)
-                }
-                _ => return Ok(()),
+        for name in names {
+            let s = env.sheet(&name, "at")?;
+            let mut candidates = Vec::new();
+            let unreadable = |row, col, detail: String| {
+                gostd::Error::of(xlsx_edit::Unreadable {
+                    target: xlsx_model::cell(&s.name(), row, col),
+                    detail,
+                })
             };
-            if count > 0 {
-                let style = raw.sok.then_some(raw.s);
-                candidates.push(Candidate {
-                    row: c.row,
-                    col: c.col,
-                    style,
-                    text,
-                    first: matches,
-                    count,
-                });
-                matches += count;
+            s.each(area.r1, area.c1, area.r2, area.c2, &mut |c| {
+                let raw = &c.raw;
+                if raw.f.present {
+                    return Ok(());
+                }
+                let select = self.select.as_str();
+                let (text, count) = match raw.t.as_str() {
+                    "inlineStr" if raw.has_is => {
+                        let text = xlsx_sml::unescape_x(&raw.is).into_owned();
+                        let count = text.matches(select).count();
+                        (TextOf::Inline(text, raw.rich), count)
+                    }
+                    "s" if raw.has_v => {
+                        let index = strconv::atoi(&raw.v).ok().filter(|i| *i >= 0);
+                        let index = index.ok_or_else(|| {
+                            unreadable(c.row, c.col, "invalid shared string index".into())
+                        })?;
+                        if sst.is_none() {
+                            sst = env.ws.sst()?;
+                        }
+                        let table = sst.as_ref().ok_or_else(|| {
+                            unreadable(c.row, c.col, "shared strings are missing".into())
+                        })?;
+                        let count = match counts.entry(index) {
+                            Entry::Occupied(n) => *n.get(),
+                            Entry::Vacant(n) => {
+                                let text = table
+                                    .text(index)
+                                    .map_err(|e| unreadable(c.row, c.col, e.to_string()))?;
+                                *n.insert(text.matches(select).count())
+                            }
+                        };
+                        (TextOf::Shared(index), count)
+                    }
+                    _ => return Ok(()),
+                };
+                if count > 0 {
+                    let style = raw.sok.then_some(raw.s);
+                    candidates.push(Candidate {
+                        row: c.row,
+                        col: c.col,
+                        style,
+                        text,
+                        first: matches,
+                        count,
+                    });
+                    matches += count;
+                }
+                Ok(())
+            })
+            .map_err(at)?;
+            if candidates.is_empty() {
+                env.ws.release(&name);
+            } else {
+                found.push((name, candidates));
             }
-            Ok(())
-        })
-        .map_err(at)?;
+        }
         if self.occurrence.is_some_and(|n| n as usize > matches) {
             return Err(refuse(cli::CODE_NOT_FOUND, "occurrence", "occurrence not found").into());
         }
@@ -183,7 +200,6 @@ impl TextReplace {
             }
             .into());
         }
-        let tables = env.ws.tables(&s.name()).map_err(at)?;
         let refused = |msg: &str, detail| {
             Err(Rejection {
                 detail,
@@ -194,80 +210,87 @@ impl TextReplace {
         let units = |s: &str| xlsx_model::text_len(s, i64::MAX - 1);
         let (selected, with) = (units(&self.select), units(&self.with));
         let nth = self.occurrence.unwrap_or(1) as usize;
-        for c in &candidates {
-            if !self.all && (nth <= c.first || nth > c.first + c.count) {
-                continue;
-            }
-            let was = match (&c.text, &sst) {
-                (TextOf::Inline(text, _), _) => Cow::Borrowed(text.as_str()),
-                (TextOf::Shared(index), Some(sst)) => Cow::Owned(sst.text(*index).map_err(at)?),
-                (TextOf::Shared(_), None) => continue,
-            };
-            let n = if self.all { c.count as i64 } else { 1 };
-            if self.with != self.select
-                && units(&was) + n * (with - selected) > xlsx_model::MAX_TEXT
-            {
-                let cell = xlsx_model::cell(&s.name(), c.row, c.col);
-                return Err(Rejection {
-                    detail: format!("over {} UTF-16 units at {cell}", xlsx_model::MAX_TEXT),
-                    ..refuse(
-                        cli::CODE_OPERATION_FAILED,
-                        "with",
-                        "the text would be longer than a cell holds",
-                    )
-                }
-                .into());
-            }
-            let text = if self.all {
-                was.replace(&self.select, &self.with)
-            } else {
-                let mut found = was.match_indices(self.select.as_str());
-                let Some((pos, found)) = found.nth(nth - c.first - 1) else {
+        for (name, candidates) in &found {
+            let s = env.sheet(name, "at")?;
+            let tables = env.ws.tables(name).map_err(at)?;
+            for c in candidates {
+                if !self.all && (nth <= c.first || nth > c.first + c.count) {
                     continue;
+                }
+                let was = match (&c.text, &sst) {
+                    (TextOf::Inline(text, _), _) => Cow::Borrowed(text.as_str()),
+                    (TextOf::Shared(index), Some(sst)) => Cow::Owned(sst.text(*index).map_err(at)?),
+                    (TextOf::Shared(_), None) => continue,
                 };
-                format!("{}{}{}", &was[..pos], self.with, &was[pos + found.len()..])
-            };
-            if text == was {
-                continue;
-            }
-            if let Some(a) = s.array_at(c.row, c.col) {
-                return refused(
-                    "cannot replace inside an array or data table",
-                    format!("an array or data table at {}", a.ref_.string()),
-                );
-            }
-            for t in tables.iter() {
-                let (r1, ..) = t.ref_.bounds();
-                if t.ref_.contains(c.row, c.col) && c.row - r1 < t.header_rows {
+                let n = if self.all { c.count as i64 } else { 1 };
+                if self.with != self.select
+                    && units(&was) + n * (with - selected) > xlsx_model::MAX_TEXT
+                {
+                    let cell = xlsx_model::cell(&s.name(), c.row, c.col);
+                    return Err(Rejection {
+                        detail: format!("over {} UTF-16 units at {cell}", xlsx_model::MAX_TEXT),
+                        ..refuse(
+                            cli::CODE_OPERATION_FAILED,
+                            "with",
+                            "the text would be longer than a cell holds",
+                        )
+                    }
+                    .into());
+                }
+                let text = if self.all {
+                    was.replace(&self.select, &self.with)
+                } else {
+                    let mut found = was.match_indices(self.select.as_str());
+                    let Some((pos, found)) = found.nth(nth - c.first - 1) else {
+                        continue;
+                    };
+                    format!("{}{}{}", &was[..pos], self.with, &was[pos + found.len()..])
+                };
+                if text == was {
+                    continue;
+                }
+                if let Some(a) = s.array_at(c.row, c.col) {
                     return refused(
-                        "cannot replace a table header",
-                        format!("the header of table {}", t.name),
+                        "cannot replace inside an array or data table",
+                        format!("an array or data table at {}", a.ref_.string()),
                     );
                 }
+                for t in tables.iter() {
+                    let (r1, ..) = t.ref_.bounds();
+                    if t.ref_.contains(c.row, c.col) && c.row - r1 < t.header_rows {
+                        return refused(
+                            "cannot replace a table header",
+                            format!("the header of table {}", t.name),
+                        );
+                    }
+                }
+                let rich = match (&c.text, &sst) {
+                    (TextOf::Shared(index), Some(sst)) => sst.rich(*index).map_err(at)?,
+                    (TextOf::Inline(_, rich), _) => *rich,
+                    (TextOf::Shared(_), None) => false,
+                };
+                if rich {
+                    return refused(
+                        "cannot replace rich text",
+                        format!("rich text at {}", xlsx_model::cell(&s.name(), c.row, c.col)),
+                    );
+                }
+                let Some(style) = c.style else {
+                    return Err(gostd::Error::of(xlsx_edit::Unreadable {
+                        target: xlsx_model::cell(&s.name(), c.row, c.col),
+                        detail: "invalid cell style".into(),
+                    }));
+                };
+                let content = Content {
+                    kind: ContentKind::ContentString,
+                    text,
+                    ..Content::default()
+                };
+                let x = xlsx_edit::render_cell(&s.prefix(), c.row, c.col, style, &content);
+                let x = x.map_err(|e| gostd::errorf!(wrap e; "render replacement: {e}"))?;
+                s.set_cell(c.row, c.col, &x).map_err(at)?;
+                env.changed_range(&s.name(), c.row, c.col, c.row, c.col);
             }
-            let rich = match (&c.text, &sst) {
-                (TextOf::Shared(index), Some(sst)) => sst.rich(*index).map_err(at)?,
-                (TextOf::Inline(_, rich), _) => *rich,
-                (TextOf::Shared(_), None) => false,
-            };
-            if rich {
-                return refused(
-                    "cannot replace rich text",
-                    format!("rich text at {}", xlsx_model::cell(&s.name(), c.row, c.col)),
-                );
-            }
-            let Some(style) = c.style else {
-                return Err(unreadable(c.row, c.col, "invalid cell style".into()));
-            };
-            let content = Content {
-                kind: ContentKind::ContentString,
-                text,
-                ..Content::default()
-            };
-            let x = xlsx_edit::render_cell(&s.prefix(), c.row, c.col, style, &content);
-            let x = x.map_err(|e| gostd::errorf!(wrap e; "render replacement: {e}"))?;
-            s.set_cell(c.row, c.col, &x).map_err(at)?;
-            env.changed_range(&s.name(), c.row, c.col, c.row, c.col);
         }
         Ok(())
     }

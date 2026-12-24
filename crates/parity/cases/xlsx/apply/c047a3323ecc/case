@@ -1,0 +1,10 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+in 12d17c931e900cd623ea2df66d00f952746ec4163598709d96a51af837fed59a in.xlsx
+in 0e7316009cf744771efd4ab2e625b0e7c06d614d480f9d3f4364cede9a6b62f1 plan.json
+ops text.replace
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr aa18c811578ddda10beda7850d74d8425925ec9a0fabad908ecbea8f6b3371e0

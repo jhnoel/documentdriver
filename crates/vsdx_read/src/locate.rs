@@ -92,6 +92,43 @@ pub fn glued_ends<'a>(
     Ok(ends.collect())
 }
 
+/// overflow is why the text block text cannot hold its text, and the numbers
+/// in words, or None when it can, has none or is written top to bottom:
+/// insets when they leave no room, else box when the room inside them is
+/// lower than the smallest font size or narrower than a quarter of it.
+pub(crate) fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
+    let shown = |run: &&vsdx_model::TextRun| !run.text.trim().is_empty() && run.style.size > 0.0;
+    let runs = text.paras.iter().flat_map(|para| &para.runs).filter(shown);
+    let size = runs.map(|run| run.style.size).fold(f64::INFINITY, f64::min);
+    if size == f64::INFINITY || text.vertical {
+        return None;
+    }
+    let n = geom::format_num;
+    let [left, top, right, bottom] = text.margin;
+    let (wide, high) = (text.w - left - right, text.h - top - bottom);
+    if wide <= 0.0 {
+        let (l, r, w) = (n(left), n(right), n(text.w));
+        let detail = format!("left and right insets {l} + {r} pt, text box {w} pt wide");
+        return Some(("insets", detail));
+    }
+    if high <= 0.0 {
+        let (t, b, h) = (n(top), n(bottom), n(text.h));
+        let detail = format!("top and bottom insets {t} + {b} pt, text box {h} pt high");
+        return Some(("insets", detail));
+    }
+    // Lengths are stored in inches: a last digit does not make it too small.
+    let below = |v: f64, least: f64| v < least - 1e-6;
+    let side = if below(high, size) {
+        format!("{} pt high", n(high))
+    } else if below(wide, size / 4.0) {
+        format!("{} pt wide", n(wide))
+    } else {
+        return None;
+    };
+    let detail = format!("room for text {side}, smallest font size {} pt", n(size));
+    Some(("box", detail))
+}
+
 /// PageModel returns the read model of one page (or master) of input,
 /// with its objects kept by o.IDs and o.Region, as Page shows them but
 /// without the JSON. An unknown address is not_found; a page that

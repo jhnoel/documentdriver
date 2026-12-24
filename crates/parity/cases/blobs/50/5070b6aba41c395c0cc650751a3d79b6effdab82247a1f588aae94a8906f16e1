@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58","dry_run":true,"aliases":{},"changed":[{"id":"Budget!C:D","columns":[{"at":"Budget!C:D","width":15}],"hidden":["Budget!C:D"]}],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"],"unchanged":{"parts":8}}

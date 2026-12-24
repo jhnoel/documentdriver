@@ -89,6 +89,9 @@ impl Spec for RangeSetHyperlink {
             .iter()
             .map(|&i| &list.links[i as usize])
             .find(|h| h.area.bounds() == (a.r1, a.c1, a.r2, a.c2));
+        if url.is_empty() && exact.is_none_or(|h| h.location != want.location) {
+            want.location = quoted_location(&want.location);
+        }
         let mut reuse = None;
         if let Some(h) = exact {
             if link_target(&s, &h.rid)?.is_some_and(|target| target == url) {
@@ -137,7 +140,11 @@ impl Spec for RangeSetHyperlink {
         let out = splice_links(&xml, &list, &inside, &elem, &wrapped)?;
         s.set_element("hyperlinks", &out)?;
         drop_unused_link_rels(&s, &list, &inside, &want.rid)?;
-        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        env.changed_facts(
+            &a.sheet,
+            [a.r1, a.c1, a.r2, a.c2],
+            xlsx_model::Shows::HYPERLINKS,
+        );
         Ok(())
     }
 }
@@ -255,6 +262,17 @@ pub(crate) fn drop_unused_link_rels(
 fn plain_range(loc: &str) -> String {
     let (sheet, range) = loc.split_at(loc.rfind('!').map_or(0, |i| i + 1));
     sheet.to_string() + &range.replace('$', "")
+}
+
+/// quoted_location is loc with its sheet's name in quotes when it is given
+/// without those Excel needs (Tab1!A1, which it reads as two cells).
+fn quoted_location(loc: &str) -> String {
+    match (xlsx_model::parse_ref(&plain_range(loc)), loc.rfind('!')) {
+        (Ok(r), Some(i)) if !loc.starts_with('\'') && !xlsx_formula::reads_bare(&r.sheet) => {
+            xlsx_formula::quote_sheet(&r.sheet) + &loc[i..]
+        }
+        _ => loc.to_string(),
+    }
 }
 
 /// checkLocation checks a location written without a url: a reference

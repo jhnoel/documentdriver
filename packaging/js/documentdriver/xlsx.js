@@ -9,17 +9,19 @@ export const { Document, open, help, create, createDryRun } = /** @type {any} */
 Show the workbook, or the cells of a sheet or range.
 
 Returns JSON. With neither \`sheet\` nor \`range\`: the workbook summary, sheets
-(id, name, state, stored dimension, freeze, tables), names (name, scope,
-refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
-and notes. freeze is the first cell that scrolls, left out when nothing is
-frozen. With \`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed
-by address ("B2": 1200), with the range read, the sheet's used range, merges,
-and hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero
-is not hidden; only rows and columns marked hidden are listed. hyperlinks,
+(id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+hazards and notes. freeze is the first cell that scrolls, left out when
+nothing is frozen; comments is how many a sheet has, left out when none. With
+\`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by address
+("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+hidden; only rows and columns marked hidden are listed. hyperlinks,
 validations and conditional_formats are those that meet the range, whole, each
 with at and the fields of the operation that sets it; auto_filter is the
-sheet's filter when it meets the range. A chartsheet, dialog or macro sheet
-has no cells, and a note.
+sheet's filter when it meets the range; comments are those on its cells, as
+\`kind: "comments"\` shows them. A chartsheet, dialog or macro sheet has no
+cells, and a note.
 
 \`view: "cells"\` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
 v is the value the file stored, left out when it stored none. \`view: "values"\`
@@ -35,6 +37,11 @@ cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
 own cell included, also have "array":"cse", and those of a data table
 "array":"data_table".
 
+\`kind: "names"\` and \`kind: "tables"\` print {"names"} and {"tables"} alone, as
+the summary has them; with \`sheet\`, the names scoped to the sheet. A table's
+entry, with op, is the table.add that makes it. \`kind: "styles"\` returns
+{"styles","columns","rows"}, what \`detail: "styles"\` adds, for every
+worksheet; a sheet that cannot be read is left out with a note.
 \`kind: "comments"\` returns {"comments"}: at, author and text of each, with
 threaded and replies for a threaded comment.
 
@@ -49,9 +56,13 @@ format, each {"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in
 range.format's fields, so sending one back as range.format changes nothing.
 Default fields are left out; a format these fields cannot show (a theme
 colour, a pattern fill, edges that differ, a row's or column's own format) is
-left out with a note. \`xlsx.help("values")\` lists the value forms. Every
-result starts with base, the file's hash, and has notes ({"at","reason"}, at
-most 1,000): what could not be read or shown. Read never writes.
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in characters)
+and rows ({"at":"Budget!5:7","height":30}, in points) are the widths and
+heights set by hand, in column.format's and row.format's fields; one Excel
+sizes by itself is not listed. \`xlsx.help("values")\` lists the value forms.
+Every result starts with base, the file's hash, and has notes
+({"at","reason"}, at most 1,000): what could not be read or shown. Read never
+writes.
 
 options:
   sheet: string - read a sheet's used range (Budget or sheet:Budget)
@@ -63,11 +74,12 @@ options:
       filling a rectangle once, in groups (cells are then not in row order)
   limit: number - at most n cells, cut at a whole row (default 10000; 0 is
       no limit)
-  kind: "workbook" | "comments" - what to list (default workbook, with its
-      names and tables; comments: every cell comment, with \`sheet\` one
-      sheet's)
+  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
+      list: workbook (default), with its names and tables, or names, tables,
+      styles or comments alone, with \`sheet\` one sheet's
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
-      cells' formats in range.format's fields
+      cells' formats in range.format's fields, and columns and rows, the
+      widths and heights set by hand
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, sheet?, view?, limit? })
@@ -121,17 +133,31 @@ that fails changes nothing.
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
 default) returns each unit as read shows it. \`recalc\` computes formula values
-with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
-a call with \`recalc\` is refused (operation_failed), and fullCalcOnLoad and the
-stale_values hazard still apply.
+with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; when every
+formula got one, the workbook does not ask Excel to recalculate and there is
+no stale_values hazard; without LibreOffice a call with \`recalc\` is refused
+(operation_failed).
 
 changed has one unit for each thing the plan changed, at its address in the
 saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
-truncated), a sheet {"id","formulas_adjusted"}, a name and a table as read
-lists them, with an id. What a later operation deleted is left out, and a plan
-that changes nothing has "changed": []. aliases gives the address of each
-sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its
-sheet through renames. A VBA project is copied as it is.
+truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+validations, conditional_formats, auto_filter, comments, styles; an empty
+list, or an empty auto_filter, says there is none now); rows and columns that
+got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+sheet, a name and a table as read lists them, with an id, a sheet also with
+formulas_adjusted; the workbook's properties that changed,
+{"id":"document","properties"}. A sheet that was renamed, and a name that
+belongs to it, has also was, its old address; deleted does not list it.
+Comments, hyperlinks, validations, merges, conditional formats and filters
+have no address of their own: one that was removed is missing from the entry
+of its cells, and deleted lists only sheets, names, tables, rows and columns
+(a deleted sheet stands for what was on it). Both lists are in the workbook's
+order, a sheet before what is on it. A range inside another one listed is part
+of that entry, and everything is shown as the plan leaves it. What a later
+operation deleted is left out, and a plan that changes nothing has "changed":
+[]. aliases gives the address of each sheet a plan named with as (sheet.add,
+sheet.duplicate); $name follows its sheet through renames. A VBA project is
+copied as it is.
 
 An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
 in the name doubled), has no $, and is not name: or a table's range.
@@ -234,8 +260,21 @@ look up the fields of an operation before you use it. xlsx.help("read") explains
 method and its options.
 "values" lists the forms of a cell value.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["documentdriver xlsx help schema", "`xlsx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver xlsx help ops", "`xlsx.help(\"ops\")`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
+  ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --sheet", "`read({ sheet })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "an .xlsx file is a zip: its images are under xl/media",

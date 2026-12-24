@@ -54,6 +54,22 @@ impl Workspace {
         Ok(())
     }
 
+    /// recalculated takes the workbook's request to recalculate on open
+    /// (calcPr@fullCalcOnLoad) away again, for a caller that wrote every
+    /// formula's value; a calcPr with nothing else goes with it.
+    pub fn recalculated(&self) -> gostd::Result<()> {
+        let h = self.workbook_handle()?;
+        let calc_pr = ooxml_edit::Path(vec![sml().name("calcPr")]);
+        let Some(n) = h.find(&calc_pr) else {
+            return Ok(());
+        };
+        h.remove_attr(&calc_pr, "fullCalcOnLoad")?;
+        if n.attrs().is_empty() && n.first_child().is_none() {
+            h.remove(&calc_pr)?;
+        }
+        Ok(())
+    }
+
     /// chain_removable fails when Finish has to remove the calculation chain
     /// part (as the plan stands) and the content types, which name the part,
     /// cannot be read: opc's error of them.

@@ -14,9 +14,9 @@ impl ObjectDuplicateSpec {
     /// (edit.DuplicateShape: new IDs, references and glue inside the copy
     /// renumbered, glue to outside shapes dropped from the copy's ends),
     /// then moves the copy by dx, dy through object.move when either is
-    /// not 0. The alias names the copy; changed lists the copy and then
-    /// every shape copied inside it, in document order. A missing shape is
-    /// not_found at at.
+    /// not 0, and gives it name when there is one. The alias names the
+    /// copy; changed lists the copy and then every shape copied inside it,
+    /// in document order. A missing shape is not_found at at.
     pub fn run(
         &self,
         ws: &Rc<vsdx_edit::Workspace>,
@@ -64,6 +64,11 @@ impl ObjectDuplicateSpec {
                     None => return Err(err),
                 },
             }
+        }
+        if let Some(name) = &self.name {
+            let a = vsd::parse(&copy)?;
+            let shape = load_shape_sheet(ws, &a, &copy)?;
+            style_set_name(ws, &shape, name)?;
         }
         Ok((copy, addrs, Vec::new(), stale))
     }

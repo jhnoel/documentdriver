@@ -23,6 +23,8 @@ mod xml;
 
 #[cfg(test)]
 mod result_keys_test;
+#[cfg(test)]
+mod text_test;
 
 pub use app::*;
 pub use apply::op_docs;

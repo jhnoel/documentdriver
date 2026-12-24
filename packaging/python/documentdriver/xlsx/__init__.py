@@ -25,7 +25,8 @@ class Document(_Document):
 
     def read(self, sheet_or_range: Optional[str] = None, *, sheet: Optional[str] = None, range: Optional[str] = None,
              view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False,
-             limit: Optional[int] = None, kind: Optional[Literal["workbook", "comments"]] = None,
+             limit: Optional[int] = None,
+             kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None,
              detail: Optional[Literal["styles"]] = None) -> Result:
         r"""Show the workbook, or the cells of a sheet or range.
 
@@ -33,17 +34,19 @@ class Document(_Document):
         document never changes. A refused call raises EngineError.
 
         Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
-        (id, name, state, stored dimension, freeze, tables), names (name, scope,
-        refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
-        and notes. freeze is the first cell that scrolls, left out when nothing is
-        frozen. With `sheet="Budget"` (its used range) or `range`: the cells, keyed by
-        address ("B2": 1200), with the range read, the sheet's used range, merges, and
-        hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is
-        not hidden; only rows and columns marked hidden are listed. hyperlinks,
+        (id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+        refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+        hazards and notes. freeze is the first cell that scrolls, left out when
+        nothing is frozen; comments is how many a sheet has, left out when none. With
+        `sheet="Budget"` (its used range) or `range`: the cells, keyed by address
+        ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+        rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+        hidden; only rows and columns marked hidden are listed. hyperlinks,
         validations and conditional_formats are those that meet the range, whole, each
         with at and the fields of the operation that sets it; auto_filter is the
-        sheet's filter when it meets the range. A chartsheet, dialog or macro sheet
-        has no cells, and a note.
+        sheet's filter when it meets the range; comments are those on its cells, as
+        `kind="comments"` shows them. A chartsheet, dialog or macro sheet has no
+        cells, and a note.
 
         `view="cells"` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
         v is the value the file stored, left out when it stored none. `view="values"`
@@ -59,8 +62,13 @@ class Document(_Document):
         own cell included, also have "array":"cse", and those of a data table
         "array":"data_table".
 
-        `kind="comments"` returns {"comments"}: at, author and text of each, with
-        threaded and replies for a threaded comment.
+        `kind="names"` and `kind="tables"` print {"names"} and {"tables"} alone, as
+        the summary has them; with `sheet`, the names scoped to the sheet. A table's
+        entry, with op, is the table.add that makes it. `kind="styles"` returns
+        {"styles","columns","rows"}, what `detail="styles"` adds, for every worksheet;
+        a sheet that cannot be read is left out with a note. `kind="comments"` returns
+        {"comments"}: at, author and text of each, with threaded and replies for a
+        threaded comment.
 
         At most `limit` cells (default 10000; 0 is no limit), cut at a whole row, and
         at most 64 MiB: a cut read has truncated.next, the range to read next, and a
@@ -73,9 +81,12 @@ class Document(_Document):
         fields, so sending one back as range.format changes nothing. Default fields
         are left out; a format these fields cannot show (a theme colour, a pattern
         fill, edges that differ, a row's or column's own format) is left out with a
-        note. `xlsx.help("values")` lists the value forms. Every result starts with
-        base, the file's hash, and has notes ({"at","reason"}, at most 1,000): what
-        could not be read or shown. Read never writes.
+        note. columns ({"at":"Budget!C:E","width":20}, in characters) and rows
+        ({"at":"Budget!5:7","height":30}, in points) are the widths and heights set by
+        hand, in column.format's and row.format's fields; one Excel sizes by itself is
+        not listed. `xlsx.help("values")` lists the value forms. Every result starts
+        with base, the file's hash, and has notes ({"at","reason"}, at most 1,000):
+        what could not be read or shown. Read never writes.
 
         Arguments:
           sheet_or_range: str - short for sheet or range
@@ -88,11 +99,12 @@ class Document(_Document):
               rectangle once, in groups (cells are then not in row order)
           limit: int - at most n cells, cut at a whole row (default 10000; 0 is no
               limit)
-          kind: "workbook" | "comments" - what to list (default workbook, with its
-              names and tables; comments: every cell comment, with `sheet` one
-              sheet's)
+          kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
+              list: workbook (default), with its names and tables, or names, tables,
+              styles or comments alone, with `sheet` one sheet's
           detail: "styles" - with `sheet` or `range`: add styles, the stored
-              cells' formats in range.format's fields
+              cells' formats in range.format's fields, and columns and rows, the
+              widths and heights set by hand
         """
         return self._json("read", (("--sheet", sheet), ("--range", range), ("--view", view), ("--group", group),
                           ("--limit", limit), ("--kind", kind), ("--detail", detail)),
@@ -159,16 +171,30 @@ class Document(_Document):
         LibreOffice still runs). `changed="ids"` returns each changed unit's id only;
         full (the default) returns each unit as read shows it. `recalc` computes
         formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores
-        them; without it a call with `recalc` is refused (operation_failed), and
-        fullCalcOnLoad and the stale_values hazard still apply.
+        them; when every formula got one, the workbook does not ask Excel to
+        recalculate and there is no stale_values hazard; without LibreOffice a call
+        with `recalc` is refused (operation_failed).
 
         changed has one unit for each thing the plan changed, at its address in the
         saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
-        truncated), a sheet {"id","formulas_adjusted"}, a name and a table as read
-        lists them, with an id. What a later operation deleted is left out, and a plan
-        that changes nothing has "changed": []. aliases gives the address of each
-        sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its
-        sheet through renames. A VBA project is copied as it is.
+        truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+        validations, conditional_formats, auto_filter, comments, styles; an empty
+        list, or an empty auto_filter, says there is none now); rows and columns that
+        got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+        sheet, a name and a table as read lists them, with an id, a sheet also with
+        formulas_adjusted; the workbook's properties that changed,
+        {"id":"document","properties"}. A sheet that was renamed, and a name that
+        belongs to it, has also was, its old address; deleted does not list it.
+        Comments, hyperlinks, validations, merges, conditional formats and filters
+        have no address of their own: one that was removed is missing from the entry
+        of its cells, and deleted lists only sheets, names, tables, rows and columns
+        (a deleted sheet stands for what was on it). Both lists are in the workbook's
+        order, a sheet before what is on it. A range inside another one listed is part
+        of that entry, and everything is shown as the plan leaves it. What a later
+        operation deleted is left out, and a plan that changes nothing has "changed":
+        []. aliases gives the address of each sheet a plan named with as (sheet.add,
+        sheet.duplicate); $name follows its sheet through renames. A VBA project is
+        copied as it is.
 
         An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
         in the name doubled), has no $, and is not name: or a table's range.

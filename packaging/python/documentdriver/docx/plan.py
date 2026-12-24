@@ -596,7 +596,7 @@ class Plan(_Plan):
           as                 string, optional. A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second.
 
         rules:
-          as must be a name of ASCII letters, digits, _ and -
+          as is letters, digits, _ and -
           an html list must not be empty
           a style the document does not have is not_found
           takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
@@ -628,9 +628,11 @@ class Plan(_Plan):
           refused when change_mode is track: moving an equation or placeholder to another place in the paragraph
           refused when change_mode is track: deleting a content control, ruby, alternate content or unknown element
           refused when change_mode is direct: a selection overlapping a tracked change
-          refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
-          refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
-          refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
+
+        refuses (operation_failed at at, unless said):
+          a target that contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
+          a target that contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
+          a target that contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
         """
         return self._op("paragraph.replace", ("at", at), ("html", html), ("delete", delete),
                         ("redline", redline))
@@ -807,7 +809,7 @@ class Plan(_Plan):
 
         rules:
           table.insert needs cells, or rows and columns for an empty table: 1 to 100 of each
-          as must be a name of ASCII letters, digits, _ and -
+          as is letters, digits, _ and -
           rows and columns, when given with cells, are the numbers of rows and columns cells has
           column_widths has one width, above 0 and at most 1584 points, for each column
           a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
@@ -918,7 +920,7 @@ class Plan(_Plan):
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
-          as must be a name of ASCII letters, digits, _ and -
+          as is letters, digits, _ and -
           count must be 1..100
           cells needs count 1
           operation_failed for a table in a text box
@@ -999,7 +1001,7 @@ class Plan(_Plan):
 
         rules:
           at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
-          as must be a name of ASCII letters, digits, _ and -
+          as is letters, digits, _ and -
           count must be 1..100
           cells needs count 1
           operation_failed for a table in a text box
@@ -1282,7 +1284,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
+        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
 
         example:
           plan.document_set_properties(title="Supply agreement", creator="Legal")

@@ -3,8 +3,6 @@ use gostd::strings::equal_fold;
 
 const NAME_RULE: &str = "a sheet name is 1 to 31 characters, none of : \\ / ? * [ ], does not start or end with an apostrophe, and is not History";
 
-const ALIAS_RULE: &str = cli::ALIAS_RULE;
-
 const PLACE_RULE: &str = "to and position go together";
 
 /// bad_alias reports whether an `as` is given and not a valid alias.
@@ -22,7 +20,7 @@ pub(crate) fn sheet_add_rules() -> Vec<Rule> {
             r#"{"op":"sheet.add","name":"Q1/Q2"}"#,
         ),
         rule(
-            ALIAS_RULE,
+            cli::ALIAS_RULE,
             "as",
             |o: &SheetAdd| bad_alias(&o.as_),
             r#"{"op":"sheet.add","name":"New","as":"1 x"}"#,
@@ -78,7 +76,7 @@ pub(crate) fn sheet_duplicate_rules() -> Vec<Rule> {
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Q1/Q2"}"#,
         ),
         rule(
-            ALIAS_RULE,
+            cli::ALIAS_RULE,
             "as",
             |o: &SheetDuplicate| bad_alias(&o.as_),
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1 x"}"#,
@@ -99,7 +97,10 @@ pub(crate) static DUPLICATE_REFUSES: &[Refusal] = &[
     no("a to naming no sheet").code(cli::CODE_NOT_FOUND).at("to"),
     no("a sheet that is not a worksheet (chartsheet, dialog or macro sheet)").detail("what it is"),
     no("a workbook with a VBA project").detail("what was found"),
-    no("a sheet holding any part but printer settings (a table, drawing or chart, a background picture, an OLE object, comments or VML drawing, pivot table or control)").detail("the part's kind"),
+    no("a sheet holding any part but printer settings and tables (a drawing or chart, a background picture, an OLE object, comments or VML drawing, pivot table or control)").detail("the part's kind"),
+    no("a table linked to a query or an XML map").detail("the table"),
+    no("a formula that would be longer than 8192 characters with the copied table's name").detail("the formula"),
+    no("a formula that names a table of the sheet but does not lex cleanly").unreadable().detail("the formula"),
     no("a hyperlink stored as a relationship to a part of the package").detail("what was found"),
     no("a sheet-scoped name whose formula names the sheet but does not lex cleanly").unreadable().detail("the name"),
     no("markup or a relationships part that cannot be read").unreadable().detail("what cannot be read"),
@@ -166,7 +167,7 @@ pub(crate) fn refusal_at(
         field: "at".into(),
         msg: msg.into(),
         detail: detail.into(),
-        matches: 0,
+        ..Rejection::default()
     }
     .into()
 }

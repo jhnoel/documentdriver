@@ -14,8 +14,8 @@ export class Document extends Base {
    *
    * Returns the document as JSON: markup (HTML, with each paragraph's address in
    * its id), and the tables, sections, styles, equations and comments the markup
-   * refers to. `kind` lists one kind of thing instead: comments, revisions,
-   * bookmarks, styles or assets. Read never writes.
+   * refers to. `kind` lists one kind of thing instead: sections, tables, comments,
+   * revisions, bookmarks, styles or assets. Read never writes.
    *
    * A text box's paragraphs are in an <aside data-box> after the section (or the
    * header, footer or note) that holds it, each with its id. data-box is the
@@ -38,11 +38,13 @@ export class Document extends Base {
    * result (a key with nothing to say is left out):
    *   base                      the file's hash, for a plan's base
    *   kind, view                document, and the `view` shown
-   *   markup                    the document as HTML (content_type,
-   *                             projection_version: its form)
+   *   markup                    the document as HTML
    *   properties                the document's properties the file stores (title,
    *                             creator, ...), as document.set_properties takes
    *                             them
+   *   even_and_odd              whether even pages have headers and footers of
+   *                             their own, as document.set_even_odd_headers takes
+   *                             it; missing when the file does not say
    *   tables[]                  id; grid_twips, the column widths in twips;
    *                             properties; rows[]
    *   tables[].rows[]           properties, cells[]; or same_as_row alone, the
@@ -57,9 +59,10 @@ export class Document extends Base {
    *                             snake_case, with their attributes as stored (sz in
    *                             eighths of a point), enumerated values in
    *                             snake_case and colours as #RRGGBB:
-   *                             {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
-   *                             of a cell also an index from 0 into cell_properties
-   *   cell_properties[]         properties several cells share
+   *                             {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
+   *   shared_cell_properties[]  properties several cells have, once; such a cell
+   *                             has shared_properties, the index here from 0, in
+   *                             place of properties
    *   sections[]                id; index, from 1; final; implicit, when the file
    *                             stores no properties for it; boundary_after, the
    *                             paragraph that ends it; paragraph_start,
@@ -99,6 +102,9 @@ export class Document extends Base {
    *   notes[]                   at, reason: each thing left out or not read
    *
    * result with another `kind` (and base, kind, notes):
+   *   sections[]                as above
+   *   tables[], shared_cell_properties[]
+   *                             as above; `limit` counts tables
    *   comments[]                id; status, open or resolved; root and replies[],
    *                             each author, date, text and the stored para_id and
    *                             durable_id, a reply also id
@@ -107,19 +113,22 @@ export class Document extends Base {
    *                             occurrence as a plan takes them; start and end, for
    *                             reading only; marked_text, when the marked text
    *                             holds deleted text
-   *   revisions[]               in the order body, headers and footers, notes: id;
-   *                             kind, the element's name (ins, del, moveFrom,
-   *                             moveTo, rPrChange, pPrChange, sectPrChange,
-   *                             tblPrChange, trPrChange, tcPrChange, cellIns,
-   *                             cellDel, cellMerge, ...); author; date; text;
-   *                             paragraph_index, from 0 in its part
-   *   revisions[].at            the table, row, cell or section a change of one is
-   *                             on
-   *   revisions[].paragraph     the id of the paragraph of a change in a text box,
-   *                             header, footer or note
+   *   revisions[]               in document order (a change of a paragraph's mark
+   *                             or format before those of its text), the body's
+   *                             first, then headers and footers, then notes: id;
+   *                             kind, the element's name (ins, del, move_from,
+   *                             move_to, r_pr_change, p_pr_change, sect_pr_change,
+   *                             tbl_pr_change, tr_pr_change, tc_pr_change,
+   *                             cell_ins, cell_del, cell_merge, ...); author; date
+   *   revisions[].at            the address of what it changes: a paragraph's id,
+   *                             or a table, row, cell or section; missing for what
+   *                             has no address
+   *   revisions[].target        what of it changed: text, paragraph_mark (its end:
+   *                             a paragraph split or joined), paragraph (its
+   *                             format), numbering, row, cell, table or section
+   *   revisions[].text          the text inserted, deleted, moved or reformatted;
+   *                             empty for another target
    *   revisions[].part          the part, when not the main one
-   *   revisions[].locator       where in the paragraph: p2:0-5, or what of it
-   *                             changed (numbering)
    *   bookmarks[]               id; name; hidden, for a name Word hides; ooxml_id;
    *                             start and end, paragraph ids; text, at most 200
    *                             characters; part
@@ -186,9 +195,9 @@ export class Document extends Base {
    * its id, and id document with the properties that changed; was is the old
    * address of a renamed bookmark), the addresses that are gone (a row, column or
    * table stands for what it held), hazards, the parts changed and unchanged (how
-   * many paragraphs, tables, sections, comments and parts are as they were).
-   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
-   * nothing.
+   * many paragraphs, tables, sections, comments, bookmarks and parts are as they
+   * were). `applyDryRun()` checks a plan and makes no document. A plan that fails
+   * changes nothing.
    *
    * plan: {"author": "Ada", "change_mode": "track",
    *        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -257,8 +266,8 @@ export class Document extends Base {
    *   deleted[]                 the addresses only the first has; a row, column or
    *                             table stands for what it held
    *   parts[]                   the parts that differ, and those only one file has
-   *   unchanged                 how many paragraphs, tables, sections, comments and
-   *                             parts are the same
+   *   unchanged                 how many paragraphs, tables, sections, comments,
+   *                             bookmarks and parts are the same
    */
   diff(other: Document | Source, options?: DiffOptions): Promise<Result>;
 
@@ -297,7 +306,7 @@ export class Document extends Base {
   validate(options?: ValidateOptions): Promise<Result>;
 
   /**
-   * List the parts, or get the XML of a part or a paragraph.
+   * List the parts, or get the XML of a part, a paragraph or a table.
    *
    * Without an argument, lists the package's parts as JSON text: the result below.
    * With a part's name (/word/document.xml; the slash may be left out, case is
@@ -306,7 +315,9 @@ export class Document extends Base {
    * footer or a note (02ADD37D), returns that paragraph's <w:p> element as the
    * part writes it. A paragraph whose address the file does not hold yet is shown
    * without w14:paraId; the tool writes it on the first save. The namespaces its
-   * prefixes stand for are declared on the part's root, not here.
+   * prefixes stand for are declared on the part's root, not here. The address of a
+   * table, row or cell (table:1, table:1/row:2, table:1/row:2/cell:3) returns its
+   * <w:tbl>, <w:tr> or <w:tc>.
    *
    * `read()` is a projection of this XML: each id in its markup is a paragraph
    * here, so a fact read leaves out can be looked up in the XML without unzipping
@@ -449,10 +460,10 @@ export function createDryRun(...given: [options?: CreateOptions] | [plan: Plan |
 
 export interface ReadOptions extends CallOptions {
   /** what to list (default document) */
-  kind?: "document" | "comments" | "revisions" | "bookmarks" | "styles" | "assets";
+  kind?: "document" | "sections" | "tables" | "comments" | "revisions" | "bookmarks" | "styles" | "assets";
   /** the text with tracked changes shown (markup, the default), accepted (final) or rejected (original) */
   view?: "markup" | "final" | "original";
-  /** at most n paragraphs of the document, or entries of another `kind` (default 0, no limit) */
+  /** at most n paragraphs of the document, or entries of another `kind` (default 10000; 0 is no limit) */
   limit?: number;
 }
 
@@ -805,7 +816,7 @@ export interface TextFormat {
  *   as                 string, optional. A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second.
  *
  * rules:
- *   as must be a name of ASCII letters, digits, _ and -
+ *   as is letters, digits, _ and -
  *   an html list must not be empty
  *   a style the document does not have is not_found
  *   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
@@ -849,9 +860,11 @@ export interface ParagraphInsert {
  *   refused when change_mode is track: moving an equation or placeholder to another place in the paragraph
  *   refused when change_mode is track: deleting a content control, ruby, alternate content or unknown element
  *   refused when change_mode is direct: a selection overlapping a tracked change
- *   refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
- *   refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
- *   refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a target that contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
+ *   a target that contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
+ *   a target that contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
  */
 export interface ParagraphReplace {
   op: "paragraph.replace";
@@ -1117,7 +1130,7 @@ export interface EquationDelete {
  *
  * rules:
  *   table.insert needs cells, or rows and columns for an empty table: 1 to 100 of each
- *   as must be a name of ASCII letters, digits, _ and -
+ *   as is letters, digits, _ and -
  *   rows and columns, when given with cells, are the numbers of rows and columns cells has
  *   column_widths has one width, above 0 and at most 1584 points, for each column
  *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
@@ -1346,7 +1359,7 @@ export interface Padding {
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
- *   as must be a name of ASCII letters, digits, _ and -
+ *   as is letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
  *   operation_failed for a table in a text box
@@ -1459,7 +1472,7 @@ export interface RowFormat {
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
- *   as must be a name of ASCII letters, digits, _ and -
+ *   as is letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
  *   operation_failed for a table in a text box
@@ -1900,7 +1913,7 @@ export interface DocumentSetEvenOddHeaders {
 /**
  * document.set_properties
  *
- * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
+ * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Supply agreement", "creator": "Legal"}

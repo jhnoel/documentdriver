@@ -9,6 +9,7 @@ pub(crate) const GUIDE: Guide = Guide {
 table:1/row:2, table:1/row:2/cell:1, section:final, comment:0. A paragraph's
 id stays when others are added or removed; table:2 and row:3 are places in
 the document as it was read.",
+    plan: r#"{"change_mode": "track", "author": "Ada", "ops": [...]}"#,
     tasks: &[
         ("change words, a date, a price", &["text.replace"]),
         ("rewrite a paragraph", &["paragraph.replace"]),

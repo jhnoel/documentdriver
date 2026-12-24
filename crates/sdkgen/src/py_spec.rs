@@ -6,8 +6,8 @@ use py_module::MARKER;
 use std::collections::HashMap;
 
 /// Returns values as a Python tuple of string literals.
-fn str_tuple(values: &[String]) -> String {
-    tuple(&values.iter().map(|v| quote(v)).collect::<Vec<_>>()).join(", ")
+fn str_tuple<S: AsRef<str>>(values: &[S]) -> String {
+    tuple(&values.iter().map(|v| quote(v.as_ref())).collect::<Vec<_>>()).join(", ")
 }
 
 /// Returns v as a Python literal.
@@ -25,10 +25,7 @@ pub fn spec_module(formats: &[Format], codes: &[&str]) -> String {
             commands += &command_spec(c);
         }
         commands += "    },\n";
-        topics += &format!(
-            "{key}{},\n",
-            str_tuple(&f.app.topics.keys().cloned().collect::<Vec<_>>())
-        );
+        topics += &format!("{key}{},\n", str_tuple(&tables::topics(f)));
         ops += &format!("{key}(\n");
         for op in &f.ops {
             ops += &format!("        {},\n", quote(&op.name));

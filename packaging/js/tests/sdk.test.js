@@ -97,7 +97,7 @@ for (const [name, engine] of Object.entries(engines)) {
     it("reads and edits a deck, with a file the plan names", async () => {
       const deck = await pptx.open(await readFile(deckPath), { engine });
       const [first] = (await deck.read()).slides;
-      assert.equal(first.slide, "slide1");
+      assert.equal(first.id, "slide1");
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
       const plan = /** @type {const} */ ({ ops: [
         { op: "object.add", at: "slide1", kind: "shape", name: "Box", geom: "rect", box: [10, 10, 100, 50], fill: { hex: "#FF0000" }, as: "b" },

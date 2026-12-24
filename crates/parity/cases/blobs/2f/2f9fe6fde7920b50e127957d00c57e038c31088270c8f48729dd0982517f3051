@@ -1,0 +1,30 @@
+{
+  "format": "docx",
+  "base": "sha256:90a99c2b1df49cd2f25919f0ce11207593892632f98ac8c29cfb793bb68f9382",
+  "author": "Ann",
+  "change_mode": "track",
+  "redline": "diff",
+  "new_base": "sha256:2bcf616f94a34309ac5d846f03c4a8571f235f49564bd76c034ca4c56ef9e30f",
+  "dry_run": false,
+  "saved": "out.docx",
+  "aliases": {},
+  "changed": [
+    {
+      "html": "<p id=\"0000000A\">a<br data-break=\"page\">b <del data-revision=\"1\" data-author=\"Ann\">c</del><ins data-revision=\"2\" data-author=\"Ann\">d</ins></p>",
+      "id": "0000000A"
+    }
+  ],
+  "deleted": [],
+  "hazards": [],
+  "parts": [
+    "/word/document.xml"
+  ],
+  "unchanged": {
+    "paragraphs": 0,
+    "tables": 0,
+    "sections": 1,
+    "comments": 0,
+    "bookmarks": 0,
+    "parts": 2
+  }
+}

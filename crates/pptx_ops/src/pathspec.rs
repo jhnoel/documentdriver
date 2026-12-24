@@ -2,7 +2,6 @@ use crate::*;
 use gostd::json::{self, RawMessage};
 use gostd::{Result, bail, errorf};
 use pptx_derive::{Adjust, ShownRef};
-use pptx_ops_edit as edit;
 use pptx_ops_prop as prop;
 use pptx_ops_prop::Units;
 
@@ -16,6 +15,9 @@ use pptx_ops_prop::Units;
 pub struct PathSpec {
     #[tag(go = "Items")]
     pub items: Vec<PathItemSpec>,
+    /// text says the plan gives the string form, for the path of a fault.
+    #[tag(go = "Text")]
+    pub text: bool,
 }
 
 /// PathItemSpec is one path of a PathSpec.
@@ -26,7 +28,7 @@ pub struct PathItemSpec {
     #[tag(
         json = "fill",
         doc = "How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.",
-        enum_ = "none,norm,lighten,lightenLess,darken,darkenLess",
+        enum_ = "none,norm,lighten,lighten_less,darken,darken_less",
         schema = "a:ST_PathFillMode"
     )]
     pub fill: Opt<String>,
@@ -52,6 +54,7 @@ impl PathSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         match v.kind {
             cli::Kind::String => {
+                self.text = true;
                 self.items = vec![PathItemSpec {
                     d: v.str.clone(),
                     ..Default::default()
@@ -62,7 +65,7 @@ impl PathSpec {
                     cli::CODE_INVALID_PLAN,
                     path,
                     v,
-                    "path: empty list; a custom geometry needs at least one path",
+                    "empty list; a custom geometry needs at least one path",
                 );
             }
             cli::Kind::Array => d.value(v, path, &mut self.items),
@@ -70,7 +73,7 @@ impl PathSpec {
                 cli::CODE_INVALID_PLAN,
                 path,
                 v,
-                "path: want a string or a list of {d, fill, stroke}",
+                "want a string or a list of {d, fill, stroke}",
             ),
         }
     }
@@ -79,16 +82,22 @@ impl PathSpec {
     pub(crate) fn value(&self, u: &Units) -> Result<prop::PathVal> {
         let mut out = prop::PathVal::with_capacity(self.items.len());
         for (k, it) in self.items.iter().enumerate() {
+            let at = match self.text {
+                true => "path".to_string(),
+                false => format!("path[{k}].d"),
+            };
             let mut cmds =
-                pptx_derive::parse_path(&it.d).map_err(|e| errorf!(wrap e; "path {k}: {e}"))?;
+                pptx_derive::parse_path(&it.d).map_err(|e| errorf!(wrap e; "{at}: {e}"))?;
             for p in cmds.iter_mut().flat_map(|c| &mut c.pts) {
                 let pt = geom::Pt {
                     x: u.to_emu(p.x),
                     y: u.to_emu(p.y),
                 };
                 for x in [pt.x, pt.y] {
-                    check_emu("a:CT_Point2D", "x", x)
-                        .map_err(|e| errorf!(wrap e; "path {k}: point {} {}: {e}", pptx_derive::format_num(p.x), pptx_derive::format_num(p.y)))?;
+                    check_emu("a:CT_Point2D", "x", x).map_err(|e| {
+                        let [x, y] = [p.x, p.y].map(pptx_derive::format_num);
+                        errorf!(wrap e; "{at}: the point {x} {y} is out of range")
+                    })?;
                 }
                 *p = pt;
             }
@@ -97,9 +106,8 @@ impl PathSpec {
                 ..Default::default()
             };
             if it.fill.set && it.fill.v != "norm" {
-                edit::check_attr("a:CT_Path2D", "fill", &it.fill.v)
-                    .map_err(|e| errorf!(wrap e; "path {k} fill: {e}"))?;
-                item.fill = it.fill.v.clone();
+                check_token(pptx_show::PATH_FILL, &it.fill.v, &format!("path[{k}].fill"))?;
+                item.fill = stored(pptx_show::PATH_FILL, &it.fill.v);
             }
             if it.stroke.set {
                 item.no_stroke = !it.stroke.v;
@@ -113,7 +121,7 @@ impl PathSpec {
 /// CustomSpec is a custom geometry's lists in the views' form ("custom"
 /// in --detail full): av and gd as [name, formula] pairs, ah as handles
 /// ({"ahXY": {attributes}, "pos": [x, y]}), cxn as [angle, x, y] sites and
-/// rect as [l, t, r, b]. Coordinates and angles are numbers (the plan's
+/// rect as an object of four sides. Coordinates and angles are numbers (the plan's
 /// units relative to the box; degrees) or guide names (strings). Adjust
 /// values, guides and handles are read-only: they are written back as
 /// shown. A key left out keeps the list shown (as other fields do); an
@@ -144,10 +152,50 @@ pub struct CustomSpec {
     pub cxn: Opt<Vec<[RawMessage; 3]>>,
     #[tag(
         json = "rect",
-        type_ = "list of 4 values",
-        doc = "The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names."
+        doc = "The text rectangle: its sides, each a place from the top left of box or a guide's name."
     )]
-    pub rect: Opt<[RawMessage; 4]>,
+    pub rect: Opt<RectSpec>,
+}
+
+/// RectSpec is a custom geometry's text rectangle: every side, a number or
+/// a guide's name.
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
+pub struct RectSpec {
+    #[tag(
+        json = "left",
+        type_ = "number or string",
+        doc = "The left side's place, or a guide's name."
+    )]
+    pub left: RawMessage,
+    #[tag(
+        json = "top",
+        type_ = "number or string",
+        doc = "The same for the top side."
+    )]
+    pub top: RawMessage,
+    #[tag(
+        json = "right",
+        type_ = "number or string",
+        doc = "The same for the right side, from the left of box too."
+    )]
+    pub right: RawMessage,
+    #[tag(
+        json = "bottom",
+        type_ = "number or string",
+        doc = "The same for the bottom side, from the top of box too."
+    )]
+    pub bottom: RawMessage,
+}
+
+impl RectSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "TextRect",
+            fields: cli::field_docs(&RectSpec::default(), None),
+            forms: &[],
+        }
+    }
 }
 
 impl CustomSpec {
@@ -176,19 +224,26 @@ impl CustomSpec {
             v.has_cxn = true;
             v.cxn = Vec::new();
             for (k, [ang, x, y]) in self.cxn.v.iter().enumerate() {
-                let ang = shown_ref(ang, None)
-                    .map_err(|e| errorf!(wrap e; "custom cxn {k} angle: {e}"))?;
-                let site = |raw| {
-                    shown_ref(raw, Some(u)).map_err(|e| errorf!(wrap e; "custom cxn {k}: {e}"))
+                let ang =
+                    shown_ref(ang, None).map_err(|e| errorf!(wrap e; "custom.cxn[{k}][0]: {e}"))?;
+                let site = |raw, i| {
+                    shown_ref(raw, Some(u))
+                        .map_err(|e| errorf!(wrap e; "custom.cxn[{k}][{i}]: {e}"))
                 };
-                v.cxn.push([ang, site(x)?, site(y)?]);
+                v.cxn.push([ang, site(x, 1)?, site(y, 2)?]);
             }
         }
         if self.rect.set {
-            let side =
-                |raw| shown_ref(raw, Some(u)).map_err(|e| errorf!(wrap e; "custom rect: {e}"));
-            let [l, t, r, b] = &self.rect.v;
-            v.rect = Some([side(l)?, side(t)?, side(r)?, side(b)?]);
+            let side = |raw, name| {
+                shown_ref(raw, Some(u)).map_err(|e| errorf!(wrap e; "custom.rect.{name}: {e}"))
+            };
+            let r = &self.rect.v;
+            v.rect = Some([
+                side(&r.left, "left")?,
+                side(&r.top, "top")?,
+                side(&r.right, "right")?,
+                side(&r.bottom, "bottom")?,
+            ]);
         }
         Ok(v)
     }
@@ -199,7 +254,7 @@ impl CustomSpec {
 fn shown_ref(raw: &RawMessage, units: Option<&Units>) -> Result<ShownRef> {
     if let Ok(name) = json::parse_string(raw) {
         if name.is_empty() {
-            bail!("empty guide name");
+            bail!("\"\" is no guide's name");
         }
         return Ok(ShownRef {
             name,
@@ -207,7 +262,7 @@ fn shown_ref(raw: &RawMessage, units: Option<&Units>) -> Result<ShownRef> {
         });
     }
     let Ok(f) = json::parse_f64(raw) else {
-        bail!("{}: want a number or a guide name", raw.as_str());
+        bail!("{} is not a number or a guide's name", raw.as_str());
     };
     let Some(u) = units else {
         return Ok(ShownRef {
@@ -216,7 +271,8 @@ fn shown_ref(raw: &RawMessage, units: Option<&Units>) -> Result<ShownRef> {
         });
     };
     let v = u.to_emu(f);
-    check_emu("a:CT_Point2D", "x", v).map_err(|e| errorf!(wrap e; "{}: {e}", raw.as_str()))?;
+    check_emu("a:CT_Point2D", "x", v)
+        .map_err(|e| errorf!(wrap e; "{} is out of range", raw.as_str()))?;
     Ok(ShownRef {
         v,
         ..Default::default()
@@ -226,25 +282,28 @@ fn shown_ref(raw: &RawMessage, units: Option<&Units>) -> Result<ShownRef> {
 /// handles reads the ah list keeping each handle's attribute order, so it
 /// can be compared with the list as written.
 pub(crate) fn handles(raw: &RawMessage) -> Result<Vec<pptx_derive::Handle>> {
-    let items = json::raw_array(raw)
-        .map_err(|e| errorf!(wrap e; "custom ah: want an array of handles: {e}"))?;
+    let items = json::raw_array(raw).map_err(
+        |e| errorf!(wrap e; "custom.ah: want a list of handles, not {}", json_kind(raw)),
+    )?;
     let mut out = Vec::with_capacity(items.len());
     for (k, it) in items.iter().enumerate() {
         if it.first() != Some(&b'{') {
-            bail!("custom ah {k}: want {{\"ahXY\": {{...}}, \"pos\": [x, y]}}");
+            bail!("custom.ah[{k}]: want {{\"ahXY\": {{...}}, \"pos\": [x, y]}}");
         }
         let mut h = pptx_derive::Handle::default();
         for (key, v) in json::raw_members(it)? {
             if key == "pos" {
-                h.pos = handle_pos(&v).map_err(|e| errorf!(wrap e; "custom ah {k} pos: {e}"))?;
+                h.pos = handle_pos(&v).map_err(|e| errorf!(wrap e; "custom.ah[{k}].pos: {e}"))?;
                 continue;
             }
             if v.first() != Some(&b'{') {
-                bail!("custom ah {k} {key}: want an object of attributes");
+                bail!("custom.ah[{k}].{key}: want an object of strings");
             }
             for (at, val) in json::raw_members(&v)? {
-                let val = json::parse_string(&val)
-                    .map_err(|e| errorf!(wrap e; "custom ah {k} {at}: {e}"))?;
+                let val = json::parse_string(&val).map_err(|e| {
+                    let kind = json_kind(&val);
+                    errorf!(wrap e; "custom.ah[{k}].{key}.{at}: want a string, not {kind}")
+                })?;
                 h.attrs.push([at, val]);
             }
             h.kind = key;
@@ -261,13 +320,13 @@ fn handle_pos(raw: &RawMessage) -> Result<[String; 2]> {
     match json_kind(raw) {
         "array" => {}
         "null" => return Ok(pos),
-        kind => bail!("json: cannot unmarshal {kind} into Go value of type [2]string"),
+        kind => bail!("want a list of two strings, not {kind}"),
     }
-    for (i, (p, v)) in pos.iter_mut().zip(json::raw_array(raw)?).enumerate() {
+    for (p, v) in pos.iter_mut().zip(json::raw_array(raw)?) {
         match json_kind(&v) {
             "string" => *p = json::parse_string(&v)?,
             "null" => {}
-            kind => bail!("json: cannot unmarshal {kind} into .{i} of type string"),
+            kind => bail!("want two strings, not {kind}"),
         }
     }
     Ok(pos)
@@ -279,7 +338,7 @@ fn json_kind(raw: &RawMessage) -> &'static str {
         Some(b'{') => "object",
         Some(b'[') => "array",
         Some(b'"') => "string",
-        Some(b't' | b'f') => "bool",
+        Some(b't' | b'f') => "boolean",
         Some(b'n') | None => "null",
         Some(_) => "number",
     }
@@ -310,7 +369,12 @@ mod tests {
         let raw = |s: &str| RawMessage::from(s);
         let c = CustomSpec {
             cxn: some(vec![[raw("90"), raw("2"), raw("\"hc\"")]]),
-            rect: some([raw("0"), raw("\"t\""), raw("1"), raw("\"b\"")]),
+            rect: some(RectSpec {
+                left: raw("0"),
+                top: raw("\"t\""),
+                right: raw("1"),
+                bottom: raw("\"b\""),
+            }),
             ..Default::default()
         };
         let base = prop::CustomVal {

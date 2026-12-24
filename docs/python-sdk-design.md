@@ -616,7 +616,7 @@ format's `Document`.
 | docx | `validate [--against]` | `D.validate(against=)` |
 | docx | `xml [<part\|address>]` | `D.xml(part_or_address=None)`, `D.xml_bytes(...)` |
 | docx | `create [<plan>] [--html] [--dry-run] -o` | `docx.create(plan=None, *, html=, files=, engine=)`, `docx.create_dry_run(...)` |
-| docx | topics `html`, `ops`, `schema`, `<op>` | `docx.help("schema")` |
+| all | topics `ops`, `schema`, ..., `<op>` | `docx.help("schema")` |
 | pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `read --format svg` | `D.read_svg(slide=None, *, detail=, ids=, region=, units=)` |
 | pptx | `find <query> [--ignore-case] [--slide] [--limit]` | `D.find(query, ignore_case=, slide=, limit=)` |

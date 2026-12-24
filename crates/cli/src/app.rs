@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::rc::Rc;
 
@@ -49,6 +49,8 @@ pub struct App {
     pub settings: Option<fn() -> Vec<FieldDoc>>,
     /// The other names that the format's plans and command lines take.
     pub aliases: &'static [Alias],
+    /// The operations it does not have that people look for.
+    pub no_ops: &'static [NoOp],
     /// When set, runs the hidden debug command, whose output is outside the
     /// contract.
     pub debug: Option<DebugCommand>,
@@ -68,6 +70,23 @@ impl App {
         listed.map(|c| c.name.as_str()).collect()
     }
 
+    /// The names of the help topics besides commands and operations, sorted.
+    pub fn topic_names(&self) -> Vec<&str> {
+        let own = self.topics.keys().map(String::as_str);
+        let names: BTreeSet<&str> = own.chain(TOPICS).collect();
+        names.into_iter().collect()
+    }
+
+    /// The page of a topic of [`App::topic_names`]: the text every format
+    /// has, then the format's own.
+    pub fn page(&self, topic: &str) -> Option<String> {
+        let own = self.topics.get(topic).map(|f| f());
+        match (shared(self, topic), own) {
+            (Some(shared), Some(own)) => Some(format!("{shared}\n{own}")),
+            (shared, own) => shared.or(own),
+        }
+    }
+
     /// The top-level help.
     pub fn usage(&self) -> String {
         let mut b = format!(
@@ -78,9 +97,7 @@ impl App {
         for c in self.commands.iter().filter(|c| !c.hidden) {
             b += &format!("  {:<8} {}\n", c.name, c.summary);
         }
-        let mut topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
-        topics.push(ALIASES_TOPIC);
-        topics.sort_unstable();
+        let topics = self.topic_names();
         b += &format!(
             "  {:<8} help [<command>{}]...\n",
             "help",
@@ -102,11 +119,8 @@ impl App {
         if let Some(c) = self.command(topic) {
             return Ok(c.help_text(&self.tool));
         }
-        if let Some(f) = self.topics.get(topic) {
-            return Ok(f());
-        }
-        if topic == ALIASES_TOPIC {
-            return Ok(aliases_help(&self.tool, self.aliases));
+        if let Some(text) = self.page(topic) {
+            return Ok(text);
         }
         let named = |op: &str| self.topic.as_ref().and_then(|f| f(op));
         if let Some(text) = named(topic).or_else(|| named(&standard_op(self.aliases, topic))) {
@@ -120,8 +134,11 @@ impl App {
     /// else the near operations, else the near commands
     /// and topics, else the operations with a field near to it.
     fn no_help(&self, topic: &str) -> Error {
-        let docs = self.op_docs.map_or_else(Vec::new, |f| f());
         let e = err!(CODE_USAGE, "", "no help for {}", q(topic));
+        if let Some(e) = answer_no_op(&e, self.no_ops, topic) {
+            return e;
+        }
+        let docs = self.op_docs.map_or_else(Vec::new, |f| f());
         let names = self.ops.map_or_else(Vec::new, |f| f());
         let noun = |n: &&str| n.split_once('.').is_some_and(|(noun, _)| noun == topic);
         if !names.iter().any(noun)
@@ -136,14 +153,12 @@ impl App {
                 .with_suggestions(named(&ops));
         }
         let mut names = self.command_names();
-        names.extend(self.topics.keys().map(String::as_str));
+        names.extend(self.topic_names());
         let found: Vec<Suggestion> = near(topic, &names)
             .into_iter()
-            .map(|n| match (self.command(n), self.topics.get(n)) {
-                (Some(c), _) => Suggestion::command(c, &self.tool),
-                (_, text) => {
-                    Suggestion::topic(n, &self.tool, &text.map_or_else(String::new, |f| f()))
-                }
+            .map(|n| match self.command(n) {
+                Some(c) => Suggestion::command(c, &self.tool),
+                None => Suggestion::topic(n, &self.tool, &self.page(n).unwrap_or_default()),
             })
             .collect();
         let field = near_field(topic, &docs).filter(|_| found.is_empty());
@@ -277,9 +292,6 @@ impl App {
         es.into()
     }
 }
-
-/// The help topic that lists the aliases.
-const ALIASES_TOPIC: &str = "aliases";
 
 /// What a format's command line gives.
 enum Answer {

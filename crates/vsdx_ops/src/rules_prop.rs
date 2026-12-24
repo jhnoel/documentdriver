@@ -9,7 +9,7 @@ pub(crate) fn check_prop_rules(s: &dyn Spec) -> Option<(String, String)> {
     let bad_date =
         |v: &json::Value| prop_date_string(v).is_some_and(|ds| !valid_prop_date_text(ds));
     if let Some(v) = spec_as::<PropAddSpec>(s) {
-        if !v.name.is_empty() && !cli::valid_identifier(&v.name) {
+        if !v.name.is_empty() && !cli::valid_name(&v.name) {
             return broken(
                 "name must be ASCII letters, digits and _, not starting with a digit",
                 "name",

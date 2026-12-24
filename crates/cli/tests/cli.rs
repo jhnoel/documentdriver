@@ -95,7 +95,9 @@ fn parses_plans() {
         (r#"{"ops":[{"op":"a"}],"base":"abc"}"#, "base"),
         (r#"{"ops":[{}]}"#, "ops[0].op"),
         (r#"{"ops":[1]}"#, "ops[0]"),
-        ("[]", ""),
+        ("[]", "ops"),
+        ("[{\"op\":1}]", "ops[0].op"),
+        ("1", ""),
     ] {
         let (_, d) = parse_plan(plan.as_bytes(), &GRAMMAR);
         let es = d.errs();
@@ -164,6 +166,7 @@ fn test_app() -> App {
 const GRAMMAR: Grammar<'static> = Grammar {
     settings: &[("units", &["pt", "in"])],
     aliases: &[],
+    no_ops: &[],
     fields: &|_| None,
 };
 
@@ -765,6 +768,7 @@ fn op_help_lists_nested_fields() {
     let op = OpDoc {
         name: "t.op".into(),
         fields: field_docs(&NestedSpec::default(), None),
+        refuses: vec![no("a cut").help(), no("a name").at("name").help()],
         ..OpDoc::default()
     };
     let want = "t.op
@@ -780,6 +784,10 @@ fields:
   loop               list of object, optional
     loop[].next      list of object, required
   name               string, required
+
+refuses (operation_failed at at, unless said):
+  a cut
+  a name (at name)
 ";
     assert_eq!(op_help(&op), want);
     assert_eq!(
@@ -898,21 +906,16 @@ fn encoder_and_size() {
             valid_alias("_a1"),
             valid_alias("1a"),
             valid_alias("a-b"),
-            valid_alias(""),
+            valid_alias("é"),
+            valid_alias("a b"),
             valid_alias("a/b"),
-            valid_alias("a:b"),
-            valid_alias("é")
+            valid_alias("a:b")
         ],
         [true, true, true, false, false, false, false]
     );
     assert_eq!(
-        [
-            valid_identifier("_a1"),
-            valid_identifier("1a"),
-            valid_identifier("a-b"),
-            valid_identifier("")
-        ],
-        [true, false, false, false]
+        ["_a1", "", "1a", "a-b", "é"].map(valid_name),
+        [true, false, false, false, false]
     );
 }
 

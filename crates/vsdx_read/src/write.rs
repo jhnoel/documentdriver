@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::fmt::q;
 use gostd::{Error, Result};
+use std::collections::HashSet;
 use std::io::Write;
 use std::rc::Rc;
 
@@ -100,6 +101,53 @@ impl Pages<'_> {
         Ok(buf)
     }
 
+    /// renew gives the next page the read limits of a drawing just opened,
+    /// and opens the drawing again after keep bytes.
+    fn renew(&mut self) -> Result<()> {
+        self.read += self.drawing.pkg.reset_reads(self.drawing.mark);
+        if self.read > self.keep {
+            self.drawing = open(self.input)?;
+            self.read = 0;
+        }
+        Ok(())
+    }
+
+    /// text_overflows are the objects among ids on the page at address, but
+    /// its connectors, whose text box cannot hold their text: the address,
+    /// the reason (overflow) and the numbers in words. A page that is not there or cannot be read has none.
+    pub fn text_overflows(
+        &mut self,
+        address: &str,
+        ids: &HashSet<&str>,
+    ) -> Result<Vec<(String, &'static str, String)>> {
+        self.renew()?;
+        let (d, r) = (&self.drawing.d, &self.drawing.r);
+        let Ok(a) = vsdx_vsd::parse(address) else {
+            return Ok(Vec::new());
+        };
+        let e = page_entry(d, a.container, a.page_dup);
+        let o = vsdx_model::Options {
+            draw: true,
+            release_nodes: true,
+            ..Default::default()
+        };
+        let Ok(p) = vsdx_model::build_page(Some(d), r, e.as_deref(), &o) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for o in p.objects.borrow().iter() {
+            if o.kind == vsdx_model::CONNECTOR || !ids.contains(o.id.as_str()) {
+                continue;
+            }
+            let drawing = o.draw.borrow().clone();
+            let text = drawing.and_then(|d| d.text.borrow().clone());
+            if let Some((reason, detail)) = text.and_then(|text| overflow(&text)) {
+                out.push((o.id.clone(), reason, detail));
+            }
+        }
+        Ok(out)
+    }
+
     /// write streams the page or master a, parsed from address, to w.
     fn write(
         &mut self,
@@ -109,11 +157,7 @@ impl Pages<'_> {
         address: &str,
         o: &Options,
     ) -> Result<()> {
-        self.read += self.drawing.pkg.reset_reads(self.drawing.mark);
-        if self.read > self.keep {
-            self.drawing = open(self.input)?;
-            self.read = 0;
-        }
+        self.renew()?;
         let (d, r) = (&self.drawing.d, &self.drawing.r);
         let in_ = o.units == "in";
         let full = o.detail == "full";

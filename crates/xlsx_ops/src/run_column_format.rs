@@ -22,7 +22,7 @@ impl Spec for ColumnFormat {
 pub(crate) fn op_column_format() -> OpDef {
     let op = new_op::<ColumnFormat>(
         "column.format",
-        "Sets the width of columns (Excel character widths, as read shows them) or hides or shows them. The columns are not listed in changed.",
+        "Sets the width of columns (Excel character widths, as read --detail styles shows them) or hides or shows them.",
     );
     OpDef {
         rules: column_format_rules(),
@@ -37,7 +37,7 @@ impl ColumnFormat {
     /// width with customWidth="1" or hidden (a run that already has
     /// them is kept whole, and nothing is written when no column changes); other runs and their attributes
     /// are kept as they are; a missing cols element is created. Runs stay
-    /// sorted and disjoint.
+    /// sorted and disjoint. Changed: the columns.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let s = env.sheet(&self.at.sheet, "at")?;
         let orig = s.element("cols")?.unwrap_or_default();
@@ -54,6 +54,9 @@ impl ColumnFormat {
         if cols == orig {
             return Ok(()); // unchanged: the columns already have the values
         }
-        s.set_element("cols", &cols)
+        s.set_element("cols", &cols)?;
+        let run = [self.at.from, self.at.to];
+        env.changed_lines(&s.name(), Lines::Columns, run, xlsx_model::Shows::SIZES);
+        Ok(())
     }
 }
