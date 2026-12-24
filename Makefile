@@ -182,10 +182,10 @@ jssdk-smoke:
 	node smoke.js "$(VERSION)"
 
 # release builds a release into dist/ (gitignored) with crates/release:
-# the program for linux/amd64, linux/arm64 (each for glibc and musl) and
-# darwin/arm64 as documentdriver-<VERSION>-<platform>, built from Rust by
-# tools/rust-release.sh (VERSION stamped into --version; the macOS one
-# needs a Mac), one documentdriver wheel per platform carrying
+# the program for linux/amd64 and linux/arm64 (each for glibc and musl) as
+# documentdriver-<VERSION>-<platform>, built from Rust by
+# tools/rust-release.sh (VERSION stamped into --version), one
+# documentdriver wheel per platform carrying
 # it (packaging/python), and SHA256SUMS. It then checks what it wrote
 # (digests, each wheel's RECORD, --version of this machine's binaries).
 # It publishes nothing; RELEASING.md has the procedure.
@@ -278,7 +278,7 @@ publish:
 	$(RELEASE) -version $(VERSION) -out dist -check; \
 	py="$$(basename "$$($(RELEASE) -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
 	set -- dist/documentdriver-$$py-py3-none-*.whl; \
-	{ [ "$$#" = 5 ] && [ -f "$$1" ]; } || { echo "publish: want 5 wheels for $$py in dist/, found: $$*"; exit 1; }; \
+	{ [ "$$#" = 4 ] && [ -f "$$1" ]; } || { echo "publish: want 4 wheels for $$py in dist/, found: $$*"; exit 1; }; \
 	echo "publish: $$* -> $(PYPI)"; \
 	uv publish --trusted-publishing never --publish-url "$$up" --check-url "$$check" $(if $(PUBLISH_DRY_RUN),--dry-run) "$$@"
 

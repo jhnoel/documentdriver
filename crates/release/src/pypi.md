@@ -4,7 +4,7 @@ Read, edit and create docx, pptx, vsdx and xlsx documents from the command line
 or from Python. One program with nothing to install beside it,
 built for agents: each call prints one JSON result or one errors object,
 an edit is a plan applied all or nothing, and everything it did not
-target stays byte for byte. Wheels exist for macOS arm64 and linux
+target stays byte for byte. Wheels exist for linux
 x86_64 and aarch64 (glibc and musl).
 
 ## Command line

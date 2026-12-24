@@ -12,9 +12,9 @@ CI.
 
 | File | What |
 | --- | --- |
-| `documentdriver-<version>-<platform>` | The program, for `linux-amd64`, `linux-arm64`, `linux-amd64-musl`, `linux-arm64-musl` and `darwin-arm64`: built from the Rust sources by `tools/rust-release.sh`. The first two use the system's glibc, 2.17 or later; the musl ones are static and run on any Linux, Alpine and empty images too. Each has the version stamped into `--version` |
-| `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. There are four for linux, of which pip takes the right one: `manylinux2014_x86_64` and `manylinux2014_aarch64` with the glibc programs, `musllinux_1_1_x86_64` and `musllinux_1_1_aarch64` with the static ones; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
-| `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64`, `linux-x64-musl`, `linux-arm64-musl` and `darwin-arm64` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm` (`tools/build-wasm.sh`), which carries the fonts of Visio pages as files. All have the release's version as given |
+| `documentdriver-<version>-<platform>` | The program, for `linux-amd64`, `linux-arm64`, `linux-amd64-musl` and `linux-arm64-musl`: built from the Rust sources by `tools/rust-release.sh`. The first two use the system's glibc, 2.17 or later; the musl ones are static and run on any Linux, Alpine and empty images too. Each has the version stamped into `--version` |
+| `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. There are four, of which pip takes the right one: `manylinux2014_x86_64` and `manylinux2014_aarch64` with the glibc programs, `musllinux_1_1_x86_64` and `musllinux_1_1_aarch64` with the static ones. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
+| `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64`, `linux-x64-musl` and `linux-arm64-musl` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm` (`tools/build-wasm.sh`), which carries the fonts of Visio pages as files. All have the release's version as given |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
 Every wheel and npm package carries the licence of this repository, those
@@ -93,51 +93,46 @@ programs are built by the compiler `rust-toolchain.toml` pins, with this
 machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
 
-A release needs `rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
-`make release` stops at once. To put a release together from programs built
+A release is for Linux, and for everything else as WebAssembly. There is no
+macOS or Windows program in it; `tools/rust-release.sh` can build both. A
+release needs `rustup` and no C toolchain. To put a release together from programs built
 on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
 each, collect the files in one directory, and run
 `cargo run --release -p release -- -version VERSION -out dist -programs DIR`.
 
-### On the owner's Mac
+### On a Linux machine
 
-Once: `xcode-select --install`, [rustup](https://rustup.rs), Go, uv and Node 20 or
-later. The compiler installs itself, and `make release` adds the targets it
+Once: [rustup](https://rustup.rs), Go, uv and Node 20 or later. The compiler installs itself, and `make release` adds the targets it
 builds for. `make ci`, which `make ship` runs first, needs one of them: run
 `rustup target add wasm32-wasip1` in the checkout. Then, for each release, in a
 clean checkout of `main`:
 
 ```sh
-make release VERSION=0.6.0         # builds all six programs, packs and checks them
+make release VERSION=0.6.0         # builds all five programs, packs and checks them
 make release-check VERSION=0.6.0   # does it twice more and compares
-make release-smoke VERSION=0.6.0   # installs and runs this Mac's wheel
+make release-smoke VERSION=0.6.0   # installs and runs this machine's wheel
 make jssdk-smoke VERSION=0.6.0     # and the npm packages
 ```
 
-The Linux programs have not been built on a Mac yet. If one does not build there,
-build it on Linux and pack with `-programs`, as above.
+The two smoke tests run the program for the machine they are on, so they need
+Linux.
 
 ## Before the first release from Rust
 
 What Linux without Office cannot check. None of it has been run yet with
 the Rust release tool. `VERSION` is the release's, for example `1.0.0`.
 
-1. On the Mac, set up as [above](#on-the-owners-mac), in a clean checkout
-   of `main`: `make release VERSION=1.0.0`. It is the first run that packs a
-   real macOS program, and the first time the Linux programs are built on a
-   Mac. If one of those fails, build it on Linux with
-   `tools/rust-release.sh VERSION DIR TARGET...` and pack with `-programs`.
-   `make release-check` and `make ship` would then stop at the same build,
-   so take the remaining steps one by one.
+1. On Linux, set up as [above](#on-a-linux-machine), in a clean checkout
+   of `main`: `make release VERSION=1.0.0`.
 2. `make release-check VERSION=1.0.0`: two clean builds give the same
    `SHA256SUMS`.
 3. `make release-smoke VERSION=1.0.0` and `make jssdk-smoke VERSION=1.0.0`:
-   the Mac's wheel and npm packages install and run.
+   the wheel and npm packages install and run.
 4. `make conformance`, on any machine with `uv` and `dotnet` (SDK 10 or
    later). Plans on corpus documents are left out where the corpus is not
    there: `eval/corpus/fetch.sh` and `eval/corpus/fetch-docx.sh` fetch it, and
    `DOCX_CORPUS` names the second.
-5. Office opens the outputs without a repair prompt. Make some with the
+5. On a Mac with Office, it opens the outputs without a repair prompt. Make some with the
    new program first, then:
 
    ```sh
@@ -217,7 +212,7 @@ first, then it, each as built. The paths begin with `./`: npm takes
 
 ```sh
 npm login
-for p in linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl darwin-arm64 wasm; do
+for p in linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl wasm; do
   npm publish --access public ./dist/documentdriver-$p-0.1.0.tgz
 done
 npm publish --access public ./dist/documentdriver-0.1.0.tgz
@@ -228,8 +223,8 @@ Give a pre-release `--tag next`, or `npm install documentdriver` would get it.
 ## Publishing to PyPI
 
 `make publish VERSION=x.y.z [PYPI=pypi|testpypi] [PUBLISH_DRY_RUN=1]`
-uploads the five wheels in `dist/` with `uv publish`. It re-runs the
-`-check` of step 2 first, wants exactly five wheels for the version,
+uploads the four wheels in `dist/` with `uv publish`. It re-runs the
+`-check` of step 2 first, wants exactly four wheels for the version,
 and for `PYPI=pypi` (the default) also a clean tree with HEAD tagged
 `vVERSION`. `--check-url` makes a rerun after a partial upload skip the
 files already there with the same hash. Only the wheels go to PyPI.
@@ -290,7 +285,6 @@ base="<download host>/v$version"
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)  platform=linux-amd64-musl; sha=<documentdriver-$version-linux-amd64-musl digest from SHA256SUMS> ;;
   Linux-aarch64) platform=linux-arm64-musl; sha=<documentdriver-$version-linux-arm64-musl digest> ;;
-  Darwin-arm64)  platform=darwin-arm64;     sha=<documentdriver-$version-darwin-arm64 digest> ;;
   *) echo 'Unsupported documentdriver platform' >&2; exit 1 ;;
 esac
 file="documentdriver-$version-$platform"
@@ -343,6 +337,5 @@ version, use a requirements file with hashes
 `--hash` per platform wheel) and `pip install --require-hashes`.
 
 The linux wheels are tagged `manylinux2014` (glibc 2.17 or later) and
-`musllinux_1_1` (musl) for both `x86_64` and `aarch64`, and the darwin wheel
-`macosx_11_0` (arm64): pip on a musl system (Alpine) picks the musl one. Of
-the plain files, take a `-musl` one for an image without glibc.
+`musllinux_1_1` (musl) for both `x86_64` and `aarch64`: pip on a musl system
+(Alpine) picks the musl one. Of the plain files, take a `-musl` one for an image without glibc.

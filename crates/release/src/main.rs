@@ -1,7 +1,6 @@
 //! Command release builds a documentdriver release into a directory
-//! (default dist/): the program for linux/amd64, linux/arm64 (each for glibc
-//! and, static, for musl) and darwin/arm64 as
-//! documentdriver-VERSION-PLATFORM, one Python wheel per platform carrying it
+//! (default dist/): the program for linux/amd64 and linux/arm64 (each for
+//! glibc and, static, for musl) as documentdriver-VERSION-PLATFORM, one Python wheel per platform carrying it
 //! (packaging/python), the npm packages of the JavaScript SDK (packaging/js:
 //! one per platform, one with the WebAssembly build, and the SDK), and
 //! SHA256SUMS over all of them. The packages have sorted entries and fixed
@@ -16,8 +15,7 @@
 //!         -host-wheel     only print the path of this machine's wheel in -out
 //!         -programs dir   package the programs in dir
 //!
-//! It builds the program with tools/rust-release.sh, which needs a Mac for
-//! the macOS one. With -programs it compiles nothing and packages the
+//! It builds the program with tools/rust-release.sh. With -programs it compiles nothing and packages the
 //! programs in dir, which that script wrote, on more than one machine if need
 //! be.
 #![forbid(unsafe_code)]

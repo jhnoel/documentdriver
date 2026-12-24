@@ -32,14 +32,6 @@ fn elf(machine: u16) -> Vec<u8> {
     b
 }
 
-/// A 64-bit Mach-O program for `cpu`, a header alone.
-fn macho(cpu: u32) -> Vec<u8> {
-    let mut b = vec![0; 32];
-    b[..4].copy_from_slice(b"\xcf\xfa\xed\xfe");
-    b[4..8].copy_from_slice(&cpu.to_le_bytes());
-    b
-}
-
 #[test]
 fn versions() {
     for (version, want) in [
@@ -155,14 +147,13 @@ fn programs() {
     let programs = [
         ("linux/amd64", elf(62)),
         ("linux/arm64", elf(183)),
-        ("darwin/arm64", macho(0x0100_000c)),
         ("wasip1/wasm", b"\0asm\x01\0\0\0".to_vec()),
         // None of these is a platform of a release.
         ("ELF machine 243", elf(243)),
-        ("darwin/amd64", macho(0x0100_0007)),
-        ("no ELF, Mach-O or", b"#!/bin/sh\n".to_vec()),
+        ("no ELF or", b"#!/bin/sh\n".to_vec()),
         ("ELF header", b"\x7fELF".to_vec()),
-        ("Mach-O header", b"\xcf\xfa\xed\xfe".to_vec()),
+        // What a Mac program starts with.
+        ("no ELF or", b"\xcf\xfa\xed\xfe".to_vec()),
     ];
     for want in TARGETS.iter().chain([&WASM]) {
         let name = format!("{}/{}", want.os, want.arch);
@@ -210,17 +201,6 @@ fn programs_cut_short() {
     linux.resize(228, 0);
     read(&TARGETS[0], &linux).unwrap();
     refused("ELF", read(&TARGETS[0], &linux[..227]), "no whole");
-    let mut mac = macho(0x0100_000c);
-    mac[16] = 1; // one load command, a segment of 8 bytes at 104
-    mac.resize(104, 0);
-    mac[32] = 0x19;
-    mac[36] = 72;
-    mac[72] = 104;
-    mac[80] = 8;
-    mac.resize(112, 0);
-    read(&TARGETS[4], &mac).unwrap();
-    refused("a segment", read(&TARGETS[4], &mac[..111]), "no whole");
-    refused("a command", read(&TARGETS[4], &mac[..90]), "no whole");
 }
 
 /// A program that names a file of its builder is refused, and only a path

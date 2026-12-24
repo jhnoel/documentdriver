@@ -18,7 +18,6 @@
     "#host": { "node": "./lib/host-node.js", "default": "./lib/host-web.js" }
   },
   "optionalDependencies": {
-    "@documentdriver/darwin-arm64": "0.0.0",
     "@documentdriver/linux-arm64": "0.0.0",
     "@documentdriver/linux-arm64-musl": "0.0.0",
     "@documentdriver/linux-x64": "0.0.0",

@@ -17,10 +17,9 @@ large media is slower (about 0.35 s for each 100 MB).
 
 ## For the maintainer
 
-Install once on the Mac:
+Install once:
 
 ```sh
-xcode-select --install     # Apple's linker, if it is not there
 # rustup from https://rustup.rs; it installs the compiler that
 # rust-toolchain.toml pins by itself
 rustup target add wasm32-wasip1 x86_64-unknown-linux-musl aarch64-unknown-linux-musl
@@ -36,7 +35,7 @@ Go, for the tools below, Node 20 or later and `uv` are needed too. `cargo run -p
 | `make ci` | the whole gate; `git push` needs its pass |
 | `make parity` | replays the recorded cases |
 | `make fuzz` | looks for crashes, hangs and runaway memory |
-| `make release`, `make ship` | on a Mac only (`RELEASING.md`, On the owner's Mac) |
+| `make release`, `make ship` | on Linux (`RELEASING.md`, On a Linux machine) |
 
 ## The Go code that is left
 

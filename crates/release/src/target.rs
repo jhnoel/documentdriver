@@ -21,7 +21,7 @@ pub struct Target {
 }
 
 /// The platforms of a release, in output order.
-pub const TARGETS: [Target; 5] = [
+pub const TARGETS: [Target; 4] = [
     Target {
         os: "linux",
         arch: "amd64",
@@ -45,12 +45,6 @@ pub const TARGETS: [Target; 5] = [
         arch: "arm64",
         libc: "musl",
         tags: &["musllinux_1_1_aarch64"],
-    },
-    Target {
-        os: "darwin",
-        arch: "arm64",
-        libc: "",
-        tags: &["macosx_11_0_arm64"],
     },
 ];
 
@@ -127,12 +121,8 @@ pub fn host() -> (&'static str, &'static str) {
 
 /// Compiles the program for every target and the WebAssembly build into
 /// `dir` with tools/rust-release.sh, which makes them a function of the
-/// source, the version and the pinned compiler alone. The one for macOS
-/// needs Apple's linker, so without a Mac it builds nothing.
+/// source, the version and the pinned compiler alone.
 pub fn build_programs(root: &Path, version: &str, dir: &Path) -> Result<()> {
-    if host().0 != "darwin" {
-        return Err("the program for macOS is built on a Mac: run the release there, or name the directory of all programs with -programs".to_string());
-    }
     let status = Command::new(root.join("tools/rust-release.sh"))
         .arg(version)
         .arg(dir)
@@ -207,8 +197,7 @@ fn check_no_paths(program: &[u8], dirs: &[PathBuf]) -> Result<()> {
 }
 
 /// The system and architecture a program runs on, as its header says it: a
-/// 64-bit ELF file is for linux, a Mach-O file for darwin, and a WebAssembly
-/// module for wasip1. A directory given with -programs may hold a file under
+/// 64-bit ELF file is for linux, and a WebAssembly module for wasip1. A directory given with -programs may hold a file under
 /// another platform's name, and only a user of that platform would notice.
 /// A file that ends before what its header names is refused too.
 fn platform_of(program: &[u8]) -> Result<String> {
@@ -218,10 +207,8 @@ fn platform_of(program: &[u8]) -> Result<String> {
         elf(program).ok_or_else(|| {
             "read its ELF header: it is no whole 64-bit little-endian file".to_string()
         })
-    } else if program.starts_with(b"\xcf\xfa\xed\xfe") {
-        macho(program).ok_or_else(|| "read its Mach-O header: it is no whole file".to_string())
     } else {
-        Err("it is no ELF, Mach-O or WebAssembly program".to_string())
+        Err("it is no ELF or WebAssembly program".to_string())
     }
 }
 
@@ -247,33 +234,5 @@ fn elf(b: &[u8]) -> Option<String> {
         62 => "linux/amd64".to_string(),
         183 => "linux/arm64".to_string(),
         machine => format!("linux on the ELF machine {machine}"),
-    })
-}
-
-/// The platform of a 64-bit Mach-O file that holds its load commands and
-/// every segment they name.
-fn macho(b: &[u8]) -> Option<String> {
-    let word = |at| bytes(b, at).map(u32::from_le_bytes);
-    let mut at = 32;
-    b.get(..at)?;
-    for _ in 0..word(16)? {
-        let (command, size) = (word(at)?, usize::try_from(word(at + 4)?).ok()?);
-        if size < 8 {
-            return None;
-        }
-        b.get(at..at.checked_add(size)?)?;
-        if command == 0x19 {
-            let long = |at| bytes(b, at).map(u64::from_le_bytes);
-            let end = long(at + 40)?.checked_add(long(at + 48)?)?;
-            if end > b.len() as u64 {
-                return None;
-            }
-        }
-        at += size;
-    }
-    Some(match word(4)? {
-        0x0100_0007 => "darwin/amd64".to_string(),
-        0x0100_000c => "darwin/arm64".to_string(),
-        cpu => format!("darwin on the Mach-O CPU {cpu:#x}"),
     })
 }

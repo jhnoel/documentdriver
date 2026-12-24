@@ -138,7 +138,6 @@ pub fn metadata(py_version: &str) -> String {
          Project-URL: Releasing, {PROJECT_URL}/blob/main/RELEASING.md\n\
          Classifier: Development Status :: 3 - Alpha\n\
          Classifier: Intended Audience :: Developers\n\
-         Classifier: Operating System :: MacOS\n\
          Classifier: Operating System :: POSIX :: Linux\n\
          Classifier: Programming Language :: Python :: 3\n\
          Classifier: Topic :: Office/Business\n\
