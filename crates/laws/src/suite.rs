@@ -375,7 +375,9 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
     /// sequencing checks [a, b] against [a] then [b].
     fn sequencing(&self, path: &str, accepted: &[(Target, V)], r: &mut Run) {
         for (_, pair) in accepted
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .enumerate()
             .take_while(|(n, _)| self.within(2 * n))
         {

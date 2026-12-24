@@ -51,8 +51,8 @@ encode() { local IFS=$'\x1f'; echo "$*"; }
 # Rust publishes, beside the compiler, what a Windows program is linked
 # with; rustup installs it on Windows only. The hash is that of the release
 # manifest of the version rust-toolchain.toml names.
-mingw_version=1.97.0
-mingw_sha256=5d0bb89c6652df6dd759247c3c5c92d8d681f0fe1d7650bc5db9f31f179844ee
+mingw_version=1.100.1
+mingw_sha256=57952de9d26e918229a67875aac81729e18932592af6c21a2de1224594da63a6
 mingw() {
   local name="rust-mingw-$mingw_version-x86_64-pc-windows-gnu"
   local dir="$target/$name" file="$target/$name.tar.xz"

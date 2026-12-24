@@ -350,7 +350,12 @@ pub fn crop_to_content(img: Rgba, margin: i64) -> (Rgba, [i64; 2]) {
     };
     let (mut left, mut right, mut top, mut bottom) = (w, -1, h, -1);
     for (y, row) in (0..h).zip(img.pix.chunks_exact(w as usize * 4)) {
-        let mut inked = row.chunks_exact(4).enumerate().filter(|(_, p)| *p != paper);
+        let mut inked = row
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| *p != paper);
         let Some((first, _)) = inked.next() else {
             continue;
         };

@@ -60,7 +60,7 @@ pub(crate) fn too_many_scans(data: &[u8]) -> bool {
 /// one of them. The sampling factors of a single component do not count.
 fn frame_units(seg: &[u8], per_unit: &mut [i64; 256]) -> i64 {
     let (mut max_h, mut max_v) = (1i64, 1i64);
-    for c in seg[6..].chunks_exact(3) {
+    for c in seg[6..].as_chunks::<3>().0 {
         let (mut h, mut v) = ((c[1] >> 4) as i64, (c[1] & 0x0f) as i64);
         if seg[5] == 1 {
             (h, v) = (1, 1);

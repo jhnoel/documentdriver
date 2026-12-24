@@ -571,7 +571,7 @@ impl Svgw {
         if let Some(p) = c.curve.first() {
             self.b += "<path";
             let mut d = format!("M {}", self.pt_str(*p, " "));
-            for seg in c.curve[1..].chunks_exact(3) {
+            for seg in c.curve[1..].as_chunks::<3>().0 {
                 d += " C";
                 for p in seg {
                     d += " ";

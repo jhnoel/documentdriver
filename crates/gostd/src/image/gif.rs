@@ -82,7 +82,9 @@ impl<'a> Decoder<'a> {
         let b = self
             .read_full(3 * n)
             .map_err(|e| errorf!("gif: reading color table: {e}"))?;
-        Ok(b.chunks_exact(3)
+        Ok(b.as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| {
                 Color::RGBA(RGBA {
                     r: c[0],

@@ -168,7 +168,7 @@ Compressed is DEFLATE, which is nearly all of a wheel or npm package. The
 packages grow by about 1.3 MB; 6.6 MB of the program is fonts. Nothing but the
 pinned Rust toolchain and the pinned files the script fetches is needed for the
 targets built here: `rust-toolchain.toml`
-names compiler 1.97.0, whose pinned and unpinned builds are the same file.
+names compiler 1.100.1.
 
 **macOS.** The script builds this target on a Mac only, with Apple's linker. The
 file it makes goes into the `-programs` directory beside the others. Linking it

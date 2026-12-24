@@ -90,7 +90,7 @@ def refuses(call, words):
 
 LICENCE_FILES = ["LICENSE", "fonts/OFL.txt", "fonts/LICENSE-DejaVu.txt", "fonts/PROVENANCE.md",
                  "go/LICENSE", "rust/crates/miniz_oxide-0.9.1.txt", "rust/crates/adler2-2.0.1.txt",
-                 "rust/1.97.0/COPYRIGHT-library.html", "rust/1.97.0/musl.txt"]
+                 "rust/1.100.1/COPYRIGHT-library.html", "rust/1.100.1/musl.txt"]
 
 
 def check_licences():

@@ -395,6 +395,10 @@ pub(crate) fn para_decl(p: &mut Para, d: &Decl) -> std::result::Result<(), gostd
         let (canon, _, err) = length_pt(&d.val, neg, PPR, attr);
         (canon, err)
     };
+    #[allow(
+        clippy::needless_late_init,
+        reason = "most arms assign a field and err together"
+    )]
     let err;
     match d.prop.as_str() {
         "text-align" => {

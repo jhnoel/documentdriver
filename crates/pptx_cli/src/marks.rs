@@ -67,7 +67,7 @@ pub(crate) fn conn_path(c: &Conn) -> Vec<[f64; 2]> {
     }
     // start, then (c1, c2, end) per cubic segment.
     let mut p0 = c.curve[0];
-    for seg in c.curve[1..].chunks_exact(3) {
+    for seg in c.curve[1..].as_chunks::<3>().0 {
         let (p1, p2, p3) = (seg[0], seg[1], seg[2]);
         for k in 1..=16 {
             let t = f64::from(k) / 16.0;

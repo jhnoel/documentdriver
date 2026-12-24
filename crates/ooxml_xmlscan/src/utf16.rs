@@ -19,11 +19,9 @@ fn utf16_runes(
         [0xFE, 0xFF, ..] => u16::from_be_bytes,
         _ => return None,
     };
-    let units = src[2..].chunks_exact(2);
-    units
-        .remainder()
-        .is_empty()
-        .then(|| char::decode_utf16(units.map(move |c| unit([c[0], c[1]]))))
+    let (units, odd) = src[2..].as_chunks::<2>();
+    odd.is_empty()
+        .then(|| char::decode_utf16(units.iter().map(move |&c| unit(c))))
 }
 
 /// UTF16Size returns the length of DecodeUTF16's text, without decoding:

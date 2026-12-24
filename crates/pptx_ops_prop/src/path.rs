@@ -349,7 +349,7 @@ pub fn build_path(
             continue;
         }
         body.extend(format!("<{op}>").into_bytes());
-        for xy in pts[k].chunks_exact(2) {
+        for xy in pts[k].as_chunks::<2>().0 {
             body.extend(
                 format!(r#"<{} x="{}" y="{}"/>"#, prefixed(pfx, "pt"), xy[0], xy[1]).into_bytes(),
             );
@@ -484,7 +484,7 @@ pub(crate) fn same_cmd(n: Node, op: u8, pts: &[i64]) -> bool {
     }
     let ps = n.elements();
     ps.len() * 2 == pts.len()
-        && ps.iter().zip(pts.chunks_exact(2)).all(|(&pt, xy)| {
+        && ps.iter().zip(pts.as_chunks::<2>().0).all(|(&pt, xy)| {
             literal_attr(pt, "x") == Some(xy[0]) && literal_attr(pt, "y") == Some(xy[1])
         })
 }

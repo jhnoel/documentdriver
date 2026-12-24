@@ -562,7 +562,7 @@ impl<'a> Decoder<'a> {
         // Each scan component: its index and its DC and AC tables.
         let mut scan: Vec<(usize, u8, u8)> = Vec::with_capacity(n_comp);
         let mut total_hv = 0;
-        for s in b[1..1 + 2 * n_comp].chunks_exact(2) {
+        for s in b[1..1 + 2 * n_comp].as_chunks::<2>().0 {
             let Some(ci) = self.comp[..self.n_comp].iter().rposition(|c| c.c == s[0]) else {
                 return Err(format_error("unknown component selector"));
             };
@@ -839,7 +839,7 @@ impl<'a> Decoder<'a> {
             _ => (&mut img.pix[..], img.stride),
         };
         let dst = &mut dst[8 * (by * v * stride + bx * h)..];
-        for (y, row) in b.chunks_exact(8).enumerate() {
+        for (y, row) in b.as_chunks::<8>().0.iter().enumerate() {
             for (x, &p) in row.iter().enumerate() {
                 let val = p.wrapping_add(128).clamp(0, 255) as u8;
                 for yy in 0..v {
@@ -956,7 +956,7 @@ impl<'a> Decoder<'a> {
         let (w, ht) = (img.rect.dx() as usize, img.rect.dy() as usize);
         let interleave = |f: &dyn Fn(usize, usize) -> [u8; 4], format| -> Result<Image> {
             let mut pix = zeroed(4 * w * ht)?;
-            for (i, p) in pix.chunks_exact_mut(4).enumerate() {
+            for (i, p) in pix.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 p.copy_from_slice(&f(i % w, i / w));
             }
             Ok(Image {
@@ -1039,7 +1039,7 @@ fn dct_box(x0: W, x1: W, kcos: W, ksin: W) -> (W, W) {
 
 /// The inverse DCT: rows, then columns.
 fn idct(b: &mut Block) {
-    for x in b.chunks_exact_mut(8) {
+    for x in b.as_chunks_mut::<8>().0 {
         let [x0, x7, x2, x5, x1, x6, x3, x4] = std::array::from_fn(|i| Wrapping(x[i]));
 
         let (x0, x1) = (x0 << 17, x1 << 17);

@@ -227,7 +227,7 @@ fn check_tables(src: &str, slots: &[Slot], budget: usize, rep: &mut Exercised) {
     for (k, slot) in (1..).zip(slots) {
         accepted.extend(add_at(path, &format!("Law{k}"), *slot, rep));
     }
-    for pair in accepted.chunks_exact(2) {
+    for pair in accepted.as_chunks::<2>().0 {
         let dir = TempDir::new();
         let (one, two) = (dir.file("one.xlsx"), dir.file("two.xlsx"));
         let (both, first) = (law_run(path, &one, pair), law_run(path, &two, &pair[..1]));

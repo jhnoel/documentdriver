@@ -43,7 +43,7 @@ pub fn rasterise(s: &Scene, scale: f64) -> Result<(Rgba, Vec<String>)> {
     let mut img = Rgba::new(rect(0, 0, to_int(pw), to_int(ph)));
     if !s.background.is_empty() {
         let bg = parse_hex(&s.background);
-        for p in img.pix.chunks_exact_mut(4) {
+        for p in img.pix.as_chunks_mut::<4>().0 {
             p.copy_from_slice(&[bg.r, bg.g, bg.b, 255]);
         }
     }
@@ -258,7 +258,7 @@ impl Canvas {
             let mut sum = 0f32;
             for (v, p) in row[..w - 2]
                 .iter()
-                .zip(pix.chunks_exact_mut(4).skip(bx0 as usize))
+                .zip(pix.as_chunks_mut::<4>().0.iter_mut().skip(bx0 as usize))
             {
                 sum += v;
                 let mut cov = sum as f64;

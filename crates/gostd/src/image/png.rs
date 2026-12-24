@@ -306,7 +306,9 @@ impl<'a> Decoder<'a> {
         match self.color_type {
             PALETTED => {
                 self.palette = t
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|c| {
                         RGBA {
                             r: c[0],
@@ -819,7 +821,7 @@ pub fn encode(m: &super::RGBA) -> Result<Vec<u8>> {
     let mut zw = zlib::Writer::new(|b: &[u8]| write_chunk(&mut out, b"IDAT", b))?;
     for y in 0..mh {
         let at = (y * m.stride) as usize;
-        let src = m.pix[at..at + 4 * mw as usize].chunks_exact(4);
+        let (src, _) = m.pix[at..at + 4 * mw as usize].as_chunks::<4>();
         for (d, s) in cr[0][1..].chunks_exact_mut(bpp).zip(src) {
             let a = s[3];
             match a {
