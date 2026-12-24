@@ -2307,9 +2307,12 @@ then be fixed there.
 the file written, its hash, to use as the `base` of a plan on the new
 document, and what its body holds, `{"paragraphs": 12, "tables":
 ["table:1", "table:2"], "figures": 1}`: the number of paragraphs (those
-in table cells, and an empty one a last table needs after it, included),
+in table cells, and the empty ones a last table needs after it and two
+tables in a row between them, included),
 the tables' addresses in document order (nested ones included) and the
-number of pictures. With `--dry-run` it checks the HTML and writes nothing. Its
+number of pictures. Word shows two tables with nothing between them as one,
+so `create` and `table.insert` keep a new table apart from another with an
+empty paragraph. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
 `invalid_operation` and a path into the HTML (`html<footnote>`,
 `html@class`; `html@data-style` when the style was written as read

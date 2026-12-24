@@ -1,0 +1,17 @@
+arg docx
+arg create
+arg --html
+arg two.html
+arg -o
+arg out.docx
+arg --clock
+arg 2000-01-01T00:00:00Z
+in 84491213990594dca110b52665541a2dda00baea4e908619a1f1da617b7341fa beside.json
+in fa855527d9736917f56b5b055efa4f9539936b34970f23d8b5f1c95aa9ea1a09 in.docx
+in 0077f012da3821082c434f2635c58d36a3d35ce7d3bd363df2ea4ae166c5d218 twice.json
+in ad6644bbc97ecb4ed6c255ede08a41c7a1f3d238e2e78de4dd07bffcbf710770 two.html
+ops table.insert table.insert
+exit 0
+stdout 140ae8b05612c677e68a276ec35f1af28ae037dc42de5159e5ca25574ae0d2e5
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 73bc926467999f5dc6ad0b9d89f797ad5a0a758e04452ef41758ee358db86597 out.docx

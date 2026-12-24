@@ -100,7 +100,9 @@ impl InsertTable {
     /// and "$as/row:N/cell:M" its cells. Tracked, every row is a row insertion and every cell's
     /// content an insertion, as Word writes an inserted table. A table that
     /// would end a cell needs a paragraph after it: direct mode adds one;
-    /// track mode refuses, since rejecting could not take it away. A
+    /// track mode refuses, since rejecting could not take it away. Beside
+    /// another table an empty paragraph goes between the two, which Word
+    /// would show as one; tracked, it is inserted with the table. A
     /// section-break paragraph is refused as the anchor.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let (part, _) = env.main()?;
@@ -165,7 +167,25 @@ impl InsertTable {
         if ends_cell {
             append_paragraph(env, &anchor, c)?;
         }
-        env.cell_ids(&h, &part, &paras)?;
+        let mut paras = paras;
+        let cells = paras.len();
+        let beside = [
+            (
+                docx_model::meets_table(docx_model::prev_element(tbl), docx_model::prev_element),
+                Some(tbl),
+            ),
+            (
+                docx_model::meets_table(docx_model::next_element(tbl), docx_model::next_element),
+                docx_model::next_element(tbl),
+            ),
+        ];
+        for (_, at) in beside.into_iter().filter(|&(meets, _)| meets) {
+            let gap = empty_paragraph(env, c)?;
+            anchor.place_at(c, gap, at)?;
+            paras.push(gap);
+        }
+        env.cell_ids(&anchor, &part, &paras)?;
+        let gaps = paras.split_off(cells);
         let opt = env.cell_options();
         let mut groups: Vec<Vec<Node>> = Vec::new();
         for (i, (&cp, ct)) in (0..).zip(paras.iter().zip(&contents)) {
@@ -183,6 +203,9 @@ impl InsertTable {
             }
             for g in &groups {
                 env.reviser().insert(&h, g)?;
+            }
+            for &gap in &gaps {
+                env.reviser().mark_paragraph(&anchor, gap, "ins")?;
             }
         }
         env.refresh_tables()?;

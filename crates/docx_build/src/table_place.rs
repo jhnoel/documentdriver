@@ -13,7 +13,9 @@ pub type PlaceParagraph<'a> = dyn FnMut(&ooxml_edit::Handle, Node, Option<Node>,
 
 /// PlaceTable builds t in container before at (at the end when at is nil)
 /// and returns it; para builds each cell paragraph. A cell with no content,
-/// or ending in a table, ends with an empty paragraph, as Word requires.
+/// or ending in a table, ends with an empty paragraph, as Word requires. A
+/// table right after another gets an empty paragraph before it: Word would
+/// show the two as one.
 pub fn place_table(
     h: &ooxml_edit::Handle,
     container: Node,
@@ -22,6 +24,17 @@ pub fn place_table(
     para: &mut PlaceParagraph,
 ) -> std::result::Result<Node, gostd::Error> {
     let (grid, cols) = layout(t)?;
+    let at = at.into();
+    let prev = match at {
+        Some(at) => docx_model::prev_element(at),
+        None => container
+            .last_child()
+            .filter(|&n| docx_model::is_element(n))
+            .or_else(|| container.last_child().and_then(docx_model::prev_element)),
+    };
+    if docx_model::meets_table(prev, docx_model::prev_element) {
+        para(h, container, at, &empty_para())?;
+    }
     // The skeleton is parsed whole, as NewTable's is: rows and cells
     // stand in a table's content model, which is not tabulated for
     // placement one at a time.
@@ -179,21 +192,20 @@ pub(crate) fn fill_cell(
         }
     }
     if ends_in_table {
-        let attrs = docx_html::ParaAttrs {
-            tag: "p".into(),
-            ..Default::default()
-        };
-        return para(
-            h,
-            tc,
-            None,
-            &Para {
-                attrs,
-                atoms: Vec::new(),
-            },
-        );
+        return para(h, tc, None, &empty_para());
     }
     Ok(())
+}
+
+/// empty_para is an empty paragraph without properties.
+fn empty_para() -> Para {
+    Para {
+        attrs: docx_html::ParaAttrs {
+            tag: "p".into(),
+            ..Default::default()
+        },
+        atoms: Vec::new(),
+    }
 }
 
 /// rowProperties writes a row's style and, for a row ending short of the

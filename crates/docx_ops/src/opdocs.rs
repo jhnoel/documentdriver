@@ -164,7 +164,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "table.insert",
-                "Insert a table. `cells` gives its rows, each a list of cells with the inline content `paragraph.insert`'s `html` accepts, and the table has as many rows and columns as they need. For an empty table give `rows` and `columns` instead. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. Without `column_widths` each column is 120 points wide and Word fits it to its content. The table has no borders: table.format `borders` gives it some.",
+                "Insert a table. `cells` gives its rows, each a list of cells with the inline content `paragraph.insert`'s `html` accepts, and the table has as many rows and columns as they need. For an empty table give `rows` and `columns` instead. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. Beside another table an empty paragraph goes between the two, as Word shows tables that touch as one. Without `column_widths` each column is 120 points wide and Word fits it to its content. The table has no borders: table.format `borders` gives it some.",
             ),
             (
                 "text.format",

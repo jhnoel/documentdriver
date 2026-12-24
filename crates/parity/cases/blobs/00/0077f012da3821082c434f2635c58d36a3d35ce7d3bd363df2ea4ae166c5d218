@@ -1,0 +1,1 @@
+{"change_mode":"direct","ops":[{"op":"table.insert","at":"2CA1383A","position":"after","cells":[["a"]]},{"op":"table.insert","at":"2CA1383A","position":"after","cells":[["b","c"]]}]}

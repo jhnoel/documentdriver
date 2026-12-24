@@ -145,6 +145,20 @@ fn tables() {
     );
 }
 
+/// Two tables in a row, in the body or in a cell, get an empty paragraph
+/// between them, as Word shows tables that touch as one; tables with a
+/// paragraph between them get no other.
+#[test]
+fn tables_in_a_row() {
+    let t = "<table><tr><td>x</td></tr></table>";
+    let paragraphs = |html: &str| round_trip(html, &[]).matches("<p id=").count();
+    let one = paragraphs(&format!("{t}<p>end</p>"));
+    assert_eq!(paragraphs(&format!("{t}{t}<p>end</p>")), 2 * one);
+    assert_eq!(paragraphs(&format!("{t}<p>mid</p>{t}<p>end</p>")), 2 * one);
+    let nested = |inner: &str| paragraphs(&format!("<table><tr><td>{inner}</td></tr></table>"));
+    assert_eq!(nested(&format!("{t}{t}")), nested(t) + 2);
+}
+
 #[test]
 fn table_css_forms() {
     let four = |v: &str| {

@@ -1,7 +1,8 @@
 //! The structural table operations on rows and cells that hold text
 //! boxes, namespace declarations and markers.
 use crate::laws_test::{
-    LAW_AUTHOR, main_xml, project, read_file, refusal, run_plan, settle_file, write_docx,
+    LAW_AUTHOR, main_xml, project, project_no_source, read_file, refusal, run_plan, settle_file,
+    write_docx,
 };
 use laws::{DIRECT, TRACK};
 
@@ -308,4 +309,101 @@ fn insert_row_among_merged_cells() {
             assert_eq!(got, want, "{mode} {op}");
         }
     }
+}
+
+/// blocks is the tables (T) and paragraphs (P) of a main part in order,
+/// without those inside tables.
+fn blocks(xml: &str) -> String {
+    let d = xml.replace("<w:tblP", "").replace("<w:pPr", "");
+    let (mut out, mut depth) = (String::new(), 0);
+    for (i, _) in d.match_indices('<') {
+        let tag = &d[i..];
+        if tag.starts_with("</w:tbl>") {
+            depth -= 1;
+        } else if tag.starts_with("<w:tbl>") {
+            if depth == 0 {
+                out.push('T');
+            }
+            depth += 1;
+        } else if depth == 0 && (tag.starts_with("<w:p ") || tag.starts_with("<w:p/>")) {
+            out.push('P');
+        }
+    }
+    out
+}
+
+/// Word shows two tables with nothing between them as one, so a table
+/// placed beside another gets an empty paragraph between them, whichever
+/// side the other is on and whatever marker stands between; tracked, it is
+/// part of the insertion, and rejecting takes it away.
+#[test]
+fn insert_table_beside_table() {
+    let ins = |at: &str, position: &str| {
+        format!(
+            r#"{{"op":"table.insert","at":"{at}","position":"{position}","rows":1,"columns":1}}"#
+        )
+    };
+    let marker = r#"<w:bookmarkStart w:id="1" w:name="x"/><w:bookmarkEnd w:id="1"/>"#;
+    let marked = GRID_BODY
+        .replacen("<w:tbl>", &format!("{marker}<w:tbl>"), 1)
+        .replacen(
+            "</w:tbl>",
+            &format!("</w:tbl>{}", marker.replace('1', "2").replace('x', "y")),
+            1,
+        );
+    for body in [GRID_BODY, marked.as_str()] {
+        for (ops, want) in [
+            (vec![ins("0000000A", "before")], "TPTP"),
+            (vec![ins("0000000A", "after")], "PTPTP"),
+            (vec![ins("0000000B", "before")], "PTPTP"),
+            (vec![ins("0000000B", "after")], "PTPT"),
+            (
+                vec![ins("0000000B", "after"), ins("0000000B", "after")],
+                "PTPTPT",
+            ),
+            (
+                vec![ins("0000000B", "before"), ins("0000000B", "before")],
+                "PTPTPTP",
+            ),
+            (
+                vec![ins("0000000A", "after"), ins("0000000A", "after")],
+                "PTPTPTP",
+            ),
+        ] {
+            let ops = ops.join(",");
+            for mode in [DIRECT, TRACK] {
+                let got = after(body, mode, &ops).unwrap_or_else(|e| panic!("{mode} {ops}: {e}"));
+                assert_eq!(blocks(&got), want, "{mode} {ops}:\n{got}");
+            }
+            let (_dir, path) = write_docx(body);
+            let out = format!("{path}.out.docx");
+            let settled = format!("{path}.settled.docx");
+            run_plan(&path, &out, TRACK, &format!("[{ops}]")).unwrap();
+            settle_file(&out, &settled, true).unwrap();
+            let direct = after(body, DIRECT, &ops).unwrap();
+            assert_eq!(blocks(&main_xml(&settled)), blocks(&direct), "accept {ops}");
+            settle_file(&out, &settled, false).unwrap();
+            assert_eq!(
+                project_no_source(&settled).unwrap(),
+                project_no_source(&path).unwrap(),
+                "reject {ops}"
+            );
+        }
+    }
+}
+
+/// The paragraph between two tables has an id of its own and is reported
+/// with what the operation made; in a table cell the tables are kept apart
+/// too.
+#[test]
+fn insert_table_beside_table_ids_and_cells() {
+    let op = r#"{"op":"table.insert","at":"0000000B","position":"before","rows":1,"columns":1}"#;
+    let got = after(GRID_BODY, DIRECT, op).unwrap();
+    let between = got.split("</w:tbl>").nth(1).unwrap();
+    assert!(between.contains(r#"<w:p w14:paraId=""#), "{between}");
+    let op = r#"{"op":"table.insert","at":"00000022","position":"before","rows":1,"columns":1}"#;
+    let got = after(GRID_BODY, DIRECT, &format!("{op},{op}")).unwrap();
+    let cell = got.split("<w:tc>").nth(4).unwrap();
+    assert!(cell.starts_with("<w:tbl>"), "{got}");
+    assert_eq!(got.matches("</w:tbl><w:p ").count(), 3, "{got}");
 }

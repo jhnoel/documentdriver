@@ -57,6 +57,15 @@ pub(crate) fn is_milestone(n: impl Into<Option<Node>>) -> bool {
     BODY_MILESTONES.iter().any(|l| is_w(n, l))
 }
 
+/// meets_table reports whether the first block from n on, n itself or what
+/// step leads to over markers, is a table. Word shows two tables with no
+/// paragraph between them as one.
+pub fn meets_table(n: Option<Node>, step: fn(Node) -> Option<Node>) -> bool {
+    std::iter::successors(n, |&n| step(n))
+        .find(|&n| !is_milestone(n))
+        .is_some_and(|n| is_w(n, "tbl"))
+}
+
 impl XML {
     /// Paragraphs returns every story paragraph of the body, indexed 1-based.
     pub fn paragraphs(&self) -> Vec<Paragraph> {
