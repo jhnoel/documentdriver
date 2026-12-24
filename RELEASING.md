@@ -115,6 +115,34 @@ make jssdk-smoke VERSION=0.6.0     # and the npm packages
 The Linux programs have not been built on a Mac yet. If one does not build there,
 build it on Linux and pack with `-programs`, as above.
 
+## Before the first release from Rust
+
+What Linux without Office cannot check. None of it has been run yet with
+the Rust release tool. `VERSION` is the release's, for example `1.0.0`.
+
+1. On the Mac, set up as [above](#on-the-owners-mac), in a clean checkout
+   of `main`: `make release VERSION=1.0.0`. It is the first run that packs a
+   real macOS program, and the first time the Linux programs are built on a
+   Mac. If one of those fails, build it on Linux with
+   `tools/rust-release.sh VERSION DIR TARGET...` and pack with `-programs`.
+   `make release-check` and `make ship` would then stop at the same build,
+   so take the remaining steps one by one.
+2. `make release-check VERSION=1.0.0`: two clean builds give the same
+   `SHA256SUMS`.
+3. `make release-smoke VERSION=1.0.0` and `make jssdk-smoke VERSION=1.0.0`:
+   the Mac's wheel and npm packages install and run.
+4. `make conformance`, on any machine with `dotnet` and `uv`.
+5. Office opens the outputs without a repair prompt: `make powerpoint-smoke`,
+   `make word-smoke` and `make excel-smoke`. They force-quit the app: save
+   open work first. Nothing here checks Visio.
+6. Accounts: a PyPI token, the npm name `documentdriver` and scope
+   `@documentdriver` (check that both can be had), and a download host for
+   the plain programs and `SHA256SUMS`.
+7. Rehearse on TestPyPI with a pre-release version such as `1.0.0-rc1`,
+   which is then used up there.
+8. `make ship VERSION=1.0.0`, then by hand what it leaves out: the npm
+   packages ([below](#publishing-to-npm)) and the plain programs.
+
 ## Cutting a release
 
 The short way, on a clean `main` with everything for the release merged:
