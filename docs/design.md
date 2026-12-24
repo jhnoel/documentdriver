@@ -6,7 +6,7 @@
 > commands, `Test` names and `internal/archtest` are records of what was
 > checked then: `AGENTS.md` says what is checked now. The decisions hold.
 
-Nov 12, 2026 · @jamie
+Nov 12, 2026
 
 > **The agent surface moved (2026-11-13).** What an agent sees (commands,
 > plans, results, errors, addresses, HTML input) is now defined by

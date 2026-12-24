@@ -145,14 +145,15 @@ the Rust release tool. `VERSION` is the release's, for example `1.0.0`.
    checks Visio.
 6. Accounts: a PyPI and a TestPyPI token ([below](#publishing-to-pypi)), the
    npm name `documentdriver` and scope `@documentdriver` (check that both can
-   be had), and a download host for the plain programs and `SHA256SUMS`.
+   be had). The plain programs go to [GitHub Releases](#publishing-to-github-releases).
 7. Rehearse on TestPyPI with a pre-release version, which is then used up
    there: `make release VERSION=1.0.0-rc1`, then
    `UV_PUBLISH_TOKEN=<testpypi token> make publish VERSION=1.0.0-rc1 PYPI=testpypi`.
 8. `UV_PUBLISH_TOKEN=<pypi token> make ship VERSION=1.0.0`. It publishes, tags
    and pushes `main`. Then, by hand, what it leaves out: `make jssdk-smoke
    VERSION=1.0.0` and the npm packages ([below](#publishing-to-npm)), and the
-   plain programs with `SHA256SUMS`.
+   plain programs with `SHA256SUMS`
+   ([below](#publishing-to-github-releases)).
 
 ## Cutting a release
 
@@ -168,7 +169,7 @@ the steps below in order: `release-check`, `release`, `release-smoke`, the
 tag, `make publish` and `git push origin main v0.2.1`. If it stops
 partway, fix the cause and run the same command again: a tag already at
 HEAD is kept and wheels already on PyPI are skipped. It does not run
-`jssdk-smoke`, publish to npm or upload the raw binaries to a download host
+`jssdk-smoke`, publish to npm or upload the raw binaries to GitHub Releases
 (step 4).
 
 The steps one by one:
@@ -196,12 +197,35 @@ The steps one by one:
 3. Tag the commit locally: `git tag -a v0.1.0 -m "documentdriver 0.1.0"`.
 4. Publish (the owner's call; nothing runs it automatically):
    - the wheels to PyPI with `make publish` (below);
-   - the binaries and `SHA256SUMS` to the download host consumers fetch
-     from, at a URL per version (for example `<base>/v0.1.0/<file>`).
+   - the binaries and `SHA256SUMS` to GitHub Releases (below), after step 5.
 
    Publish the files exactly as built: a rebuild of the same commit gives
    the same bytes only with the same Rust toolchain (`rust-toolchain.toml`).
 5. Push the tag: `git push origin v0.1.0`.
+
+## Publishing to GitHub Releases
+
+By hand, by the owner, once the tag is pushed. The four plain programs and
+`SHA256SUMS` go up exactly as built, as a draft first:
+
+```sh
+v=0.1.0
+(cd dist && sha256sum -c SHA256SUMS)
+gh release create "v$v" --repo jhnoel/documentdriver --verify-tag --draft \
+  --title "documentdriver $v" --notes "Verify a download with SHA256SUMS." \
+  dist/documentdriver-$v-linux-* dist/SHA256SUMS
+```
+
+Read the draft on GitHub, then publish it:
+
+```sh
+gh release edit "v$v" --repo jhnoel/documentdriver --draft=false
+```
+
+Each file is then at
+`https://github.com/jhnoel/documentdriver/releases/download/v<version>/<file>`.
+GitHub adds the source of the tag by itself. A release is public: upload
+nothing but these five files, and never replace one, as consumers pin digests.
 
 ## Publishing to npm
 
@@ -272,17 +296,16 @@ Actions).
 
 ## Pinning a release as a consumer
 
-### noah (Rust, Docker): download and verify
+### In a Docker build: download and verify
 
 Fetch the binary for the platform and check it against a digest pinned in
-the script, copied from the release's `SHA256SUMS`, as
-`scripts/fetch-pdfium.sh` does for Pdfium:
+the script, copied from the release's `SHA256SUMS`:
 
 ```sh
 #!/usr/bin/env bash
 set -euo pipefail
 version=0.1.0
-base="<download host>/v$version"
+base="https://github.com/jhnoel/documentdriver/releases/download/v$version"
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)  platform=linux-amd64-musl; sha=<documentdriver-$version-linux-amd64-musl digest from SHA256SUMS> ;;
   Linux-aarch64) platform=linux-arm64-musl; sha=<documentdriver-$version-linux-arm64-musl digest> ;;
