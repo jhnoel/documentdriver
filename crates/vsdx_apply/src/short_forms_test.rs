@@ -6,6 +6,35 @@ use crate::*;
 /// Operations on v5-glue that give a value in another form, with the ones
 /// that give it in the standard form.
 const FORMS: &[[&str; 2]] = &[
+    // Lengths with their unit, whatever the plan's.
+    [
+        r#"{"op":"object.set","at":"page0/s1","box":["1in","25.4mm","2.54cm","36pt"],"line":{"width":"0.5mm"}}"#,
+        r#"{"op":"object.set","at":"page0/s1","box":[72,72,72,36],"line":{"width":1.4173228346456692}}"#,
+    ],
+    [
+        r#"{"op":"object.move","at":"page0/s1","dx":"1in","dy":"-0.5in"}"#,
+        r#"{"op":"object.move","at":"page0/s1","dx":72,"dy":-36}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","geom":"polyline","points":[["1in","1in"],[144,"2in"]]}"#,
+        r#"{"op":"object.add","at":"page0","geom":"polyline","points":[[72,72],[144,144]]}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","shadow":{"color":"333333","transparency":50,"offset":["1mm","1mm"]},"text_block":{"insets":{"left":"1cm","right":0,"top":0,"bottom":0}}}"#,
+        r#"{"op":"object.set","at":"page0/s1","shadow":{"color":"333333","transparency":50,"offset":[2.8346456692913384,2.8346456692913384]},"text_block":{"insets":{"left":28.346456692913385,"right":0,"top":0,"bottom":0}}}"#,
+    ],
+    [
+        r#"{"op":"page.set","at":"page0","size":["210mm","297mm"]}"#,
+        r#"{"op":"page.set","at":"page0","size":[595.2755905511812,841.8897637795276]}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","line":{"w":2}}"#,
+        r#"{"op":"object.set","at":"page0/s1","line":{"width":2}}"#,
+    ],
+    [
+        r#"{"op":"page.add","name":"Two","at":"page0","position":"after"}"#,
+        r#"{"op":"page.add","name":"Two","to":"page0","position":"after"}"#,
+    ],
     [
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='font-weight:bold;font-style:italic'>a</span><span style='text-decoration:underline line-through'>b</span></p>"}"#,
         r#"{"op":"text.set","at":"page0/s1","html":"<p><b><i>a</i></b><u><s>b</s></u></p>"}"#,
@@ -184,8 +213,8 @@ const REFUSALS: &[[&str; 3]] = &[
     ],
     [
         "v5-glue",
-        r#"{"op":"object.set","at":"page0/s5","line":{"w":2}}"#,
-        "unknown field \"w\"",
+        r#"{"op":"object.set","at":"page0/s5","line":{"w":2,"width":3}}"#,
+        "ops[0].line.",
     ],
 ];
 
@@ -935,4 +964,88 @@ fn text_replace_in_the_document() {
     let err = two(&op("")).err().unwrap();
     let matches = err.with_as(|e: &cli::Error| (e.code.to_string(), e.matches));
     assert_eq!(matches, Some(("ambiguous".to_string(), 3)));
+}
+
+/// An object the plan moves over the page's edge is reported, and is not new
+/// when it was over it before; one the plan leaves alone is only on a page whose size it changes.
+#[test]
+fn objects_that_cross_the_edge() {
+    let found = |ops: &str| {
+        let (res, _) = crate::refs_test::run_on(fixture("v5-glue"), ops)
+            .map_err(|err| err.to_string())
+            .unwrap();
+        let of = |h: &plan::Hazard| (h.at.clone(), h.reason.clone(), h.new);
+        let off = res.hazards.iter().filter(|h| h.kind == "off_page");
+        off.map(of).collect::<Vec<_>>()
+    };
+    let add =
+        |x: i32| format!(r#"{{"op":"object.add","at":"page0","geom":"rect","box":[{x},9,80,40]}}"#);
+    let hazard = |reason: &str| [("page0/s10".to_string(), reason.to_string(), true)];
+    assert_eq!(found(&add(0)), []);
+    assert_eq!(found(&add(-9)), hazard("crosses_edge"));
+    assert_eq!(found(&add(-90)), hazard("outside"));
+    // A page that a plan makes narrower has every object over its new edge.
+    let wide = |w: i32| format!(r#"{{"op":"page.set","at":"page0","size":[{w},792]}}"#);
+    assert_eq!(found(&wide(600)), []);
+    let crossing = found(&wide(150));
+    let s1 = ("page0/s1".to_string(), "crosses_edge".to_string(), true);
+    assert!(crossing.contains(&s1), "{crossing:?}");
+
+    // One that was over the old edge too is not new.
+    let over = br#"{"ops":[{"op":"object.add","at":"page0","geom":"rect","box":[-9,9,80,40]}]}"#;
+    let d = fixture("v5-glue");
+    let opt = Options {
+        out: d.dir.file("over.vsdx"),
+        ..Default::default()
+    };
+    run(&d.path, vsdx_ops::parse_plan(over).0.as_ref(), &opt).unwrap();
+    let set = format!(r#"{{"ops":[{}]}}"#, wide(600));
+    let again = Options {
+        out: d.dir.file("out.vsdx"),
+        ..Default::default()
+    };
+    let plan = vsdx_ops::parse_plan(set.as_bytes()).0;
+    let res = run(&opt.out, plan.as_ref(), &again).unwrap();
+    let off = res.hazards.iter().filter(|h| h.kind == "off_page");
+    let off: Vec<_> = off.map(|h| (h.at.as_str(), h.new)).collect();
+    assert_eq!(off, [("page0/s10", false)]);
+}
+
+/// Core properties that are not well formed stop no edit elsewhere and are
+/// kept as they are; an operation on them is refused.
+#[test]
+fn unreadable_properties() {
+    const PART: &str = "docProps/core.xml";
+    let run_on = |op: &str| {
+        let mut members = crate::testdrawing::members_of("v5-glue");
+        let mut put = |name: &str, end: &str, more: &str| {
+            let body = String::from_utf8(members[name].to_vec()).unwrap();
+            assert!(body.contains(end));
+            let body = body.replacen(end, &format!("{more}{end}"), 1);
+            members.insert(name.into(), body.into());
+        };
+        let core = "application/vnd.openxmlformats-package.core-properties+xml";
+        put(
+            "[Content_Types].xml",
+            "</Types>",
+            &format!(r#"<Override PartName="/{PART}" ContentType="{core}"/>"#),
+        );
+        let core =
+            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
+        put(
+            "_rels/.rels",
+            "</Relationships>",
+            &format!(r#"<Relationship Id="rIdCore" Type="{core}" Target="{PART}"/>"#),
+        );
+        members.insert(PART.into(), "<a><b".to_string().into());
+        crate::refs_test::run_on(crate::testdrawing::write(&members), op)
+    };
+    let (res, _) = run_on(r#"{"op":"object.move","at":"page0/s1","dx":9}"#)
+        .map_err(|err| err.to_string())
+        .unwrap();
+    assert!(res.parts.contains(&"/visio/pages/page1.xml".to_string()));
+    assert!(!res.parts.contains(&"/docprops/core.xml".to_string()));
+    let err = run_on(r#"{"op":"document.set_properties","title":"T"}"#).err();
+    let code = err.unwrap().with_as(|e: &cli::Error| e.code.to_string());
+    assert_eq!(code.as_deref(), Some(cli::CODE_UNREADABLE_TARGET));
 }
