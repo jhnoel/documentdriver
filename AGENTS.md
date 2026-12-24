@@ -3,8 +3,8 @@
 documentdriver ships one program, `documentdriver <format> <command>`, with
 four formats on one OOXML engine: `pptx`, `docx`, `xlsx` and `vsdx`
 (Visio). The program is Rust, in `crates/`. The Go program it was ported
-from is only in the history (`docs/switch.md`). Agents run the program on documents they did not
-write, so every input is untrusted.
+from is only in the history (`docs/switch.md`). Agents run the program on
+documents they did not write, so every input is untrusted.
 
 Read before changing anything:
 
@@ -29,8 +29,7 @@ still a rule; when you automate one, change its mark.
 - There is no hosted CI: the gate is local. Install the hooks once per
   clone with `make hooks` and never bypass them with `--no-verify`.
   Pre-commit runs rustfmt, clippy, `tools/deps.sh` and `tools/hygiene.sh`
-  on what is staged (and gofmt and `go vet` of `tools/` and `eval/` when
-  Go is). Pre-push needs a
+  on what is staged (and gofmt and `go vet` when Go is). Pre-push needs a
   recorded pass of `make ci` for every pushed commit; it is recorded by
   tree and tool versions for all worktrees. Run `make ci` before
   `git push`: git connects before the hook runs, and the remote drops the
@@ -109,7 +108,9 @@ still a rule; when you automate one, change its mark.
 - Never discard an error with `let _ =` without a comment saying why.
   Wrap with context.
 - A doc comment on every function, exported or not, that says what it
-  does: it is how the next agent finds it **[review]**. Small files,
+  does: it is how the next agent finds it **[enforced for the comment, but
+  not in tests: `functions_say_what_they_do`, whose list of older functions
+  without one only gets shorter; review for what it says]**. Small files,
   one concern each.
 - No global mutable state. No `todo!`, and no panic on input: a panic in a
   reader or operation is a bug, even on a malformed document.
@@ -171,7 +172,10 @@ Measure before and after; do not optimise by intuition.
 
 ## Architecture rules (all formats)
 
-All **[review]**: nothing checks them.
+**[review]** where no mark says otherwise. A test named here is in
+`crates/documentdriver/tests/sources.rs`: it reads the source of the crates
+that ship, without their tests. It lists what may break its rule, with the
+reason; add nothing to a list without the owner's yes.
 
 - OOXML goes through `ooxml_tree`.
 - Tree mutation only in `opc` and the edit core
@@ -203,27 +207,31 @@ All **[review]**: nothing checks them.
   another crate. `laws` is used only by tests. The shared
   agent surface `cli` (the dispatcher `cli::Program`, command grammar, errors object, exit
   codes, plan envelope and decoder, generated help) is part of the shared
-  engine and imports no format.
+  engine and imports no format. **[enforced: `crates_keep_their_layers`, on
+  what each `Cargo.toml` names]**
 - A command line shown to anyone (help, hint, message, a field's doc text)
   is built by `cli::spell(format, rest)` and always names the format; a
   usage message names the command in words ("xlsx read: …"). No string
-  spells one out.
+  spells one out **[review]**.
 - The format of a document comes from `opc::recognise` (its main part's
   content type in the generated table, `ooxml_ctypes::format_of`), never from its
   name, its part names or a root element **[review]**.
 - Content and relationship types come from Office-authored files, never
   from memory: they are constants of `ooxml_ctypes`, and no other code
-  spells one as a string literal. The table was generated from
+  spells one as a string literal **[enforced for the literals:
+  `types_come_from_ctypes`]**. The table was generated from
   `crates/ooxml_ctypes/provenance.json`, which names the source file of
   every entry. There is no generator: add an entry to it, the table and
   `tools/conformance/ctypes.json` by hand.
 - No second XML lexer or codec: tokens, entities and escapers only from
   `ooxml_xmlscan` (and in `ooxml_tree`, `ooxml_splice`, `htmlx` and
-  `xlsx_formula`).
-- JSON output only from `cli`.
-- No copy of a function in another file: move it where both can use it.
-- Processes only from `soffice` (and the dev-only crates).
-- Zips are written only by `opc`.
+  `xlsx_formula`) **[review]**.
+- JSON output only from `cli` **[enforced: `json_is_written_through_cli`]**.
+- No copy of a function in another file: move it where both can use it
+  **[review]**.
+- Processes only from `soffice` (and the dev-only crates) **[enforced:
+  `processes_start_in_soffice`]**.
+- Zips are written only by `opc` **[review]**.
 
 ## Shared helpers
 
@@ -233,41 +241,41 @@ it. A name without a crate is in the crate of the one before it.
 | Capability | Use | Never write |
 |---|---|---|
 | Understand an XML part | `ooxml_tree::scan` / `ooxml_tree::scan_string` + `ooxml_tree::NSStack` | a visitor-side namespace stack |
-| Find byte spans in scanned XML | `ooxml_xmlscan::next`, `attrs`, `find_attr`, `element_end` | a tag lexer, a quote loop, `strings.Index("</x>")` |
+| Find byte spans in scanned XML | `ooxml_xmlscan::next`, `attrs`, `find_attr`, `element_end` | a tag lexer, a quote loop, `find("</x>")` |
 | Attribute value span in a Scan visitor | `ooxml_tree::Node::attr_span` | re-scan of the start tag |
 | Change attributes of a tag in bytes | `ooxml_xmlscan::edit_tag` | a tag renderer |
 | Sub-node byte edits of a small element | `ooxml_xmlscan::apply` | a patch sorter |
 | Whole-node edits of a large part | `ooxml_splice::Patch` + `ooxml_splice::Writer` | anything else |
 | Decode / escape XML | `ooxml_xmlscan::decode_text`, `decode_attr`, `escape_text`, `escape_attr` (`escape_attr_minimal` keeps `>`) | a Replacer, an entity switch |
-| UTF-16 parts | `Part::text`, `tree`, `original_string` in `opc` (`ooxml_xmlscan::decode_utf16` for loose bytes) | a parse of `Part.Bytes` |
+| UTF-16 parts | `Part::text`, `tree`, `original_string` in `opc` (`ooxml_xmlscan::decode_utf16` for loose bytes) | a parse of the part's bytes |
 | XML names | `ooxml_xmlscan::valid_q_name`, `is_name_start` | a name table |
 | `_xHHHH_` | `xlsx_sml::unescape_x`, `xlsx_sml::escape_x` | a hex4 |
 | SpreadsheetML namespaces, main child | `xlsx_sml::NS_*`, `xlsx_sml::is_main`, `xlsx_sml::main_child` | a namespace literal |
 | Workbook sheets, names, tables | `xlsx_sml::sheet_entries`, `resolve_sheet`, `defined_names`, `parse_table` | a reader of workbook.xml or a table part |
-| Index and count attributes | `xlsx_sml::parse_index`, `xlsx_sml::is_true` | atoi, parseNum |
-| A1 cell / area / range | `xlsx_formula::parse_cell`, `parse_area`, `parse_range`, `Range::normalized`, `bounds` | parseArea |
-| Column letters | `xlsx_formula::column_name`, `append_column_name`, `column_index` | `'A' + n%26` |
-| Sheet quoting, prefixes | `xlsx_formula::quote_sheet`, `xlsx_formula::sheet_prefix`, `needs_quote` | quoteSheet |
+| Index and count attributes | `xlsx_sml::parse_index`, `xlsx_sml::is_true` | a `parse::<i64>()` of its own |
+| A1 cell / area / range | `xlsx_formula::parse_cell`, `parse_area`, `parse_range`, `Range::normalized`, `bounds` | a second parser |
+| Column letters | `xlsx_formula::column_name`, `append_column_name`, `column_index` | `b'A' + n % 26` |
+| Sheet quoting, prefixes | `xlsx_formula::quote_sheet`, `xlsx_formula::sheet_prefix`, `needs_quote` | a second quoting |
 | Unit ids | `xlsx_model::sheet_id`, `name_id`, `cell`, `area`, `parse_ref` | `"sheet:"+`, splitting on `!` |
 | cols / mergeCells / CF-DV formulas | `xlsx_sheet::col_runs`, `xlsx_sheet::merges`, `xlsx_sheet::formula_texts` | a walker |
-| Part name keys | `opc::part_key` | `strings.ToLower("/"+name)` |
-| New zip bytes | `opc::build_zip` | `zip.NewWriter` |
-| JSON out | `cli::marshal`, `cli::write_json`, `cli::non_nil` | `json.Marshal` |
-| Op tables | `cli::OpIndex`, `cli::valid_alias` | Lookup/OpOf loops |
-| Enum decode, op help | `cli::decode_enum`, `cli::find_op_help` | planEnum, a hand-written op help |
-| LibreOffice | `soffice::find`, `soffice::run` | exec.Command, LookPath |
+| Part name keys | `opc::part_key` | a lower-cased `"/" + name` |
+| New zip bytes | `opc::build_zip` | a zip writer |
+| JSON out | `cli::marshal`, `cli::write_json`, `cli::non_nil` | `gostd::json` in another crate |
+| Op tables | `cli::OpIndex`, `cli::valid_alias` | a loop that looks an operation up |
+| Enum decode, op help | `cli::decode_enum`, `cli::find_op_help` | a match on the values, a hand-written op help |
+| LibreOffice | `soffice::find`, `soffice::run` | `Command::new`, a search of `PATH` |
 | Office apps (tools) | `tools/internal/officeapp` | pgrep/pkill/open/osascript in a tool |
-| Ids and clock | `ids::Source` | rand, time.Now |
+| Ids and clock | `ids::Source` | `gostd::rand`, `SystemTime::now`, `Instant::now` |
 | Element sibling | tree sibling links, `docx_model::next_element`, `docx_model::prev_element` | a list of a node's children in a loop |
-| ASCII case and classes | `ascii::lower`, `ascii::equal_fold`, `ascii::is_alpha` and friends | asciiLower, isASCII |
-| Case-insensitive find | `casefold::simple` (simple Unicode folding) | a fold table, `strings.ToLower` on both sides |
-| Points, affine maps, box/rotation/flips of a placed object, view number form | `geom::Pt`, `geom::Affine`, `geom::Box`, `geom::decompose`, `geom::format_num` | a matrix type, a decompose, a two-decimal formatter |
+| ASCII case and classes | `ascii::lower`, `ascii::equal_fold`, `ascii::is_alpha` and friends | a second one |
+| Case-insensitive find | `casefold::simple` (simple Unicode folding) | a fold table, `to_lowercase` on both sides |
+| Points, affine maps, box/rotation/flips of a placed object, view number form | `geom::Pt`, `geom::Affine`, `geom::GeomBox`, `geom::decompose`, `geom::format_num` | a matrix type, a decompose, a two-decimal formatter |
 | docx body blocks | `docx_model::find_sect_pr`, `docx_model::asset_url`, `docx_model::inside_p_pr` | a sectPr, asset or pPr walk in a reader |
-| Map keys in sorted order | `slices.Sorted(maps.Keys(m))` | a range over a map plus a sort |
-| Content and relationship types | `ctypes` constants | a type string |
+| Map keys in sorted order | `BTreeMap` | a `HashMap` whose order reaches output |
+| Content and relationship types | `ooxml_ctypes` constants | a type string |
 | The main part of a package, its format | `opc::main_part`, `opc::recognise` | a walk over `_rels/.rels`, a guess from the extension |
 | A command line in a text | `cli::spell` | "`docx help ops`" in a string |
-| A command's JSON result | `write_result` (adds `format`) | `cli.WriteJSON` of a struct with its own `format` |
+| A command's JSON result | `write_result` (adds `format`) | `cli::write_json` of a struct with its own `format` |
 
 Before writing a helper, search the repository for an existing one; if
 the one you need is private or in a crate you may not edit, do not
@@ -283,7 +291,9 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
   without the document is reported together). Do not print to stderr, add
   a flag syntax or decode a plan another way **[review]**. `help ops` and
   `help <op>` are generated from the format's op table; never hand-write
-  an operation list.
+  an operation list. The help of a command lists the keys of its result
+  (`cli::ResultForm`), and they are those the program prints **[enforced:
+  `crates/documentdriver/tests/result_keys.rs`, on the recorded cases]**.
 - Keys are snake_case, converted from OOXML names by `cli::snake` only;
   addresses are shown in the form a plan takes them.
 - Documents with defects (`docs/contract.md`, section 10): checks only stop
@@ -320,9 +330,11 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
   RFC3339` select it (either one; defaults seed 0, clock 2000-01-01T00:00:00Z)
   for the bench and for comparing two builds' output; flags, not env vars, and not
   part of the agent contract. Operations
-  never make a random number or read the clock, and what comes from a map
-  reaches output in sorted key order **[enforced: `output_is_deterministic`
-  and the recorded cases]**.
+  never make a random number or read the clock **[enforced:
+  `random_bytes_come_from_ids`, `the_clock_is_read_in_ids`, in
+  `sources.rs`]**, and what comes from a map reaches output in sorted key
+  order **[enforced: `output_is_deterministic` in `opc` and the recorded
+  cases]**.
 
 ## docx operations
 
@@ -378,7 +390,7 @@ gate. The design is `docs/design.md` (xlsx, and its "Write (P2)").
   empty string (owner decision); one switch point, `EMPTY_FROM_NULL`.
 - Recalculation: the tool never computes a value. A save that changes a
   value, a formula or a sheet's structure sets `fullCalcOnLoad` and
-  reports `stale-values`; the calcChain goes when a formula cell is
+  reports `stale_values`; the calcChain goes when a formula cell is
   added, removed or moved. `--recalc` asks LibreOffice headless
   (`DD_SOFFICE` or `PATH`, run through `soffice`, which kills
   its process group) for the values and splices only `<v>` and `t`.
