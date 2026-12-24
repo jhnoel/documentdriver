@@ -39,7 +39,7 @@ repro:
 SCALING_CRATES := $(shell grep -rl -w --include='*.rs' time_scales crates | grep -v '^crates/laws/' | cut -d/ -f2 | sort -u)
 
 scaling:
-	LAWS_TIME_VERDICT=1 cargo test --release --locked $(SCALING_CRATES:%=-p %) scaling -- --test-threads=1
+	LAWS_TIME_VERDICT=1 cargo test --release --locked --no-fail-fast $(SCALING_CRATES:%=-p %) scaling -- --test-threads=1
 
 # parity replays the recorded cases (crates/parity/README.md says how to
 # record one).
