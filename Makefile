@@ -1,6 +1,6 @@
 # The program is Rust (crates/). A few tools are still Go, among them the
 # one that packs a release (docs/switch.md lists them).
-.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
+.PHONY: build install fmt clippy test scaling check ci ci-sprite repro parity fuzz corpus go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Go builds use no cgo.
 export CGO_ENABLED := 0
@@ -28,6 +28,11 @@ check: recipes go-tools
 # ci is the whole gate, before a merge to main and a push (tools/ci.sh).
 ci:
 	tools/ci.sh
+
+# ci-sprite is ci on the Linux Sprite CI_SPRITE, for HEAD; a pass counts here
+# (tools/ci-sprite.sh).
+ci-sprite:
+	tools/ci-sprite.sh
 
 # repro builds the committed HEAD twice, in two directories, and compares.
 repro:
@@ -302,7 +307,7 @@ ship:
 	if tools/ci.sh passed HEAD; then \
 		echo "ship: this tree already passed make ci"; \
 	else \
-		$(MAKE) --no-print-directory ci; \
+		echo "ship: this tree has not passed make ci; run it, or make ci-sprite"; exit 1; \
 	fi; \
 	$(MAKE) --no-print-directory release-check VERSION=$(VERSION); \
 	$(MAKE) --no-print-directory release VERSION=$(VERSION); \

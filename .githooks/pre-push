@@ -7,12 +7,10 @@
 # too when it is already on the remote (a tag for a pushed commit) or is an ancestor of another pushed commit
 # that passed (a release tag behind main); like any push, the gate checks
 # what is pushed, not each commit before it. When every
-# pushed commit is covered the push goes ahead at once. Otherwise, when
-# the only commit missing is the clean HEAD, make ci runs here; anything
-# else is refused with what to run.
-#
-# Run make ci before git push: git opens the connection to the remote
-# before this hook runs, and the remote may drop it during a long run.
+# pushed commit is covered the push goes ahead at once; anything else is
+# refused with what to run. The hook never runs the gate itself: it takes
+# minutes and all of the machine, and git opens the connection to the remote
+# before this hook runs. make ci-sprite runs it elsewhere.
 set -e
 cd "$(git rev-parse --show-toplevel)"
 remote="$1" # git passes the remote's name, then its URL
@@ -49,11 +47,6 @@ if [ -z "$missing" ]; then
 	exit 0
 fi
 
-if [ "$missing" = " $(git rev-parse HEAD)" ] && [ -z "$(git status --porcelain)" ]; then
-	echo "pre-push: HEAD has not passed make ci; running it now (next time run make ci before git push)"
-	make ci
-	exit 0
-fi
 echo "pre-push: these commits have not passed make ci:$missing"
-echo "pre-push: check each out on a clean tree and run make ci, then push again"
+echo "pre-push: check each out on a clean tree and run make ci, or make ci-sprite to run it on a Linux Sprite, then push again"
 exit 1

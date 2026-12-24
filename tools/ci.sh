@@ -3,6 +3,8 @@
 #
 #   tools/ci.sh             runs all of them and records a pass
 #   tools/ci.sh passed REV  succeeds when REV's tree passed with these tools
+#   tools/ci.sh key REV     prints the line a pass of REV is recorded as
+#   tools/ci.sh record KEY  records it (tools/ci-sprite.sh, after a pass there)
 #
 # Steps that share the target directory run one after another, as cargo
 # locks it; recycle and repro have directories of their own. Every step runs
@@ -13,7 +15,8 @@
 # "<tree> <rustc version> <go version>" in documentdriver-ci-passed in the
 # common git directory, which every worktree shares. The pre-push hook and
 # make ship read it, so a pass on a branch covers the main it is
-# fast-forwarded to. The file is local and untracked.
+# fast-forwarded to. The file is local and untracked. make ci-sprite runs the
+# same gate on a Linux Sprite and records its pass here.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 record="$(git rev-parse --git-common-dir)/documentdriver-ci-passed"
@@ -30,7 +33,9 @@ case "${1:-}" in
 passed)
   line="$(key "${2:?a commit}")" && [ -f "$record" ] && grep -qxF "$line" "$record"
   exit ;;
-*) echo "usage: tools/ci.sh [passed REV]" >&2; exit 2 ;;
+key) key "${2:?a commit}"; exit ;;
+record) echo "${2:?a key}" >>"$record"; exit ;;
+*) echo "usage: tools/ci.sh [passed REV | key REV]" >&2; exit 2 ;;
 esac
 
 before=""

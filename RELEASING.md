@@ -103,7 +103,7 @@ each, collect the files in one directory, and run
 ### On a Linux machine
 
 Once: [rustup](https://rustup.rs), Go, uv and Node 20 or later. The compiler installs itself, and `make release` adds the targets it
-builds for. `make ci`, which `make ship` runs first, needs one of them: run
+builds for. `make ci`, whose pass `make ship` needs, uses one of them: run
 `rustup target add wasm32-wasip1` in the checkout. Then, for each release, in a
 clean checkout of `main`:
 
@@ -162,8 +162,9 @@ The short way, on a clean `main` with everything for the release merged:
 UV_PUBLISH_TOKEN=<pypi token> make ship VERSION=0.2.1
 ```
 
-`make ship` runs the steps below in order: `make ci` (skipped when this
-tree already passed), `release-check`, `release`, `release-smoke`, the
+`make ship` needs a recorded pass of `make ci` for this tree, from here or
+from `make ci-sprite` (a Linux Sprite), and stops without one. Then it runs
+the steps below in order: `release-check`, `release`, `release-smoke`, the
 tag, `make publish` and `git push origin main v0.2.1`. If it stops
 partway, fix the cause and run the same command again: a tag already at
 HEAD is kept and wheels already on PyPI are skipped. It does not run
@@ -173,7 +174,7 @@ HEAD is kept and wheels already on PyPI are skipped. It does not run
 The steps one by one:
 
 1. Merge everything for the release to `main`. Run `make scaling` there, alone
-   on an idle machine: `make ci` does not judge time. Then run `make ci`. It
+   on an idle machine: `make ci` does not judge time. Then run `make ci`, or `make ci-sprite`. It
    includes `make pysdk`: the SDK's tests under Python 3.8 and the newest
    Python uv has, and `mypy --strict`.
 2. Build and check, from a clean checkout of the commit:

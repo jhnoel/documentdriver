@@ -32,8 +32,8 @@ still a rule; when you automate one, change its mark.
   on what is staged (and gofmt and `go vet` when Go is). Pre-push needs a
   recorded pass of `make ci` for every pushed commit; it is recorded by
   tree and tool versions for all worktrees. Run `make ci` before
-  `git push`: git connects before the hook runs, and the remote drops the
-  connection during a long one.
+  `git push`, or `make ci-sprite`, which runs it for HEAD on a Linux Sprite
+  and records the pass here; the hook runs neither.
 - `make check` before every commit: format, clippy, all tests,
   dependencies, the generated SDK files, and the tools that are still Go.
 - `make ci` before merging to main **[enforced: `.githooks/pre-push`]**:
