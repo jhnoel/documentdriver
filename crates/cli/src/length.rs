@@ -30,6 +30,8 @@ fn length_in(text: &str, unit: f64) -> Option<f64> {
         return None;
     }
     let n = number.parse::<f64>().ok()? * emu / unit;
+    // An EMU is the smallest length a file holds: 1.1cm is 396000 of them.
+    let n = if unit == 1.0 { n.round() } else { n };
     n.is_finite().then_some(n)
 }
 

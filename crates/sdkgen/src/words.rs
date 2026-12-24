@@ -84,11 +84,19 @@ fn parse(s: &str) -> Option<Word> {
     };
     let all = alternatives(s);
     if all.len() > 1 {
-        return all
-            .into_iter()
-            .map(parse)
-            .collect::<Option<_>>()
-            .map(Word::Any);
+        let mut any: Vec<Word> = Vec::new();
+        for word in all {
+            let parts = match parse(word)? {
+                Word::Any(parts) => parts,
+                part => vec![part],
+            };
+            for part in parts {
+                if !any.contains(&part) {
+                    any.push(part);
+                }
+            }
+        }
+        return Some(Word::Any(any));
     }
     if let Some(inner) = s.strip_prefix('(') {
         return parse(inner.strip_suffix(')')?);
@@ -229,6 +237,7 @@ mod tests {
             ("object of (number or string)", "Map(Any([Num, Str]))"),
             (r#"object|"none""#, r#"Any([Names(["none"]), Object])"#),
             ("up|down or integer", r#"Any([Names(["up", "down"]), Int])"#),
+            ("length or string", "Any([Num, Str])"),
             ("list of 2 lengths", "List(Any([Num, Str]))"),
             ("strin", "error"),
             ("list of", "error"),
