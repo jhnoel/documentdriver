@@ -7,7 +7,7 @@ use ooxml_xmlscan::{declare_utf8, decode_utf16, is_utf16, utf16_size};
 use std::any::Any;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::ops::Deref;
@@ -602,13 +602,40 @@ impl Package {
                 ct.set_override(name, content_type)?;
             }
         }
+        Ok(self.put_part(name, data, old))
+    }
+
+    /// add_parts adds new parts of one content type, as add_part adds each,
+    /// and walks the content types stream once for all of them. Nothing is
+    /// added when one cannot be.
+    pub fn add_parts(&self, parts: &[(String, &[u8])], content_type: &str) -> Result<()> {
+        self.registers_types()?;
+        let mut seen = HashSet::new();
+        for (name, _) in parts {
+            check_part_name(&rooted(name))?;
+            if self.has(name) || !seen.insert(part_key(name)) {
+                gostd::bail!("opc: part {name} already exists");
+            }
+        }
+        self.content_types()?
+            .set_overrides(parts.iter().map(|(name, _)| name.as_str()), content_type)?;
+        for (name, data) in parts {
+            let name = &*rooted(name);
+            self.put_part(name, data, self.member(name));
+        }
+        Ok(())
+    }
+
+    /// put_part adds the part name, whose type is registered, in the place of
+    /// old, the deleted member of that name, if there was one.
+    fn put_part(&self, name: &str, data: &[u8], old: Option<Rc<Member>>) -> Rc<Part> {
         let data = self.utf8_xml(name, data);
         if let Some(old) = old {
             // Re-adding a deleted part: write it in the old member's place.
             old.deleted.set(false);
             self.name_gone();
             old.replace(data);
-            return Ok(self.part_of(old));
+            return self.part_of(old);
         }
         let m = Rc::new(Member {
             name: name.into(),
@@ -618,7 +645,7 @@ impl Package {
         });
         self.by_name.borrow_mut().insert(part_key(name), m.clone());
         self.members.borrow_mut().push(m.clone());
-        Ok(self.part_of(m))
+        self.part_of(m)
     }
 
     /// utf8XML returns a copy of data, the content of a new or replaced part

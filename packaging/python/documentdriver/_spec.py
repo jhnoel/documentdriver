@@ -282,7 +282,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "view": {"value": "view", "enum": ("cells", "values", "formulas"), "hidden": False, "required": False},
                 "group": {"value": "", "enum": (), "hidden": False, "required": False},
                 "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
-                "kind": {"value": "kind", "enum": ("workbook", "comments"), "hidden": False, "required": False},
+                "kind": {"value": "kind", "enum": ("workbook", "names", "tables", "styles", "comments"), "hidden": False, "required": False},
                 "detail": {"value": "detail", "enum": ("styles",), "hidden": False, "required": False},
             },
         },
@@ -330,10 +330,10 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
 }
 
 TOPICS: Dict[str, Tuple[str, ...]] = {
-    "docx": ("html", "ops", "schema"),
-    "pptx": ("html", "ops"),
-    "vsdx": ("fonts", "html", "ops"),
-    "xlsx": ("hazards", "ops", "values"),
+    "docx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "pptx": ("addresses", "errors", "html", "ops", "plans", "results", "schema", "values"),
+    "vsdx": ("addresses", "errors", "fonts", "html", "ops", "plans", "results", "schema", "values"),
+    "xlsx": ("addresses", "errors", "hazards", "ops", "plans", "results", "schema", "values"),
 }
 
 OPS: Dict[str, Tuple[str, ...]] = {

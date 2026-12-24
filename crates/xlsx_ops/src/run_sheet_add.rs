@@ -13,7 +13,7 @@ pub struct SheetAdd {
     pub name: String,
     #[tag(
         json = "as",
-        doc = "A name for the new sheet; later operations write $name for it."
+        doc = "A name for the new sheet; later operations write $name for it, and $name!B2 for its cells."
     )]
     pub as_: Option<String>,
     #[tag(

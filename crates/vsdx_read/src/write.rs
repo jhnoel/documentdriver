@@ -114,9 +114,7 @@ impl Pages<'_> {
 
     /// text_overflows are the objects among ids on the page at address, but
     /// its connectors, whose text box cannot hold their text: the address,
-    /// the reason (box: lower than one line or narrower than one character;
-    /// insets: they leave no room) and the numbers in words. A line is as
-    /// high as its font. A page that is not there or cannot be read has none.
+    /// the reason (overflow) and the numbers in words. A page that is not there or cannot be read has none.
     pub fn text_overflows(
         &mut self,
         address: &str,

@@ -43,11 +43,14 @@ fn phrases() -> Result<Vec<(String, String)>> {
 pub fn translate(lang: Lang, formats: &[Format]) -> Result<Vec<Format>> {
     let phrases = phrases()?;
     let shown = |c: &&Command| !c.hidden && c.name != "debug";
+    let pages = |f: &Format| cli::TOPICS.map(|t| f.app.page(t).unwrap_or_default());
+    let pages: Vec<String> = formats.iter().flat_map(pages).collect();
     for (from, _) in &phrases {
         let mut all = formats.iter().flat_map(|f| &f.app.commands);
         if !all.any(|c| {
             shown(&c) && (find(&c.help, from, 0).or_else(|| find(&c.summary, from, 0))).is_some()
-        }) {
+        }) && !pages.iter().any(|p| find(p, from, 0).is_some())
+        {
             return Err(format!("the SDKs' phrases: no help says {from:?}"));
         }
     }
@@ -88,19 +91,25 @@ fn supplied(flag: &str) -> bool {
 /// what the SDK replaces when it shows one.
 pub fn pairs(lang: Lang, f: &Format) -> Result<Vec<(String, String)>> {
     let words = Words { lang, format: f };
-    let mut out: Vec<(String, String)> = Vec::new();
-    let names = f.app.topics.keys().chain(f.ops.iter().map(|o| &o.name));
+    let (phrases, mut out) = (phrases()?, Vec::<(String, String)>::new());
+    let ops = f.ops.iter().map(|o| o.name.as_str());
+    let names = tables::topics(f).into_iter().chain(ops);
     for topic in names {
-        let text = match f.app.topics.get(topic) {
-            Some(text) => Some(text()),
-            None => f.app.topic.as_ref().and_then(|t| t(topic)),
-        };
+        let of_op = || f.app.topic.as_ref().and_then(|t| t(topic));
+        let text = f.app.page(topic).or_else(of_op);
         let text = text.ok_or_else(|| format!("{}: no help for {topic}", f.name))?;
         // The schema of a plan is JSON, which stays as it is.
         if text.starts_with('{') {
             continue;
         }
         let mut found = Vec::new();
+        let text = match cli::shared(&f.app, topic) {
+            Some(shared) => {
+                found = words.said(&shared, &phrases);
+                words.phrased(&text, &phrases)
+            }
+            None => text,
+        };
         let said = words.speak(None, &text, &mut found)?;
         check(&said).map_err(|e| format!("{} help {topic}: {e}", f.name))?;
         for pair in found {
@@ -126,15 +135,30 @@ struct Piece {
 }
 
 impl Words<'_> {
+    /// What the SDKs say for a phrase: to with the words of the language.
+    fn worded(&self, to: &str) -> String {
+        let (dry, fails) = match self.lang {
+            Lang::Js => ("`applyDryRun()`", "throws"),
+            Lang::Python => ("`apply_dry_run()`", "raises"),
+        };
+        to.replace("{dry run}", dry).replace("{throws}", fails)
+    }
+
+    /// Returns the phrases in text, as they stand there, each with what the
+    /// SDKs say for it.
+    fn said(&self, text: &str, phrases: &[(String, String)]) -> Vec<(String, String)> {
+        let one = |(from, to): &(String, String)| {
+            let (start, end) = find(text, from, 0)?;
+            Some((text[start..end].to_string(), self.worded(to)))
+        };
+        phrases.iter().filter_map(one).collect()
+    }
+
     /// Returns text with what the SDKs say for its phrases.
     fn phrased(&self, text: &str, phrases: &[(String, String)]) -> String {
         let mut text = text.trim().to_string();
-        let dry = match self.lang {
-            Lang::Js => "`applyDryRun()`",
-            Lang::Python => "`apply_dry_run()`",
-        };
         for (from, to) in phrases {
-            let (to, mut at) = (to.replace("{dry run}", dry), 0);
+            let (to, mut at) = (self.worded(to), 0);
             while let Some((start, end)) = find(&text, from, at) {
                 text.replace_range(start..end, &to);
                 at = start + to.len();
@@ -168,6 +192,7 @@ impl Words<'_> {
             summary: say(&op.summary)?,
             fields: self.fields(&op.fields).map_err(named)?,
             rules: op.rules.iter().map(say).collect::<Result<_>>()?,
+            refuses: op.refuses.iter().map(say).collect::<Result<_>>()?,
             example: op.example.clone(),
         })
     }

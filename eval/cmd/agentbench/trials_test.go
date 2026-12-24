@@ -62,7 +62,7 @@ func TestServe(t *testing.T) {
 // limits, and a trial with a script in the agent's place.
 func TestTrials(t *testing.T) {
 	b := testBench(t)
-	tasks, err := loadTasks()
+	tasks, err := loadTasks("office")
 	if err != nil {
 		t.Fatal(err)
 	}

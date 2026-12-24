@@ -158,6 +158,7 @@ mod tests {
         let grammar = Grammar {
             settings: &[("units", &["pt", "in", "emu"])],
             aliases: &[],
+            no_ops: &[],
             fields: &fields,
         };
         let text = format!(r#"{{"ops":[{{"op":"a.b",{op}}}],"units":"{units}"}}"#);

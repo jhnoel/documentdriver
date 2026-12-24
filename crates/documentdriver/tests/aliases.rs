@@ -166,6 +166,8 @@ fn rows_do_what_their_standard_does() {
                 }
                 Of::Field | Of::Value => check_field(&formats, f, a, &what),
                 Of::Flag => check_flag(f, a, &what),
+                // Each form has its case in tests/forms.rs.
+                Of::Address => {}
                 Of::Command => {
                     let file = f.file.display().to_string();
                     let [x, y] = [a.name, a.standard].map(|c| run(f, &[c, &file]));

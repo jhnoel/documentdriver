@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"invalid_operation","path":"ops[0].as","message":"as must match [A-Za-z_][A-Za-z0-9_]*","span":{"line":1,"column":55,"end_line":1,"end_column":59}}]}

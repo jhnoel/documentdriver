@@ -35,3 +35,10 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::value_alias("width", "med", "medium", "0.4.1"),
     cli::value_alias("width", "sm", "small", "0.4.1"),
 ];
+
+/// The operations that people look for and pptx does not have.
+pub const NO_OPS: &[cli::NoOp] = &[cli::NoOp {
+    name: "text.delete",
+    instead: &["text.replace", "text.set", "object.delete"],
+    how: "text.replace with \"\" as with deletes words, text.set with \"\" as html all text of an object",
+}];

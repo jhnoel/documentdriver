@@ -466,7 +466,7 @@ pub(crate) fn bad_count(n: Whole) -> bool {
 }
 
 /// aliasMsg is the rule of an op's `as`: the alias grammar.
-pub(crate) const ALIAS_MSG: &str = "as must match [A-Za-z_][A-Za-z0-9_]*";
+pub(crate) const ALIAS_MSG: &str = cli::ALIAS_RULE;
 
 pub(crate) fn delete_table_rules() -> Vec<Rule> {
     vec![address_rule(
@@ -614,7 +614,7 @@ pub(crate) fn insert_table_rules() -> Vec<Rule> {
             ALIAS_MSG,
             "as",
             |t: &InsertTable| t.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
-            r#"{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"as":"t-1"}"#,
+            r#"{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"as":"t 1"}"#,
         ),
         rule_x(
             "cells has at most rows rows",

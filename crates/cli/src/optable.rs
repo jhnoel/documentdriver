@@ -46,9 +46,26 @@ impl<'a, D> OpIndex<'a, D> {
     }
 }
 
-/// Reports whether name is an alias name a plan's `as` may bind:
-/// [A-Za-z_][A-Za-z0-9_]*.
+/// What an alias name is, for the rule on `as` of every format.
+pub const ALIAS_RULE: &str = "as is letters, digits, _ and -";
+
+/// [`valid_alias`] as a regular expression.
+pub const ALIAS_PATTERN: &str = "^[A-Za-z0-9_-]+$";
+
+/// Reports whether c may be in an alias name.
+pub fn alias_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')
+}
+
+/// Reports whether name is an alias name a plan's `as` may bind: ASCII
+/// letters, digits, _ and -.
 pub fn valid_alias(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(alias_char)
+}
+
+/// Reports whether name is an identifier, as a style id or the name of a row
+/// in a file is: [A-Za-z_][A-Za-z0-9_]*.
+pub fn valid_name(name: &str) -> bool {
     let b = name.as_bytes();
     !b.is_empty()
         && !b[0].is_ascii_digit()

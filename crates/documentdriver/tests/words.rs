@@ -60,10 +60,8 @@ fn help_does_not_name_it() {
     ];
     for (name, app, ops) in &formats {
         pages.push(vec![name, "help"]);
-        pages.push(vec![name, "help", "aliases"]);
         // The licences of the fonts are quoted as they are.
-        let topics = app.topics.keys().map(String::as_str);
-        let topics = topics.filter(|t| *t != "fonts");
+        let topics = app.topic_names().into_iter().filter(|t| *t != "fonts");
         let commands = app.commands.iter().map(|c| c.name.as_str());
         let ops = ops.iter().map(|o| o.name.as_str());
         pages.extend(

@@ -125,6 +125,7 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
         &cli::Grammar {
             settings: &[("units", &["pt", "emu"])],
             aliases: ALIASES,
+            no_ops: NO_OPS,
             fields: &|op| lookup_op(op).map(|d| cli::field_docs(&*(d.new)(), None)),
         },
     );

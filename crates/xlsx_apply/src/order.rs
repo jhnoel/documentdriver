@@ -32,11 +32,11 @@ impl Places {
         }
         let sheet = |at: &HashMap<String, Place>, id: &str| at.get(&simple(id)).map(|p| p.0);
         for (i, t) in wb.tables.iter().enumerate() {
-            let on = sheet(&at, &t.sheet).unwrap_or(i64::MAX);
-            at.insert(
-                simple(&xlsx_model::table_id(&t.name)),
-                (on, 2, i as i64, 0, 0),
-            );
+            let on = parse_ref(&t.at)
+                .ok()
+                .and_then(|r| sheet(&at, &xlsx_model::sheet_id(&r.sheet)));
+            let on = on.unwrap_or(i64::MAX);
+            at.insert(simple(&t.id), (on, 2, i as i64, 0, 0));
         }
         for (i, n) in wb.names.iter().enumerate() {
             let scope = n.scope.strip_prefix("sheet:").unwrap_or_default();

@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::rc::Rc;
 
 /// kinds are the --kind values.
-pub(crate) const KINDS: &[&str] = &["workbook", "comments"];
+pub(crate) const KINDS: &[&str] = &["workbook", "names", "tables", "styles", "comments"];
 
 /// readCommand is the grammar and help of xlsx read.
 pub(crate) fn read_command() -> cli::Command {
@@ -46,12 +46,12 @@ pub(crate) fn read_command() -> cli::Command {
             ),
             cli::limit_flag("cells, cut at a whole row"),
             cli::Flag {
-                hint: "without --kind, read lists the workbook's sheets, names and tables; --detail styles shows the formats of cells".into(),
+                hint: "without --kind, read lists the workbook's sheets, names and tables; --kind styles shows the formats of cells".into(),
                 ..flag(
                     "kind",
                     "kind",
                     KINDS,
-                    "what to list (default workbook, with its names and tables; comments: every cell comment, with --sheet one sheet's)",
+                    "what to list: workbook (default), with its names and tables, or names, tables, styles or comments alone, with --sheet one sheet's",
                 )
             },
             flag(
@@ -63,8 +63,8 @@ pub(crate) fn read_command() -> cli::Command {
         ],
         help: [
             r##"Prints JSON. With neither --sheet nor --range: the workbook summary,
-sheets (id, name, state, stored dimension, freeze, tables), names (name,
-scope, refers_to, hidden), tables (name, sheet, ref, columns), properties,
+sheets (id, name, state, stored dimension, freeze, tables), names (id, name,
+scope, refers_to, hidden), tables (id, at, name, header, style, columns), properties,
 hazards and notes. freeze is the first cell that scrolls, left out when
 nothing is frozen; comments is how many a sheet has, left out when none.
 With --sheet Budget (its used range) or --range: the
@@ -93,6 +93,12 @@ the formula's cell; the cells of a legacy array formula (entered with
 Ctrl+Shift+Enter), its own cell included, also have "array":"cse", and
 those of a data table "array":"data_table".
 
+--kind names and --kind tables print {"names"} and {"tables"} alone, as the
+summary has them; with --sheet, the names scoped to the sheet. A table's
+entry, with op, is the table.add that makes it.
+--kind styles prints {"styles","columns","rows"}, what --detail styles
+adds, for every worksheet; a sheet that cannot be read is left out with a
+note.
 --kind comments prints {"comments"}: at, author and text of each, with
 threaded and replies for a threaded comment.
 
@@ -170,8 +176,8 @@ pub(crate) fn view_flag(p: &cli::Parsed, default: xlsx_model::View) -> xlsx_mode
 ///   - The result is encoded with cli.Marshal and printed with
 ///     cli.WriteJSON (honouring --pretty); a write error is cli.CodeIO.
 pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    if p.has("kind") && p.get("kind") == "comments" {
-        return run_read_comments(p, stdout);
+    if p.has("kind") && p.get("kind") != "workbook" {
+        return run_read_kind(p, stdout);
     }
     let cells = p.has("sheet") || p.has("range");
     if p.has("kind") && cells {
@@ -220,22 +226,42 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     )
 }
 
-/// runReadComments is --kind comments: read.Comments, narrowed to the
-/// sheet --sheet names (sheet_flag).
-/// --range, --view, --group, --limit and --detail are usage errors at
-/// their flag ("does not go with --kind comments").
-pub(crate) fn run_read_comments(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
+/// run_read_kind is --kind names, tables, styles and comments: one list of
+/// the workbook, narrowed to the sheet --sheet names (sheet_flag). Another
+/// flag that says what to read of a sheet is a usage error; --limit goes with
+/// styles, whose cells it counts.
+pub(crate) fn run_read_kind(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
+    let kind = p.get("kind");
     for f in ["range", "view", "group", "limit", "detail"] {
-        if p.has(f) {
-            return Err(usage(f, format!("--{f} does not go with --kind comments")));
+        if p.has(f) && (f, kind) != ("limit", "styles") {
+            return Err(usage(f, format!("--{f} does not go with --kind {kind}")));
         }
     }
-    let name = sheet_flag(p)?;
+    let limit = p.limit()?;
+    let sheet = sheet_flag(p)?;
     let input = Rc::new(read_input(p)?);
-    print(
-        p,
-        stdout,
-        &xlsx_read::comments(&input, &name, &Default::default())
-            .map_err(|err| with_there_at_flag(p, err))?,
-    )
+    let opt = Default::default();
+    let there = |err| with_there_at_flag(p, err);
+    match kind {
+        "names" => print(
+            p,
+            stdout,
+            &xlsx_read::names(&input, &sheet, &opt).map_err(there)?,
+        ),
+        "tables" => print(
+            p,
+            stdout,
+            &xlsx_read::tables(&input, &sheet, &opt).map_err(there)?,
+        ),
+        "styles" => print(
+            p,
+            stdout,
+            &xlsx_read::styles(&input, &sheet, limit, &opt).map_err(there)?,
+        ),
+        _ => print(
+            p,
+            stdout,
+            &xlsx_read::comments(&input, &sheet, &opt).map_err(there)?,
+        ),
+    }
 }

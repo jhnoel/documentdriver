@@ -89,12 +89,7 @@ pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
         }
         for t in b.tables(Some(sh)) {
             se.tables.push(t.name.clone());
-            res.tables.push(TableEntry {
-                name: t.name,
-                sheet: xlsx_model::sheet_id(&t.sheet),
-                ref_: xlsx_model::qualified(&t.sheet, t.ref_),
-                columns: t.columns,
-            });
+            res.tables.push(TableEntry::of(t));
         }
         if sh.kind == SheetKind::Worksheet {
             se.comments = b.sheet_comments(sh, &mut persons, false).len() as i64;
@@ -102,24 +97,7 @@ pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
         res.sheets.push(se);
     }
 
-    for n in &b.names {
-        let mut ne = NameEntry {
-            name: n.name.clone(),
-            refers_to: format!("={}", xlsx_formula::display(&n.text)),
-            hidden: n.hidden,
-            ..NameEntry::default()
-        };
-        match n.local {
-            -1 => ne.scope = "workbook".to_string(),
-            -2 => b.notes.add(
-                xlsx_model::NOTE_NAME,
-                &format!("name:{}", n.name),
-                "the name's sheet scope does not exist",
-            ),
-            _ => ne.scope = b.sheet_of(n),
-        }
-        res.names.push(ne);
-    }
+    res.names = b.names.iter().map(|n| b.name_entry(n)).collect();
 
     res.notes = b.notes.list();
     b.err().map_err(over_limit)?;

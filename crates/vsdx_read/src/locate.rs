@@ -93,53 +93,40 @@ pub fn glued_ends<'a>(
 }
 
 /// overflow is why the text block text cannot hold its text, and the numbers
-/// in words, or None when it can or has none.
+/// in words, or None when it can, has none or is written top to bottom:
+/// insets when they leave no room, else box when the room inside them is
+/// lower than the smallest font size or narrower than a quarter of it.
 pub(crate) fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
-    // The font size of the lowest line and of the largest character. A
-    // character counts as half as wide as its font is high: an edit does not
-    // read the fonts.
-    let (mut line, mut wide) = (f64::INFINITY, 0.0f64);
-    for para in &text.paras {
-        let shown = |run: &&vsdx_model::TextRun| !run.text.trim().is_empty();
-        let sizes = para.runs.iter().filter(shown).map(|run| run.style.size);
-        let high = sizes.fold(0.0, f64::max);
-        if high > 0.0 {
-            line = line.min(high);
-        }
-        wide = wide.max(high / 2.0);
-    }
-    if line == f64::INFINITY {
+    let shown = |run: &&vsdx_model::TextRun| !run.text.trim().is_empty() && run.style.size > 0.0;
+    let runs = text.paras.iter().flat_map(|para| &para.runs).filter(shown);
+    let size = runs.map(|run| run.style.size).fold(f64::INFINITY, f64::min);
+    if size == f64::INFINITY || text.vertical {
         return None;
     }
     let n = geom::format_num;
-    if text.h < line {
-        let detail = format!("text box {} pt high, a line {} pt", n(text.h), n(line));
-        return Some(("box", detail));
-    }
-    if text.w < wide {
-        let detail = format!(
-            "text box {} pt wide, a character about {} pt",
-            n(text.w),
-            n(wide)
-        );
-        return Some(("box", detail));
-    }
     let [left, top, right, bottom] = text.margin;
-    let full = |side: &str, a: f64, b: f64, size: f64| {
-        (a + b >= size).then(|| {
-            (
-                "insets",
-                format!(
-                    "{side} insets {} + {} pt, text box {} pt",
-                    n(a),
-                    n(b),
-                    n(size)
-                ),
-            )
-        })
+    let (wide, high) = (text.w - left - right, text.h - top - bottom);
+    if wide <= 0.0 {
+        let (l, r, w) = (n(left), n(right), n(text.w));
+        let detail = format!("left and right insets {l} + {r} pt, text box {w} pt wide");
+        return Some(("insets", detail));
+    }
+    if high <= 0.0 {
+        let (t, b, h) = (n(top), n(bottom), n(text.h));
+        let detail = format!("top and bottom insets {t} + {b} pt, text box {h} pt high");
+        return Some(("insets", detail));
+    }
+    // Lengths are stored in inches: a last digit does not make it too small.
+    let below = |v: f64, least: f64| v < least - 1e-6;
+    let side = if below(high, size) {
+        format!("{} pt high", n(high))
+    } else if below(wide, size / 4.0) {
+        format!("{} pt wide", n(wide))
+    } else {
+        return None;
     };
-    full("left and right", left, right, text.w)
-        .or_else(|| full("top and bottom", top, bottom, text.h))
+    let detail = format!("room for text {side}, smallest font size {} pt", n(size));
+    Some(("box", detail))
 }
 
 /// PageModel returns the read model of one page (or master) of input,

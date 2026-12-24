@@ -71,10 +71,13 @@ pub struct SheetEntry {
     pub comments: i64,
 }
 
-/// NameEntry is one defined name (approved shape {name, scope,
-/// refers_to, hidden}).
+/// NameEntry is one defined name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct NameEntry {
+    /// ID is the name's address ("name:Tax", "name:Budget!Local"); left out
+    /// when localSheetId is invalid, which has none.
+    #[tag(json = "id,omitempty")]
+    pub id: String,
     /// Name is the stored name.
     #[tag(json = "name")]
     pub name: String,
@@ -90,18 +93,24 @@ pub struct NameEntry {
     pub hidden: bool,
 }
 
-/// TableEntry is one table (approved shape {name, sheet, ref, columns}).
+/// TableEntry is one table: with op added, the table.add that made it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct TableEntry {
+    /// ID is the table's address, "table:Sales".
+    #[tag(json = "id")]
+    pub id: String,
+    /// At is the table's range, sheet-qualified ("Budget!A1:D20"),
+    /// header and totals rows included.
+    #[tag(json = "at")]
+    pub at: String,
     #[tag(json = "name")]
     pub name: String,
-    /// Sheet is the holding sheet's address, "sheet:Budget".
-    #[tag(json = "sheet")]
-    pub sheet: String,
-    /// Ref is the table's range, sheet-qualified ("Budget!A1:D20"),
-    /// header and totals rows included.
-    #[tag(json = "ref")]
-    pub ref_: String,
+    /// Header is whether the first row holds the column names.
+    #[tag(json = "header")]
+    pub header: bool,
+    /// Style is the table style's name; left out when it has none.
+    #[tag(json = "style,omitempty")]
+    pub style: String,
     #[tag(json = "columns")]
     pub columns: Vec<String>,
 }

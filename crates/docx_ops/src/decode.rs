@@ -138,7 +138,7 @@ pub(crate) fn parse_paragraph_address(s: &str) -> std::result::Result<ParagraphA
             return Ok(ParagraphAddress(s.into()));
         }
         return Err(format!(
-            "{} is not a paragraph address: an alias is $ and a name of letters, digits and _ (not starting with a digit), and names the paragraph alone; {PARAGRAPH_FORM}",
+            "{} is not a paragraph address: an alias is $ and a name of letters, digits, _ and -, and names the paragraph alone; {PARAGRAPH_FORM}",
             quote(s)
         ));
     }

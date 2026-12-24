@@ -38,6 +38,9 @@ result (a key with nothing to say is left out):
   properties                the document's properties the file stores (title,
                             creator, ...), as document.set_properties takes
                             them
+  even_and_odd              whether even pages have headers and footers of
+                            their own, as document.set_even_odd_headers takes
+                            it; missing when the file does not say
   tables[]                  id; grid_twips, the column widths in twips;
                             properties; rows[]
   tables[].rows[]           properties, cells[]; or same_as_row alone, the
@@ -491,10 +494,21 @@ look up the fields of an operation before you use it. docx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
+  ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver docx help ops", "`docx.help(\"ops\")`"],
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
 ], {
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",

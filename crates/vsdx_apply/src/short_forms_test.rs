@@ -871,8 +871,11 @@ fn text_that_cannot_fit() {
     };
     let hazard = |reason: &str| vec![("page0/s10".to_string(), reason.to_string(), true)];
     assert_eq!(found(&shape(80.0, 40.0, "")), []);
-    assert_eq!(found(&shape(80.0, 5.0, "")), hazard("box"));
-    assert_eq!(found(&shape(3.0, 40.0, "")), hazard("box"));
+    // No insets; the text is 12 points high.
+    assert_eq!(found(&shape(80.0, 12.0, "")), []);
+    assert_eq!(found(&shape(80.0, 11.0, "")), hazard("box"));
+    assert_eq!(found(&shape(3.0, 40.0, "")), []);
+    assert_eq!(found(&shape(2.0, 40.0, "")), hazard("box"));
     let insets = r#","text_block":{"insets":{"left":40,"right":40,"top":0,"bottom":0}}"#;
     assert_eq!(found(&shape(80.0, 40.0, insets)), hazard("insets"));
     let wire = r#"{"op":"object.add","at":"page0","kind":"connector","from":[80,80],"to":[90,80]},{"op":"text.set","at":"page0/s10","html":"<p>Wide</p>"}"#;
@@ -898,4 +901,38 @@ fn glue_where_there_is_no_point() {
         assert_eq!((&*code, hint.is_empty()), ("not_found", want.is_empty()));
         assert!(hint.contains(want), "{hint}");
     }
+}
+
+/// text.replace at "document" goes over the pages in order: it counts every
+/// match, writes all or the one asked for, and lists each shape once.
+#[test]
+fn text_replace_in_the_document() {
+    let two = |op: &str| {
+        let ops = format!(
+            r#"{{"op":"page.add","as":"p","name":"Two","to":"page0","position":"before"}},{{"op":"object.add","at":"$p","geom":"rect","box":[9,9,80,40],"html":"<p>zz A zz</p>"}},{{"op":"object.add","at":"page0","geom":"rect","box":[9,9,80,40],"html":"<p>zz B</p>"}},{op}"#
+        );
+        crate::refs_test::run_on(fixture("v5-glue"), &ops)
+    };
+    let texts = |op: &str| {
+        let (res, _) = two(op).map_err(|err| err.to_string()).unwrap();
+        let text = |b: &gostd::json::RawMessage| {
+            let o = gostd::json::raw_object(b).unwrap();
+            let get = |key: &str| o.get(key).map(|t| gostd::json::parse_string(t).unwrap());
+            Some((get("id")?, get("text")?))
+        };
+        res.changed.iter().filter_map(text).collect::<Vec<_>>()
+    };
+    let pair = |a: &str, b: &str| {
+        [("page1/s1", a), ("page0/s10", b)]
+            .map(|(id, t)| (id.to_string(), t.to_string()))
+            .to_vec()
+    };
+    let op = |more: &str| {
+        format!(r#"{{"op":"text.replace","at":"document","select":"zz","with":"y"{more}}}"#)
+    };
+    assert_eq!(texts(&op(r#","all":true"#)), pair("y A y", "y B"));
+    assert_eq!(texts(&op(r#","occurrence":3"#)), pair("zz A zz", "y B"));
+    let err = two(&op("")).err().unwrap();
+    let matches = err.with_as(|e: &cli::Error| (e.code.to_string(), e.matches));
+    assert_eq!(matches, Some(("ambiguous".to_string(), 3)));
 }

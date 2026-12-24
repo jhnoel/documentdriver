@@ -645,6 +645,9 @@ result (a key with nothing to say is left out):
   properties                the document's properties the file stores (title,
                             creator, ...), as document.set_properties takes
                             them
+  even_and_odd              whether even pages have headers and footers of
+                            their own, as document.set_even_odd_headers takes
+                            it; missing when the file does not say
   tables[]                  id; grid_twips, the column widths in twips;
                             properties; rows[]
   tables[].rows[]           properties, cells[]; or same_as_row alone, the
@@ -1098,10 +1101,21 @@ look up the fields of an operation before you use it. docx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
+  ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver docx help ops", "`docx.help(\"ops\")`"],
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
 ], {
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",
@@ -1228,14 +1242,15 @@ the input had it. read lists those marked (read) too, without new.
                                      have
   dangling_glue    (read) a connector is glued to an object that is not there
   group_frame      (read) an object extends outside the frame of its group
-  off_page         (read) an object lies outside its slide
-                   outside       no part of it is on the slide
+  off_page         (read) an object lies outside its slide or page
+                   outside       no part of it is on the slide or page
                    crosses_edge  part of it is; only for an object the plan
                                  changed, so not in read
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
-                   box     the box is lower than one line of it or narrower
-                           than one character
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
   stale_picture    the picture that programs without equation support show
                    instead of the text still shows the old text
 
@@ -1433,13 +1448,26 @@ look up the fields of an operation before you use it. pptx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["documentdriver pptx read --detail full", "`read({ detail: \"full\" })`"],
   ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
+  ["documentdriver pptx help schema", "`pptx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver pptx help ops", "`pptx.help(\"ops\")`"],
   ["`documentdriver pptx read`", "`read()`"],
   ["documentdriver pptx read", "`read()`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --slide", "`read({ slide })`"],
+  ["--units", "`units`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "a .pptx file is a zip: its images are under ppt/media",
@@ -1648,12 +1676,15 @@ had it. read lists those marked (read) too, without new.
                    site_not_derived       the shape moved, and where on it the
                                           end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
-  off_page         (read) an object lies outside its page
-                   outside  no part of it is on the page
+  off_page         (read) an object lies outside its slide or page
+                   outside       no part of it is on the slide or page
+                   crosses_edge  part of it is; only for an object the plan
+                                 changed, so not in read
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
-                   box     its text box is lower than one line or narrower
-                           than one character, taken as half its font size
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
   dead_reference   a formula, a link or a form control still names a shape,
                    page or sheet the plan deleted; at is the object or cell
                    that names it, or the sheet of a drawing or form control
@@ -1799,11 +1830,24 @@ look up the fields of an operation before you use it. vsdx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
+  ["documentdriver vsdx help schema", "`vsdx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver vsdx help ops", "`vsdx.help(\"ops\")`"],
   ["documentdriver vsdx read", "`read()`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
   ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --page", "`read({ page })`"],
+  ["--units", "`units`"],
 ], {
   diff: "compare what `read()` shows of each document",
   validate: "the notes of `read()` say what of the file cannot be read",
@@ -1815,10 +1859,10 @@ const xlsx = Object.freeze(defineFormat("xlsx", [
 Show the workbook, or the cells of a sheet or range.
 
 Returns JSON. With neither \`sheet\` nor \`range\`: the workbook summary, sheets
-(id, name, state, stored dimension, freeze, tables), names (name, scope,
-refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
-and notes. freeze is the first cell that scrolls, left out when nothing is
-frozen; comments is how many a sheet has, left out when none. With
+(id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+hazards and notes. freeze is the first cell that scrolls, left out when
+nothing is frozen; comments is how many a sheet has, left out when none. With
 \`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by address
 ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
 rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
@@ -1843,6 +1887,11 @@ cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
 own cell included, also have "array":"cse", and those of a data table
 "array":"data_table".
 
+\`kind: "names"\` and \`kind: "tables"\` print {"names"} and {"tables"} alone, as
+the summary has them; with \`sheet\`, the names scoped to the sheet. A table's
+entry, with op, is the table.add that makes it. \`kind: "styles"\` returns
+{"styles","columns","rows"}, what \`detail: "styles"\` adds, for every
+worksheet; a sheet that cannot be read is left out with a note.
 \`kind: "comments"\` returns {"comments"}: at, author and text of each, with
 threaded and replies for a threaded comment.
 
@@ -1875,9 +1924,9 @@ options:
       filling a rectangle once, in groups (cells are then not in row order)
   limit: number - at most n cells, cut at a whole row (default 10000; 0 is
       no limit)
-  kind: "workbook" | "comments" - what to list (default workbook, with its
-      names and tables; comments: every cell comment, with \`sheet\` one
-      sheet's)
+  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
+      list: workbook (default), with its names and tables, or names, tables,
+      styles or comments alone, with \`sheet\` one sheet's
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
       cells' formats in range.format's fields, and columns and rows, the
       widths and heights set by hand
@@ -1934,9 +1983,10 @@ that fails changes nothing.
 \`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
 still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
 default) returns each unit as read shows it. \`recalc\` computes formula values
-with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
-a call with \`recalc\` is refused (operation_failed), and fullCalcOnLoad and the
-stale_values hazard still apply.
+with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; when every
+formula got one, the workbook does not ask Excel to recalculate and there is
+no stale_values hazard; without LibreOffice a call with \`recalc\` is refused
+(operation_failed).
 
 changed has one unit for each thing the plan changed, at its address in the
 saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
@@ -2062,9 +2112,21 @@ look up the fields of an operation before you use it. xlsx.help("read") explains
 method and its options.
 "values" lists the forms of a cell value.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["documentdriver xlsx help schema", "`xlsx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver xlsx help ops", "`xlsx.help(\"ops\")`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --sheet", "`read({ sheet })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "an .xlsx file is a zip: its images are under xl/media",

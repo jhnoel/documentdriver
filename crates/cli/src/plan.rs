@@ -77,7 +77,8 @@ pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
 
 /// Parses a plan's text and checks its envelope: one object, only the
 /// shared fields (ops, base) and the format's settings at the top level, a
-/// non-empty ops list of objects that each name an op. A contract, which
+/// non-empty ops list of objects that each name an op. A list alone is
+/// the plan with those ops. A contract, which
 /// plans had once, says nothing and is passed over. Aliases are replaced by
 /// the standard names of the grammar. It returns
 /// the envelope and the decoder the format goes on decoding with; envelope
@@ -85,12 +86,17 @@ pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
 /// not a JSON object.
 pub fn parse_plan(text: &[u8], grammar: &Grammar<'_>) -> (Option<Envelope>, Decoder) {
     let mut d = Decoder::new(text);
+    d.no_ops = grammar.no_ops;
     let root = match parse_json(text) {
         Ok(v) => v,
         Err(e) => {
             d.errs.push(e);
             return (None, d);
         }
+    };
+    let root = match root.kind {
+        Kind::Array => listed(root),
+        _ => root,
     };
     if root.kind != Kind::Object {
         d.fail(
@@ -201,6 +207,23 @@ pub fn parse_plan(text: &[u8], grammar: &Grammar<'_>) -> (Option<Envelope>, Deco
     (Some(env), d)
 }
 
+/// The plan whose ops are the list v.
+fn listed(v: Rc<Value>) -> Rc<Value> {
+    let (off, end) = (v.off, v.end);
+    let ops = Member {
+        key: "ops".into(),
+        key_off: off,
+        value: v,
+    };
+    Rc::new(Value {
+        kind: Kind::Object,
+        members: vec![ops],
+        off,
+        end,
+        ..Value::default()
+    })
+}
+
 /// Reports whether s is a sha256: hash with 64 lowercase hex digits.
 fn valid_base(s: &str) -> bool {
     s.strip_prefix("sha256:")
@@ -218,9 +241,11 @@ impl Decoder {
             join(&index("ops", i), "op"),
             "unknown operation {}",
             q(name)
-        )
-        .with_hint(list_hint(tool))
-        .with_suggestions(self.near(name, names));
+        );
+        let e = answer_no_op(&e, self.no_ops, name).unwrap_or_else(|| {
+            let e = e.with_hint(list_hint(tool));
+            e.with_suggestions(self.near(name, names))
+        });
         self.add(e, v.map(|v| &**v));
     }
 }

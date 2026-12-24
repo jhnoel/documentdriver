@@ -2,7 +2,6 @@ use crate::*;
 use casefold::simple;
 use gostd::Result;
 use gostd::json::RawMessage;
-use gostd::strings::equal_fold;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -68,7 +67,7 @@ pub(crate) fn finish_units(
     res.changed = Vec::with_capacity(res.units.len());
     res.changed_ids = Vec::with_capacity(res.units.len());
     let ranges = CellsReader::new(data, &opt);
-    let mut names = None;
+    let (mut names, mut tables) = (None, None);
     let mut shown_ranges: Vec<Option<RawMessage>> = vec![None; res.units.len()];
     let is_range = |&i: &usize| res.units[i].kind == UnitKind::UnitRange;
     let places: Vec<usize> = (0..res.units.len()).filter(is_range).collect();
@@ -114,11 +113,8 @@ pub(crate) fn finish_units(
                 let Some(e) = find_name(names, &u.id) else {
                     continue;
                 };
-                cli::marshal(&NameUnit {
-                    was: org.was(&id).unwrap_or_default(),
-                    id,
-                    name_entry: e.clone(),
-                })?
+                let was = org.was(&id).unwrap_or_default();
+                cli::marshal(&NameUnit::new(e.clone(), was))?
             }
             UnitKind::UnitDocument => {
                 let was = xlsx_read::workbook(input, &opt)?.properties;
@@ -131,13 +127,14 @@ pub(crate) fn finish_units(
                 cli::marshal(&DocumentUnit { id, properties })?
             }
             UnitKind::UnitTable => {
-                let Some(t) = find_table(&book()?.tables, &u.id) else {
+                let tables = match &mut tables {
+                    Some(tables) => tables,
+                    none => none.insert(table_index(&book()?.tables)),
+                };
+                let Some(t) = tables.get(&simple(&u.id)) else {
                     continue;
                 };
-                cli::marshal(&TableUnit {
-                    id,
-                    table_entry: t.clone(),
-                })?
+                cli::marshal(*t)?
             }
         };
         res.changed.push(RawMessage(shown));
@@ -302,14 +299,6 @@ pub(crate) struct SheetUnit {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub(crate) struct TableUnit {
-    #[tag(json = "id")]
-    pub id: String,
-    #[tag(embed)]
-    pub table_entry: xlsx_read::TableEntry,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct NameUnit {
     #[tag(json = "id")]
     pub id: String,
@@ -317,8 +306,20 @@ pub(crate) struct NameUnit {
     /// changed it.
     #[tag(json = "was,omitempty")]
     pub was: String,
+    /// The entry, whose id is ID.
     #[tag(embed)]
     pub name_entry: xlsx_read::NameEntry,
+}
+
+impl NameUnit {
+    /// new is the unit of e, which had the address was ("" for the same).
+    fn new(mut e: xlsx_read::NameEntry, was: String) -> NameUnit {
+        NameUnit {
+            id: std::mem::take(&mut e.id),
+            was,
+            name_entry: e,
+        }
+    }
 }
 
 /// DocumentUnit is the entry of the workbook's own settings: those that
@@ -378,12 +379,16 @@ pub(crate) fn find_name<'a>(
         .copied()
 }
 
-/// find_table finds the entry of table address id ("table:T1"; names
-/// match ignoring case) in tables.
-pub(crate) fn find_table<'a>(tables: &'a [TableEntry], id: &str) -> Option<&'a TableEntry> {
-    tables
-        .iter()
-        .find(|t| equal_fold(&xlsx_model::table_id(&t.name), id))
+/// table_index is the entry of each table by its address ("table:T1"), in
+/// one case, as names match ignoring it; the first of two with one name.
+fn table_index(tables: &[TableEntry]) -> HashMap<String, &TableEntry> {
+    let mut index = HashMap::new();
+    for t in tables {
+        index
+            .entry(simple(&xlsx_model::table_id(&t.name)))
+            .or_insert(t);
+    }
+    index
 }
 
 /// keep_changed keeps the entries of res.changed (and res.changed_ids)
@@ -425,22 +430,12 @@ pub(crate) fn drop_unread(
         return Ok(());
     }
     let wb = xlsx_read::workbook(input, &read_options())?;
-    let names = name_index(&wb.names);
+    let (names, tables) = (name_index(&wb.names), table_index(&wb.tables));
     keep_changed(res, |id, shown| {
         let was = match key(id) {
-            Some(r) if r.kind == REF_TABLE => find_table(&wb.tables, id).map(|t| {
-                cli::marshal(&TableUnit {
-                    id: id.into(),
-                    table_entry: t.clone(),
-                })
-            }),
-            Some(_) => find_name(&names, id).map(|e| {
-                cli::marshal(&NameUnit {
-                    id: id.into(),
-                    name_entry: e.clone(),
-                    ..NameUnit::default()
-                })
-            }),
+            Some(r) if r.kind == REF_TABLE => tables.get(&simple(id)).map(|t| cli::marshal(*t)),
+            Some(_) => find_name(&names, id)
+                .map(|e| cli::marshal(&NameUnit::new(e.clone(), String::new()))),
             None => None,
         };
         Ok(was.transpose()?.is_none_or(|was| was != shown))
@@ -710,26 +705,25 @@ mod tests {
 
     #[test]
     fn units_are_encoded_flat() {
-        let table = TableEntry {
+        let entry = TableEntry {
+            id: "table:T1".into(),
+            at: "A!A1:A2".into(),
             name: "T1".into(),
-            sheet: "sheet:A".into(),
-            ref_: "A1:A2".into(),
+            header: true,
+            style: String::new(),
             columns: vec!["a".into()],
         };
-        let got = cli::marshal(&TableUnit {
-            id: "table:T1".into(),
-            table_entry: table,
-        })
-        .unwrap();
         assert_eq!(
-            String::from_utf8(got).unwrap(),
-            r#"{"id":"table:T1","name":"T1","sheet":"sheet:A","ref":"A1:A2","columns":["a"]}"#
+            String::from_utf8(cli::marshal(&entry).unwrap()).unwrap(),
+            r#"{"id":"table:T1","at":"A!A1:A2","name":"T1","header":true,"columns":["a"]}"#
         );
-        let got = cli::marshal(&NameUnit {
-            id: "name:Tax".into(),
-            name_entry: name("Tax", "workbook", "=1"),
-            ..NameUnit::default()
-        })
+        let got = cli::marshal(&NameUnit::new(
+            NameEntry {
+                id: "name:Tax".into(),
+                ..name("Tax", "workbook", "=1")
+            },
+            String::new(),
+        ))
         .unwrap();
         assert_eq!(
             String::from_utf8(got).unwrap(),

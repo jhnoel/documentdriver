@@ -154,6 +154,7 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
             .iter()
             .map(|l| l.to_string())
             .collect(),
+        refuses: Vec::new(),
         example: cli::example(docs::PPTX_EXAMPLES, d.name),
     };
     OPS.iter().filter(|d| !d.pending).map(doc).collect()

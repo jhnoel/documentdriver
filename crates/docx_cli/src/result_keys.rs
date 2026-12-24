@@ -11,6 +11,7 @@ pub(crate) const READ: Keys = &[
     ("kind, view", "document, and the --view shown"),
     ("markup", "the document as HTML"),
     ("properties", "the document's properties the file stores (title, creator, ...), as document.set_properties takes them"),
+    ("even_and_odd", "whether even pages have headers and footers of their own, as document.set_even_odd_headers takes it; missing when the file does not say"),
     ("tables[]", "id; grid_twips, the column widths in twips; properties; rows[]"),
     ("tables[].rows[]", "properties, cells[]; or same_as_row alone, the number of an earlier row of this table with the same layout"),
     ("tables[].rows[].cells[]", "grid_column, its first grid column from 1; grid_span, when over 1; vertical_merge, restart or continue; logical, false for a cell merged into the one above; properties"),

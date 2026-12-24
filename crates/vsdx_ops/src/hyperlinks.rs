@@ -131,7 +131,7 @@ pub(crate) fn decode_hyperlinks(
             match m.key.as_str() {
                 "name" => {
                     d.value(&m.value, &fp, &mut h.name);
-                    if (is_new || h.name.is_empty()) && !cli::valid_alias(&h.name) {
+                    if (is_new || h.name.is_empty()) && !cli::valid_name(&h.name) {
                         d.add(name_error(&fp, &h.name), &*m.value);
                     }
                 }

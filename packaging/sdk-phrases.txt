@@ -2,7 +2,8 @@
 # files, stdin and the output. "-" is the program's words, "+" what stands for
 # them; an empty "+" leaves them out. crates/sdkgen reads this file, translates
 # the command lines and flags that are left itself, and fails on a phrase no
-# help has any more. {dry run} is the method that checks apply.
+# help has any more. {dry run} is the method that checks apply,
+# {throws} what a method does with an error.
 
 - write the bytes of one image to a file
 + get the bytes of one image
@@ -26,8 +27,8 @@
 + A plan that fails changes nothing.
 - Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs).
 + {dry run} checks a plan and makes no document (with --recalc LibreOffice still runs).
-- without it --recalc is operation_failed at --recalc and nothing is written
-+ without it a call with --recalc is refused (operation_failed)
+- without LibreOffice --recalc is operation_failed at --recalc and nothing is written
++ without LibreOffice a call with --recalc is refused (operation_failed)
 - (the file's hash before and after), dry_run, saved, aliases
 + (the file's hash before and after), dry_run, aliases
 - the hash docx read shows
@@ -78,3 +79,19 @@
 + A plan that changes nothing leaves the document as it is: parts
 - The plan must not have base. A file that exists is replaced.
 + The plan must not have base.
+- apply --dry-run checks a plan
++ {dry run} checks a plan
+- A command prints one JSON object on one line; --pretty indents it.
++ A method that shows or edits returns one object.
+- apply prints:
++ apply returns:
+- saved the file written; absent on a dry run or when nothing changed
++ document    the new document, in memory; none on a dry run
+- (usage at a flag)
++ (usage in an argument)
+- A command that fails prints one object on stderr and nothing on stdout. The exit code is 1, or 2 for a wrong command line. Nothing was written.
++ A call that is refused {throws} an EngineError. What it holds of each error:
+- a field of the plan (ops from 0) or a flag
++ a field of the plan (ops from 0) or an argument
+- the command line is wrong: correct the argument or flag in path
++ an argument is wrong: correct the one in path

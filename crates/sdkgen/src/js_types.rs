@@ -303,7 +303,7 @@ impl Typer {
                 name
             }
             Word::Object => self.kind(owner, f)?,
-            Word::List(item) => {
+            Word::List(item, _) => {
                 let typ = self.word_type(owner, f, item)?;
                 if typ.contains(' ') {
                     format!("readonly ({typ})[]")
