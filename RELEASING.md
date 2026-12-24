@@ -102,7 +102,9 @@ each, collect the files in one directory, and run
 ### On the owner's Mac
 
 Once: `xcode-select --install`, [rustup](https://rustup.rs), Go, uv and Node 20 or
-later. The compiler and its targets install themselves. Then, for each release, in a
+later. The compiler installs itself, and `make release` adds the targets it
+builds for. `make ci`, which `make ship` runs first, needs one of them: run
+`rustup target add wasm32-wasip1` in the checkout. Then, for each release, in a
 clean checkout of `main`:
 
 ```sh
@@ -131,17 +133,31 @@ the Rust release tool. `VERSION` is the release's, for example `1.0.0`.
    `SHA256SUMS`.
 3. `make release-smoke VERSION=1.0.0` and `make jssdk-smoke VERSION=1.0.0`:
    the Mac's wheel and npm packages install and run.
-4. `make conformance`, on any machine with `dotnet` and `uv`.
-5. Office opens the outputs without a repair prompt: `make powerpoint-smoke`,
-   `make word-smoke` and `make excel-smoke`. They force-quit the app: save
-   open work first. Nothing here checks Visio.
-6. Accounts: a PyPI token, the npm name `documentdriver` and scope
-   `@documentdriver` (check that both can be had), and a download host for
-   the plain programs and `SHA256SUMS`.
-7. Rehearse on TestPyPI with a pre-release version such as `1.0.0-rc1`,
-   which is then used up there.
-8. `make ship VERSION=1.0.0`, then by hand what it leaves out: the npm
-   packages ([below](#publishing-to-npm)) and the plain programs.
+4. `make conformance`, on any machine with `uv` and `dotnet` (SDK 10 or
+   later). Plans on corpus documents are left out where the corpus is not
+   there: `eval/corpus/fetch.sh` and `eval/corpus/fetch-docx.sh` fetch it, and
+   `DOCX_CORPUS` names the second.
+5. Office opens the outputs without a repair prompt. Make some with the
+   new program first, then:
+
+   ```sh
+   make powerpoint-smoke DIR=<directory of decks>
+   make word-smoke SOURCE=<in.docx> OUT="<out.docx> ..."
+   make excel-smoke SOURCE=<in.xlsx> OUT="<out.xlsx> ..."
+   ```
+
+   They force-quit the app: save open work and quit it first. Nothing here
+   checks Visio.
+6. Accounts: a PyPI and a TestPyPI token ([below](#publishing-to-pypi)), the
+   npm name `documentdriver` and scope `@documentdriver` (check that both can
+   be had), and a download host for the plain programs and `SHA256SUMS`.
+7. Rehearse on TestPyPI with a pre-release version, which is then used up
+   there: `make release VERSION=1.0.0-rc1`, then
+   `UV_PUBLISH_TOKEN=<testpypi token> make publish VERSION=1.0.0-rc1 PYPI=testpypi`.
+8. `UV_PUBLISH_TOKEN=<pypi token> make ship VERSION=1.0.0`. It publishes, tags
+   and pushes `main`. Then, by hand, what it leaves out: `make jssdk-smoke
+   VERSION=1.0.0` and the npm packages ([below](#publishing-to-npm)), and the
+   plain programs with `SHA256SUMS`.
 
 ## Cutting a release
 
@@ -155,8 +171,9 @@ UV_PUBLISH_TOKEN=<pypi token> make ship VERSION=0.2.1
 tree already passed), `release-check`, `release`, `release-smoke`, the
 tag, `make publish` and `git push origin main v0.2.1`. If it stops
 partway, fix the cause and run the same command again: a tag already at
-HEAD is kept and wheels already on PyPI are skipped. It does not upload
-the raw binaries to a download host (step 4).
+HEAD is kept and wheels already on PyPI are skipped. It does not run
+`jssdk-smoke`, publish to npm or upload the raw binaries to a download host
+(step 4).
 
 The steps one by one:
 
@@ -194,13 +211,15 @@ The steps one by one:
 By hand, by the owner: no target does it, and `make ship` leaves it out.
 The packages need the npm names `documentdriver` and the scope
 `@documentdriver`. Publish the packages `documentdriver` depends on
-first, then it, each as built:
+first, then it, each as built. The paths begin with `./`: npm takes
+`dist/<file>` for a repository on GitHub.
 
 ```sh
+npm login
 for p in linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl darwin-arm64 wasm; do
-  npm publish --access public dist/documentdriver-$p-0.1.0.tgz
+  npm publish --access public ./dist/documentdriver-$p-0.1.0.tgz
 done
-npm publish --access public dist/documentdriver-0.1.0.tgz
+npm publish --access public ./dist/documentdriver-0.1.0.tgz
 ```
 
 Give a pre-release `--tag next`, or `npm install documentdriver` would get it.
@@ -219,8 +238,8 @@ One-time setup:
 1. Create accounts on [PyPI](https://pypi.org) and
    [TestPyPI](https://test.pypi.org) (separate sites, separate
    accounts), with two-factor authentication.
-2. The first upload creates the `documentdriver` project, so the first
-   token has to be account-scoped. After that, replace it with a token
+2. Where the `documentdriver` project does not exist yet, the first upload
+   creates it, so that token has to be account-scoped. After that, replace it with a token
    scoped to the `documentdriver` project (Account settings, API tokens)
    and delete the account-wide one.
 3. Keep each token in your password manager. Never put one in the
