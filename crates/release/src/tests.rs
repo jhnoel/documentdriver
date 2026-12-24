@@ -497,7 +497,7 @@ fn packed_programs_run() {
         format!(
             r#"#!/bin/sh
 case "$1" in
---version) echo '{{"tool":"documentdriver","version":"{version}","contract":1,"formats":["docx","pptx","vsdx","xlsx"]}}' ;;
+--version) echo '{{"tool":"documentdriver","version":"{version}","formats":["docx","pptx","vsdx","xlsx"]}}' ;;
 *) echo "usage: {usage} $1 <command> [arguments]" ;;
 esac
 "#
