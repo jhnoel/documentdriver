@@ -693,7 +693,7 @@ fn story_docx(n: usize) -> (TempDir, String) {
         (
             "word/document.xml",
             format!(
-                r#"<w:document{ns}{r}><w:body><w:p><w:r><w:t>body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:body></w:document>"#
+                r#"<w:document{ns}{r}><w:body><w:p w14:paraId="0000000A"><w:r><w:t>body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:body></w:document>"#
             ),
         ),
         (
@@ -852,6 +852,33 @@ fn insert_items(test: &str, name: &str, item: fn(usize) -> String) {
 fn inserted_paragraphs() {
     let name = "docx apply paragraph.insert of n/4 paragraphs";
     insert_items("inserted_paragraphs", name, |i| format!("Item {i}"));
+}
+
+/// The styles of new paragraphs, and of a new note's, each of its own, are
+/// looked up in one read of the styles part, not one for each paragraph.
+#[test]
+fn inserted_styles() {
+    for (name, open, close) in [
+        ("docx apply paragraph.insert of n styles", "", ""),
+        (
+            "docx apply paragraph.insert of a note of n styles",
+            r#"<p>x<sup data-note="footnote" data-note-id="1"></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p><opaque data-kind="note-mark"></opaque>Note</p>"#,
+            "</div></aside>",
+        ),
+    ] {
+        check("inserted_styles", name, &|n| {
+            let items = (0..n).map(|i| format!(r#"<p class="S{i}">Item</p>"#));
+            let html = match open {
+                "" => items.map(Into::into).collect(),
+                _ => vec![[open, &items.collect::<String>(), close].concat().into()],
+            };
+            let html = docx_read::encode(&gostd::json::Value::Array(html), false)?;
+            let op = format!(
+                r#"{{"op":"paragraph.insert","at":"0000000A","position":"after","html":{html}}}"#
+            );
+            applying(story_docx(n), TRACK, &op, "")
+        });
+    }
 }
 
 /// Many links to different targets.

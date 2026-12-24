@@ -120,6 +120,7 @@ impl InsertParagraph {
                 return Err(env.undeclared("style", style, ""));
             }
         } else {
+            let mut provided = ProvidedStyles::default();
             for (c, field) in contents.iter().zip(&fields) {
                 let Some(attrs) = &c.attrs else {
                     continue;
@@ -131,7 +132,7 @@ impl InsertParagraph {
                 if !fault.is_empty() {
                     return Err(style_unreadable(field, &id, &fault));
                 }
-                if !env.provide_style(field, &id, "paragraph")? {
+                if !provided.provide(env, field, &id)? {
                     return Err(env.undeclared(field, &id, &format!(" (from <{}>)", attrs.tag)));
                 }
             }

@@ -270,19 +270,12 @@ impl Env {
     /// lacks (provide_style). Another style it does not define is refused,
     /// unless a paragraph of the story in part names it already.
     fn story_styles(&self, paras: &[Para], part: Option<&str>) -> gostd::Result<()> {
-        let (styles, _) = self.read_styles();
-        // The styles that need no more looking at: those the document
-        // defines, "" and those seen here.
-        let mut known: HashSet<String> = paragraph_styles(styles.as_deref())
-            .into_iter()
-            .map(|s| model::attr_or(s, "styleId").into_owned())
-            .collect();
-        known.insert(String::new());
-        // The styles the story's paragraphs name, collected when first asked.
+        let mut styles = ProvidedStyles::default();
+        // The styles the story names, collected when first asked for.
         let mut named: Option<HashSet<String>> = None;
         for p in paras {
             let id = build::style_of(&p.attrs);
-            if !known.insert(id.to_string()) || self.provide_style("html", &id, "paragraph")? {
+            if id.is_empty() || styles.provide(self, "html", &id)? {
                 continue;
             }
             let named = match &mut named {
