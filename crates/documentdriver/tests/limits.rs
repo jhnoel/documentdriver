@@ -173,6 +173,22 @@ fn zip_raw(members: &Members, part: &str, body: &[u8]) -> Vec<u8> {
 /// The longest any command may take. A debug build is far slower.
 const TIME: Duration = Duration::from_secs(if cfg!(debug_assertions) { 120 } else { 15 });
 
+/// The most memory a program had, in bytes, by the report of macOS's
+/// `time -l`: resident, or its footprint, which also counts compressed pages.
+fn peak_memory(report: &str) -> u64 {
+    ["maximum resident set size", "peak memory footprint"]
+        .map(|name| {
+            let line = report.lines().find_map(|l| l.trim().strip_suffix(name));
+            line.unwrap_or_else(|| panic!("no {name}: {report}"))
+                .trim()
+                .parse()
+                .unwrap()
+        })
+        .into_iter()
+        .max()
+        .unwrap()
+}
+
 /// A directory for one test's runs, removed at its end.
 struct Bench {
     dir: PathBuf,
@@ -188,7 +204,8 @@ impl Bench {
         Bench { dir, memory }
     }
 
-    /// Runs `bin` with `memory` KiB of address space.
+    /// Runs `bin` with `memory` KiB of address space. macOS cannot limit
+    /// that, so there the program's peak memory is measured and held to it.
     fn run(&self, bin: &Path, memory: &str, format: &str, args: &[&str]) -> (i32, String, String) {
         let file = format!("in.{format}");
         let out = format!("out.{format}");
@@ -198,8 +215,17 @@ impl Bench {
             a => a,
         });
         let start = Instant::now();
-        let done = Command::new("/bin/sh")
-            .args(["-c", &format!("ulimit -v {memory}; exec \"$0\" \"$@\"")])
+        let peak = self.dir.join("peak");
+        let mut command = if cfg!(target_os = "macos") {
+            let mut c = Command::new("/usr/bin/time");
+            c.args(["-l", "-o"]).arg(&peak);
+            c
+        } else {
+            let mut c = Command::new("/bin/sh");
+            c.args(["-c", &format!("ulimit -v {memory}; exec \"$0\" \"$@\"")]);
+            c
+        };
+        let done = command
             .arg(bin)
             .arg(format)
             .args(args)
@@ -213,6 +239,13 @@ impl Bench {
             "{format}: took {:?}",
             start.elapsed()
         );
+        if cfg!(target_os = "macos") && memory != "unlimited" {
+            let used = peak_memory(&std::fs::read_to_string(&peak).unwrap()) >> 10;
+            assert!(
+                used <= memory.parse().unwrap(),
+                "{format}: used {used} KiB of {memory}"
+            );
+        }
         let code = done.status.code().unwrap_or(-1);
         (
             code,
