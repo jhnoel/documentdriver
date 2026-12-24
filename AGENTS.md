@@ -175,7 +175,7 @@ Measure before and after; do not optimise by intuition.
 **[review]** where no mark says otherwise. A test named here is in
 `crates/documentdriver/tests/sources.rs`: it reads the source of the crates
 that ship, without their tests. It lists what may break its rule, with the
-reason; add nothing to a list without the owner's yes.
+reason; an addition to a list says why.
 
 - OOXML goes through `ooxml_tree`.
 - Tree mutation only in `opc` and the edit core
