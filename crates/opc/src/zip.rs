@@ -20,8 +20,7 @@ pub struct ZipMember {
 
 /// BuildZip returns the bytes of a new zip holding members in order, each
 /// deflated and stamped ZipStamp: a template package or a test fixture.
-/// It is the one zip writer outside the package's own Save (archtest
-/// TestZipThroughOPC).
+/// It is the one zip writer outside the package's own Save.
 pub fn build_zip(members: &[ZipMember]) -> Result<Vec<u8>> {
     build_zip_of(members.iter().map(|m| (&*m.name, m.body.as_bytes())))
 }

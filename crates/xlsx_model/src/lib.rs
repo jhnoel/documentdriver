@@ -4,7 +4,7 @@
 //! (contract §8) and the text forms find matches against.
 //!
 //! It is pure: it imports only the standard library and
-//! internal/xlsx/formula (for A1 parsing and sheet quoting, which it never
+//! xlsx_formula (for A1 parsing and sheet quoting, which it never
 //! re-implements) and knows nothing of packages or parts.
 //!
 //! Every type here is a value the agent sees or types. A change to a JSON

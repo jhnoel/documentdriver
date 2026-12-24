@@ -1,5 +1,11 @@
 # PPTX CLI — Revised Design
 
+> **The paths are those of the Go program** this one was ported from, which
+> is in the history (`docs/switch.md`). `internal/a/b` is crate `a_b` in
+> `crates/`, `x.go` its `src/x.rs` (`docs/rust-port.md`, Layout), and `go`
+> commands, `Test` names and `internal/archtest` are records of what was
+> checked then: `AGENTS.md` says what is checked now. The decisions hold.
+
 Nov 12, 2026 · @jamie
 
 > **The agent surface moved (2026-11-13).** What an agent sees (commands,

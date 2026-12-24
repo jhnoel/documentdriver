@@ -1,5 +1,0 @@
-go test fuzz v1
-string("'S':A!A")
-byte('¯')
-uint16(102)
-byte('F')

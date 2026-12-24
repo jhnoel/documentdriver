@@ -1,7 +1,6 @@
-# The program is Rust (crates/). The Go program (cmd/, internal/) is
-# deprecated and frozen; docs/switch.md says how to build and test it. The
-# tool that packs a release and the evaluation harness are Go too.
-.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus freeze go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
+# The program is Rust (crates/). A few tools are still Go, among them the
+# one that packs a release (docs/switch.md lists them).
+.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus go-tools go-fmt norequire recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Go builds use no cgo.
 export CGO_ENABLED := 0
@@ -62,14 +61,16 @@ fuzz:
 SHARD ?=
 
 corpus:
-	@d="$${PPTX_CORPUS:-$$(go run ./tools/corpusdir)}"; \
+	@d="$${PPTX_CORPUS:-$$(tools/corpusdir.sh)}"; \
 	[ -f "$$d/manifest.jsonl" ] || { echo "corpus: no manifest.jsonl in $$d (set PPTX_CORPUS, or run eval/corpus/fetch.sh)"; exit 2; }; \
 	PPTX_CORPUS="$$d" CORPUS_SHARD="$(SHARD)" cargo test --release --locked -p pptx_apply corpus -- --nocapture
 
-# go-tools checks the Go that a release runs (tools/release).
+# go-tools checks the tools that are still Go. Those that open Office are
+# only tested here with a stand-in for it. The tests of eval/cmd/agentbench
+# need the built program: make build, then go test ./eval/...
 go-tools: norequire go-fmt
-	go vet ./tools/release
-	go test ./tools/release
+	go vet ./...
+	go test ./tools/...
 
 go-fmt:
 	@out="$$(gofmt -l tools eval)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
@@ -77,11 +78,6 @@ go-fmt:
 # Standard library only: go.mod must not require any module.
 norequire:
 	@if grep -Eq '^[[:space:]]*require([[:space:](]|$$)' go.mod; then echo "go.mod has a require line; the module is stdlib only"; exit 1; fi
-
-# freeze records the staged cmd/ and internal/ as the state the Go program is
-# frozen in. docs/switch.md says when that may move.
-freeze:
-	for d in cmd internal; do t="$$(git write-tree --prefix=$$d/)" && echo "$$d $$t" || exit 1; done > tools/frozen-go.txt
 
 # recipes syntax-checks the shell of these targets: make -n prints each
 # recipe after make's own $ expansion, and bash -n parses it without
@@ -185,7 +181,7 @@ jssdk-smoke:
 		"$$out/documentdriver-$$platform-$(VERSION).tgz" "$$out/documentdriver-wasm-$(VERSION).tgz" "$$out/documentdriver-$(VERSION).tgz"; \
 	node smoke.js "$(VERSION)"
 
-# release builds a release into dist/ (gitignored) with tools/release:
+# release builds a release into dist/ (gitignored) with crates/release:
 # the program for linux/amd64, linux/arm64 (each for glibc and musl) and
 # darwin/arm64 as documentdriver-<VERSION>-<platform>, built from Rust by
 # tools/rust-release.sh (VERSION stamped into --version; the macOS one
@@ -195,10 +191,11 @@ jssdk-smoke:
 # It publishes nothing; RELEASING.md has the procedure.
 # Usage: make release VERSION=0.1.0
 VERSION ?=
+RELEASE = cargo run --quiet --release --locked -p release --
 
 release:
 	@if [ -z "$(VERSION)" ]; then echo "usage: make release VERSION=x.y.z[-devN|-aN|-bN|-rcN]"; exit 2; fi
-	go run ./tools/release -version $(VERSION) -out dist
+	$(RELEASE) -version $(VERSION) -out dist
 
 # release-check is the release's reproducibility check: it runs the
 # release twice from `git archive HEAD` in two clean directories (fresh
@@ -212,7 +209,7 @@ release-check:
 	for d in "$$a" "$$b"; do \
 		mkdir "$$d/src"; \
 		git archive HEAD | tar -x -C "$$d/src"; \
-		(cd "$$d/src" && GOCACHE="$$d/cache" go run ./tools/release -version "$$v" -out "$$d/dist"); \
+		(cd "$$d/src" && $(RELEASE) -version "$$v" -out "$$d/dist"); \
 	done; \
 	cat "$$a/dist/SHA256SUMS"; \
 	if ! cmp -s "$$a/dist/SHA256SUMS" "$$b/dist/SHA256SUMS"; then diff "$$a/dist/SHA256SUMS" "$$b/dist/SHA256SUMS"; echo "release-check: the two releases differ: not reproducible"; exit 1; fi; \
@@ -236,7 +233,7 @@ release-smoke:
 	@if [ -z "$(VERSION)" ]; then echo "usage: make release-smoke VERSION=x.y.z [SMOKE_DIR=<empty dir>]"; exit 2; fi
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@set -e; \
-	whl="$$(go run ./tools/release -version $(VERSION) -out dist -host-wheel)"; \
+	whl="$$($(RELEASE) -version $(VERSION) -out dist -host-wheel)"; \
 	[ -f "$$whl" ] || { echo "release-smoke: no $$whl; run make release VERSION=$(VERSION) first"; exit 1; }; \
 	d="$(SMOKE_DIR)"; \
 	if [ -z "$$d" ]; then d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; fi; \
@@ -254,8 +251,8 @@ release-smoke:
 # publish. It is the owner's step (RELEASING.md); nothing runs it
 # automatically. The token comes from UV_PUBLISH_TOKEN in the environment
 # (a PyPI API token scoped to the documentdriver project), never from a
-# file in the repository. Before uploading it re-checks dist/ (go run
-# ./tools/release -check: SHA256SUMS, every wheel's RECORD and tags), and
+# file in the repository. Before uploading it re-checks dist/
+# (crates/release -check: SHA256SUMS, every wheel's RECORD and tags), and
 # for PyPI it also wants a clean tree with HEAD tagged vVERSION. Only the
 # wheels go up: the raw binaries and SHA256SUMS belong to the download
 # host. --check-url makes a rerun skip files already uploaded with the
@@ -278,8 +275,8 @@ publish:
 		git tag --points-at HEAD | grep -qx 'v$(VERSION)' || { echo "publish: HEAD is not tagged v$(VERSION) (git tag -a v$(VERSION) -m 'documentdriver $(VERSION)')"; exit 1; }; \
 	fi; \
 	[ -n "$(PUBLISH_DRY_RUN)" ] || [ -n "$$UV_PUBLISH_TOKEN" ] || { echo "publish: set UV_PUBLISH_TOKEN to a $(PYPI) API token for documentdriver"; exit 1; }; \
-	go run ./tools/release -version $(VERSION) -out dist -check; \
-	py="$$(basename "$$(go run ./tools/release -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
+	$(RELEASE) -version $(VERSION) -out dist -check; \
+	py="$$(basename "$$($(RELEASE) -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
 	set -- dist/documentdriver-$$py-py3-none-*.whl; \
 	{ [ "$$#" = 5 ] && [ -f "$$1" ]; } || { echo "publish: want 5 wheels for $$py in dist/, found: $$*"; exit 1; }; \
 	echo "publish: $$* -> $(PYPI)"; \
@@ -346,10 +343,10 @@ excel-smoke:
 	sh tools/excel-smoke/run.sh $(SOURCE) $(OUT)
 
 # conformance is the OOXML conformance gate over the pptx test decks: the
-# fixture decks (exported by internal/testdeck) and the outputs of applying
+# fixture decks (tools/conformance/decks) and the outputs of applying
 # plans to them, and eval/plans to the corpus decks their tasks name. Each
 # deck and output is checked against the ECMA-376 schemas, the package
-# integrity rules (content types from internal/ooxml/ctypes) and the Open
+# integrity rules (content types from crates/ooxml_ctypes) and the Open
 # XML SDK validator. It is slow and needs uv and dotnet (the validator is
 # built into bin/ on first use), so it is manual: not part of check or ci.
 # Errors already in an input deck are listed, not failed on. Strict parts
@@ -359,7 +356,7 @@ excel-smoke:
 # (CONFORMANCE_ARGS=--no-docx-strict leaves them out); without the cache
 # one line says Strict validation is skipped and the exit is unaffected.
 # CONFORMANCE_CLI names the program to check; without it, the one built
-# here. The frozen Go tree exports the fixture decks.
+# here.
 # Usage:
 #   make conformance [CONFORMANCE_ARGS="--jobs 4"] [CONFORMANCE_CLI=target/release/documentdriver]
 CONFORMANCE_ARGS ?=
@@ -368,11 +365,9 @@ CONFORMANCE_CLI ?=
 conformance: build
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@command -v dotnet >/dev/null || { echo "dotnet (SDK 10 or later) is required for the Open XML SDK validator: brew install dotnet"; exit 1; }
-	@set -e; d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
-	TESTDECK_EXPORT="$$d" go test ./internal/testdeck -run '^TestExport$$' -count=1 >/dev/null; \
-	docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
-	uv run --script tools/conformance/ooxml-conformance.py --cli "$(or $(CONFORMANCE_CLI),bin/documentdriver)" --decks "$$d" \
-		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(go run ./tools/corpusdir)" \
+	@set -e; docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
+	uv run --script tools/conformance/ooxml-conformance.py --cli "$(or $(CONFORMANCE_CLI),bin/documentdriver)" --decks tools/conformance/decks \
+		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(tools/corpusdir.sh)" \
 		--docx $$docx $(CONFORMANCE_ARGS)
 	uv run --script tools/conformance/test_ooxml_conformance.py
 
@@ -388,7 +383,7 @@ ooxml-strict-schema:
 # vsdx-schema fetches the Visio VSDX schema (MS-VSDX's XSD) into the
 # gitignored cache ($VSDX_SCHEMA, default corpus/vsdx-schema of the main
 # checkout), pinned by sha256. The schema is used, never committed (owner,
-# 2026-11-17); tools/vsdorder and the opt-in vsdx-schema-check read it.
+# 2026-11-17); the opt-in vsdx-schema-check reads it.
 # Neither check nor ci needs it.
 vsdx-schema:
 	eval/corpus/fetch-vsdx-schema.sh

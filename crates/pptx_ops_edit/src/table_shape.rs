@@ -44,7 +44,7 @@ impl std::fmt::Display for Line {
 /// maxEMU is the largest ST_PositiveCoordinate, the frame's a:ext cx and
 /// cy, and the largest ST_Coordinate (a:ST_CoordinateUnqualified), a row's
 /// height or a column's width; minCoord is the smallest ST_Coordinate
-/// (internal/ooxml/schema, dml_table.go).
+/// (ooxml_schema, dml_table.go).
 pub(crate) const MAX_EMU: i64 = 27273042316900;
 
 pub(crate) const MIN_COORD: i64 = -27273042329600;

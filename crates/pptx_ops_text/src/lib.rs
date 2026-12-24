@@ -20,8 +20,7 @@
 //!     part of edit.Handle they need.
 //!
 //! The package imports derive, tree and the edit layer, never the read
-//! model; a law test in internal/pptx/laws checks that ReadBody and the read
-//! model agree on every corpus text body.
+//! model.
 #![forbid(unsafe_code)]
 
 mod body;

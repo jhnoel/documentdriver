@@ -19,7 +19,7 @@ pub struct FindRequest {
     pub sheet: String,
     /// View is model.ViewValues (default) or model.ViewFormulas.
     pub view: xlsx_model::View,
-    /// Limit is the most matches; 0 is no limit. internal/xlsx/cli passes
+    /// Limit is the most matches; 0 is no limit. xlsx_cli passes
     /// DefaultLimit when --limit is absent.
     pub limit: i64,
 }

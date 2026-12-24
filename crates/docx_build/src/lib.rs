@@ -1,4 +1,4 @@
-//! Package build lowers HTML input items (internal/docx/html) into
+//! Package build lowers HTML input items (docx_html) into
 //! WordprocessingML: the one lowering behind every operation that takes
 //! `html` (paragraph.insert, and next paragraph.replace, header.set,
 //! footer.set and table cells) and behind `create`. It ports docxdriver

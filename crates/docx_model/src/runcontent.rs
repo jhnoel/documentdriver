@@ -5,7 +5,7 @@ use ooxml_tree::Node;
 use std::borrow::Cow;
 
 /// Shown is what read shows for one element of a paragraph's content: the
-/// one decision read's renderer (internal/docx/view), the paragraph text
+/// one decision read's renderer (docx_view), the paragraph text
 /// (ParagraphText), the segment offsets select resolves through
 /// (BuildSegments), comment anchors and bookmark text all take (ruling
 /// B89).

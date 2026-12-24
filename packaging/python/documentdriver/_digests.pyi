@@ -1,5 +1,5 @@
-# The types of _digests.py, which tools/release writes into a wheel
-# (tools/release/wheel.go, digestsModule). A source checkout has no
+# The types of _digests.py, which crates/release writes into a wheel
+# (src/wheel.rs, digests_module). A source checkout has no
 # _digests.py; _build.py is its one importer.
 from typing import Dict, List
 

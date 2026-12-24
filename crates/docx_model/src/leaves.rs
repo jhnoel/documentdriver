@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 /// LeafKind is what a paragraph-content element is to the text model: the
 /// one taxonomy that read text, find, the segment offsets, comment anchors
-/// and the edit side's span engine (internal/docx/span) all use. It is
+/// and the edit side's span engine (docx_span) all use. It is
 /// decided once, here; docs/design.md ("docx read side", B8) has the table.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]

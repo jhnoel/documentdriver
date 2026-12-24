@@ -1,5 +1,5 @@
 //! Package edit is the pptx write layer under operations, on the
-//! format-neutral edit core (internal/ooxml/edit): it resolves slide
+//! format-neutral edit core (ooxml_edit): it resolves slide
 //! addresses to objects and their mc:AlternateContent branches, hands out
 //! Handles (the core's, the only mutators operation code uses), places
 //! objects, and verifies at commit, through the core and the slide units,

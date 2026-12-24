@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub const DOCUMENT_PART: &str = "word/document.xml";
 
 /// Package is a docx package: its part names in zip order over an
-/// internal/opc package, each part read (and parsed) lazily on first use,
+/// opc package, each part read (and parsed) lazily on first use,
 /// so a read touches only the parts it needs. Part names have no leading
 /// slash and compare exactly. Parsed parts are the opc package's own trees
 /// (Part.Tree), parsed from the original bytes with nothing normalised:

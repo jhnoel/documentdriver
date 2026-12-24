@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jhnoel/documentdriver/internal/repo"
+	"github.com/jhnoel/documentdriver/tools/repo"
 )
 
 // DefaultWorkdir is the folder the app has been granted: the one

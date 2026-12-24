@@ -6,8 +6,7 @@
 //!
 //! Use tree.Scan to understand a document; use xmlscan to locate and
 //! rewrite bytes of one you have already scanned. Do not write another
-//! lexer, quote-tracking loop, entity decoder or escaper (archtest's
-//! TestOneXMLLexer).
+//! lexer, quote-tracking loop, entity decoder or escaper.
 //!
 //! Every Token and Attr is a span of the source string: nothing is copied
 //! until a caller asks for a decoded value. Next checks what it walks (a

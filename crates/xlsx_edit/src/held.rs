@@ -6,7 +6,7 @@ use std::rc::Rc;
 /// row or column (ruling B52): a plan's intermediate states are not
 /// files, so what an insert pushes past the grid is cut only when the
 /// plan ends, and a later delete of the same plan that pulls the edge
-/// back brings it back. It is not in the sheet's text: internal/xlsx/shift
+/// back brings it back. It is not in the sheet's text: xlsx_shift
 /// moves it with every structural edit of the sheet and puts back what
 /// returns inside the grid; whatever is still held when the plan ends is
 /// simply not written. Positions are in the sheet's current frame and lie

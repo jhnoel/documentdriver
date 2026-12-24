@@ -6,7 +6,7 @@
 //! It is a leaf: it imports the tree, opc, ctypes and formula packages
 //! and no other xlsx package, so the integrity check can use it without
 //! depending on the sheet scanner it checks. It never parses a part (no
-//! Part.Tree or tree.Parse*): callers in archtest's xlsxTreeFiles do, and
+//! Part.Tree or tree.Parse*): callers do, and
 //! pass nodes here.
 #![forbid(unsafe_code)]
 

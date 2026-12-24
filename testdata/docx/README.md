@@ -15,12 +15,8 @@ No third-party content.
 - `lazy.docx`: a clean document and one stored member, `word/unused.xml`,
   that no relationship names and whose CRC does not match its bytes.
 
-The first two are built by `richDoc` in `internal/docx/read/fuzz_test.go`
-(stored zip members, fixed times, so the bytes are reproducible) and kept
-equal to it by `TestAuthoredFixtures`; `DOCX_UPDATE_FIXTURES=1 go test
-./internal/docx/read -run TestAuthoredFixtures` rewrites them. `lazy.docx`
-is built by `lazyPackage` in `tools/conformance/fixtures_test.go`, with the
-conformance gate's own fixtures (`TestFixtures` there).
+They were built from their XML by tests of the Go program (stored zip
+members, fixed times), which are in the history (`docs/switch.md`).
 
 ## Copied from docxdriver
 

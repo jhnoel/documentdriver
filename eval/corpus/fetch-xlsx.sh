@@ -11,7 +11,7 @@
 # fetched one by one through the GitLab API at the pinned commit.
 #
 # CORPUS_DIR defaults to $XLSX_CORPUS, else the xlsx/ directory of the
-# main checkout's corpus/ (tools/corpusdir), which `make corpus` passes
+# main checkout's corpus/ (tools/corpusdir.sh), which `make corpus` passes
 # as XLSX_CORPUS. Files land in CORPUS_DIR/repos/<name>/<path>. The corpus
 # is gitignored and never committed. EPPlus samples are excluded
 # (Polyform Noncommercial licence); SheetJS test_files and a web set of
@@ -19,7 +19,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE" && git rev-parse --show-toplevel)"
-DIR="${1:-${XLSX_CORPUS:-$(cd "$ROOT" && go run ./tools/corpusdir)/xlsx}}"
+DIR="${1:-${XLSX_CORPUS:-$(cd "$ROOT" && tools/corpusdir.sh)/xlsx}}"
 TSV="$HERE/xlsx-sources.tsv"
 WANT='\.(xlsx|xlsm|xltx|xltm)$'
 mkdir -p "$DIR/repos"

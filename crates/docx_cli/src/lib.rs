@@ -2,7 +2,7 @@
 //! creates Word documents (text, tables, sections, comments, tracked
 //! changes and equations).
 //! Its command line, results and errors follow the agent contract
-//! (docs/contract.md), through internal/cli. cmd/documentdriver is the only
+//! (docs/contract.md), through cli. documentdriver is the only
 //! executable that carries it.
 #![forbid(unsafe_code)]
 

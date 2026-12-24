@@ -1,5 +1,10 @@
 # Python SDK design
 
+> **The generator is `crates/sdkgen` now** (`cargo run -p sdkgen`; the gate
+> checks its output with `rust-check.sh sdkgen`). Where this record names
+> `tools/pysdkgen`, `go run`, `go test` or `internal/`, it means the Go
+> program and tools of its time, which are in the history (`docs/switch.md`).
+
 Status: design, 2026-12-22. Implementers work from this page and from the
 interface stubs committed with it. Open questions for the owner are in
 section 10, each with the default the chunks build.

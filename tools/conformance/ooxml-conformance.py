@@ -32,7 +32,7 @@ write differently in Strict documents), each in both modes. Each input and each 
   Without a valid Strict cache Strict parts are not schema-checked: one
   line says so and the exit status is unaffected;
 - package and cross-part integrity rules no schema expresses: content types
-  Office writes for each relationship type (from internal/ooxml/ctypes via
+  Office writes for each relationship type (from crates/ooxml_ctypes via
   ctypes.json), relationship targets and r:id references
   (tools/conformance/ooxml_integrity.py);
 - the Open XML SDK validator for the Microsoft 365 format, which also covers
@@ -46,14 +46,12 @@ It also fails if no plan was applied at all.
 
 Inputs, all optional but at least one plan source is needed:
 
-  --decks DIR           the fixture decks (`make conformance` exports them with
-                        internal/testdeck); each is checked, and every
+  --decks DIR           the fixture decks (tools/conformance/decks); each is checked, and every
                         --fixture-plans plan is applied to it
   --fixture-plans DIR   plans for the fixture decks (default: tools/conformance/plans)
   --pptx-create [PLAN]  `pptx create` without a plan, on tools/conformance/pptx
                         and the help example, and on the plans given, each in
-                        two looks; a created deck may have no error at all.
-                        Only the Rust program has the command
+                        two looks; a created deck may have no error at all
   --repo-plans DIR      plans (eval/plans) applied to the corpus deck their task
                         names (--tasks DIR, task.json deck.path under --corpus)
 
@@ -156,12 +154,12 @@ class SdkValidator:
 
 def strict_cache_dir():
     """The Strict schema cache: $OOXML_STRICT_SCHEMA, else corpus/ooxml-strict-schema
-    of the main checkout (go run ./tools/corpusdir). An explicitly set
+    of the main checkout (tools/corpusdir.sh). An explicitly set
     $OOXML_STRICT_SCHEMA that points nowhere is a cache miss, never a fallback."""
     env = os.environ.get('OOXML_STRICT_SCHEMA')
     if env is not None:
         return Path(env)
-    result = subprocess.run(['go', 'run', './tools/corpusdir'], cwd=ROOT, capture_output=True, text=True, check=True)
+    result = subprocess.run(['tools/corpusdir.sh'], cwd=ROOT, capture_output=True, text=True, check=True)
     return Path(result.stdout.strip()) / 'ooxml-strict-schema'
 
 

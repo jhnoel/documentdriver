@@ -4,8 +4,7 @@
 the well-formedness of its XML, its WordprocessingML against the ECMA-376
 schemas, and references and pairings between its parts. `Check` reports
 every finding, part and message; `Gate` is the commit rule (an edit may not
-introduce an error kind its input lacked). `go run ./tools/docxintegrity
-FILE...` prints the findings of files.
+introduce an error kind its input lacked).
 
 It began as a port of docxdriver 0.5.2's checks
 (`crates/docxdriver-core/src/integrity/{mod,schema,tree}.rs` at 1ffb0d7).
@@ -97,7 +96,7 @@ Not docxdriver's fault:
 
 - **Expected content types come from `ooxml_ctypes`**, not
   docxdriver's hand-kept list, for the relationship types docxdriver
-  checked. The table keeps types two Office-authored files use (ctypesgen's
+  checked. The table keeps types two Office-authored files use (the table's
   rule, lowered from three so that it holds commentsExtensible, which Word
   writes in two corpus files). It lacks the Word template and
   macro-enabled main types, which no two Office-authored files use, and

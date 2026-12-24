@@ -238,7 +238,7 @@
 {"by":"design: animations and transitions","dim":"read","status":"non-goal","items":2},
 {"by":"derive.PresetSites (the connection-site table)","facet":"sites","items":2,"note":"connection sites are derived for these presets"},
 {"by":"derive.ConnectorGeom (tabulated connector paths)","facet":"endpoints","items":2,"note":"from/to endpoints are derived for these presets"},
-{"by":"plan compile (internal/pptx/ops/validate.go, text grammar) against edit's generated schema tables","facet":"validated","items":43,"note":"a value outside the schema type fails the plan at compile, naming the field, the value and valid ones; the codecs check again before writing"},
+{"by":"plan compile (pptx_ops/src/validate.rs, text grammar) against edit's generated schema tables","facet":"validated","items":43,"note":"a value outside the schema type fails the plan at compile, naming the field, the value and valid ones; the codecs check again before writing"},
 {"by":"prop.Transform (box, rot, flipH, flipV); prop.Endpoints for connectors","dim":"write","status":"round-trip-law","items":37},
 {"by":"prop.Geometry (geom, adj)","dim":"write","status":"round-trip-law","items":18},
 {"by":"prop.Path (path on object.set and object.add; a new custGeom gets empty avLst, gdLst, ahLst, cxnLst and the rect l t r b)","dim":"write","status":"round-trip-law","items":52,"note":"connectors are drawn by their preset: a path is refused"},

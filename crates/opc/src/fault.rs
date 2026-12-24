@@ -44,8 +44,7 @@ thread_local!(static HOOKS: RefCell<Hooks> = RefCell::default());
 
 /// SetFaultHook installs fn as the save fault hook and returns a function
 /// that removes it. It exists for tests of atomicity, in this package and
-/// in internal/pptx/ops; production code never calls it (the architecture test
-/// enforces that).
+/// in pptx_ops; production code never calls it.
 pub fn set_fault_hook(fn_: FaultHook) -> Rc<dyn Fn()> {
     let prev = HOOKS.with_borrow_mut(|h| h.global.replace(fn_));
     Rc::new(move || HOOKS.with_borrow_mut(|h| h.global = prev.clone()))

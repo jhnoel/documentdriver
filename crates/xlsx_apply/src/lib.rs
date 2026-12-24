@@ -4,12 +4,12 @@
 //! the workspace (each sheet's overlay flushed into a splice patch; the
 //! recalculation policy), seals the working copy once (FinishSealed),
 //! holds the sealed bytes to the scoped integrity gate, and, unless a dry
-//! run, writes those same bytes. It is internal/docx/apply/apply.go's
+//! run, writes those same bytes. It is docx_apply/src/apply.rs's
 //! shape without its outcome and review run: a refusal is a *cli.Error,
 //! and a plan that changes nothing writes nothing.
 //!
 //! The result's changed units are read back from the sealed bytes
-//! through internal/xlsx/read (ranges as read --range shows them, names
+//! through xlsx_read (ranges as read --range shows them, names
 //! as read --kind names lists them), never from the edit layer.
 //!
 //! Budget: apply of one cell.set on a sheet of N bytes with shared

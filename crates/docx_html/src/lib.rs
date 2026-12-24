@@ -1,7 +1,7 @@
 //! Package html is the HTML input side of the docx tool, ported from
 //! docxdriver 0.5.2 (crates/docxdriver-core/src/html input.rs and parse.rs):
 //! ParseFragment and ParseDocument parse HTML5 with the shared front end
-//! (internal/htmlx) and lower the supported subset into dialect items.
+//! (htmlx) and lower the supported subset into dialect items.
 //!
 //! Errors are written for the agent that reads them; most keep
 //! docxdriver's wording.

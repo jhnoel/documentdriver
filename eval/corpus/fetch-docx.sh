@@ -12,14 +12,14 @@
 # each against its hash. The documents are never opened or run here.
 #
 # CORPUS_DIR defaults to $DOCX_CORPUS, else the docx/ directory of the
-# main checkout's corpus/ (tools/corpusdir), which `make corpus` passes
+# main checkout's corpus/ (tools/corpusdir.sh), which `make corpus` passes
 # as DOCX_CORPUS. Files land flat in CORPUS_DIR/<name>/, the names the
 # tests use (ooxmlexport/tdf107969.docx). The corpus is gitignored and
 # never committed.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE" && git rev-parse --show-toplevel)"
-DIR="${1:-${DOCX_CORPUS:-$(cd "$ROOT" && go run ./tools/corpusdir)/docx}}"
+DIR="${1:-${DOCX_CORPUS:-$(cd "$ROOT" && tools/corpusdir.sh)/docx}}"
 mkdir -p "$DIR"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

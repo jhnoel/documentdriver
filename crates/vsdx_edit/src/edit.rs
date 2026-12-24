@@ -169,7 +169,7 @@ impl plan::Units for Units {
 
 /// Units returns the Visio units the verifier compares (plan.Units),
 /// for law harnesses that hold plans to the same division
-/// (internal/laws).
+/// (laws).
 pub fn units() -> Rc<dyn plan::Units> {
     Rc::new(Units {})
 }

@@ -1,3 +1,0 @@
-go test fuzz v1
-[]byte("<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:vt=\"http://schemas.microsoft.com/office/visio/2012/theme\"><a:themeElements><a:fmtScheme/><a:extLst><a:ext uri=\"{9}\"><vt:themeScheme><vt:schemeID schemeEnum=\"33\"/></vt:themeScheme><vt:fmtSchemeEx><vt:schemeID schemeEnum=\"33\"/></vt:fmtSchemeEx><vt:variationStyleSchemeLst><vt:variationStyleScheme><vt:varStyle fillIdx=\"0\" lineIdx=\"0\" fontIdx=\"0\"/></vt:variationStyleScheme></vt:variationStyleSchemeLst></a:ext></a:extLst></a:themeElements></a:theme>")
-int(100)

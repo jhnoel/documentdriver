@@ -8,7 +8,7 @@
 //!     Lookup and OpOf.
 //!   - table.go: Ops, the table, in the contract's order. `xlsx help ops`
 //!     and `xlsx help <op>` are generated from it.
-//!   - plan.go: Plan, ParsePlan (through internal/cli: every
+//!   - plan.go: Plan, ParsePlan (through cli: every
 //!     document-independent fault of the whole plan reported together)
 //!     and NewPlan (tests build plans from Go values).
 //!   - addresses.go: the address field types and their decoding.

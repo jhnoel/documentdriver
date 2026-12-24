@@ -6,7 +6,7 @@ use vsdx_vsd as vsd;
 
 /// propTypeNames is the Property Type code table: the Type cell holds
 /// one of these codes and the Value cell renders by it. It matches
-/// internal/vsdx/model's table (string 0, fixed_list 1, number 2,
+/// vsdx_model's table (string 0, fixed_list 1, number 2,
 /// boolean 3, variable_list 4, date 5, duration 6, currency 7).
 pub(crate) static PROP_TYPE_NAMES: &[&str] = &[
     "string",

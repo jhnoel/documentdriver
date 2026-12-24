@@ -3,9 +3,7 @@
 documentdriver ships one program, `documentdriver <format> <command>`, with
 four formats on one OOXML engine: `pptx`, `docx`, `xlsx` and `vsdx`
 (Visio). The program is Rust, in `crates/`. The Go program it was ported
-from (`cmd/`, `internal/`) is deprecated and frozen: never change it, and
-do not port a change to it **[enforced: `rust-check.sh frozen`]**
-(`docs/switch.md`). Agents run the program on documents they did not
+from is only in the history (`docs/switch.md`). Agents run the program on documents they did not
 write, so every input is untrusted.
 
 Read before changing anything:
@@ -16,8 +14,8 @@ Read before changing anything:
 - `docs/rust-port.md`: the layout, names, types and dependencies of the
   crates, and the behaviour traps.
 - `docs/design.md`: the engine and every recorded decision (vsdx:
-  `docs/vsdx-design.md`). It names Go packages: `internal/a/b` is crate
-  `a_b`. Decisions there override general advice here.
+  `docs/vsdx-design.md`). It names packages of the Go program:
+  `internal/a/b` is crate `a_b`. Decisions there override general advice here.
 
 A rule marked **[enforced]** fails `make check`, `make ci` or a hook when
 broken, and **[review]** is required but not automated. A [review] rule is
@@ -38,8 +36,7 @@ still a rule; when you automate one, change its mark.
   `git push`: git connects before the hook runs, and the remote drops the
   connection during a long one.
 - `make check` before every commit: format, clippy, all tests,
-  dependencies, the generated SDK files, and the Go tool that packs a
-  release.
+  dependencies, the generated SDK files, and the tools that are still Go.
 - `make ci` before merging to main **[enforced: `.githooks/pre-push`]**:
   `tools/ci.sh` runs every step of `tools/rust-check.sh` (its header lists
   them), both SDK suites, `go-tools` and, last and alone, `make scaling`.
@@ -95,9 +92,10 @@ still a rule; when you automate one, change its mark.
   only place that makes the WebAssembly that ships, `tools/rust-release.sh`
   the native programs.
 - A crate that ships has its licence in `packaging/licenses`
-  (`tools/licenses.sh`) **[enforced: `tools/release`]**.
-- What is still Go (`tools/`, `eval/`): standard library only, no
-  `require` in `go.mod`, gofmt **[enforced]**. Write no new Go: a new tool
+  (`tools/licenses.sh`) **[enforced: `crates/release`]**.
+- What is still Go (`docs/switch.md` lists it): standard library only, no
+  `require` in `go.mod`, gofmt, `go vet` and its tests **[enforced:
+  `make go-tools`]**. Write no new Go: a new tool
   is a crate or a shell script **[review]**.
 
 ## Style
@@ -217,8 +215,8 @@ All **[review]**: nothing checks them.
   from memory: they are constants of `ooxml_ctypes`, and no other code
   spells one as a string literal. The table was generated from
   `crates/ooxml_ctypes/provenance.json`, which names the source file of
-  every entry. There is no generator for the crates: add an entry to both
-  by hand.
+  every entry. There is no generator: add an entry to it, the table and
+  `tools/conformance/ctypes.json` by hand.
 - No second XML lexer or codec: tokens, entities and escapers only from
   `ooxml_xmlscan` (and in `ooxml_tree`, `ooxml_splice`, `htmlx` and
   `xlsx_formula`).
@@ -312,8 +310,7 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
 - Values written to OOXML are validated against tables generated from the
   pinned ECMA-376 schemas (`ooxml_schema`, one table per
   vocabulary: pml, dml, wml, sml, shared); never hand-write enumerations or
-  child orders. The crates have no generator for them yet
-  (`docs/switch.md`).
+  child orders. They have no generator now (`docs/rust-port.md`).
 - Output must be deterministic given the same input and plan, except where
   the format requires fresh ids (e.g. `a16:creationId`) or a clock reading;
   those come from one injectable `ids::Source` (`guid()`, `now()`),
@@ -339,8 +336,8 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
   `to`); addresses are the types in `addresses.rs`. A rule's `path` and
   `example` are in the contract's grammar **[review]**.
 - A changed plan field changes `docs/docx-plan.schema.json`, which
-  `docx help schema` prints, and `docs/docx-plan.md`. The crates have no
-  generator for them yet (`docs/switch.md`): edit both by hand **[review]**.
+  `docx help schema` prints, and `docs/docx-plan.md`. They have no generator
+  (`docs/rust-port.md`): edit both by hand **[review]**.
 - docxdriver is not a reference: what an operation accepts, refuses and
   writes follows the contract. A change to what an operation writes passes
   `make conformance` and the laws **[review]**.
@@ -440,14 +437,13 @@ specific to this repository:
   tmux window, with stdin closed (`</dev/null`). The maintainer chooses the
   model.
 - Briefs tell implementers to search for existing helpers with `gcs "need"`
-  (semantic Go function search) before writing one; reports use
+  (semantic function search) before writing one; reports use
   `NEEDS-EXPORT` (see Shared helpers) and `NEEDS-DESIGN` (a row that
   cannot hold, or a line needed in a file the chunk does not own).
 - Extension points follow the docx and xlsx op layout: one `run_<name>.rs`
   per operation; whether an operation is implemented is derived from that
   file, never from a flag in the table; tests iterate the table. Shared
-  test fixtures come from the format's test helper package (`vsdxtest`,
-  `xlsxtest`).
+  test fixtures come from the format's test helper module.
 - Scaling cases use `laws::scales` and `laws::time_scales`; never
   hand-write a timing loop. Fly Sprites (dd-ci) are not valid for time
   verdicts: run `make scaling` and `make ci` on an idle Mac. Sprites are
@@ -467,8 +463,8 @@ specific to this repository:
 
 ## Evaluation integrity
 
-- Trial agents get only the tool surface under test (the Pi extension in
-  `eval/pi`, no shell or file tools). They must never be able to read task
+- Trial agents get only the tool surface under test (`eval/cmd/agentbench`,
+  no shell or file tools). They must never be able to read task
   specs, rubrics, graders, other trials or the repo.
 - A trial that touched hidden files is a harness error, not a result.
   Never tune a task or grader to a model's answer; fix a task only when the

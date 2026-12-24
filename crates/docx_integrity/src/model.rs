@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-// The WordprocessingML content model comes from internal/ooxml/schema
+// The WordprocessingML content model comes from ooxml_schema
 // (schema.ContentModel, schema.RootType, schema.SimpleType), generated
 // from the pinned ECMA-376 schemas by the algorithm docxdriver's
 // scripts/generate-wml-model.py used. contentModel adapts it to the

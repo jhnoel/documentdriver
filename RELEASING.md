@@ -1,7 +1,7 @@
 # Releasing documentdriver
 
-A release is built locally by `make release` (the Go tool
-`tools/release`) and published by the owner: the wheels with
+A release is built locally by `make release` (the tool
+`crates/release`) and published by the owner: the wheels with
 `make publish`, which uploads to PyPI with a token the owner gives it.
 Nothing uploads, tags remotely or pushes on its own: there is no hosted
 CI.
@@ -19,7 +19,7 @@ CI.
 
 Every wheel and npm package carries the licence of this repository, those
 of the fonts and the notices of what a Rust build contains
-(`packaging/licenses`). `tools/release` refuses to build or check a release
+(`packaging/licenses`). `crates/release` refuses to build or check a release
 when a crate in `Cargo.lock` or the pinned compiler has none:
 `tools/licenses.sh` writes them.
 
@@ -93,11 +93,11 @@ programs are built by the compiler `rust-toolchain.toml` pins, with this
 machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
 
-A release needs `rustup`, Go for the tool that packs it, and a Mac: only Apple's linker makes the macOS program. Elsewhere
+A release needs `rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
 `make release` stops at once. To put a release together from programs built
 on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
 each, collect the files in one directory, and run
-`go run ./tools/release -version VERSION -out dist -programs DIR`.
+`cargo run --release -p release -- -version VERSION -out dist -programs DIR`.
 
 ### On the owner's Mac
 
@@ -114,6 +114,34 @@ make jssdk-smoke VERSION=0.6.0     # and the npm packages
 
 The Linux programs have not been built on a Mac yet. If one does not build there,
 build it on Linux and pack with `-programs`, as above.
+
+## Before the first release from Rust
+
+What Linux without Office cannot check. None of it has been run yet with
+the Rust release tool. `VERSION` is the release's, for example `1.0.0`.
+
+1. On the Mac, set up as [above](#on-the-owners-mac), in a clean checkout
+   of `main`: `make release VERSION=1.0.0`. It is the first run that packs a
+   real macOS program, and the first time the Linux programs are built on a
+   Mac. If one of those fails, build it on Linux with
+   `tools/rust-release.sh VERSION DIR TARGET...` and pack with `-programs`.
+   `make release-check` and `make ship` would then stop at the same build,
+   so take the remaining steps one by one.
+2. `make release-check VERSION=1.0.0`: two clean builds give the same
+   `SHA256SUMS`.
+3. `make release-smoke VERSION=1.0.0` and `make jssdk-smoke VERSION=1.0.0`:
+   the Mac's wheel and npm packages install and run.
+4. `make conformance`, on any machine with `dotnet` and `uv`.
+5. Office opens the outputs without a repair prompt: `make powerpoint-smoke`,
+   `make word-smoke` and `make excel-smoke`. They force-quit the app: save
+   open work first. Nothing here checks Visio.
+6. Accounts: a PyPI token, the npm name `documentdriver` and scope
+   `@documentdriver` (check that both can be had), and a download host for
+   the plain programs and `SHA256SUMS`.
+7. Rehearse on TestPyPI with a pre-release version such as `1.0.0-rc1`,
+   which is then used up there.
+8. `make ship VERSION=1.0.0`, then by hand what it leaves out: the npm
+   packages ([below](#publishing-to-npm)) and the plain programs.
 
 ## Cutting a release
 
@@ -150,7 +178,7 @@ The steps one by one:
    nothing but Python files), the `WHEEL` tag, the recorded digests, and `--version` and every
    format's `help` of the program for this machine, raw and unpacked from
    its wheel.
-   `go run ./tools/release -version 0.1.0 -check` repeats the check alone.
+   `cargo run --release -p release -- -version 0.1.0 -check` repeats the check alone.
 3. Tag the commit locally: `git tag -a v0.1.0 -m "documentdriver 0.1.0"`.
 4. Publish (the owner's call; nothing runs it automatically):
    - the wheels to PyPI with `make publish` (below);
@@ -158,8 +186,7 @@ The steps one by one:
      from, at a URL per version (for example `<base>/v0.1.0/<file>`).
 
    Publish the files exactly as built: a rebuild of the same commit gives
-   the same bytes only with the same Rust toolchain (`rust-toolchain.toml`)
-   and the same Go version, whose compressor packs the wheels and tarballs.
+   the same bytes only with the same Rust toolchain (`rust-toolchain.toml`).
 5. Push the tag: `git push origin v0.1.0`.
 
 ## Publishing to npm

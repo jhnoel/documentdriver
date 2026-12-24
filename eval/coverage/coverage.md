@@ -370,7 +370,7 @@ This is the prioritised gap list: occurrences inside shapes, connectors, groups,
 | design: animations and transitions | read | non-goal | 2 |  |
 | derive.PresetSites (the connection-site table) | facet | sites | 2 | connection sites are derived for these presets |
 | derive.ConnectorGeom (tabulated connector paths) | facet | endpoints | 2 | from/to endpoints are derived for these presets |
-| plan compile (internal/pptx/ops/validate.go, text grammar) against edit's generated schema tables | facet | validated | 43 | a value outside the schema type fails the plan at compile, naming the field, the value and valid ones; the codecs check again before writing |
+| plan compile (pptx_ops/src/validate.rs, text grammar) against edit's generated schema tables | facet | validated | 43 | a value outside the schema type fails the plan at compile, naming the field, the value and valid ones; the codecs check again before writing |
 | prop.Transform (box, rot, flipH, flipV); prop.Endpoints for connectors | write | round-trip-law | 37 |  |
 | prop.Geometry (geom, adj) | write | round-trip-law | 18 |  |
 | prop.Path (path on object.set and object.add; a new custGeom gets empty avLst, gdLst, ahLst, cxnLst and the rect l t r b) | write | round-trip-law | 52 | connectors are drawn by their preset: a path is refused |

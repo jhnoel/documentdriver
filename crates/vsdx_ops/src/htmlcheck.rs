@@ -103,7 +103,7 @@ pub(crate) static CSS_PROPERTY_LEADS: &[&str] = &[
 ];
 
 /// The names ([a-z0-9-]*, as long as they go) that follow each lead in
-/// msg, in order: what a grammar error is about, as internal/vsdx/text
+/// msg, in order: what a grammar error is about, as vsdx_text
 /// words it.
 fn names_after<'a>(msg: &'a str, lead: &'a str) -> impl Iterator<Item = &'a str> {
     msg.match_indices(lead).map(move |(i, _)| {

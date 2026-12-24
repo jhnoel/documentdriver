@@ -1,4 +1,5 @@
-// Generated from the xlsx corpus by TestCorpusFunctionTable; do not edit.
+// Taken from the xlsx corpus (eval/corpus/fetch-xlsx.sh). It has no
+// generator now (docs/rust-port.md).
 use crate::Function;
 
 pub(crate) static FUNCTION_TABLE: &[Function] = &[

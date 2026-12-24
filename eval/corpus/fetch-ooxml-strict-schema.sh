@@ -17,7 +17,7 @@
 #
 # CACHE_DIR defaults to $OOXML_STRICT_SCHEMA, else the
 # ooxml-strict-schema/ directory of the main checkout's corpus/
-# (tools/corpusdir), which is gitignored. The script refuses a CACHE_DIR
+# (tools/corpusdir.sh), which is gitignored. The script refuses a CACHE_DIR
 # inside a tracked, non-ignored path.
 #
 # Consumer: the opt-in `make conformance` (tools/conformance/
@@ -27,7 +27,7 @@ set -euo pipefail
 export LC_ALL=C # the XSD listing hash depends on glob order
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE" && git rev-parse --show-toplevel)"
-DIR="${1:-${OOXML_STRICT_SCHEMA:-$(cd "$ROOT" && go run ./tools/corpusdir)/ooxml-strict-schema}}"
+DIR="${1:-${OOXML_STRICT_SCHEMA:-$(cd "$ROOT" && tools/corpusdir.sh)/ooxml-strict-schema}}"
 
 URL=https://ecma-international.org/wp-content/uploads/ECMA-376-1_5th_edition_december_2016.zip
 OUTER_SHA256=9d0bcad9cf06054785b03762fcfadbf6bab7e54a5f9d69434e34b7fd464d4129

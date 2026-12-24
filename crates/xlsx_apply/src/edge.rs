@@ -10,7 +10,7 @@ use xlsx_formula::{Edit, EditKind, MAX_COLS, MAX_ROWS};
 // The deleted side of rulings C7 and B52: formatting alone an insert
 // pushes past row 1,048,576 or column XFD (a cols run, a row's
 // attributes, a cell with only a style) is held for the rest of the
-// plan (internal/xlsx/shift) and cut only if it is still past the grid
+// plan (xlsx_shift) and cut only if it is still past the grid
 // when the plan ends; the result then lists the rows or columns it held,
 // by their input numbers, where the output differs: a line is listed
 // when it held formatting when it was pushed off and the output's line

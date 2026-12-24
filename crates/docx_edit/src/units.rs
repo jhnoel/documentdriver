@@ -47,7 +47,7 @@ impl plan::Units for Units {
 }
 
 /// Units returns the docx units the verifier compares, for law harnesses
-/// that hold plans to the same division (internal/laws).
+/// that hold plans to the same division (laws).
 pub fn units() -> Rc<dyn plan::Units> {
     Rc::new(Units)
 }

@@ -4,7 +4,7 @@ use ooxml_tree::Node;
 /// strictSides maps each Transitional name of a leading or trailing side
 /// to the name Strict (ISO/IEC 29500-1 Strict) gives it. The pinned
 /// Transitional schema (wml.xsd of OfficeOpenXML-XMLSchema-
-/// Transitional.zip, see internal/ooxml/schema) declares both names in
+/// Transitional.zip, see ooxml_schema) declares both names in
 /// one type wherever they occur: the attributes of CT_Ind (left and
 /// start, right and end, leftChars and startChars, rightChars and
 /// endChars), the children of CT_TblBorders, CT_TcBorders, CT_TblCellMar

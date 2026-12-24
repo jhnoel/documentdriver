@@ -1,6 +1,5 @@
-//! The small workbooks of the write laws and the scaling tests: the part
-//! of internal/xlsx/xlsxtest they use. The markup follows the source the
-//! Go package names; what a test puts in a sheet is authored by the test.
+//! The small workbooks of the write laws and the scaling tests. What a test
+//! puts in a sheet is authored by the test.
 use laws::TempDir;
 use ooxml_ctypes as ctypes;
 use ooxml_xmlscan::escape_attr;

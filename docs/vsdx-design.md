@@ -1,5 +1,11 @@
 # vsdx: design (draft for the Fable advisor and the owner, 2026-11-17)
 
+> **The paths are those of the Go program** this one was ported from, which
+> is in the history (`docs/switch.md`). `internal/a/b` is crate `a_b` in
+> `crates/`, `x.go` its `src/x.rs` (`docs/rust-port.md`, Layout), and `go`
+> commands, `Test` names and `internal/archtest` are records of what was
+> checked then: `AGENTS.md` says what is checked now. The decisions hold.
+
 The fourth CLI, `vsdx`, reads and edits Microsoft Visio drawings
 (.vsdx, .vsdm, .vstx, .vstm; stencils .vssx/.vssm read only) on the same
 engine as `pptx`, `docx` and `xlsx`. The owner's instruction: "Add a vsdx

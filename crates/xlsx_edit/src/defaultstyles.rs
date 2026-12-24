@@ -2,9 +2,9 @@ use crate::*;
 use gostd::{Result, path};
 
 /// DefaultStyles returns the minimal styles part in namespace ns: the
-/// one xlsx create's blank workbook carries (internal/xlsx/create
+/// one xlsx create's blank workbook carries (xlsx_create
 /// Template, experiment E8's e8-blank.xlsx; provenance in
-/// internal/xlsx/experiments_test.go). One font (Calibri 11), the two
+/// testdata/xlsx/experiments/README.md). One font (Calibri 11), the two
 /// fills every styles part needs (none, gray125), one empty border, one
 /// cell style xf, one cellXfs entry (0: General, font 0, fill 0, border
 /// 0) and the Normal cell style. Its cellXfs entry 0 is the format a

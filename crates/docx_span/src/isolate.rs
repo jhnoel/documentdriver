@@ -55,7 +55,7 @@ pub struct Isolated {
 
 /// Isolate makes span s of paragraph s.Para whole elements: the run (and
 /// text leaf) holding each end is split there, with its run properties
-/// copied, through h, a handle on the paragraph (internal/docx/edit
+/// copied, through h, a handle on the paragraph (docx_edit
 /// Workspace.Target), which declares the change. An end between two run
 /// children splits the run there; markers between the end's characters and
 /// the next go to the outside. An empty span splits at its point and has no

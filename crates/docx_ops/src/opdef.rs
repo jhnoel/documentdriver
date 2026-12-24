@@ -152,7 +152,7 @@ pub(crate) fn missing(mut r: Rule) -> Rule {
 }
 
 /// Track is how an operation behaves in track mode, which the change-mode
-/// law (internal/laws) checks.
+/// law (laws) checks.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Track {

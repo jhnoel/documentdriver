@@ -8,7 +8,7 @@
 Copied from docxdriver scripts/ooxml_integrity.py (docxdriver git
 1ffb0d7afed108a36a25c4a95b489d0fbf7a58bb) and changed in two ways: the
 content types expected for each relationship type come from ctypes.json (the
-internal/ooxml/ctypes table, generated from Office-authored Word and
+crates/ooxml_ctypes table, taken from Office-authored Word and
 PowerPoint files, replacing the hand-kept EXPECTED_CONTENT_TYPES), and the
 Word-only story, comment, numbering and note checks run only on WordprocessingML
 packages, so the package and reference checks also cover pptx.
@@ -56,7 +56,7 @@ STRICT_OFFICE_DOCUMENT = 'http://purl.oclc.org/ooxml/officeDocument/relationship
 
 def load_ctypes():
     """The ctypes table as the integrity check uses it (tools/conformance/ctypes.json,
-    generated from internal/ooxml/ctypes by tools/ctypesgen; a Go test fails when it drifts).
+    the table of crates/ooxml_ctypes: change both together).
 
     Returns ({relationship type: set of content types Office gave its targets},
     set of relationship types Office also wrote with TargetMode="External")."""

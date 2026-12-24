@@ -18,7 +18,7 @@
 //!     deleted-text markup, significant whitespace, table grids, paragraph,
 //!     drawing and revision ids;
 //!   - the ECMA-376 Transitional content model of every WordprocessingML part
-//!     (schema.go), from internal/ooxml/schema.
+//!     (schema.go), from ooxml_schema.
 //!
 //! [Gate] is the commit rule: an edit may not introduce an error kind its
 //! input did not already have. Pre-existing faults are not the engine's to

@@ -8,7 +8,7 @@ import documentdriver
 from documentdriver import xlsx
 from documentdriver.errors import NotFoundError, OperationFailedError
 
-# Where the program looks for LibreOffice when it is not on PATH (internal/soffice, DefaultPaths).
+# Where the program looks for LibreOffice when it is not on PATH (soffice, DefaultPaths).
 SOFFICE_PATHS = ("/opt/homebrew/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice",
                  "/usr/bin/soffice", "/usr/local/bin/soffice")
 NO_SOFFICE = "LibreOffice not found (DD_SOFFICE, soffice on PATH, or a usual install path)"

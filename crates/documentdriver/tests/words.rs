@@ -84,13 +84,15 @@ fn help_does_not_name_it() {
 }
 
 /// Every message is a text in the source: none of the program's has the
-/// word, but for the plan's field of that name, which is passed over.
+/// word, but for the plan's field of that name, which is passed over. The
+/// tools that replay cases and pack a release are no part of the program.
 #[test]
 fn messages_do_not_name_it() {
     let crates = root().join("crates");
     for path in files(&crates, &[".rs"]) {
         let name = path.strip_prefix(&crates).unwrap().display().to_string();
-        if !name.contains("/src/") || name.ends_with("_test.rs") || name.starts_with("parity") {
+        let tool = name.starts_with("parity/") || name.starts_with("release/");
+        if !name.contains("/src/") || name.ends_with("_test.rs") || tool {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();

@@ -3,7 +3,7 @@
 // tools/pptoracle): the process through pgrep -x and pkill -9 -x on its
 // exact name, documents through open -F -a, and AppleScript through
 // osascript. It FORCE-QUITS the app; the tools' callers must have the
-// maintainer's agreement. It never runs in internal/ code.
+// maintainer's agreement.
 package officeapp
 
 import (

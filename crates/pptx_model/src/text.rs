@@ -235,7 +235,7 @@ pub(crate) fn bullet_of(ppr: Node) -> Option<String> {
 
 impl Reader<'_> {
     /// html projects a text body as an XHTML fragment of local formatting, in
-    /// the text grammar (internal/pptx/ops/text): text.ReadBodyWith reads it, with
+    /// the text grammar (pptx_ops_text): text.ReadBodyWith reads it, with
     /// the slide's theme for displayed colours and its relationships for
     /// hyperlink targets, and text.RenderAt writes it, so that the views
     /// show exactly what text.set reads back. Inherited formatting is not

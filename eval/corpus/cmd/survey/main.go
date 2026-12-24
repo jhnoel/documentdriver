@@ -24,7 +24,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jhnoel/documentdriver/internal/repo"
+	"github.com/jhnoel/documentdriver/tools/repo"
 )
 
 const (

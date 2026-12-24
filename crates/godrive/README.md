@@ -1,6 +1,6 @@
 # Plan structs and JSON results in the port
 
-Go's `internal/cli` read struct tags by reflection; here `#[derive(cli::Plan)]`
+Go's `cli` read struct tags by reflection; here `#[derive(cli::Plan)]`
 and `#[derive(cli::ToJson)]` do (`godrive::Plan`, `godrive::ToJson` are the
 same). A field carries its Go tag verbatim, keys as in Go (`enum_` and
 `default_` with an underscore):

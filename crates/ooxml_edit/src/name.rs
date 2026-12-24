@@ -7,7 +7,7 @@ use std::fmt;
 /// NS is a namespace family: the URIs that mean the same vocabulary
 /// (transitional first, then strict), the prefix a new element takes when
 /// none of them is in scope, and the prefix of the vocabulary's table in
-/// internal/ooxml/schema ("p", "a", "w"; "" for a namespace that is not
+/// ooxml_schema ("p", "a", "w"; "" for a namespace that is not
 /// tabulated, such as relationships).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NS {

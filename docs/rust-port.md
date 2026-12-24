@@ -1,8 +1,7 @@
 # The crates and the Go program they came from
 
-`crates/` was ported from a Go program (`cmd/`, `internal/`), which is
-deprecated and frozen (`docs/switch.md`). New behaviour goes into `crates/`
-only. This page says how the crates are laid out and named, and what in
+`crates/` was ported from a Go program (`cmd/`, `internal/`), which is no
+longer in the tree (`docs/switch.md` says where it is in the history). This page says how the crates are laid out and named, and what in
 them behaves as Go does because the recorded cases and written files hold
 it so (the DEFLATE writer, for one, is a port of Go's).
 
@@ -86,6 +85,31 @@ clone out, or take a short borrow in one statement.
 `encodeJSON` need `encode_plan`; Go types with `MarshalJSON` get a
 hand-written `ToJson`.
 
+## What only the history can make or check again
+
+Commit `db990fbd` is the last that has each of these
+(`git show db990fbd:<path>`); `docs/switch.md` says how to run them. Until
+a crate does the same, what they made is kept by hand, and nothing notices
+when it falls behind.
+
+| What | Made or checked by | Its input, still here |
+|---|---|---|
+| `crates/ooxml_ctypes`: `provenance.json`, `src/table_gen.rs`; `tools/conformance/ctypes.json` | `tools/ctypesgen` | the corpora; `provenance.json` for the other two |
+| `crates/ooxml_schema/src/*_table.rs` but `v_table.rs` | `internal/ooxml/schema/gen_schema.go` | `ZIP_URL` and `ZIP_SHA256` in `src/schema.rs` |
+| `crates/ooxml_schema/src/v_table.rs`, `v_provenance.json` | `tools/vsdorder` | `make vsdx-schema`, the vsdx corpus |
+| `crates/pptx_derive/src/presets_table.rs` | `internal/pptx/derive/gen_presets.go` | the address in its first lines |
+| `crates/xlsx_formula/src/functions_table.rs` | `TestCorpusFunctionTable` in `internal/xlsx/formula` | the xlsx corpus |
+| `docs/docx-plan.schema.json` (`docx help schema`), `docs/docx-plan.md` | `tools/schemagen` | the operation table, `crates/docx_ops` |
+| `tools/conformance/docx/sources`, `tools/conformance/decks`, `testdata/docx`, `testdata/xlsx/experiments` | tests of `tools/conformance`, `internal/testdeck`, `internal/docx/read`, `internal/xlsx` | none: the files are the source now |
+| the laws of docx, xlsx and vsdx on their corpora | `internal/{docx,xlsx,vsdx}/*/*corpus*_test.go` | the corpora |
+| the architecture rules | `internal/archtest` | |
+| the peak memory of `vsdx read` and `find` as processes | `tools/memgate` | |
+| the grades of `eval/tasks` | `eval/cmd/pptxbench`, `eval/grade`, `eval/oracle` | `eval/tasks`, the pptx corpus |
+| paired docx trials | `eval/cmd/docxbench` | |
+
+The coverage report (`eval/coverage`) is not among them: `pptx_coverage`
+writes and checks it.
+
 ## Writing in it
 
 Natural Rust inside bodies (`?`, `match`, iterators). A change of what the
@@ -95,7 +119,7 @@ A path held as a string may stand for one that is not UTF-8. Every call of
 the file system takes it through `gostd::os::path`, and a path or variable
 from the system becomes a string through `gostd::os::text`.
 
-## Where it differed from the Go program at the freeze
+## Where it differed from the Go program when that was frozen
 
 - When the reader of its output goes away, the program ends with exit code
   141, which is what a shell reports for a program ended by SIGPIPE.

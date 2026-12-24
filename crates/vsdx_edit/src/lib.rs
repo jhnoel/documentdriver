@@ -1,7 +1,7 @@
 //! Package edit is the vsdx edit layer (P2, needed by create first): the
 //! workspace of a plan transaction over a drawing, resolving addresses
 //! to handles on pages, shapes, cells, rows, text and Connect rows
-//! through the edit core (internal/ooxml/edit), declaring the write set,
+//! through the edit core (ooxml_edit), declaring the write set,
 //! allocating shape and page IDs (max+1, across nested shapes) and
 //! adding parts (a page, docProps/custom.xml). Child order comes from the
 //! corpus-derived table (chunk S3), never a hand-written list.

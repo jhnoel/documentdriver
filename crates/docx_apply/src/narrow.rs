@@ -13,7 +13,7 @@ use std::rc::Rc;
 // blocks (view.RenderAgentBlocks). A paragraph's read is a function of
 // its own bytes, the shared parts the renderer reads and its context in
 // the body. The context the renderer takes from other paragraphs, found
-// in internal/docx/view, and the rule that covers each:
+// in docx_view, and the rule that covers each:
 //
 //   - the blocks next to it (list grouping, the start tags of the list
 //     item and list read shows with a paragraph): a block whose

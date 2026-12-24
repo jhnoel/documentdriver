@@ -1,51 +1,80 @@
 package main
 
 import (
+	"archive/zip"
+	"encoding/xml"
+	"errors"
 	"fmt"
-	"slices"
+	"io"
+	"path"
 	"strings"
-
-	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
-	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
-	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
-// Namespaces as PowerPoint writes them, in the
-// Transitional and Strict conformance classes.
-var (
-	nsPresentationML = []string{
-		"http://schemas.openxmlformats.org/presentationml/2006/main",
-		"http://purl.oclc.org/ooxml/presentationml/main",
-	}
-	nsRelationships = []string{
-		"http://schemas.openxmlformats.org/officeDocument/2006/relationships",
-		"http://purl.oclc.org/ooxml/officeDocument/relationships",
-	}
-)
+// maxPart bounds the bytes read of one part of a deck.
+const maxPart = 64 << 20
 
-// pmlChild returns n's first PresentationML child named local.
-func pmlChild(n *tree.Node, local string) *tree.Node {
-	for _, ns := range nsPresentationML {
-		if c := n.Child(ns, local); c != nil {
-			return c
-		}
-	}
-	return nil
+// presentation is what the tool reads of presentation.xml, in either
+// conformance class: the slides' relationship ids, in order.
+type presentation struct {
+	Slides []struct {
+		Attrs []xml.Attr `xml:",any,attr"`
+	} `xml:"sldIdLst>sldId"`
 }
 
-// isPML reports whether n is the PresentationML element local.
-func isPML(n *tree.Node, local string) bool {
-	return slices.ContainsFunc(nsPresentationML, func(ns string) bool { return n.Is(ns, local) })
+// relationship is one entry of a relationships part.
+type relationship struct {
+	ID     string `xml:"Id,attr"`
+	Type   string `xml:"Type,attr"`
+	Target string `xml:"Target,attr"`
 }
 
-// relID returns the r:id attribute in either conformance class.
-func relID(n *tree.Node) (string, bool) {
-	for _, ns := range nsRelationships {
-		if v, ok := n.AttrNS(ns, "id"); ok {
-			return v, true
+// relID returns the r:id of a slide's attributes in either conformance
+// class; its other id has no namespace.
+func relID(attrs []xml.Attr) (string, bool) {
+	for _, a := range attrs {
+		if a.Name.Local == "id" && strings.HasSuffix(a.Name.Space, "/relationships") {
+			return a.Value, true
 		}
 	}
 	return "", false
+}
+
+// readPart decodes the part name of the package into v. Part names do not
+// differ by case.
+func readPart(z *zip.Reader, name string, v any) error {
+	for _, f := range z.File {
+		if !strings.EqualFold("/"+f.Name, name) {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		err = xml.NewDecoder(io.LimitReader(r, maxPart)).Decode(v)
+		if err = errors.Join(err, r.Close()); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("%s: no such part", name)
+}
+
+// relationships returns the relationships of the part name ("/" is the
+// package), each target as a part name.
+func relationships(z *zip.Reader, name string) ([]relationship, error) {
+	dir, base := path.Split(name)
+	var doc struct {
+		List []relationship `xml:"Relationship"`
+	}
+	if err := readPart(z, dir+"_rels/"+base+".rels", &doc); err != nil {
+		return nil, err
+	}
+	for i, r := range doc.List {
+		if !strings.HasPrefix(r.Target, "/") {
+			doc.List[i].Target = path.Join(dir, r.Target)
+		}
+	}
+	return doc.List, nil
 }
 
 // slidePartName turns "slide3", "slides/slide3.xml" or
@@ -65,65 +94,49 @@ func slidePartName(s string) string {
 	return "/ppt/" + s
 }
 
-// slideOrder returns the slide part names of the deck at path in
+// slideOrder returns the slide part names of the deck at file in
 // presentation order, as listed by presentation.xml's sldIdLst.
-func slideOrder(path string) ([]string, error) {
-	p, err := opc.Open(path)
+func slideOrder(file string) (out []string, err error) {
+	z, err := zip.OpenReader(file)
 	if err != nil {
 		return nil, err
 	}
-	defer p.Close()
-	pkgRels, err := p.Rels("/")
+	defer func() { err = errors.Join(err, z.Close()) }()
+	pkgRels, err := relationships(&z.Reader, "/")
 	if err != nil {
 		return nil, err
 	}
-	var docs []opc.Relationship
-	for _, r := range pkgRels.All() {
-		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) {
-			docs = append(docs, r)
+	var name string
+	for _, r := range pkgRels {
+		if name == "" && strings.HasSuffix(r.Type, "/officeDocument") {
+			name = r.Target
 		}
 	}
-	if len(docs) == 0 {
-		return nil, fmt.Errorf("%s: no officeDocument relationship", path)
+	if name == "" {
+		return nil, fmt.Errorf("%s: no officeDocument relationship", file)
 	}
-	presName, err := pkgRels.TargetPart(docs[0])
+	var pres presentation
+	if err := readPart(&z.Reader, name, &pres); err != nil {
+		return nil, err
+	}
+	rels, err := relationships(&z.Reader, name)
 	if err != nil {
 		return nil, err
 	}
-	pres, err := p.Part(presName)
-	if err != nil {
-		return nil, err
+	targets := map[string]string{}
+	for _, r := range rels {
+		targets[r.ID] = r.Target
 	}
-	doc, err := pres.Tree()
-	if err != nil {
-		return nil, err
-	}
-	rels, err := p.Rels(presName)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	lst := pmlChild(doc.Root(), "sldIdLst")
-	if lst == nil {
-		return nil, nil
-	}
-	for _, sld := range lst.Elements() {
-		if !isPML(sld, "sldId") {
-			continue
-		}
-		rid, ok := relID(sld)
+	for _, sld := range pres.Slides {
+		rid, ok := relID(sld.Attrs)
 		if !ok {
-			return nil, fmt.Errorf("%s: sldId without r:id", presName)
+			return nil, fmt.Errorf("%s: sldId without r:id", name)
 		}
-		rel, ok := rels.Get(rid)
+		target, ok := targets[rid]
 		if !ok {
-			return nil, fmt.Errorf("%s: sldId r:id %q has no relationship", presName, rid)
+			return nil, fmt.Errorf("%s: sldId r:id %q has no relationship", name, rid)
 		}
-		name, err := rels.TargetPart(rel)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, name)
+		out = append(out, target)
 	}
 	return out, nil
 }
@@ -152,24 +165,21 @@ func partBase(name string) string {
 
 // slidesHidden reports, for each slide part in order, whether the slide
 // is hidden (p:sld show="0").
-func slidesHidden(path string, order []string) ([]bool, error) {
-	p, err := opc.Open(path)
+func slidesHidden(file string, order []string) (out []bool, err error) {
+	z, err := zip.OpenReader(file)
 	if err != nil {
 		return nil, err
 	}
-	defer p.Close()
-	out := make([]bool, len(order))
+	defer func() { err = errors.Join(err, z.Close()) }()
+	out = make([]bool, len(order))
 	for i, name := range order {
-		pt, err := p.Part(name)
-		if err != nil {
+		var sld struct {
+			Show string `xml:"show,attr"`
+		}
+		if err := readPart(&z.Reader, name, &sld); err != nil {
 			return nil, err
 		}
-		doc, err := pt.Tree()
-		if err != nil {
-			return nil, err
-		}
-		v, ok := doc.Root().Attr("show")
-		out[i] = ok && (v == "0" || v == "false")
+		out[i] = sld.Show == "0" || sld.Show == "false"
 	}
 	return out, nil
 }

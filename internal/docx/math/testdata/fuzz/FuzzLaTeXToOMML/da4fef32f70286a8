@@ -1,3 +1,0 @@
-go test fuzz v1
-string("\\begin{cases}\\text{&}\\end{cases}")
-bool(true)

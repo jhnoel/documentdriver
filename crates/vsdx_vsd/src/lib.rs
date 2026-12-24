@@ -3,7 +3,7 @@
 //! conversion from the stored inches and radians, the style category of
 //! a cell, and the agent addresses (docs/vsdx-contract-draft.md, section
 //! 6). No other vsdx package spells a Visio namespace or an address
-//! prefix (archtest's vsdx vocabulary rule, chunk W1).
+//! prefix.
 #![forbid(unsafe_code)]
 
 mod address;

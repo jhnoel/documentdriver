@@ -1,25 +1,18 @@
 # From the Go program to the Rust one
 
-The program is the Rust one (`crates/`): it alone is built, tested, released
-and changed. The Go program it was ported from (`cmd/`, `internal/`) is
-deprecated and frozen. `tools/frozen-go.txt` holds the state it is frozen
-in, as the git trees of both directories. It gets no fixes and no features,
-and nothing compares the two any more.
+The program is the Rust one (`crates/`). The Go program it was ported from
+(`cmd/`, `internal/`) was frozen on 2026-12-23 and then removed, with the
+tools and tests that needed it. Commit `db990fbd` is the last one that holds
+it.
 
-- A change of behaviour goes into `crates/` only.
-- `tools/rust-check.sh frozen`, in `make ci` and the pre-commit hook, fails
-  when a file of the Go program changes. Removing the trees passes.
-- Only a merge of work that was finished in both programs before the freeze
-  moves it: `git add` the merged trees, run `make freeze` and commit
-  `tools/frozen-go.txt` with the merge.
-- The expected results of the recorded cases are the Rust program's own
-  (`crates/parity/README.md`).
+The expected results of the recorded cases are the Rust program's own
+(`crates/parity/README.md`); nothing compares the two any more.
 
 ## For users
 
 The packages keep their names and what they need, and carry the licences of
 what they contain. A plan the Go program took gives the same result, but for
-what `docs/rust-port.md` lists and every change since the freeze. Hashing
+what `docs/rust-port.md` lists and every change since it was frozen. Hashing
 large media is slower (about 0.35 s for each 100 MB).
 
 ## For the maintainer
@@ -34,8 +27,7 @@ rustup target add wasm32-wasip1 x86_64-unknown-linux-musl aarch64-unknown-linux-
 make hooks                 # the git hooks, once per clone
 ```
 
-Go, Node 20 or later and `uv` are needed too: the tool that packs a release
-is still Go. `cargo run -p sdkgen` generates the SDKs' modules and the skills.
+Go, for the tools below, Node 20 or later and `uv` are needed too. `cargo run -p sdkgen` generates the SDKs' modules and the skills.
 
 | Command | What |
 | --- | --- |
@@ -48,32 +40,33 @@ is still Go. `cargo run -p sdkgen` generates the SDKs' modules and the skills.
 
 ## The Go code that is left
 
-Used by the gate or a release, without the Go program:
+None of it is in the program, and none needs what was removed.
 
 | Tool | For |
 | --- | --- |
-| `tools/release` | packs the wheels, npm packages and `SHA256SUMS`; `make ci` tests it |
 | `tools/word-smoke`, `tools/excel-smoke`, `tools/pptoracle` | open outputs in Office, by hand |
-| `tools/corpusdir`, `tools/unicodegen` | finds the corpora; writes the Unicode tables of `gostd` |
-| `eval` | the evaluation harness |
+| `tools/unicodegen` | writes the Unicode tables of `gostd` |
+| `eval/cmd/agentbench`, `eval/corpus/cmd/survey` | office tasks for agents; the manifest of the pptx corpus |
+| `tools/repo`, `tools/internal` | what those share |
 
-Some of them, and `tools/parityrec` and `make conformance`, still use
-packages or test files of the Go program, which is why its trees are here:
-they go when nothing does. The tools that made the tables of content types,
-schemas, presets and drawing order (`tools/ctypesgen`, `tools/vsdorder`,
-`internal/ooxml/schema`, `internal/pptx/derive`) and the docx plan reference
-(`tools/schemagen`) write Go or read Go types, so the crates' tables are
-edited by hand until there is a generator for them.
+`make go-tools`, in `make ci`, checks them, but for the tests of
+`agentbench`, which need the built program (`make build`, then
+`go test ./eval/...`).
 
-## The Go program itself
+`docs/rust-port.md` lists what can no longer be made or checked without
+the Go program (What only the history can make or check again).
 
-To build, test or compare with it, check out the commit that froze it. Its
-make targets (`make go-check`, `make go-corpus`) are in the Makefile of
-`b317c589`, the last commit before the gate was Rust only:
+## Looking at the Go program
 
 ```sh
-git worktree add ../documentdriver-go "$(git log -1 --format=%h -- tools/frozen-go.txt)"
-cd ../documentdriver-go
+git worktree add ../documentdriver-go db990fbd
+cd ../documentdriver-go && go build ./cmd/documentdriver
+```
+
+Its make targets (`make go-check`, `make go-corpus`) were in the Makefile of
+`b317c589`; in that worktree:
+
+```sh
 git restore --source=b317c589 -- Makefile .golangci.yml eval/coverage
 make tools go-check
 ```
