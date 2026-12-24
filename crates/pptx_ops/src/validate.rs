@@ -338,8 +338,8 @@ mod tests {
                 r##"line.dash: "foo" is not one of solid, dot, dash, lg_dash, dash_dot, lg_dash_dot, lg_dash_dot_dot, sys_dash, sys_dot, sys_dash_dot, sys_dash_dot_dot"##,
             ),
             (
-                set(r#""line": {"cap": "round"}"#),
-                r##"line.cap: "round" is not one of rnd, sq, flat"##,
+                set(r#""line": {"cap": "blunt"}"#),
+                r##"line.cap: "blunt" is not one of rnd, sq, flat"##,
             ),
             (
                 set(r#""line": {"end": "foo"}"#),
@@ -350,8 +350,8 @@ mod tests {
                 r##"line.begin.size: "huge" is not one of small, medium, large"##,
             ),
             (
-                set(r#""line": {"begin": {"arrow": "triangle", "size": {"length": "lg"}}}"#),
-                r##"invalid_operation ops[0].line.begin.size: "lg" is not one of small, medium, large"##,
+                set(r#""line": {"begin": {"arrow": "triangle", "size": {"length": "long"}}}"#),
+                r##"line.begin.size: "long" is not one of small, medium, large"##,
             ),
             (
                 set(r#""line": {"width": 1600}"#),
@@ -410,8 +410,8 @@ mod tests {
                 r##"box: width -5 is not from 0 to 2147483647"##,
             ),
             (
-                set(r#""text_block": {"valign": "ctr"}"#),
-                r##"invalid_operation ops[0].text_block.valign: "ctr" is not one of top, middle, bottom, justify, distributed"##,
+                set(r#""text_block": {"valign": "centred"}"#),
+                r##"text_block.valign: "centred" is not one of top, middle, bottom, justify, distributed"##,
             ),
             (
                 set(r#""text_block": {"wrap": "word"}"#),
