@@ -1,6 +1,6 @@
 paragraph.split
 
-Split the paragraph `at` in two, just before or after the selected text, or at its start (`before`) or end (`after`) when `select` is omitted. No text or object is rewritten: what comes after the point is the second paragraph, a space at the point too, and both have the paragraph's properties (style, list, alignment); a section break stays with the second. The first keeps the id, and the second gets a new one; when the first is empty or holds only pending insertions, the second keeps it. `as` names the second either way. A comment or a bookmark around the point goes on in both; a link or a tracked change around it becomes two, and stays two when the split is undone. Tracked: only the new paragraph break is an insertion; where you joined two paragraphs in a tracked change, a split at that point undoes the join instead. Direct: split, no revision.
+Split the paragraph `at` in two, just before or after the selected text, or at its start (`before`) or end (`after`) when `select` is omitted. No text or object is rewritten: what comes after the point is the second paragraph, a space at the point too, and both have the paragraph's properties (style, list, alignment); a section break stays with the second. The first keeps the id, and the second gets a new one; when the first is empty, or holds only pending insertions in a paragraph that is not one itself, the second keeps it, and `at` then names the second. `as` names the second either way. A comment or a bookmark around the point goes on in both; a link or a tracked change around it becomes two, and stays two when the split is undone. Tracked: only the new paragraph break is an insertion; where you joined two paragraphs with content in a tracked change, a split at that point undoes the join instead. Direct: split, no revision.
 
 example:
   {"op": "paragraph.split", "at": "0A1B2C3D", "select": "The Supplier may", "position": "before", "as": "second"}
@@ -20,4 +20,5 @@ rules:
   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
   operation_failed for text of a ruby, which read shows as one placeholder
   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+  operation_failed for a paragraph in a text box or a content control
   operation_failed for a point inside a field, a ruby or another object, and in a paragraph that is part of a tracked move

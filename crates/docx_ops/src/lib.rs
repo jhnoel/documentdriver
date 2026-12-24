@@ -48,6 +48,7 @@ mod notes;
 mod opdef;
 mod opdocs;
 mod paragraph_address;
+mod paragraph_break;
 mod paragraph_html;
 mod part_reads;
 mod plan_;

@@ -658,7 +658,7 @@ class Plan(_Plan):
                         as_: Optional[str] = None) -> "Plan":
         r"""paragraph.split
 
-        Split the paragraph `at` in two, just before or after the selected text, or at its start (`before`) or end (`after`) when `select` is omitted. No text or object is rewritten: what comes after the point is the second paragraph, a space at the point too, and both have the paragraph's properties (style, list, alignment); a section break stays with the second. The first keeps the id, and the second gets a new one; when the first is empty or holds only pending insertions, the second keeps it. `as` names the second either way. A comment or a bookmark around the point goes on in both; a link or a tracked change around it becomes two, and stays two when the split is undone. Tracked: only the new paragraph break is an insertion; where you joined two paragraphs in a tracked change, a split at that point undoes the join instead. Direct: split, no revision.
+        Split the paragraph `at` in two, just before or after the selected text, or at its start (`before`) or end (`after`) when `select` is omitted. No text or object is rewritten: what comes after the point is the second paragraph, a space at the point too, and both have the paragraph's properties (style, list, alignment); a section break stays with the second. The first keeps the id, and the second gets a new one; when the first is empty, or holds only pending insertions in a paragraph that is not one itself, the second keeps it, and `at` then names the second. `as` names the second either way. A comment or a bookmark around the point goes on in both; a link or a tracked change around it becomes two, and stays two when the split is undone. Tracked: only the new paragraph break is an insertion; where you joined two paragraphs with content in a tracked change, a split at that point undoes the join instead. Direct: split, no revision.
 
         example:
           plan.paragraph_split(at="0A1B2C3D", select="The Supplier may", position="before", as_="second")
@@ -678,6 +678,7 @@ class Plan(_Plan):
           select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
           operation_failed for text of a ruby, which read shows as one placeholder
           takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+          operation_failed for a paragraph in a text box or a content control
           operation_failed for a point inside a field, a ruby or another object, and in a paragraph that is part of a tracked move
         """
         return self._op("paragraph.split", ("at", at), ("select", select),
@@ -686,7 +687,7 @@ class Plan(_Plan):
     def paragraph_join(self, *, at: str) -> "Plan":
         r"""paragraph.join
 
-        Join the paragraph `at` with the one after it. The text and objects of both stay as they are, in one paragraph with the second's properties (style, list, alignment) and id, as in Word; the id is the first's when the second is empty. Nothing is put between the texts: text.insert adds a space. Tracked: only the paragraph break is a deletion, and read shows the first paragraph with `data-break-del`, its text live, until it is accepted; your own tracked split is undone at once, and the paragraph has its id back. A break that is deleted already stays so. Direct: joined, no revision.
+        Join the paragraph `at` with the one after it. The text and objects of both stay as they are, in one paragraph with the second's properties (style, list, alignment) and id, as in Word; the id is the first's when the second is empty. Nothing is put between the texts: text.insert adds a space. Tracked: only the paragraph break is a deletion, and until it is accepted read shows both paragraphs, the first with `data-break-del` and its text live, each still edited by its own id; a paragraph inserted between them is what the first is then joined with; your own tracked split is undone at once, and the paragraph has its id back. A break that is deleted already stays so. Direct: joined, no revision.
 
         example:
           plan.paragraph_join(at="0A1B2C3D")
@@ -696,6 +697,7 @@ class Plan(_Plan):
 
         rules:
           takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+          operation_failed for a paragraph in a text box or a content control
           operation_failed when no paragraph comes right after it, or when it ends a section
           refused when change_mode is direct: a paragraph break that is a tracked deletion already
         """

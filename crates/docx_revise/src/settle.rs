@@ -473,10 +473,16 @@ impl Settler {
             moved(p, next);
         }
         let anchor = next.elements_seq().find(|&c| !docx_model::is_w(c, "pPr"));
-        for c in p.elements() {
-            if docx_model::is_w(c, "pPr") {
-                continue;
-            }
+        let content = p.elements_seq().filter(|&c| !docx_model::is_w(c, "pPr"));
+        let mut content: Vec<Node> = content.collect();
+        if !content.is_empty() {
+            // The range markers between the two go where the texts meet, or a
+            // range that ends or starts there would cover other text.
+            let after = std::iter::successors(p.next_sibling(), |&n| n.next_sibling());
+            let between = after.take_while(|&n| n != next);
+            content.extend(between.filter(|&n| docx_model::is_element(n)));
+        }
+        for c in content {
             wrap(match anchor {
                 Some(anchor) => self.h.put_before(c, anchor),
                 None => self.h.append(next, c),

@@ -37,7 +37,7 @@ impl JoinParagraph {
     /// mode accepts exactly the deletion it authored, moving the identity by
     /// the rule every join follows.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let (part, p, id) = env.story_paragraph(&self.at, STORY_CHROME, "paragraph.join")?;
+        let (part, p, id) = env.break_paragraph(&self.at, "paragraph.join")?;
         if docx_model::paragraph_mark_del(p).is_some() {
             if env.mode.0 == MODE_TRACK {
                 return Ok(());

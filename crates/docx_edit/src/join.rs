@@ -64,13 +64,17 @@ fn is_wrapper(n: Node) -> bool {
 /// and survivor has none, the joined paragraph is absorbed's text and
 /// keeps its id. restored says that the join rejects an inserted mark, which
 /// puts back together what the mark divided: there the id is absorbed's when
-/// absorbed holds original content, whatever survivor holds. It is
+/// absorbed holds original content, whatever survivor holds, and when both
+/// are pending insertions, survivor's mark too, so that there is no original
+/// id to give back. It is
 /// evaluated before the content moves. This is the one rule: the settled
 /// final and original views and every operation that joins paragraphs decide
 /// by it.
 pub fn identity_moves(absorbed: Node, survivor: Node, restored: bool) -> bool {
     if restored {
-        return holds_original(absorbed);
+        let pending = docx_model::paragraph_mark_ins(survivor).is_some();
+        return holds_original(absorbed)
+            || pending && has_content(absorbed) && !holds_original(survivor);
     }
     has_content(absorbed) && !has_content(survivor)
 }
@@ -116,13 +120,8 @@ impl Workspace {
     ) -> gostd::Result<String> {
         let part = h.part();
         let main = part == self.doc;
-        let id = |p| {
-            if main {
-                self.para_id(p).unwrap_or_default().id
-            } else {
-                self.story_address(p)
-            }
-        };
+        // A paragraph made in this plan has its stored id alone.
+        let id = |p| self.story_address(p);
         let (mut keep, mut gone) = (id(survivor), id(absorbed));
         let reg = self.registry();
         if identity_moves(absorbed, survivor, restored) {

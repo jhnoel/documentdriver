@@ -443,6 +443,11 @@ fn split_and_join_refusals() {
     );
     let section = para("0000000A", "<w:sectPr/>", &run("", "one two"));
     let simple = r#"<w:fldSimple w:instr="REF x"><w:r><w:t>one two</w:t></w:r></w:fldSimple>"#;
+    let controlled = format!(
+        "<w:sdt><w:sdtContent>{}{end}</w:sdtContent></w:sdt>{}",
+        para("0000000A", "", &run("", "one two")),
+        para("0000000F", "", "")
+    );
     let at_two = split("0000000A", "two", "before");
     let both = &[TRACK, DIRECT][..];
     for (name, body, op, modes, path) in [
@@ -479,6 +484,20 @@ fn split_and_join_refusals() {
         (
             "join over a section break",
             section + &end,
+            &join("0000000A"),
+            both,
+            "at",
+        ),
+        (
+            "split in a content control",
+            controlled.clone(),
+            &at_two,
+            both,
+            "at",
+        ),
+        (
+            "join in a content control",
+            controlled,
             &join("0000000A"),
             both,
             "at",
@@ -541,4 +560,160 @@ fn split_and_join_laws_mixed() {
 #[test]
 fn split_and_join_laws_sections() {
     laws_of(2);
+}
+
+/// Applies ops to body in track mode with everything accepted, and in direct
+/// mode, and gives both markups without the ids a split makes.
+fn both_ways(body: &str, ops: &str) -> [String; 2] {
+    let track = apply(body, TRACK, ops);
+    let settled = track.0.file("settled.docx");
+    settle_file(&track.1, &settled, true).unwrap();
+    [settled, apply(body, DIRECT, ops).1.clone()].map(|p| texts_and_props(&p))
+}
+
+/// Each body paragraph of the file at path: whether centred, and its text.
+fn texts_and_props(path: &str) -> String {
+    let m = markup(path);
+    let kept = m.lines().filter(|l| l.starts_with("<p"));
+    let line = |l: &str| {
+        let (tag, text) = l.split_once('>').expect("a tag");
+        format!("{}|{text}\n", tag.contains("center"))
+    };
+    kept.map(line).collect()
+}
+
+/// A name given to a paragraph earlier in the plan names its first half after
+/// a split, in both modes, and names the whole after a join.
+#[test]
+fn names_after_a_split() {
+    let body = para("0000000A", "", &run("", "a")) + &para("0000000E", "", &run("", "end"));
+    let insert = r#"{"op":"paragraph.insert","at":"0000000A","position":"after","html":"Heading body","as":"n"}"#;
+    let centre =
+        |at: &str| format!(r#"{{"op":"paragraph.format","at":"{at}","alignment":"center"}}"#);
+    let parted = split("$n", "body", "before");
+    for (ops, want) in [
+        (
+            format!(r#"{insert},{parted},{{"op":"paragraph.delete","at":"$n"}}"#),
+            "false|a</p>\nfalse|body</p>\nfalse|end</p>\n",
+        ),
+        (
+            format!("{insert},{parted},{}", centre("$n")),
+            "false|a</p>\ntrue|Heading </p>\nfalse|body</p>\nfalse|end</p>\n",
+        ),
+    ] {
+        let [track, direct] = both_ways(&body, &ops);
+        assert_eq!(track, want, "track {ops}");
+        assert_eq!(direct, want, "direct {ops}");
+    }
+    // Joined again: tracked, the split is undone and the name holds; direct,
+    // the second's id stays, and the refusal of the first's names it.
+    let ops = format!("{insert},{parted},{},{}", join("$n"), centre("$n"));
+    let track = apply(&body, TRACK, &ops);
+    let whole = r#"text-align:center;"><ins data-revision"#;
+    assert_eq!(markup(&track.1).matches(whole).count(), 1);
+    let doc = write_docx(&body);
+    let err = run_plan(&doc.1, &doc.1, DIRECT, &format!("[{ops}]")).unwrap_err();
+    let d = refusal(&err).expect("a refusal");
+    assert!(d.message.contains("was joined into"), "{d:?}");
+    // The original id after a split that is joined again.
+    let parted = split("0000000A", "two", "before");
+    let body = para("0000000A", "", &run("", "one two")) + &para("0000000E", "", "");
+    let ops = format!("{parted},{},{}", join("0000000A"), centre("0000000A"));
+    let track = apply(&body, TRACK, &ops);
+    assert_eq!(body_paragraph_ids(&track.1), ["0000000A", "0000000E"]);
+}
+
+/// A range that ends, or starts, between two paragraphs still covers the
+/// same text once they are joined.
+#[test]
+fn join_keeps_ranges() {
+    let part = |id: &str, content: &str| para(id, "", content);
+    let (start, stop) = (
+        r#"<w:bookmarkStart w:id="3" w:name="q"/>"#,
+        r#"<w:bookmarkEnd w:id="3"/>"#,
+    );
+    for (name, body, before, inside) in [
+        (
+            "ends between",
+            part("0000000A", &(run("", "x ") + start + &run("", "a")))
+                + stop
+                + &part("0000000B", &run("", "b")),
+            "x ",
+            "a",
+        ),
+        (
+            "starts between",
+            part("0000000A", &run("", "a"))
+                + start
+                + &part("0000000B", &(run("", "b") + stop + &run("", "c"))),
+            "a",
+            "b",
+        ),
+    ] {
+        let body = body + &para("0000000E", "", "");
+        let track = apply(&body, TRACK, &join("0000000A"));
+        let settled = track.0.file("settled.docx");
+        settle_file(&track.1, &settled, true).unwrap();
+        let direct = apply(&body, DIRECT, &join("0000000A"));
+        for path in [&settled, &direct.1] {
+            let xml = main_xml(path);
+            let (left, rest) = xml.split_once("<w:bookmarkStart").expect("a start");
+            let (held, _) = rest.split_once("<w:bookmarkEnd").expect("an end after it");
+            let text = |s: &str| -> String {
+                let runs = s.split("<w:t xml:space=\"preserve\">").skip(1);
+                runs.map(|t| t.split('<').next().unwrap()).collect()
+            };
+            assert_eq!(
+                (&*text(left), &*text(held)),
+                (before, inside),
+                "{name}: {xml}"
+            );
+        }
+        settle_file(&track.1, &settled, false).unwrap();
+        assert_eq!(main_xml(&settled), main_xml(&write_docx(&body).1), "{name}");
+    }
+}
+
+/// The point just before or after a field, or at the start of a content
+/// control, is outside it.
+#[test]
+fn split_beside_an_object() {
+    let field = r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>REF x</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>FLD</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#;
+    let control =
+        r#"<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>FLD</w:t></w:r></w:sdtContent></w:sdt>"#;
+    for object in [field, control, &(field.to_string() + field)] {
+        let body = para("0000000A", "", &(run("", "a ") + object + &run("", " z")))
+            + &para("0000000E", "", "");
+        let twice = object.matches("begin").count() == 2;
+        for (position, want) in [("before", ["a ", "FLD z"]), ("after", ["a FLD", " z"])] {
+            let want = match (twice, position) {
+                (true, "before") => ["a ", "FLDFLD z"],
+                (true, _) => ["a FLD", "FLD z"],
+                _ => want,
+            };
+            let op = format!(
+                r#"{{"op":"paragraph.split","at":"0000000A","select":"FLD","occurrence":1,"position":"{position}"}}"#
+            );
+            for mode in [TRACK, DIRECT] {
+                let doc = apply(&body, mode, &op);
+                assert_eq!(texts(&doc.1)[..2], want, "{mode} {position} {object}");
+                for half in main_xml(&doc.1).split("</w:p>") {
+                    let n = |s: &str| half.matches(s).count();
+                    assert_eq!(n(r#""begin""#), n(r#""end""#), "{mode} {position}: {half}");
+                }
+            }
+        }
+    }
+}
+
+/// Both halves have a pending change of the paragraph mark's formatting.
+#[test]
+fn split_a_pending_mark_format() {
+    let props = format!("<w:rPr><w:b/><w:rPrChange {REV}><w:rPr/></w:rPrChange></w:rPr>");
+    let body = para("0000000A", &props, &run("", "one two")) + &para("0000000E", "", "");
+    let doc = apply(&body, DIRECT, &split("0000000A", "two", "before"));
+    let settled = doc.0.file("settled.docx");
+    settle_file(&doc.1, &settled, false).unwrap();
+    let xml = main_xml(&settled);
+    assert!(!xml.contains("<w:b/>"), "{xml}");
 }

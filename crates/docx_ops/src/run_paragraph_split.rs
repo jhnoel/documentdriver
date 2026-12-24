@@ -68,12 +68,13 @@ impl SplitParagraph {
     /// break, is the second paragraph; the first gets a copy of the paragraph
     /// properties, a pending change of them included, and a mark of its own,
     /// recorded as the author's inserted mark. No text is rewritten. The first
-    /// paragraph keeps the id unless rejecting the mark would leave nothing of
-    /// it (docx_edit::holds_original), so rejecting gives the paragraph its id
-    /// back. Splitting in track mode where the author joined two paragraphs
+    /// paragraph keeps the id unless rejecting every insertion would leave
+    /// nothing of it and something of the paragraph
+    /// (docx_edit::identity_moves decides the same way), so rejecting gives
+    /// the paragraph its id back. Splitting in track mode where the author joined two paragraphs
     /// takes that deleted mark back instead.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let (part, x, id) = env.story_paragraph(&self.at, STORY_CHROME, "paragraph.split")?;
+        let (part, x, id) = env.break_paragraph(&self.at, "paragraph.split")?;
         if ["moveFrom", "moveTo"].iter().any(|l| marked(x, l)) {
             return Err(reject_pending(
                 "at",
@@ -116,12 +117,17 @@ impl SplitParagraph {
             Cut::End => content.len(),
             Cut::Before(first) => content.iter().position(|c| *c == first).unwrap_or(0),
         };
+        let mid = beside_field(&content, mid, after);
         let (first, second) = content.split_at(mid);
         if open_fields(first) > 0 {
             return Err(split_refusal(&self.field(), &id, "a field"));
         }
         // The half the paragraph's own element, and so its id, stays with.
-        let stays_first = first.iter().any(|&c| docx_edit::holds_original(c));
+        let original = |half: &[Node]| half.iter().any(|&c| docx_edit::holds_original(c));
+        let content = |&c: &Node| !named(c, docx_model::BODY_MILESTONES);
+        let pending = docx_model::paragraph_mark_ins(x).is_some();
+        let stays_first =
+            original(first) || pending && !original(second) && first.iter().any(content);
 
         let Some(c) = x.parent().filter(|c| docx_edit::type_(*c).is_some()) else {
             return Err(reject(
@@ -232,6 +238,39 @@ fn open_fields(nodes: &[Node]) -> i64 {
     open
 }
 
+/// beside_field is the place in a paragraph's content for a break at mid: past
+/// the field code or the end of a field whose result the point is just before
+/// or after, so that the field stays whole. Any other place stays.
+fn beside_field(content: &[Node], mid: usize, after: bool) -> usize {
+    let code = |n: Node| {
+        docx_model::is_w(n, "r")
+            && n.elements_seq()
+                .all(|c| named(c, &["rPr", "fldChar", "instrText", "delInstrText"]))
+    };
+    // One pass: open is how many fields are open at the place reached.
+    let mut open = open_fields(&content[..mid]);
+    let mut at = mid;
+    while open > 0 {
+        let step = if after {
+            content.get(at)
+        } else {
+            at.checked_sub(1).and_then(|i| content.get(i))
+        };
+        let Some(&n) = step.filter(|&&n| code(n)) else {
+            return mid;
+        };
+        for c in n.elements_seq().filter(|&c| docx_model::is_w(c, "fldChar")) {
+            match (&*docx_model::attr_or(c, "fldCharType"), after) {
+                ("begin", true) | ("end", false) => open += 1,
+                ("end", true) | ("begin", false) => open -= 1,
+                _ => {}
+            }
+        }
+        at = if after { at + 1 } else { at - 1 };
+    }
+    at
+}
+
 /// DIVIDED are the wrappers a paragraph break divides: each half keeps one.
 const DIVIDED: &[&str] = &[
     "ins",
@@ -244,7 +283,7 @@ const DIVIDED: &[&str] = &[
 ];
 
 /// WRAPPER_PROPS are the children of a wrapper that are its properties.
-const WRAPPER_PROPS: &[&str] = &["smartTagPr", "customXmlPr"];
+const WRAPPER_PROPS: &[&str] = &["smartTagPr", "customXmlPr", "sdtPr", "sdtEndPr"];
 
 /// STARTS and ENDS are the range markers that go with what follows them and
 /// with what comes before them.
@@ -335,7 +374,11 @@ impl Env {
                 continue;
             }
             if !named(up, DIVIDED) {
-                let what = docx_span::blocker_label(up).unwrap_or("content that is one object");
+                let what = match up.local() {
+                    "fldSimple" => "a field",
+                    "sdt" => "a content control",
+                    _ => "content that is one object",
+                };
                 return Err(split_refusal(field, id, what));
             }
             let props: Vec<Node> = up
@@ -365,7 +408,7 @@ impl Env {
         if let Some(ppr) = docx_model::child_w(left, "pPr") {
             if let Some(rpr) = docx_model::child_w(ppr, "rPr") {
                 for c in rpr.elements() {
-                    if named(c, MARK_REVISIONS) {
+                    if named(c, MARK_REVISIONS) && !docx_model::is_w(c, "rPrChange") {
                         h.remove_node(c)?;
                     }
                 }
@@ -384,7 +427,7 @@ impl Env {
             return Ok(());
         };
         let copied = docx_model::descendants(ppr, &mut |c| {
-            named(c, &["pPrChange", "numberingChange"])
+            named(c, &["pPrChange", "rPrChange", "numberingChange"])
                 || docx_model::is_w(c, "ins")
                     && c.parent().is_some_and(|p| docx_model::is_w(p, "numPr"))
         });

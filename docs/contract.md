@@ -679,19 +679,22 @@ formatting or object of either paragraph is rewritten.
 `paragraph.split` divides `at` just before or after `select`, or at its
 start or end without it (one half is then empty). Both halves have the
 paragraph's properties, a pending change of them included; the section
-break and the old mark's revisions stay with the second. The first half
-keeps the id and the second gets a new one, unless the first is empty or
-holds only pending insertions: then the second keeps it. `as` names the
+break and an insertion or deletion of the old mark stay with the second. The first half
+keeps the id and the second gets a new one, unless the first is empty, or
+holds only pending insertions in a paragraph that is not itself inserted:
+then the second keeps it. `as` names the
 second half either way. `paragraph.join` joins `at` with the paragraph
 right after it: the result has the second's properties, and its id unless
 the second is empty. It is refused (`operation_failed`) when no paragraph
-comes right after, or `at` ends a section. In track mode a split is one
+comes right after, or `at` ends a section. Range markers
+between the two stay where the texts meet. In track mode a split is one
 inserted paragraph mark and a join one deleted mark; a join of the author's
-own tracked split, and a split where the author's own tracked join is,
+own tracked split, and a split where the author's own tracked join of two paragraphs with
+content is,
 takes the pending mark back instead of adding a revision. Rejecting an
 inserted mark gives the paragraph it divided its id back, whoever divided
-it. A split inside a field, a ruby or another object, or in a paragraph of a
-tracked move, is refused; one inside a link or a tracked change divides it.
+it. A split inside a field, a ruby or another object, in a paragraph of a
+tracked move, or in a text box or a content control, is refused; one inside a link or a tracked change divides it.
 `paragraph.format` applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 

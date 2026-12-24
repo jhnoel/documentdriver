@@ -81,10 +81,12 @@ fn own(op: &str) -> &'static [&'static str] {
         "paragraph.insert" | "paragraph.delete" => &[NOT_NOTES],
         "paragraph.split" => &[
             NOT_NOTES,
+            "operation_failed for a paragraph in a text box or a content control",
             "operation_failed for a point inside a field, a ruby or another object, and in a paragraph that is part of a tracked move",
         ],
         "paragraph.join" => &[
             NOT_NOTES,
+            "operation_failed for a paragraph in a text box or a content control",
             "operation_failed when no paragraph comes right after it, or when it ends a section",
         ],
         "paragraph.replace" => &[
