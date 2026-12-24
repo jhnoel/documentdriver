@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 
 use gostd::time::{self, Time};
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
 /// Produces fresh values for the output. Shared as `Rc<dyn Source>`.
@@ -17,9 +17,64 @@ pub trait Source {
     fn now(&self) -> Time;
 }
 
-/// Returns the production source: crypto-random GUIDs and the real clock.
+/// Returns the production source of one run: crypto-random GUIDs and the
+/// real clock, read once ([`for_run`]).
 pub fn default() -> Rc<dyn Source> {
-    Rc::new(System)
+    for_run(None)
+}
+
+/// Returns the source of one run of the program: that of given, or the
+/// production one, with its clock read once, when it is first asked for.
+/// Everything a run stamps then has the same time, however long it takes.
+pub fn for_run(given: Option<Rc<dyn Source>>) -> Rc<dyn Source> {
+    Rc::new(Run {
+        source: given.unwrap_or_else(|| Rc::new(System)),
+        now: OnceCell::new(),
+    })
+}
+
+struct Run {
+    source: Rc<dyn Source>,
+    now: OnceCell<Time>,
+}
+
+impl Source for Run {
+    /// Returns a fresh GUID of the source.
+    fn guid(&self) -> String {
+        self.source.guid()
+    }
+
+    /// Returns the time of the source when now was first called.
+    fn now(&self) -> Time {
+        *self.now.get_or_init(|| self.source.now())
+    }
+}
+
+/// Returns a source for tests whose clock is a day later on each reading,
+/// from clock on: a run that reads it twice shows it.
+pub fn advancing(clock: Time) -> Rc<dyn Source> {
+    Rc::new(Advancing {
+        ids: fixed(1, clock),
+        days: Cell::new(0),
+    })
+}
+
+struct Advancing {
+    ids: Rc<dyn Source>,
+    days: Cell<i64>,
+}
+
+impl Source for Advancing {
+    /// Returns the next deterministic GUID.
+    fn guid(&self) -> String {
+        self.ids.guid()
+    }
+
+    /// Returns the clock, a day later than the last time.
+    fn now(&self) -> Time {
+        let days = self.days.replace(self.days.get() + 1);
+        self.ids.now().add_date(0, 0, days)
+    }
 }
 
 struct System;
@@ -122,6 +177,16 @@ mod tests {
         }
         assert!(a.now().equal(clock));
         assert_ne!(fixed(8, clock).guid(), fixed(7, clock).guid());
+    }
+
+    #[test]
+    fn a_run_reads_the_clock_once() {
+        let clock = time::date(2026, 1, 2, 3, 4, 5, 0);
+        let source = advancing(clock);
+        let run = for_run(Some(source.clone()));
+        assert!(run.now().equal(clock) && run.now().equal(clock));
+        assert!(!source.now().equal(clock));
+        assert_ne!(run.guid(), run.guid());
     }
 
     #[test]

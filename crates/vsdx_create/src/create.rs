@@ -26,7 +26,7 @@ pub fn run(p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<PlanResult> {
     if opt.out.is_empty() && !opt.dry_run {
         return Err(cli::err!(cli::CODE_USAGE, "out", "an output path is required").into());
     }
-    let src = opt.ids.clone().unwrap_or_else(ids::default);
+    let src = ids::for_run(opt.ids.clone());
     let template = template(src.now())?;
     let (f, temp) = gostd::os::create_temp("", "vsdx-create-", ".vsdx")
         .map_err(|err| cli::err!(cli::CODE_IO, "", "create temporary drawing: {err}"))?;
