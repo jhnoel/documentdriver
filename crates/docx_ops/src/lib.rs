@@ -232,3 +232,4 @@ pub(crate) use table_structure::*;
 pub use targets::*;
 pub use tokens::*;
 pub use types::*;
+pub(crate) use word_styles::ProvidedStyles;

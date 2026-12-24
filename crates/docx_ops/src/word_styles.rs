@@ -2,6 +2,7 @@ use crate::*;
 use docx_model as model;
 use gostd::fmt::q;
 use ooxml_ctypes as ctypes;
+use std::collections::HashMap;
 
 impl Env {
     /// provide_style makes style id, of kind paragraph or character, one the
@@ -65,6 +66,41 @@ impl Env {
                 q(id)
             ),
         )
+    }
+}
+
+/// ProvidedStyles is provide_style for the paragraph styles of many
+/// paragraphs: it reads the styles part once, and asks once for each style
+/// the document lacks.
+#[derive(Default)]
+pub(crate) struct ProvidedStyles {
+    /// Whether the document defines the style, by id; None before the part
+    /// is read.
+    known: Option<HashMap<String, bool>>,
+}
+
+impl ProvidedStyles {
+    /// provide is env.provide_style of the paragraph style id.
+    pub(crate) fn provide(
+        &mut self,
+        env: &Env,
+        field: &str,
+        id: &str,
+    ) -> std::result::Result<bool, gostd::Error> {
+        let known = self.known.get_or_insert_with(|| {
+            paragraph_styles(env.read_styles().0.as_deref())
+                .into_iter()
+                .map(|s| (model::attr_or(s, "styleId").into_owned(), true))
+                .collect()
+        });
+        if let Some(&defined) = known.get(id) {
+            return Ok(defined);
+        }
+        // Only a built-in style can be added.
+        let defined = docx_build::word_style(id, "paragraph").is_some()
+            && env.provide_style(field, id, "paragraph")?;
+        known.insert(id.to_string(), defined);
+        Ok(defined)
     }
 }
 

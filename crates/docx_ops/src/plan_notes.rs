@@ -102,6 +102,7 @@ impl Env {
         let (_, fault) = self.read_styles();
         let env = self.clone();
         let at = field.to_string();
+        let provided = std::cell::RefCell::new(ProvidedStyles::default());
         let para = move |a: &docx_html::ParaAttrs| {
             let id = docx_build::style_of(a);
             if id.is_empty() {
@@ -112,7 +113,7 @@ impl Env {
             if !fault.is_empty() {
                 return Err(style_unreadable(&at, &id, &fault));
             }
-            if !env.provide_style(&at, &id, "paragraph")? {
+            if !provided.borrow_mut().provide(&env, &at, &id)? {
                 return Err(env.undeclared(&at, &id, ""));
             }
             Ok(())
