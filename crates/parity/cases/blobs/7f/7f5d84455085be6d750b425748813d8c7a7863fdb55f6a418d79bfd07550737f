@@ -1,1 +1,0 @@
-{"base":"sha256:db3041e5e6d2c35a7652610e66471acb03547ecb1690c6fc29588e22c9cbea00","author":"Ann","change_mode":"track","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["<b>new</b> &amp; \"text\""],"as":"r"},{"op":"text.insert","at":"$r_r1c2","position":"after","with":"filled"}]}
