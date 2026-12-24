@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 
 mod create;
+#[cfg(test)]
+mod create_test;
 mod template;
 
 pub use create::*;

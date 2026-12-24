@@ -148,3 +148,21 @@ fn a_deleted_slides_name_is_not_used_again() {
         .collect();
     assert_eq!(names, ["slide1", "slide3", "slide4", "slide5"]);
 }
+
+/// The template and the save take one time: a new deck was modified when it
+/// was created, however long the run takes.
+#[test]
+fn one_time_in_a_run() {
+    let dir = TempDir::new();
+    let clock = gostd::time::date(2026, 1, 2, 3, 4, 5, 0);
+    let opt = Options {
+        ids: Some(ids::advancing(clock)),
+        ..options(&dir, "a.pptx")
+    };
+    run(None, &opt).unwrap();
+    let (pkg, _) = pptx_model::open(&opt.out).unwrap();
+    let core = pkg.part("/docProps/core.xml").unwrap().bytes().unwrap();
+    let core = String::from_utf8_lossy(&core).into_owned();
+    assert_eq!(core.matches(">2026-01-02T03:04:05Z<").count(), 2, "{core}");
+    pkg.close().unwrap();
+}

@@ -36,7 +36,7 @@ pub fn run(plan_text: Option<&[u8]>, opt: &Options) -> Result<ApplyResult> {
     if !pptx_ops::parse_plan(text)?.base.is_empty() {
         return Err(cli::err!(cli::CODE_INVALID_PLAN, "base", "a new deck has no base").into());
     }
-    let src = opt.ids.clone().unwrap_or_else(ids::default);
+    let src = ids::for_run(opt.ids.clone());
     let template = template(&opt.look, src.now())?;
     let (f, temp) = gostd::os::create_temp("", "pptx-create-", ".pptx")
         .map_err(|err| cli::err!(cli::CODE_IO, "", "create temporary deck: {err}"))?;
