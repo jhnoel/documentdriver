@@ -172,13 +172,8 @@ fn refused_forms() {
         ),
         (
             "pptx",
-            r##""op":"object.set","at":"slide1/s4","fill":"#FF0000""##,
-            r##"write {"hex":"#FF0000"}"##,
-        ),
-        (
-            "pptx",
             r##""op":"object.set","at":"slide1/s4","line":"#FF0000""##,
-            r##"write {"color":{"hex":"#FF0000"}}"##,
+            r##"write {"color":"#FF0000"}"##,
         ),
         (
             "pptx",

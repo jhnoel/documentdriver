@@ -14,11 +14,13 @@ const CREATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
 
 /// createCommand is the grammar and help of vsdx create.
 pub(crate) fn create_command() -> cli::Command {
-    let help = "Writes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait),
-no masters, and applies the plan to it when one is given. Prints
-dry_run, saved and new_base, and with a plan its aliases, changed,
-deleted, hazards and parts, and units when the plan sets it. The plan
-must not have base."
+    let help = "Writes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt),
+no masters, and applies the plan to it when one is given. Prints what
+apply prints, without base and unchanged. The plan must not have base.
+The page is page0; object.add with a master is not_found until there is
+one, which only a drawing that has masters can give. A box is [x, y,
+width, height] in points (72 to an inch) from the page's top left
+corner, y down, unless the plan sets units."
         .to_string();
     cli::Command {
         name: "create".into(),
@@ -52,17 +54,6 @@ must not have base."
     }
 }
 
-/// The result of a create without a plan.
-#[derive(cli::ToJson)]
-struct Created {
-    #[tag(json = "new_base,omitempty")]
-    new_base: String,
-    #[tag(json = "dry_run")]
-    dry_run: bool,
-    #[tag(json = "saved,omitempty")]
-    saved: String,
-}
-
 /// runCreate is the create handler (chunk CR1): -o required unless it is a dry run (usage, path
 /// -o), the optional plan through ops.ParsePlan, create.Run, the result
 /// as xlsx create prints it; --seed and --clock as pptx apply's hidden
@@ -80,14 +71,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         ids: src,
     };
     let mut res = vsdx_create::run(plan.as_ref(), &opt)?;
-    let Some(plan) = plan else {
-        let b = cli::marshal(&Created {
-            new_base: res.new_base,
-            dry_run: res.dry_run,
-            saved: res.saved,
-        })?;
-        return p.write_result(stdout, &b);
-    };
-    let b = vsdx_apply::result_json(&mut res, &plan.units, true)?;
+    let units = plan.map(|p| p.units).unwrap_or_default();
+    let b = vsdx_apply::result_json(&mut res, &units, true)?;
     p.write_result(stdout, &compact_result(&b)?)
 }

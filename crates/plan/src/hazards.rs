@@ -27,6 +27,18 @@ pub const DEFECT_REASONS: [(&str, &str); 4] = [
     ),
 ];
 
+/// The reason of a text_overflow whose text box would do but for its insets.
+const INSETS: (&str, &str) = (
+    "insets",
+    "the insets of its text box leave no room for text",
+);
+
+/// The reason of a text_overflow whose text box is too small for any text.
+const BOX: (&str, &str) = (
+    "box",
+    "inside its insets the box is lower than its smallest font size or, where text wraps, narrower than a quarter of that size",
+);
+
 /// HazardKind is one kind of hazard: the formats that report it, whether
 /// their read does too (else only an edit result), what it says, and its
 /// reasons where it has several causes.
@@ -42,9 +54,16 @@ pub struct HazardKind {
 pub const HAZARD_KINDS: &[HazardKind] = &[
     HazardKind {
         kind: "stale_values",
-        formats: &["vsdx", "xlsx"],
-        on_read: false,
+        formats: &["xlsx"],
+        on_read: true,
         doc: "at \"document\": stored results of formulas may be out of date until Office opens the file and recalculates",
+        reasons: &[],
+    },
+    HazardKind {
+        kind: "stale_values",
+        formats: &["vsdx"],
+        on_read: true,
+        doc: "at \"document\": stored results of formulas and connector routes may be out of date until Visio opens the file and recalculates",
         reasons: &[],
     },
     HazardKind {
@@ -71,6 +90,19 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
                 "whole_shape_glue",
                 "it is glued to the whole shape and lies outside it",
             ),
+            (
+                "route_geometry",
+                "the shape moved, and the connector is not a straight line",
+            ),
+            (
+                "formula_not_evaluated",
+                "the shape moved, and the end is computed by a formula that is not evaluated",
+            ),
+            ("target_moved", "it is glued to a connector, which moved"),
+            (
+                "site_not_derived",
+                "the shape moved, and where on it the end is glued cannot be derived",
+            ),
         ],
     },
     HazardKind {
@@ -89,17 +121,30 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     },
     HazardKind {
         kind: "off_page",
-        formats: &["vsdx"],
+        formats: &["pptx", "vsdx"],
         on_read: true,
-        doc: "an object lies wholly outside its page",
-        reasons: &[],
+        doc: "an object lies outside its slide or page",
+        reasons: &[
+            ("outside", "no part of it is on the slide or page"),
+            (
+                "crosses_edge",
+                "part of it is; only for an object the plan changed, so not in read",
+            ),
+        ],
     },
     HazardKind {
-        kind: "inset_overflow",
+        kind: "text_overflow",
         formats: &["pptx"],
         on_read: false,
-        doc: "the text insets of an object the plan changed leave no room for its text",
-        reasons: &[],
+        doc: "an object the plan changed cannot hold its text",
+        reasons: &[INSETS, BOX],
+    },
+    HazardKind {
+        kind: "text_overflow",
+        formats: &["vsdx"],
+        on_read: false,
+        doc: "an object the plan changed cannot hold its text",
+        reasons: &[INSETS, BOX],
     },
     HazardKind {
         kind: "stale_picture",
@@ -110,9 +155,9 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
     },
     HazardKind {
         kind: "dead_reference",
-        formats: &["vsdx"],
+        formats: &["vsdx", "xlsx"],
         on_read: false,
-        doc: "a formula or hyperlink still names a shape or page the plan deleted",
+        doc: "a formula, a link or a form control still names a shape, page or sheet the plan deleted; at is the object or cell that names it, or the sheet of a drawing or form control",
         reasons: &[],
     },
     HazardKind {
@@ -120,13 +165,6 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         formats: &["xlsx"],
         on_read: false,
         doc: "at the cell or name: a delete turned a reference in its formula into #REF!",
-        reasons: &[],
-    },
-    HazardKind {
-        kind: "dangling_link",
-        formats: &["xlsx"],
-        on_read: false,
-        doc: "at the cell of a hyperlink, or the sheet of a drawing or form control: its link still names a sheet the plan deleted",
         reasons: &[],
     },
     HazardKind {
@@ -157,7 +195,7 @@ const WIDTH: usize = 78;
 
 /// entry writes text after a name padded to width, at indent, wrapped with
 /// its lines aligned.
-fn entry(out: &mut String, indent: usize, name: &str, width: usize, text: &str) {
+pub(crate) fn entry(out: &mut String, indent: usize, name: &str, width: usize, text: &str) {
     let left = indent + width + 2;
     let mut line = format!("{:indent$}{name:<width$} ", "");
     for word in text.split(' ') {

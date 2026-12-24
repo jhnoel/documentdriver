@@ -3,41 +3,22 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::rc::Rc;
 
-/// The keys of what diff prints.
-const DIFF_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
-    of: "",
-    shared: &[],
-    keys: &[
-        cli::key("base", "the hash of the first file"),
-        cli::key("other", "the hash of the second file"),
-        cli::key(
-            "changed",
-            "everything new or changed in the second, in the form read shows it; with --changed ids the addresses alone",
-        ),
-        cli::key("deleted", "the addresses of what the second lacks"),
-        cli::key("parts", "the parts that differ"),
-        cli::key(
-            "unchanged",
-            "how many paragraphs, tables, sections, comments and parts are the same",
-        ),
-    ],
-}];
-
 /// diffCommand is the grammar and help of docx diff.
 pub(crate) fn diff_command() -> cli::Command {
     cli::Command {
         name: "diff".into(),
         args: vec!["file.docx".into(), "other.docx".into()],
         json: true,
-        results: DIFF_RESULTS,
+        results: crate::result_keys::DIFF_RESULTS,
         summary: "show what turns one document into the other".into(),
         flags: vec![changed_flag()],
         help: [
             "Compares two documents and prints what turns the first into the second,
-as apply prints what it did. Paragraphs are matched by address: the copy
-apply writes keeps them, and so does Word, so diff of a document and its
-edited copy lists exactly what changed. A paragraph that only gained its
-address counts as unchanged. diff never writes.",
+as apply prints what it did. Tables and sections are matched by position,
+paragraphs by address: the copy apply writes keeps them, and so does Word,
+so diff of a document and its edited copy lists exactly what changed.
+A paragraph that only gained its address counts as unchanged. diff never
+writes.",
         ]
         .concat(),
         ..Default::default()
@@ -56,6 +37,8 @@ pub(crate) struct Unchanged {
     pub sections: i64,
     #[tag(json = "comments")]
     pub comments: i64,
+    #[tag(json = "bookmarks")]
+    pub bookmarks: i64,
     #[tag(json = "parts")]
     pub parts: i64,
 }
@@ -63,7 +46,8 @@ pub(crate) struct Unchanged {
 impl Unchanged {
     /// keep takes the counts of the units left as they were.
     pub(crate) fn keep(&mut self, kept: docx_apply::Kept) {
-        (self.tables, self.sections, self.comments) = (kept.tables, kept.sections, kept.comments);
+        (self.tables, self.sections) = (kept.tables, kept.sections);
+        (self.comments, self.bookmarks) = (kept.comments, kept.bookmarks);
     }
 }
 
@@ -223,6 +207,7 @@ pub(crate) fn run_diff(
         &paras,
         &gone,
         &markup,
+        None,
         ids_only,
         None,
         &mut kept,

@@ -1,0 +1,3 @@
+input: a/sales.xlsx
+
+In sales.xlsx: rename the Notes sheet to Info, make a copy of the Sales sheet called 'Sales 2027' and put it first, hide the Info sheet, freeze the header row on both sales sheets, and make column A wider (20). Save as out.xlsx.

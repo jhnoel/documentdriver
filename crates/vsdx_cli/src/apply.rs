@@ -18,7 +18,8 @@ pub(crate) fn apply_command() -> cli::Command {
         r#"Applies a plan (a JSON file, or - for stdin) to the drawing and prints
 what it did. Without -o the drawing is replaced in place, atomically;
 --dry-run prints the result and writes nothing. A plan that fails changes
-no file.
+no file. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx,
+.vssm) are read only.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash "#,
@@ -26,6 +27,19 @@ optional plan fields: base (the hash "#,
         " shows: the plan is refused
 if the drawing has changed), units (pt, the default, or in).
 
+For every operation:
+  - $name takes what follows the address it stands for: $r/prop:Cost,
+    $r/field:1, $p/s5, $r:2.
+  - A value equal to what read shows writes nothing, also where a new
+    value would be refused.
+  - A coordinate or distance beyond 1e300 is invalid_operation.
+  - What its help lists under refuses is operation_failed, at the
+    operation or the field, unless the line says otherwise. For a cell
+    bound to a formula, detail lists each one, as Width
+    F=User.DefaultWidth.
+
+In the result a changed page is its entry in read's summary, and a shape
+data row its entry in props. units is there when the plan sets it.
 ",
         &vsdx_apply::hazards_help("vsdx"),
         "

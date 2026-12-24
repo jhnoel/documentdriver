@@ -1,95 +1,6 @@
+use crate::result_keys;
 use std::io::Write;
 use std::rc::Rc;
-
-/// The keys of what read prints.
-const READ_RESULTS: &[cli::ResultForm] = &[
-    cli::ResultForm {
-        of: "with --kind document, the default",
-        shared: &[cli::BASE, cli::NOTES],
-        keys: &[
-            cli::key("kind", "\"document\""),
-            cli::key("view", "markup, final or original"),
-            cli::key("content_type", "\"text/html\", of markup"),
-            cli::key(
-                "markup",
-                "the document as HTML, each paragraph with its address in id",
-            ),
-            cli::key(
-                "sections",
-                "the sections in order: page size, margins, columns, headers and footers",
-            ),
-            cli::key(
-                "tables",
-                "the tables of the markup: rows, columns, widths and formats",
-            ),
-            cli::key("styles", "the CSS of the styles that are used, by name"),
-            cli::maybe(
-                "default_style",
-                "the paragraph style of text that names none",
-            ),
-            cli::maybe("other_styles", "the names of the styles that are not used"),
-            cli::maybe("equations", "the equations, by address, when there are any"),
-            cli::maybe("comments", "the comment threads, when there are any"),
-            cli::maybe("assets", "the images, when there are any"),
-            cli::maybe(
-                "selections",
-                "paragraphs whose text for select is not that of the markup, each [at, text]",
-            ),
-            cli::maybe(
-                "selection_space",
-                "what the offsets of comments and selections count in",
-            ),
-            cli::key(
-                "properties",
-                "title, author and the other document properties",
-            ),
-            cli::key(
-                "id_repairs_needed",
-                "how many paragraphs have an address the file does not hold yet",
-            ),
-            cli::key("projection_version", "the version of this form"),
-        ],
-    },
-    cli::ResultForm {
-        of: "with another --kind",
-        shared: &[cli::BASE, cli::NOTES],
-        keys: &[
-            cli::key("kind", "the kind asked for"),
-            cli::maybe(
-                "comments",
-                "with --kind comments: the threads, each with its anchor and replies",
-            ),
-            cli::maybe(
-                "revisions",
-                "with --kind revisions: the tracked changes, each with its author and date",
-            ),
-            cli::maybe("bookmarks", "with --kind bookmarks: the bookmarks"),
-            cli::maybe("styles", "with --kind styles: the styles with their CSS"),
-            cli::maybe(
-                "assets",
-                "with --kind assets: the images, each with its data_url",
-            ),
-            cli::maybe(
-                "selection_space",
-                "with comments: what the offsets of an anchor count in",
-            ),
-            cli::maybe(
-                "id_repairs_needed",
-                "how many paragraphs have an address the file does not hold yet",
-            ),
-        ],
-    },
-];
-
-/// The keys of what find prints.
-const FIND_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
-    of: "",
-    shared: &[cli::BASE, cli::NOTES],
-    keys: &[cli::key(
-        "matches",
-        "the paragraphs that hold the query, each {\"id\", \"text\"} with index or story",
-    )],
-}];
 
 /// VIEWS are the values of --view.
 pub(crate) const VIEWS: [&str; 3] = ["markup", "final", "original"];
@@ -111,19 +22,24 @@ pub(crate) fn read_command() -> cli::Command {
         name: "read".into(),
         args: vec!["file.docx".into()],
         json: true,
-        results: READ_RESULTS,
+        results: result_keys::READ_RESULTS,
         summary: "show the document, or one kind of thing in it".into(),
         flags: vec![
             cli::Flag {
                 name: "kind".into(),
                 value: "kind".into(),
                 enum_: docx_read::KINDS.iter().map(|k| k.to_string()).collect(),
+                hint: format!(
+                    "without --kind, `{}` shows the whole document; with --format text, its markup alone",
+                    cli::spell("docx", "read <file>")
+                ),
                 help: "what to list (default document)".into(),
                 ..Default::default()
             },
             view_flag(
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
+            cli::limit_flag("paragraphs of the document, or entries of another --kind"),
             cli::format_flag(
                 &["json", "text"],
                 "json (default), or text: the markup alone",
@@ -132,23 +48,22 @@ pub(crate) fn read_command() -> cli::Command {
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
-markup refers to. --kind lists one kind of thing instead: comments,
-revisions, bookmarks, styles or assets. Every result starts with base,
-the file's hash, and has notes: the parts that could not be read. Read
-never writes.
+markup refers to. --kind lists one kind of thing instead: sections, tables,
+comments, revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or
 the header, footer or note) that holds it, each with its id. data-box is
 the placeholder of the drawing.
 
-selections.paragraphs lists [at, selectable_text] pairs: the body's in document order,
-then those of text boxes, headers, footers, footnotes and endnotes, in find's order.
-sections carries page layout. A story with explicit=false is inherited.
-same_as_row points to an earlier row layout in this table (1-based).
-Each row retains its own text and addresses in markup.
-A cell's properties are inline or a zero-based index into cell_properties.
-HTML retains direct formatting and names paragraph and character styles
-with data-style. --kind styles lists their resolved CSS.
+The markup shows direct formatting, and names paragraph and character
+styles with data-style. A header, footer or note paragraph whose id the
+file does not store has none. A text box Word stores in two forms is
+shown once; a note says where the two read differently.
+
+--limit n keeps the first n paragraphs of the markup, headers and table
+cells counted, and the tables, equations, selections, images and comments
+that belong to them; sections and styles are the whole document's. With
+another --kind it keeps the first n entries.
 
 read is a projection of the package's XML. Each paragraph's id is its
 address in the XML: ",
@@ -173,27 +88,46 @@ pub(crate) fn find_command() -> cli::Command {
             cli::spell("docx", "find <file> <text>")
         ),
         json: true,
-        results: FIND_RESULTS,
+        results: result_keys::FIND_RESULTS,
         summary: "list the paragraphs whose text contains the query".into(),
         flags: vec![
             cli::Flag {
                 name: "ignore-case".into(),
-                help: "match letters of either case".into(),
+                help: "match letters of either case (simple Unicode case folding)".into(),
                 ..Default::default()
             },
-            view_flag("the text to search (default markup)"),
+            cli::limit_flag("matches"),
             cli::find_format_flag(),
         ],
-        help: r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when different,
-selectable_text. Use selectable_text when present (even if empty), otherwise
-text, for select. The empty query matches
-every paragraph. Body matches come first, then those of its text boxes,
-then headers and footers, then footnotes and endnotes; those have "story"
-(text_box, header, footer, footnote, endnote) and no index."#
-            .into(),
+        help: [
+            r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+"#,
+            &plan::not_replaceable_help("docx"),
+            r#"With "change_mode": "direct" text in a tracked change or a comment is
+refused too.
+Matches in the body come first and have index, the paragraph's place in it;
+then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+Headers and footers are those the sections use, each once, in section
+order; notes those the text refers to, in that order. Comments are not
+searched. In text an equation, image or other object is one character,
+U+FFFC, and its own content is not searched; a text.replace across one keeps
+that character in with. The empty query matches every paragraph with text."#,
+        ]
+        .concat(),
         ..Default::default()
     }
+}
+
+/// cut is where --limit cut a result, None when it did not.
+fn cut(res: &docx_read::ReadResult) -> Option<cli::Truncated> {
+    let cut = res.value.get("truncated")?;
+    let after = cut.get("after").and_then(|a| a.as_str());
+    Some(cli::Truncated::after(after.unwrap_or_default()))
 }
 
 /// readFile reads the document at the path the caller gave.
@@ -219,6 +153,7 @@ pub(crate) fn run_read(
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
+    let limit = p.limit()?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
@@ -241,11 +176,16 @@ pub(crate) fn run_read(
         )
         .into());
     }
-    let res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    let mut res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    docx_read::limit(&mut res, kind, limit);
     if p.is_text()
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
-        return p.write_text(stdout, &format!("{markup}\n"));
+        let mut text = format!("{markup}\n");
+        if let Some(cut) = cut(&res) {
+            text += &format!("<!-- more after {}: --limit cut the read -->\n", cut.after);
+        }
+        return p.write_text(stdout, &text);
     }
     write_result(p, stdout, res)
 }
@@ -263,18 +203,19 @@ pub(crate) fn run_find(
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
+    let limit = p.limit()?;
     let input = Rc::new(read_file(&p.args[0])?);
-    let view = if p.has("view") {
-        p.get("view")
-    } else {
-        "markup"
+    let req = docx_read::FindRequest {
+        query: p.args[1].clone(),
+        ignore_case: p.has("ignore-case"),
+        limit,
     };
-    let res = docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?;
+    let res = docx_read::find(&input, &req, opt)?;
     if p.is_text() {
         let matches = res.value.get("matches").and_then(|m| m.as_array());
         let lines = matches.into_iter().flatten();
-        let line = |m| (text_of(m, "id"), text_of(m, "text"));
-        return p.write_matches(stdout, lines.map(line), None);
+        let line = |m| (text_of(m, "at"), text_of(m, "text"));
+        return p.write_matches(stdout, lines.map(line), cut(&res).as_ref());
     }
     write_result(p, stdout, res)
 }

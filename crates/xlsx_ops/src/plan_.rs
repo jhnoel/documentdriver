@@ -1,12 +1,14 @@
 use crate::*;
 
-/// Plan is a decoded xlsx plan: ops, and the shared base (contract is
-/// checked by the envelope and not kept). xlsx plans have no format
-/// settings (docs/xlsx-contract-draft.md, §3).
+/// Plan is a decoded xlsx plan: ops, the shared base (contract is checked
+/// by the envelope and not kept) and the author.
 #[derive(Default)]
 pub struct Plan {
     /// Base is the plan's base hash ("" when it has none).
     pub base: String,
+    /// Author is the name new comments are by ("" when the plan has none:
+    /// then it adds no comment).
+    pub author: String,
     pub ops: Vec<Op>,
 }
 
@@ -36,7 +38,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
     let (env, mut d) = cli::parse_plan(
         text,
         &cli::Grammar {
-            settings: &[],
+            settings: &[("author", &[])],
             aliases: ALIASES,
             no_ops: NO_OPS,
             fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.zero(), None)),
@@ -47,8 +49,22 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
     };
     let mut p = Plan {
         base: env.base,
-        ops: Vec::new(),
+        ..Plan::default()
     };
+    let author = env.settings.get("author");
+    if let Some(v) = author {
+        let n = d.errs().len();
+        d.value(v, "author", &mut p.author);
+        if d.errs().len() == n && !link_text(&p.author) {
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                "author",
+                &**v,
+                "author must be a non-empty text without control characters",
+            );
+        }
+    }
+    let mut comments = false;
     for (i, (v, name)) in env.ops.iter().zip(&env.names).enumerate() {
         if name.is_empty() {
             continue; // the envelope reported it
@@ -58,12 +74,14 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             d.unknown_op(i as i64, v, "xlsx", &op_names());
             continue;
         };
+        comments = comments || name == "comment.add";
         let mut spec = def.zero();
         let n = d.errs().len();
         d.struct_(v, &path, &mut *spec, &["op"]);
         if d.errs().len() > n {
             continue;
         }
+        spec.respell();
         if let Some(r) = def.check(&*spec) {
             let (at, val) = if r.path.is_empty() {
                 (path, Some(&**v))
@@ -78,11 +96,23 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             spec,
         });
     }
+    if comments && author.is_none() {
+        let err = cli::err!(
+            cli::CODE_INVALID_PLAN,
+            "author",
+            "missing field \"author\": a plan that adds a comment names who made it"
+        );
+        d.add(err.with_hint(AUTHOR_HINT), Some(&*env.root));
+    }
     if !d.errs().is_empty() {
         return (None, d.errs().clone());
     }
     (Some(p), cli::Errors::default())
 }
+
+/// AUTHOR_HINT is the line a plan without an author needs.
+const AUTHOR_HINT: &str =
+    r#"beside "ops", add "author": "Your Name" (the name to show on the comment)"#;
 
 /// NewPlan builds a plan from Go values, for tests and create: each spec
 /// is a pointer to an op struct of the table. The rules are not checked

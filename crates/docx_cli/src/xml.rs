@@ -2,35 +2,28 @@ use crate::*;
 use std::io::Write;
 use std::rc::Rc;
 
-/// The keys of what xml prints.
-const XML_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
-    of: "",
-    shared: &[cli::BASE],
-    keys: &[cli::key(
-        "parts",
-        "the parts, each {\"name\", \"content_type\", \"size\"}",
-    )],
-}];
-
 /// xmlCommand is the grammar and help of docx xml.
 pub(crate) fn xml_command() -> cli::Command {
     cli::Command {
         name: "xml".into(),
         xml: true,
-        results: XML_RESULTS,
+        results: crate::result_keys::XML_RESULTS,
         args: vec!["file.docx".into()],
         optional: vec!["part|address".into()],
-        summary: "list the parts, or print the XML of a part or a paragraph".into(),
+        summary: "list the parts, or print the XML of a part, a paragraph or a table".into(),
         help: [
-            "With the file alone, lists the package's parts as JSON: name, content
-type and size in bytes. With a part's name (/word/document.xml), prints
-the part's bytes exactly as the file holds them. With a paragraph's
-address, the id ",
+            "With the file alone, lists the package's parts as JSON: the result
+below. With a part's name (/word/document.xml; the slash may be left out,
+case is ignored), prints the part's bytes exactly as the file holds them.
+With a paragraph's address, the id ",
             &cli::spell("docx", "read"),
             " shows in the main document, a header, a
 footer or a note (02ADD37D), prints that paragraph's <w:p> element as
 the part writes it. A paragraph whose address the file does not hold
-yet prints without w14:paraId; the tool writes it on the first save.
+yet prints without w14:paraId; the tool writes it on the first save. The
+namespaces its prefixes stand for are declared on the part's root, not
+here. The address of a table, row or cell (table:1, table:1/row:2,
+table:1/row:2/cell:3) prints its <w:tbl>, <w:tr> or <w:tc>.
 
 ",
             &cli::spell("docx", "read"),
@@ -64,28 +57,19 @@ struct Parts {
     parts: Vec<PartEntry>,
 }
 
-/// Prints the XML of the part name, which pkg has.
-fn write_part(
-    p: &cli::Parsed,
-    pkg: &Rc<opc::Package>,
-    name: &str,
-    stdout: &mut dyn Write,
-) -> gostd::Result<()> {
-    if !pkg.is_xml(name) {
-        return Err(cli::err!(cli::CODE_USAGE, "", "{name} is not an XML part").into());
-    }
-    Ok(stdout.write_all(&p.xml(part_bytes(pkg, name).map_err(invalid_document)?))?)
-}
-
-/// runXML lists the parts, or prints a part's or a paragraph's source XML.
+/// runXML lists the parts, or prints the source XML of a part, a
+/// paragraph, a table, a row or a cell.
 pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let input = Rc::new(read_file(&p.args[0])?);
     let pkg = opc::open_shared(&input, opc::default_limits()).map_err(invalid_document)?;
     let Some(target) = p.args.get(1) else {
         return list_parts(p, &pkg, &input, stdout);
     };
-    if target.starts_with('/') && pkg.has(target) {
-        return write_part(p, &pkg, target, stdout);
+    if let Some(target) = &pkg.named(target) {
+        if !pkg.is_xml(target) {
+            return Err(cli::err!(cli::CODE_USAGE, "", "{target} is not an XML part").into());
+        }
+        return Ok(stdout.write_all(&p.xml(part_bytes(&pkg, target).map_err(invalid_document)?))?);
     }
     let d = docx_model::open_document(&input).map_err(invalid_document)?;
     let index = d.para_ids();
@@ -97,22 +81,22 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
             .find(|sp| sp.id == *target)
             .map(|sp| sp.node);
     }
-    if let Some(para) = found {
-        return Ok(stdout.write_all(&p.xml(para.bytes()))?);
+    if found.is_none() && target.starts_with("table:") {
+        let mut tables = docx_view::table_positions(&d.xml).into_iter();
+        found = tables.find(|(_, at)| at == target).map(|(node, _)| node);
     }
-    if pkg.has(target) {
-        // A part's name without its slash is a spelling of it.
-        return write_part(p, &pkg, &format!("/{target}"), stdout);
+    if let Some(node) = found {
+        return Ok(stdout.write_all(&p.xml(node.bytes()))?);
     }
     let hint = format!(
-        "run {} for the parts; {} gives each paragraph's address as its id",
+        "run {} for the parts; {} gives the id of each paragraph and table; a row is table:1/row:2, a cell table:1/row:2/cell:3",
         cli::spell("docx", "xml <file>"),
         cli::spell("docx", "read")
     );
     Err(cli::err!(
         cli::CODE_NOT_FOUND,
         "",
-        "{target} is neither a part nor a paragraph's address"
+        "{target} is no part, paragraph, table, row or cell of the file"
     )
     .with_hint(hint)
     .into())

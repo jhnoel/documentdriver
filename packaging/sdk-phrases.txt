@@ -27,8 +27,8 @@
 + A plan that fails changes nothing.
 - Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs).
 + {dry run} checks a plan and makes no document (with --recalc LibreOffice still runs).
-- without it --recalc is operation_failed at --recalc and nothing is written
-+ without it a call with --recalc is refused (operation_failed)
+- without LibreOffice --recalc is operation_failed at --recalc and nothing is written
++ without LibreOffice a call with --recalc is refused (operation_failed)
 - the hash docx read shows
 + the hash read shows
 - validate never writes and exits 0 whether or not the file is valid.
@@ -57,16 +57,24 @@
 +
 - Writes a new drawing with one empty page
 + Makes a new drawing with one empty page
-- Prints dry_run, saved and new_base, and with a plan
-+ Returns dry_run and new_base, and with a plan
+- Prints what apply prints, without base and unchanged.
++ Returns what apply returns, without base and unchanged.
 - Writes a new workbook with one empty sheet
 + Makes a new workbook with one empty sheet
 - Writes a new deck and applies
 + Makes a new deck and applies
-- Prints new_base, dry_run and saved, and with a plan
-+ Returns new_base and dry_run, and with a plan
+- Prints units, new_base,
++ Returns units, new_base,
+- dry_run, saved, aliases, changed, deleted, hazards and parts.
++ dry_run, aliases, changed, deleted, hazards and parts.
 - A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes as it is:
 + A complete plan:
+- dry_run, saved (when a file was written), aliases
++ dry_run, aliases
+- A plan that changes nothing writes no file, not even the one named: parts
++ A plan that changes nothing leaves the document as it is: parts
+- The plan must not have base. A file that exists is replaced.
++ The plan must not have base.
 - apply --dry-run checks a plan
 + {dry run} checks a plan
 - A command prints one JSON object on one line; --pretty indents it.

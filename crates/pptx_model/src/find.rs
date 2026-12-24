@@ -3,10 +3,6 @@ use ooxml_tree::Node;
 use pptx_derive::{PML, child};
 use std::collections::HashSet;
 
-/// RefusedNotes is the NotReplaceable of a match in speaker notes, which
-/// slide.set_speaker_notes writes whole.
-pub const REFUSED_NOTES: &str = "speaker_notes";
-
 /// FindRequest is a find command.
 #[derive(Clone, Debug, Default)]
 pub struct FindRequest {
@@ -131,7 +127,7 @@ impl<'a> Finder<'a> {
             Ok((n, _)) if !n.part.is_empty() && !n.shown => {
                 self.note(&s.name, format!("notes: {}", n.reason));
             }
-            Ok((_, Some((body, _)))) => self.body(&s.name, body, REFUSED_NOTES),
+            Ok((_, Some((body, _)))) => self.body(&s.name, body, plan::refused::SPEAKER_NOTES),
             Ok(_) => {}
         }
     }

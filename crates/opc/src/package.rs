@@ -7,7 +7,7 @@ use ooxml_xmlscan::{declare_utf8, decode_utf16, is_utf16, utf16_size};
 use std::any::Any;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::ops::Deref;
@@ -86,7 +86,8 @@ impl Package {
     /// Notes returns the pre-existing defects the package was opened despite,
     /// in the order met: a zip entry whose part name another entry already
     /// has (the first entry is the part; the later one is copied through on
-    /// save, untouched), a content types stream whose root is not Types (it
+    /// save, untouched), an entry with data under a directory's name (it is
+    /// no part, and copied through too), a content types stream whose root is not Types (it
     /// reads as declaring nothing). A defect the tool did not introduce never
     /// stops an edit or a save; only a file that is not a zip, has no main
     /// part or trips a safety limit is refused.
@@ -347,7 +348,14 @@ impl Contents {
         let mut notes = Vec::new();
         for zf in &zr.file {
             if zf.is_dir() {
-                continue; // directory entry: kept on save, not a part
+                // Kept on save, not a part.
+                if zf.compressed_size64 > 0 {
+                    notes.push(format!(
+                        "zip entry {} has data but the name of a directory: it is not a part, and a save keeps it",
+                        member_name(&zf.name)
+                    ));
+                }
+                continue;
             }
             let name = format!("/{}", member_name(&zf.name));
             let key = part_key(&name);
@@ -552,6 +560,14 @@ impl Package {
         self.member(name).is_some_and(|m| !m.deleted.get())
     }
 
+    /// named returns the name of the part a caller's argument spells, in any
+    /// case and with or without the leading slash, as the package holds it.
+    /// An argument without a slash or a dot is an address, never a part.
+    pub fn named(&self, arg: &str) -> Option<String> {
+        let part = self.part(arg).ok().filter(|_| arg.contains(['/', '.']))?;
+        Some(part.name())
+    }
+
     /// in_input reports whether the package had the part when it was opened,
     /// deleted since or not. A part added under such a name takes the place
     /// of the input's part.
@@ -586,13 +602,40 @@ impl Package {
                 ct.set_override(name, content_type)?;
             }
         }
+        Ok(self.put_part(name, data, old))
+    }
+
+    /// add_parts adds new parts of one content type, as add_part adds each,
+    /// and walks the content types stream once for all of them. Nothing is
+    /// added when one cannot be.
+    pub fn add_parts(&self, parts: &[(String, &[u8])], content_type: &str) -> Result<()> {
+        self.registers_types()?;
+        let mut seen = HashSet::new();
+        for (name, _) in parts {
+            check_part_name(&rooted(name))?;
+            if self.has(name) || !seen.insert(part_key(name)) {
+                gostd::bail!("opc: part {name} already exists");
+            }
+        }
+        self.content_types()?
+            .set_overrides(parts.iter().map(|(name, _)| name.as_str()), content_type)?;
+        for (name, data) in parts {
+            let name = &*rooted(name);
+            self.put_part(name, data, self.member(name));
+        }
+        Ok(())
+    }
+
+    /// put_part adds the part name, whose type is registered, in the place of
+    /// old, the deleted member of that name, if there was one.
+    fn put_part(&self, name: &str, data: &[u8], old: Option<Rc<Member>>) -> Rc<Part> {
         let data = self.utf8_xml(name, data);
         if let Some(old) = old {
             // Re-adding a deleted part: write it in the old member's place.
             old.deleted.set(false);
             self.name_gone();
             old.replace(data);
-            return Ok(self.part_of(old));
+            return self.part_of(old);
         }
         let m = Rc::new(Member {
             name: name.into(),
@@ -602,7 +645,7 @@ impl Package {
         });
         self.by_name.borrow_mut().insert(part_key(name), m.clone());
         self.members.borrow_mut().push(m.clone());
-        Ok(self.part_of(m))
+        self.part_of(m)
     }
 
     /// utf8XML returns a copy of data, the content of a new or replaced part

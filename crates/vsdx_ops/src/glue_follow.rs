@@ -6,17 +6,12 @@ use std::rc::Rc;
 use vsdx_edit::{GlueEnd, MovedEnd};
 use vsdx_formula::GlueKind;
 
-// The reasons followGlue leaves an end where it was, as the stale
-// detail names them after "stale_connector: ".
-pub(crate) const FOLLOW_WHOLE: &str = "whole-shape glue";
-pub(crate) const FOLLOW_OTHER_CELL: &str = "glue to a cell other than a connection point";
-pub(crate) const FOLLOW_ROUTE: &str = "route geometry";
-pub(crate) const FOLLOW_TRANSFORM: &str = "transform cannot be derived";
-pub(crate) const FOLLOW_FORMULA: &str = "formula vsdx does not evaluate";
-pub(crate) const FOLLOW_END_FORM: &str = "end formula is not the glue its Connect row names";
-pub(crate) const FOLLOW_SITE: &str = "site cannot be derived";
-pub(crate) const FOLLOW_SITE_STALE: &str = "site left stale";
-pub(crate) const FOLLOW_CHAIN: &str = "target is a moved connector";
+// The reasons followGlue leaves an end where it was: those of the hazard
+// stale_connector (plan::HAZARD_KINDS).
+pub(crate) const FOLLOW_ROUTE: &str = "route_geometry";
+pub(crate) const FOLLOW_FORMULA: &str = "formula_not_evaluated";
+pub(crate) const FOLLOW_SITE: &str = "site_not_derived";
+pub(crate) const FOLLOW_CHAIN: &str = "target_moved";
 
 /// followRow is the glue of one connector end, read once from the
 /// page's Connect rows: the target's stored ID (none when it is not a
@@ -100,12 +95,10 @@ pub(crate) fn follow_glue(
 
     let mut conns: Vec<FollowConn> = Vec::new();
     let mut by_id: HashMap<u32, usize> = HashMap::new();
-    let mut left = Vec::new();
-    let mut leave = |e: &MovedEnd, reason: &str| {
-        left.push(format!(
-            "{} left stale (stale_connector: {reason})",
-            e.string()
-        ))
+    let (mut left, mut routes) = (Vec::new(), Vec::new());
+    let mut leave = |e: MovedEnd, reason| {
+        left.push(e.string());
+        ws.leave_end(e, reason);
     };
     let mut wanted = BTreeMap::new();
     for e in ends {
@@ -116,18 +109,19 @@ pub(crate) fn follow_glue(
             })
             .filter(|row| row.rows == 1);
         let Some((to_id, to_cell)) = row.and_then(|row| Some((row.to_id?, &row.to_cell))) else {
-            leave(e, FOLLOW_OTHER_CELL);
+            leave(e.clone(), FOLLOW_SITE);
             continue;
         };
         if to_cell == vsdx_vsd::TO_CELL_PIN {
-            leave(e, FOLLOW_WHOLE);
+            // Visio routes it again; read says when it is outside the shape.
+            routes.push(format!("{} route", e.connector));
             continue;
         }
         let point = to_cell
             .strip_prefix(vsdx_vsd::TO_CELL_CONNECTION_PFX)
             .and_then(|after| strconv::atoi(after).ok());
         let Some(point) = point.filter(|p| *p >= 1) else {
-            leave(e, FOLLOW_OTHER_CELL);
+            leave(e.clone(), FOLLOW_SITE);
             continue;
         };
         let at = *by_id.entry(e.id).or_insert_with(|| {
@@ -158,7 +152,7 @@ pub(crate) fn follow_glue(
             Followed::Left(reason) => {
                 for (k, _) in c.follow.iter().enumerate().filter(|(_, f)| f.is_some()) {
                     leave(
-                        &MovedEnd {
+                        MovedEnd {
                             connector: c.addr.clone(),
                             id: c.id,
                             begin: k == 0,
@@ -173,15 +167,24 @@ pub(crate) fn follow_glue(
                 if !stale.is_empty() {
                     stale_parts.push(stale);
                 }
-                if targets.contains(&c.id) {
-                    stale_parts.push(format!(
-                        "{} moved: ends glued to it left stale (stale_connector)",
-                        c.addr
-                    ));
+                let glued = targets.get(&c.id);
+                if glued.is_some_and(Vec::is_empty) {
+                    stale_parts.push(format!("glue to {}", c.addr));
+                }
+                for key in glued.into_iter().flatten() {
+                    leave(
+                        MovedEnd {
+                            connector: vsdx_vsd::shape_id(page_addr, key.id, 1),
+                            id: key.id,
+                            begin: key.begin,
+                        },
+                        FOLLOW_CHAIN,
+                    );
                 }
             }
         }
     }
+    stale_parts.extend(routes);
     stale_parts.extend(left);
     Ok((changed, stale_parts.join("; ")))
 }
@@ -208,10 +211,10 @@ pub(crate) fn follow_connector(
         .filter(|loc| loc.ok)
         .and_then(|loc| Some((loc, loc.node?)))
     else {
-        return left(FOLLOW_TRANSFORM);
+        return left(FOLLOW_FORMULA);
     };
     if !move_ancestors_ok(r, node) {
-        return left(FOLLOW_TRANSFORM);
+        return left(FOLLOW_FORMULA);
     }
     let cur = EndsCurrent {
         r: r.clone(),
@@ -222,7 +225,7 @@ pub(crate) fn follow_connector(
     if r.cell(h, &vsdx_sheet::shape_cell(vsdx_vsd::CELL_BEGIN_X))
         .is_none()
     {
-        return left(FOLLOW_TRANSFORM);
+        return left(FOLLOW_FORMULA);
     }
     if check_connector_editable(r, h, &c.addr, "at").is_err() {
         return left(FOLLOW_FORMULA);
@@ -238,7 +241,7 @@ pub(crate) fn follow_connector(
     let mut moved = false;
     for (k, end) in ends.iter_mut().enumerate() {
         let (Some(x), Some(y)) = (cur.number(names[k][0]), cur.number(names[k][1])) else {
-            return left(FOLLOW_TRANSFORM);
+            return left(FOLLOW_FORMULA);
         };
         *end = GlueEnd {
             x,
@@ -254,7 +257,7 @@ pub(crate) fn follow_connector(
             return left(FOLLOW_CHAIN);
         }
         if site_stale.contains(&glue.target) {
-            return left(FOLLOW_SITE_STALE);
+            return left(FOLLOW_SITE);
         }
         if let Some(reason) = follow_end_cells(r, h, names[k], glue.id, glue.point) {
             return left(reason);
@@ -283,11 +286,7 @@ pub(crate) fn follow_connector(
     {
         return left(FOLLOW_ROUTE);
     }
-    let written = ws.set_connector_ends(&c.addr, &tr.connector_ends(begin, end));
-    if let Err(e) = &written {
-        move_edit_error(e)?;
-    }
-    let mut changed = written?;
+    let mut changed = ws.set_connector_ends(&c.addr, &tr.connector_ends(begin, end))?;
     changed |= materialise_transform(ws, r, h, &c.addr, tr)?;
     changed |= write_geometry1(ws, part, &c.addr, node, line, tr, begin_y, end_y)?;
     if !changed {
@@ -319,7 +318,7 @@ pub(crate) fn follow_end_cells(
             {
                 cell
             }
-            _ => return Some(FOLLOW_TRANSFORM),
+            _ => return Some(FOLLOW_FORMULA),
         };
         if !cell.has_f || cell.f.is_empty() {
             continue;
@@ -327,7 +326,7 @@ pub(crate) fn follow_end_cells(
         if !vsdx_formula::glue_form(&cell.f)
             .is_some_and(|g| g.kind == GlueKind::GluePoint && g.sheet == to_id && g.point == point)
         {
-            return Some(FOLLOW_END_FORM);
+            return Some(FOLLOW_FORMULA);
         }
     }
     None
@@ -340,11 +339,13 @@ pub(crate) fn follow_end_index(begin: bool) -> usize {
 }
 
 /// followIndex reads the page's Connect rows once: the glue of every
-/// connector end (BeginX or EndX FromCell), and the stored IDs that
-/// are the target of any Connect row.
-pub(crate) fn follow_index(root: Node) -> (HashMap<FollowKey, FollowRow>, BTreeSet<u32>) {
+/// connector end (BeginX or EndX FromCell), and by the stored ID of a
+/// shape the ends glued to it (none for one only other cells are glued to).
+pub(crate) fn follow_index(
+    root: Node,
+) -> (HashMap<FollowKey, FollowRow>, HashMap<u32, Vec<FollowKey>>) {
     let mut rows: HashMap<FollowKey, FollowRow> = HashMap::new();
-    let mut targets = BTreeSet::new();
+    let mut targets: HashMap<u32, Vec<FollowKey>> = HashMap::new();
     for child in root
         .elements_seq()
         .filter(|c| c.local() == vsdx_vsd::ELEM_CONNECTS && vsdx_vsd::is_main(c.space()))
@@ -354,7 +355,7 @@ pub(crate) fn follow_index(root: Node) -> (HashMap<FollowKey, FollowRow>, BTreeS
             .filter(|c| c.local() == vsdx_vsd::ELEM_CONNECT)
         {
             let to_id = connect_id_of(c, "ToSheet");
-            targets.extend(to_id);
+            let glued = to_id.map(|to_id| targets.entry(to_id).or_default());
             let from_cell = attr_of(c, "FromCell");
             if from_cell != vsdx_vsd::FROM_CELL_BEGIN && from_cell != vsdx_vsd::FROM_CELL_END {
                 continue;
@@ -362,12 +363,14 @@ pub(crate) fn follow_index(root: Node) -> (HashMap<FollowKey, FollowRow>, BTreeS
             let Some(id) = connect_id_of(c, "FromSheet") else {
                 continue;
             };
-            let row = rows
-                .entry(FollowKey {
-                    id,
-                    begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN,
-                })
-                .or_default();
+            let key = FollowKey {
+                id,
+                begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN,
+            };
+            if let Some(glued) = glued {
+                glued.push(key);
+            }
+            let row = rows.entry(key).or_default();
             row.rows += 1;
             row.to_id = to_id;
             row.to_cell = attr_of(c, "ToCell");
@@ -536,7 +539,8 @@ mod tests {
         )
         .unwrap();
         let (rows, targets) = follow_index(doc.root().unwrap());
-        assert_eq!(targets, BTreeSet::from([1, 3]));
+        let begin = FollowKey { id: 3, begin: true };
+        assert_eq!(targets, HashMap::from([(1, vec![begin]), (3, vec![])]));
         assert_eq!(rows.len(), 2);
         assert_eq!(
             rows[&FollowKey { id: 3, begin: true }],

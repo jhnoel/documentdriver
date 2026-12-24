@@ -23,6 +23,9 @@ pub(crate) fn address_flag(
             if let Some(reason) = err.with_as(|a: &AddressError| a.reason.clone()) {
                 e.detail = reason;
             }
+            if let Some(form) = xlsx_model::quoted_form(p.get(flag)) {
+                return Err(e.with_hint(format!("write {form}")).into());
+            }
         }
     }
     Err(sheets_hint(p, e))
@@ -67,12 +70,8 @@ pub(crate) fn sheet_flag(p: &cli::Parsed) -> Result<String> {
     if !p.has("sheet") {
         return Ok(String::new());
     }
-    let v = p.get("sheet");
-    if !v.is_empty()
-        && !v.contains([':', '!'])
-        && let Ok(r) = xlsx_model::parse_ref(&xlsx_model::sheet_id(v))
-    {
-        return Ok(r.sheet);
+    if let Some(name) = xlsx_model::sheet_written(p.get("sheet")) {
+        return Ok(name);
     }
     let msg = "--sheet takes a sheet address: sheet:Budget";
     address_flag(p, "sheet", msg, |r| r.kind == xlsx_model::REF_SHEET).map(|r| r.sheet)

@@ -14,7 +14,10 @@ impl PageDeleteSpec {
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         let addr = resolve_page(&self.at, aliases, "at")?;
         if let Err(err) = ws.delete_page(&addr) {
-            if err.is(&vsdx_edit::err_not_found()) || err.find::<vsdx_edit::Unreadable>().is_some()
+            if err.is(&vsdx_edit::err_not_found())
+                || err.find::<vsdx_edit::Unreadable>().is_some()
+                || err.find::<opc::ContentTypesError>().is_some()
+                || err.find::<opc::PartError>().is_some()
             {
                 return Err(err);
             }

@@ -1,0 +1,9 @@
+arg vsdx
+arg find
+arg in.vsdx
+arg END 3
+arg --ignore-case
+in 917b5d82a5ba5f80d447067d6242d0bf37ab0cd87693df87bf3f01cdaaeea808 in.vsdx
+exit 0
+stdout 61a9a12dcf5e84dff06c9f4234e1638124d7a00d796a0c416e04fe3cee19e3da
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

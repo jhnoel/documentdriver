@@ -1,11 +1,9 @@
 arg docx
 arg find
 arg in.docx
-arg --view
-arg markup
 arg --
-arg 
+arg
 in 4480cadc75121168bc75ac80a723f0c8ca68a123307d2276c99b92d4081b861b in.docx
 exit 0
-stdout 3cb0811a1ed885bf7217cfc08fdc0a224613b45885f80ea1f7f6c9b9806d18ef
+stdout f1f178aae0f472833df0d2d6f20f026b29663d9cb2f43e3bbc005a336ef248b5
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

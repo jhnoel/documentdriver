@@ -49,7 +49,8 @@ class XlsxTest(unittest.TestCase):
             self.assertEqual(book.read("Sheet1!A1:C2"), book.read(range="Sheet1!A1:C2"))
             self.assertEqual(book.read("Sheet1"), book.read(sheet="Sheet1"))
             self.assertEqual(book.find("SUM", view="formulas")["matches"],
-                             [{"cell": "Data!A1", "value": "=SUM(Sheet1!A1:B1)"}])
+                             [{"at": "Data!A1", "text": "=SUM(Sheet1!A1:B1)",
+                               "value": "=SUM(Sheet1!A1:B1)", "not_replaceable": "formula"}])
 
     def test_create_dry_run(self):
         """A dry run reports the aliases and writes nothing."""
@@ -60,10 +61,10 @@ class XlsxTest(unittest.TestCase):
 
     @unittest.skipUnless(have_soffice(), NO_SOFFICE)
     def test_recalc(self):
-        """With recalc the formulas have the values LibreOffice computed."""
+        """With recalc the formulas have the values LibreOffice computed, and none is stale."""
         made = xlsx.create(book_plan(), recalc=True)
         self.assertEqual(made.aliases, {"d": "sheet:Data"})
-        self.assertEqual(made.hazards[0]["kind"], "stale_values")
+        self.assertEqual(made.hazards, [])
         with made.document as book:
             self.assertEqual(book.read(range="Sheet1!A1:C2", view="values")["cells"],
                              {"A1": 1, "B1": 2, "C1": 3, "A2": "x", "C2": True})

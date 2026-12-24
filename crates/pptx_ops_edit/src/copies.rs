@@ -28,10 +28,10 @@ impl Workspace {
     /// created and that is still on the slide, mapped to the object of the
     /// slide it was copied from (InputSource): a copy object.duplicate made,
     /// and each object inside a copied group. An object the plan made fresh
-    /// (object.add, group.create), or a copy whose source is no longer on
+    /// (object.add, object.group), or a copy whose source is no longer on
     /// the slide (a later operation deleted it, so its address cannot be
     /// derived from the tree), maps to the zero Ref. An object of the input
-    /// that group.create moved into a group the plan made is not listed: it
+    /// that object.group moved into a group the plan made is not listed: it
     /// is the input's (core.Workspace.Made).
     pub fn created_objects(
         &self,

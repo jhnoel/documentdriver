@@ -1,6 +1,5 @@
 use crate::*;
 use std::rc::Rc;
-use vsdx_edit::Unreadable;
 
 impl ObjectDeleteSpec {
     /// Run implements object.delete: it deletes the shape at At with its
@@ -36,10 +35,7 @@ impl ObjectDeleteSpec {
                 if err.is(&vsdx_edit::err_not_found()) {
                     return cli::err!(cli::CODE_NOT_FOUND, "at", "{err}").into();
                 }
-                if err.find::<Unreadable>().is_some() {
-                    return err;
-                }
-                cli::err!(cli::CODE_INTERNAL, "", "{err}").into()
+                err
             })?;
         Ok((String::new(), changed, deleted, String::new()))
     }

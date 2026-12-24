@@ -1,0 +1,571 @@
+{
+  "format": "pptx",
+  "units": "pt",
+  "new_base": "sha256:d2e9c40496ea46e7364820bcc2d2c6b99911b2aa651f587b3309105b40b36e97",
+  "dry_run": false,
+  "saved": "out.pptx",
+  "aliases": {
+    "a": "slide7/s2",
+    "b": "slide7/s3",
+    "l1": "slide1",
+    "l2": "slide2",
+    "l3": "slide3",
+    "l4": "slide4",
+    "l5": "slide5",
+    "l6": "slide6",
+    "l7": "slide7",
+    "l8": "slide8",
+    "l9": "slide9"
+  },
+  "changed": [
+    {
+      "id": "document",
+      "properties": {
+        "title": "All layouts"
+      }
+    },
+    {
+      "id": "slide1",
+      "index": 1,
+      "part": "/ppt/slides/slide1.xml",
+      "title": "Cover",
+      "objects": 2,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide1/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "ctr_title"
+      },
+      "box": [
+        48,
+        132,
+        504,
+        154
+      ],
+      "html": "<p>Cover</p>",
+      "text": "Cover"
+    },
+    {
+      "id": "slide1/s3",
+      "kind": "shape",
+      "name": "Subtitle 2",
+      "ph": {
+        "type": "sub_title",
+        "idx": "1"
+      },
+      "box": [
+        48,
+        298,
+        504,
+        84
+      ],
+      "html": "<p>Subtitle</p>",
+      "text": "Subtitle"
+    },
+    {
+      "id": "slide2",
+      "index": 2,
+      "part": "/ppt/slides/slide2.xml",
+      "title": "Bullets",
+      "objects": 2,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide2/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        48,
+        28,
+        624,
+        70
+      ],
+      "html": "<p>Bullets</p>",
+      "text": "Bullets"
+    },
+    {
+      "id": "slide2/s3",
+      "kind": "shape",
+      "name": "Content Placeholder 2",
+      "ph": {
+        "idx": "1"
+      },
+      "box": [
+        48,
+        114,
+        624,
+        368
+      ],
+      "html": "<p>One</p><p data-level=\"2\">Two</p><p data-level=\"3\">Three</p><p data-level=\"4\">Four</p><p data-level=\"5\">Five</p>",
+      "text": "One\nTwo\nThree\nFour\nFive"
+    },
+    {
+      "id": "slide3",
+      "index": 3,
+      "part": "/ppt/slides/slide3.xml",
+      "title": "Section",
+      "objects": 2,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide3/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        80,
+        150,
+        592,
+        120
+      ],
+      "html": "<p>Section</p>",
+      "text": "Section"
+    },
+    {
+      "id": "slide3/s3",
+      "kind": "shape",
+      "name": "Text Placeholder 2",
+      "ph": {
+        "type": "body",
+        "idx": "1"
+      },
+      "box": [
+        80,
+        280,
+        592,
+        90
+      ],
+      "html": "<p>About it</p>",
+      "text": "About it"
+    },
+    {
+      "id": "slide4",
+      "index": 4,
+      "part": "/ppt/slides/slide4.xml",
+      "title": "Two columns",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide4/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        48,
+        28,
+        624,
+        70
+      ],
+      "html": "<p>Two columns</p>",
+      "text": "Two columns"
+    },
+    {
+      "id": "slide4/s3",
+      "kind": "shape",
+      "name": "Content Placeholder 2",
+      "ph": {
+        "idx": "1"
+      },
+      "box": [
+        48,
+        114,
+        296,
+        368
+      ],
+      "html": "<p>Left</p>",
+      "text": "Left"
+    },
+    {
+      "id": "slide4/s4",
+      "kind": "shape",
+      "name": "Content Placeholder 3",
+      "ph": {
+        "idx": "2"
+      },
+      "box": [
+        376,
+        114,
+        296,
+        368
+      ],
+      "html": "<p>Right</p>",
+      "text": "Right"
+    },
+    {
+      "id": "slide5",
+      "index": 5,
+      "part": "/ppt/slides/slide5.xml",
+      "title": "Comparison",
+      "objects": 5,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide5/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        48,
+        28,
+        624,
+        70
+      ],
+      "html": "<p>Comparison</p>",
+      "text": "Comparison"
+    },
+    {
+      "id": "slide5/s3",
+      "kind": "shape",
+      "name": "Text Placeholder 2",
+      "ph": {
+        "type": "body",
+        "idx": "1"
+      },
+      "box": [
+        48,
+        114,
+        296,
+        36
+      ],
+      "html": "<p>Before</p>",
+      "text": "Before"
+    },
+    {
+      "id": "slide5/s4",
+      "kind": "shape",
+      "name": "Content Placeholder 3",
+      "ph": {
+        "idx": "2"
+      },
+      "box": [
+        48,
+        160,
+        296,
+        322
+      ],
+      "html": "<p>Slow</p>",
+      "text": "Slow"
+    },
+    {
+      "id": "slide5/s5",
+      "kind": "shape",
+      "name": "Text Placeholder 4",
+      "ph": {
+        "type": "body",
+        "idx": "3"
+      },
+      "box": [
+        376,
+        114,
+        296,
+        36
+      ],
+      "html": "<p>After</p>",
+      "text": "After"
+    },
+    {
+      "id": "slide5/s6",
+      "kind": "shape",
+      "name": "Content Placeholder 5",
+      "ph": {
+        "idx": "4"
+      },
+      "box": [
+        376,
+        160,
+        296,
+        322
+      ],
+      "html": "<p>Fast</p>",
+      "text": "Fast"
+    },
+    {
+      "id": "slide6",
+      "index": 6,
+      "part": "/ppt/slides/slide6.xml",
+      "title": "Title only",
+      "objects": 1,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide6/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        48,
+        28,
+        624,
+        70
+      ],
+      "html": "<p>Title only</p>",
+      "text": "Title only"
+    },
+    {
+      "id": "slide7",
+      "index": 7,
+      "part": "/ppt/slides/slide7.xml",
+      "title": "",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide7/s2",
+      "kind": "shape",
+      "name": "Box",
+      "geom": "round_rect",
+      "box": [
+        60,
+        120,
+        200,
+        80
+      ],
+      "fill": {
+        "scheme": "accent1",
+        "hex": "#1F4E79"
+      },
+      "html": "<p style=\"text-align:center\"><span style=\"color:var(--bg1)\">Start</span></p>",
+      "text": "Start"
+    },
+    {
+      "id": "slide7/s3",
+      "kind": "shape",
+      "name": "Box",
+      "geom": "round_rect",
+      "box": [
+        400,
+        120,
+        200,
+        80
+      ],
+      "fill": {
+        "scheme": "bg2",
+        "hex": "#F1F4F8"
+      },
+      "line": {
+        "width": 1,
+        "color": {
+          "scheme": "tx2",
+          "hex": "#22324A"
+        }
+      },
+      "html": "<p>End</p>",
+      "text": "End"
+    },
+    {
+      "id": "slide7/s4",
+      "kind": "connector",
+      "name": "Link",
+      "geom": "straight_connector1",
+      "from": [
+        260,
+        160
+      ],
+      "to": [
+        400,
+        160
+      ],
+      "from_glue": "s2:3",
+      "to_glue": "s3:1",
+      "from_side": "right",
+      "to_side": "left",
+      "line": {
+        "width": 1.5,
+        "color": {
+          "scheme": "tx2",
+          "hex": "#22324A"
+        },
+        "end": {
+          "arrow": "triangle"
+        }
+      }
+    },
+    {
+      "id": "slide8",
+      "index": 8,
+      "part": "/ppt/slides/slide8.xml",
+      "title": "Content and caption",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide8/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        48,
+        48,
+        208,
+        70
+      ],
+      "html": "<p>Content and caption</p>",
+      "text": "Content and caption"
+    },
+    {
+      "id": "slide8/s3",
+      "kind": "shape",
+      "name": "Content Placeholder 2",
+      "ph": {
+        "idx": "1"
+      },
+      "box": [
+        296,
+        84,
+        376,
+        398
+      ],
+      "html": "<p>Point with <a href=\"https://example.com/\">a link</a></p>",
+      "text": "Point with a link"
+    },
+    {
+      "id": "slide8/s4",
+      "kind": "shape",
+      "name": "Text Placeholder 3",
+      "ph": {
+        "type": "body",
+        "idx": "2"
+      },
+      "box": [
+        48,
+        130,
+        208,
+        352
+      ],
+      "html": "<p>Caption</p>",
+      "text": "Caption"
+    },
+    {
+      "id": "slide9",
+      "index": 9,
+      "part": "/ppt/slides/slide9.xml",
+      "title": "Picture",
+      "objects": 3,
+      "speaker_notes": "<p>Notes</p>"
+    },
+    {
+      "id": "slide9/s2",
+      "kind": "shape",
+      "name": "Title 1",
+      "ph": {
+        "type": "title"
+      },
+      "box": [
+        48,
+        48,
+        208,
+        70
+      ],
+      "html": "<p>Picture</p>",
+      "text": "Picture"
+    },
+    {
+      "id": "slide9/s4",
+      "kind": "shape",
+      "name": "Text Placeholder 3",
+      "ph": {
+        "type": "body",
+        "idx": "2"
+      },
+      "box": [
+        48,
+        130,
+        208,
+        352
+      ],
+      "html": "<p>Caption</p>",
+      "text": "Caption"
+    },
+    {
+      "id": "slide9/s5",
+      "kind": "picture",
+      "name": "Picture",
+      "descr": "A blue square",
+      "box": [
+        376,
+        0,
+        584,
+        540
+      ],
+      "image": "/ppt/media/image1.png",
+      "media": {
+        "type": "image/png",
+        "sha256": "1c0524aeb5c6941e8928ddb72921292f96425ccbb02780c98c5f55a09e44bd9b",
+        "px": [
+          8,
+          8
+        ]
+      }
+    }
+  ],
+  "deleted": [],
+  "hazards": [
+    {
+      "kind": "off_page",
+      "at": "slide9/s5",
+      "new": true,
+      "reason": "crosses_edge",
+      "detail": "box [376,0,584,540] pt extends past the edge of the slide [0,0,720,540]"
+    }
+  ],
+  "parts": [
+    "/[Content_Types].xml",
+    "/docProps/core.xml",
+    "/ppt/_rels/presentation.xml.rels",
+    "/ppt/media/image1.png",
+    "/ppt/notesSlides/_rels/notesSlide1.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide2.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide3.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide4.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide5.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide6.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide7.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide8.xml.rels",
+    "/ppt/notesSlides/_rels/notesSlide9.xml.rels",
+    "/ppt/notesSlides/notesSlide1.xml",
+    "/ppt/notesSlides/notesSlide2.xml",
+    "/ppt/notesSlides/notesSlide3.xml",
+    "/ppt/notesSlides/notesSlide4.xml",
+    "/ppt/notesSlides/notesSlide5.xml",
+    "/ppt/notesSlides/notesSlide6.xml",
+    "/ppt/notesSlides/notesSlide7.xml",
+    "/ppt/notesSlides/notesSlide8.xml",
+    "/ppt/notesSlides/notesSlide9.xml",
+    "/ppt/presentation.xml",
+    "/ppt/slides/_rels/slide1.xml.rels",
+    "/ppt/slides/_rels/slide2.xml.rels",
+    "/ppt/slides/_rels/slide3.xml.rels",
+    "/ppt/slides/_rels/slide4.xml.rels",
+    "/ppt/slides/_rels/slide5.xml.rels",
+    "/ppt/slides/_rels/slide6.xml.rels",
+    "/ppt/slides/_rels/slide7.xml.rels",
+    "/ppt/slides/_rels/slide8.xml.rels",
+    "/ppt/slides/_rels/slide9.xml.rels",
+    "/ppt/slides/slide1.xml",
+    "/ppt/slides/slide2.xml",
+    "/ppt/slides/slide3.xml",
+    "/ppt/slides/slide4.xml",
+    "/ppt/slides/slide5.xml",
+    "/ppt/slides/slide6.xml",
+    "/ppt/slides/slide7.xml",
+    "/ppt/slides/slide8.xml",
+    "/ppt/slides/slide9.xml"
+  ]
+}

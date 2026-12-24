@@ -10,7 +10,7 @@ usage: documentdriver vsdx <command> [arguments]
 commands:
   read     list the pages and masters, or show one page's objects
   find     list the shapes and shape data whose text contains the query
-  xml      print the source XML of one shape
+  xml      print the source XML of one shape, a page or a master
   media    write the bytes of one image to a file
   apply    apply a plan of operations, all or nothing
   create   write a new drawing, optionally with a plan applied
@@ -58,7 +58,7 @@ Example: a new drawing: two boxes, and an arrow that stays with them
 with this plan.json:
   {"ops": [
     {"op": "object.add", "at": "page0", "as": "a", "geom": "rect",
-     "box": [72, 72, 120, 48], "html": "<p>Order</p>", "fill": {"hex": "#DDEBF7"}},
+     "box": [72, 72, 120, 48], "html": "<p>Order</p>", "fill": "#DDEBF7"},
     {"op": "object.add", "at": "page0", "as": "b", "geom": "rect",
      "box": [288, 72, 120, 48], "html": "<p>Ship</p>"},
     {"op": "object.add", "at": "page0", "kind": "connector",
@@ -72,7 +72,7 @@ Example: change a shape's text and fill, and move another
 with this plan.json:
   {"ops": [
     {"op": "text.replace", "at": "page0/s1", "select": "Order", "with": "New order"},
-    {"op": "object.set", "at": "page0/s1", "fill": {"hex": "#E2EFDA"}},
+    {"op": "object.set", "at": "page0/s1", "fill": "#E2EFDA"},
     {"op": "object.move", "at": "page0/s2", "dx": 36}
   ]}
 
@@ -82,10 +82,10 @@ Easily got wrong:
   - kind is for a connector or a picture; a shape has geom (rect, ellipse,
     polyline, curve) or master instead.
   - Glue counts connection points from 1: a new rect has 1 top, 2 right,
-    3 bottom, 4 left. A new connector also takes from and to, the points
-    themselves.
-  - A colour is {"hex": "#RRGGBB"}; the arrowhead at a connector's end is
-    line.end, the one at its start line.begin.
+    3 bottom, 4 left. A new connector takes from_glue and to_glue, or from
+    and to, the points themselves, or one of each.
+  - The arrowhead at a connector's end is line.end, the one at its start
+    line.begin.
   - A new drawing holds no masters; to use some, start from a file that has
     them.
 

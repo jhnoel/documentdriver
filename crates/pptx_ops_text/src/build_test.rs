@@ -258,8 +258,12 @@ fn links_are_added_reused_and_removed() {
     assert!(!f.xml(0).contains("hlinkClick"), "{}", f.xml(0));
     // A link HTML cannot create is refused.
     let err =
-        set(r#"<p><a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"#).unwrap_err();
-    assert!(err.is(&err_inexpressible()), "{err}");
+        set(r##"<p><a href="#" data-href="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"##)
+            .unwrap_err();
+    assert!(
+        err.to_string().contains(": invalid_operation html: "),
+        "{err}"
+    );
     // Without the part's relationships, no link can be created.
     let err = crate::set(&f, r#"<p><a href="https://x.test/">x</a></p>"#).unwrap_err();
     assert!(err.is(&err_inexpressible()), "{err}");

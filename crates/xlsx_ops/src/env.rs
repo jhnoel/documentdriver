@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use xlsx_model::Shows;
 
 /// Env is what an operation runs against: the plan's working copy and
 /// what the operation reports back for the result.
@@ -9,6 +10,8 @@ pub struct Env {
     pub ws: Rc<xlsx_edit::Workspace>,
     /// Index is the operation's position in the plan.
     pub index: i64,
+    /// Author is the plan's author, whom new comments are by.
+    pub author: Rc<str>,
     /// IDs is the transaction's source of fresh GUIDs (plan.Tx.IDs); nil
     /// means ids.Default(). Operations use nothing else for new ids.
     pub ids: Rc<dyn ids::Source>,
@@ -46,6 +49,17 @@ pub enum UnitKind {
     UnitSheet = 1,
     UnitName = 2,
     UnitTable = 3,
+    /// UnitDocument is the workbook's properties.
+    UnitDocument = 4,
+}
+
+/// Lines says whether a UnitRange is a run of whole rows or columns.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Lines {
+    #[default]
+    No,
+    Rows,
+    Columns,
 }
 
 /// Unit is one changed unit.
@@ -60,6 +74,9 @@ pub struct Unit {
     pub c1: i64,
     pub r2: i64,
     pub c2: i64,
+    pub lines: Lines,
+    /// Shows are the facts of a UnitRange the result lists.
+    pub shows: Shows,
     /// FormulasAdjusted is a UnitSheet's count of rewritten formulas.
     pub formulas_adjusted: i64,
     /// Link is set on a UnitRange reported only because a hyperlink's
@@ -69,13 +86,30 @@ pub struct Unit {
     pub link: bool,
 }
 
+impl Unit {
+    /// range_id is the address of a UnitRange, from its sheet and bounds.
+    pub fn range_id(&self) -> String {
+        match self.lines {
+            Lines::No => xlsx_model::area(&self.sheet, self.r1, self.c1, self.r2, self.c2),
+            Lines::Rows => xlsx_model::rows(&self.sheet, self.r1, self.r2),
+            Lines::Columns => xlsx_model::cols(&self.sheet, self.c1, self.c2),
+        }
+    }
+}
+
 impl Env {
     /// new is the Env of the plan's operation index on ws, with nothing
     /// reported yet.
-    pub fn new(ws: Rc<xlsx_edit::Workspace>, index: i64, ids: Rc<dyn ids::Source>) -> Env {
+    pub fn new(
+        ws: Rc<xlsx_edit::Workspace>,
+        index: i64,
+        author: Rc<str>,
+        ids: Rc<dyn ids::Source>,
+    ) -> Env {
         Env {
             ws,
             index,
+            author,
             ids,
             created: RefCell::default(),
             changed: RefCell::default(),
@@ -90,29 +124,49 @@ impl Env {
 
     /// ChangedRange reports rows r1..r2, columns c1..c2 of sheet as changed.
     pub fn changed_range(&self, sheet: &str, r1: i64, c1: i64, r2: i64, c2: i64) {
-        self.push_range(sheet, r1, c1, r2, c2, false);
+        self.changed_facts(sheet, [r1, c1, r2, c2], Shows::default());
     }
 
-    /// push_range reports the unit of ChangedRange and ChangedLink.
-    fn push_range(&self, sheet: &str, r1: i64, c1: i64, r2: i64, c2: i64, link: bool) {
-        let id = xlsx_model::area(sheet, r1, c1, r2, c2);
-        self.changed.borrow_mut().push(Unit {
+    /// changed_facts is changed_range for the area [r1, c1, r2, c2], whose
+    /// shows changed beside or instead of its cells.
+    pub fn changed_facts(&self, sheet: &str, area: [i64; 4], shows: Shows) {
+        self.push_range(sheet, area, Lines::No, Shows::CELLS.or(shows));
+    }
+
+    /// changed_lines reports the rows or columns from..=to of sheet, whose
+    /// shows changed.
+    pub fn changed_lines(&self, sheet: &str, lines: Lines, [from, to]: [i64; 2], shows: Shows) {
+        let area = match lines {
+            Lines::Columns => [1, from, xlsx_formula::MAX_ROWS, to],
+            _ => [from, 1, to, xlsx_formula::MAX_COLS],
+        };
+        self.push_range(sheet, area, lines, shows);
+    }
+
+    /// push_range reports a UnitRange.
+    fn push_range(&self, sheet: &str, [r1, c1, r2, c2]: [i64; 4], lines: Lines, shows: Shows) {
+        let mut unit = Unit {
             kind: UnitKind::UnitRange,
-            id,
             sheet: sheet.into(),
             r1,
             c1,
             r2,
             c2,
-            link,
+            lines,
+            shows,
             ..Unit::default()
-        });
+        };
+        unit.id = unit.range_id();
+        self.changed.borrow_mut().push(unit);
     }
 
     /// ChangedLink reports rows r1..r2, columns c1..c2 of sheet, the range
     /// of a hyperlink whose location the op rewrote, as changed (Unit.Link).
     pub fn changed_link(&self, sheet: &str, r1: i64, c1: i64, r2: i64, c2: i64) {
-        self.push_range(sheet, r1, c1, r2, c2, true);
+        self.changed_facts(sheet, [r1, c1, r2, c2], Shows::HYPERLINKS);
+        if let Some(unit) = self.changed.borrow_mut().last_mut() {
+            unit.link = true;
+        }
     }
 
     /// ChangedSheet reports sheet as restructured or adjusted.
@@ -141,6 +195,15 @@ impl Env {
         self.changed.borrow_mut().push(Unit {
             kind: UnitKind::UnitName,
             id: id.into(),
+            ..Unit::default()
+        });
+    }
+
+    /// changed_document reports the workbook's properties as changed.
+    pub fn changed_document(&self) {
+        self.changed.borrow_mut().push(Unit {
+            kind: UnitKind::UnitDocument,
+            id: "document".into(),
             ..Unit::default()
         });
     }
@@ -256,7 +319,23 @@ pub fn from_edit(err: gostd::Error, field: &str) -> gostd::Error {
     }) {
         return r.into();
     }
+    // A part of the workbook the op had to read: its zip member is damaged
+    // or its XML is not well formed.
+    if unreadable_part(&err) {
+        return unreadable(
+            "a part of the workbook cannot be read".into(),
+            cli::explain(&err),
+        )
+        .into();
+    }
     err
+}
+
+/// unreadable_part reports whether err comes from a part that cannot be read:
+/// opc's error of the part, or the parser's of its text.
+pub fn unreadable_part(err: &gostd::Error) -> bool {
+    err.with_as(|_: &opc::PartError| ()).is_some()
+        || err.with_as(|_: &ooxml_tree::SyntaxError| ()).is_some()
 }
 
 /// AgentText is an edit-layer message as an agent sees it: without the

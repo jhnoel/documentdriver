@@ -8,12 +8,12 @@
 {"op": "column.delete", "at": "Budget!C:C"}
 {"op": "row.format", "at": "Budget!1:1", "height": 24}
 {"op": "column.format", "at": "Budget!B:C", "width": 14}
-{"op": "range.format", "at": "Budget!A1:C1", "bold": true, "fill": "DDEBF7", "number_format": "#,##0.00"}
+{"op": "range.format", "at": "Budget!A1:C1", "bold": true, "fill": "#DDEBF7", "number_format": "#,##0.00"}
 {"op": "range.set_hyperlink", "at": "Budget!A2", "url": "https://example.com/lease", "display": "Lease"}
 {"op": "range.delete_hyperlink", "at": "Budget!A2"}
 {"op": "range.set_validation", "at": "Budget!D2:D20", "type": "list", "items": ["Open", "Paid"]}
 {"op": "range.delete_validation", "at": "Budget!D2:D20"}
-{"op": "range.set_conditional_format", "at": "Budget!C2:C20", "rules": [{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "FFC7CE"}}]}
+{"op": "range.set_conditional_format", "at": "Budget!C2:C20", "rules": [{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "#FFC7CE"}}]}
 {"op": "range.delete_conditional_format", "at": "Budget!C2:C20"}
 {"op": "range.set_auto_filter", "at": "Budget!A1:C20"}
 {"op": "range.delete_auto_filter", "at": "sheet:Budget"}
@@ -28,7 +28,7 @@
 {"op": "name.add", "name": "TaxRate", "refers_to": "=Budget!$F$1"}
 {"op": "name.set", "at": "name:TaxRate", "refers_to": "=0.2"}
 {"op": "name.delete", "at": "name:TaxRate"}
-{"op": "comment.add", "at": "Budget!C5", "text": "Check the total", "author": "Ann"}
+{"op": "comment.add", "at": "Budget!C5", "text": "Check the total"}
 {"op": "comment.set", "at": "Budget!C5", "text": "Checked"}
 {"op": "comment.delete", "at": "Budget!C5"}
 {"op": "table.add", "at": "Budget!A1:C20", "name": "Costs"}

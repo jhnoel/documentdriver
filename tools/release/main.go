@@ -39,9 +39,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-
-	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
 // sumsName is the checksum file of a release, in sha256sum format.
@@ -78,7 +75,7 @@ func hostWheelPath(version, out string) (string, error) {
 		return "", err
 	}
 	if out == "" {
-		root, err := repo.Root()
+		root, err := repoRoot()
 		if err != nil {
 			return "", err
 		}
@@ -102,7 +99,7 @@ func run(version, out, programs string, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
-	root, err := repo.Root()
+	root, err := repoRoot()
 	if err != nil {
 		return err
 	}
@@ -165,7 +162,7 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 		}
 		files = append(files, name)
 		npmBins[npmPlatform(t)] = bin
-		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, map[string][]byte{cli.ProgramName: bin})
+		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, map[string][]byte{toolName: bin})
 		if err != nil {
 			return fmt.Errorf("wheel for %v: %w", t.WheelTags, err)
 		}
@@ -269,8 +266,8 @@ func checkRelease(out, version, pyVersion string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		if got := sortedKeys(wbins); !slices.Equal(got, []string{cli.ProgramName}) {
-			return fmt.Errorf("%s carries %v, want %s alone", name, got, cli.ProgramName)
+		if got := sortedKeys(wbins); !slices.Equal(got, []string{toolName}) {
+			return fmt.Errorf("%s carries %v, want %s alone", name, got, toolName)
 		}
 		if t.GOOS == runtime.GOOS && t.GOARCH == runtime.GOARCH {
 			if err := runWheelBinaries(wbins, "", version); err != nil {

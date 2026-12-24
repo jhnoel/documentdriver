@@ -186,6 +186,8 @@ pub const CELL_TXT_LOC_PIN_X: &str = "TxtLocPinX";
 
 pub const CELL_TXT_LOC_PIN_Y: &str = "TxtLocPinY";
 
+/// 1 when the text is written top to bottom.
+pub const CELL_TEXT_DIRECTION: &str = "TextDirection";
 pub const CELL_TXT_ANGLE: &str = "TxtAngle";
 
 pub const CELL_LEFT_MARGIN: &str = "LeftMargin";

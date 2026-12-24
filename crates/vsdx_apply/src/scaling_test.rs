@@ -193,6 +193,28 @@ fn many_text_replaces() {
     });
 }
 
+/// One text.replace over a document of many pages.
+#[test]
+fn replace_in_many_pages() {
+    check(
+        "replace_in_many_pages",
+        "vsdx text.replace in the document",
+        &|n| {
+            let d = many_pages(n / 4, 4);
+            let ops: Vec<LawOp> = vec![Rc::new(TextReplaceSpec {
+                at: "document".into(),
+                select: "Box".into(),
+                with: "Crate".into(),
+                all: true,
+                ..Default::default()
+            })];
+            Ok(Box::new(move || {
+                law_apply(&d.path, &d.dir.file("out.vsdx"), &ops)
+            }))
+        },
+    );
+}
+
 #[test]
 fn many_prop_sets() {
     many_ops("many_prop_sets", "vsdx prop.set", &one_page, &|i| {

@@ -4,10 +4,10 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 doc = docx.open("report.docx")
-matches = doc.find("teh")["matches"]                  # [{"id": "0A1B2C3D", "text": "..."}]
+matches = doc.find("teh")["matches"]                  # [{"at": "0A1B2C3D", "text": "..."}]
 r = doc.apply({
     "change_mode": "track", "author": "Ada",          # or "change_mode": "direct"
-    "ops": [{"op": "text.replace", "at": m["id"], "select": "teh", "with": "the", "all": True} for m in matches],
+    "ops": [{"op": "text.replace", "at": m["at"], "select": "teh", "with": "the", "all": True} for m in matches],
 })
 r.document.save("out.docx")                           # r["hazards"] lists what the edit left wrong
 

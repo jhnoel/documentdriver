@@ -33,6 +33,8 @@ pub struct RawCell {
     /// <is> was present.
     pub is: String,
     pub has_is: bool,
+    /// Rich says <is> holds runs (<r>), each with a format of its own.
+    pub rich: bool,
     /// F is the cell's <f>, if any.
     pub f: Formula,
     /// Master is, for a shared formula (F.Type Shared with a valid si), the

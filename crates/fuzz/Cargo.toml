@@ -1,0 +1,19 @@
+[package]
+name = "fuzz"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gostd = { path = "../gostd" }
+htmlx = { path = "../htmlx" }
+linkurl = { path = "../linkurl" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
+render_ttf = { path = "../render_ttf" }
+xlsx_model = { path = "../xlsx_model" }
+xlsx_read = { path = "../xlsx_read" }
+parity = { path = "../parity" }
+
+[lints]
+workspace = true

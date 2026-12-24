@@ -19,15 +19,16 @@ pub struct TableDelete {
 pub(crate) fn op_table_delete() -> OpDef {
     OpDef {
         rules: table_delete_rules(),
-        refuses: texts(&[
-            "a table a formula, a defined name, a conditional format, a data validation, another table's column formula or an extension list refers to (structured references such as Sales[Amount] are not rewritten)",
-            "a table a pivot cache reads, and any table of a workbook with slicer or timeline caches",
-            "a table whose filter has criteria (they hide rows)",
-            "a table linked to a query (a table part with relationships of its own)",
-        ]),
+        refuses: vec![
+        no("a table a formula, a defined name, a conditional format, a data validation, another table's column formula or an extension list refers to (structured references such as Sales[Amount] are not rewritten; one inside the table, [@Qty], counts)").detail("the first one found, such as formula Budget!B2 or name Total"),
+        no("a table a pivot cache reads, and any table of a workbook with slicer or timeline caches").detail("what was found"),
+        no("a table whose filter has criteria (they hide rows)").detail("auto_filter table:Sales"),
+        no("a table linked to a query (a table part with relationships of its own)").detail("query table"),
+        no("a part that could refer to the table and cannot be read").unreadable(),
+    ],
         ..new_op::<TableDelete>(
             "table.delete",
-            "Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats.",
+            "Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats. deleted lists the table.",
         )
     }
 }
@@ -276,9 +277,9 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
         })?;
     }
     let Some(caches) = env.ws.rel_targets(&[ctypes::REL_PIVOT_CACHE_DEFINITION]) else {
-        return Err(refusal(
-            "a part whose relationships cannot be read",
-            "unreadable relationships".into(),
+        return Err(unreadable(
+            "a relationships part",
+            gostd::errors::new("unreadable relationships"),
         ));
     };
     for part in caches.values() {

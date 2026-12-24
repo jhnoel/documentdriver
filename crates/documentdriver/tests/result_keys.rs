@@ -60,7 +60,7 @@ fn help_lists_the_keys_a_result_has() {
             let mut unseen: BTreeSet<&str> = cmd
                 .results
                 .iter()
-                .flat_map(|f| f.all().map(|k| k.name))
+                .flat_map(|f| f.all().flat_map(|k| k.top()))
                 .collect();
             for (id, keys) in &seen {
                 keys.iter().for_each(|k| {
@@ -68,10 +68,13 @@ fn help_lists_the_keys_a_result_has() {
                 });
                 // What a form lacks of the result, and the result of the form.
                 let gap = |f: &cli::ResultForm| -> Vec<String> {
-                    let unknown = keys.iter().filter(|k| f.all().all(|x| x.name != *k));
-                    let missing = f.all().filter(|k| !k.optional && !keys.contains(k.name));
+                    let unknown = keys
+                        .iter()
+                        .filter(|k| f.all().all(|x| x.top().all(|n| n != *k)));
+                    let needed = f.all().filter(|k| !k.optional).flat_map(|k| k.top());
+                    let missing = needed.filter(|k| !keys.contains(*k));
                     let mut gap: Vec<String> = unknown.map(|k| format!("+{k}")).collect();
-                    gap.extend(missing.map(|k| format!("-{}", k.name)));
+                    gap.extend(missing.map(|k| format!("-{k}")));
                     gap
                 };
                 let gaps: Vec<_> = cmd.results.iter().map(gap).collect();

@@ -19,8 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/jhnoel/documentdriver/internal/cli"
 )
 
 // distName is the distribution (and import package) name of the wheel.
@@ -37,14 +35,14 @@ const licenseFile = "LICENSE"
 // licenseFiles are the licence files every wheel carries in
 // .dist-info/licenses, each named by a License-File line: the
 // repository's license, the licences and provenance of the fonts
-// the vsdx binary embeds (internal/render/fonts), and the notices of what
+// the vsdx binary embeds (crates/render_fonts/fonts), and the notices of what
 // a Rust build contains (checkNotices), at their source path and their
 // name in the wheel. The npm packages carry them in licenses/.
 var licenseFiles = []struct{ Source, Name string }{
 	{licenseFile, licenseFile},
-	{"internal/render/fonts/OFL.txt", "fonts/OFL.txt"},
-	{"internal/render/fonts/LICENSE-DejaVu.txt", "fonts/LICENSE-DejaVu.txt"},
-	{"internal/render/fonts/PROVENANCE.md", "fonts/PROVENANCE.md"},
+	{"crates/render_fonts/fonts/OFL.txt", "fonts/OFL.txt"},
+	{"crates/render_fonts/fonts/LICENSE-DejaVu.txt", "fonts/LICENSE-DejaVu.txt"},
+	{"crates/render_fonts/fonts/PROVENANCE.md", "fonts/PROVENANCE.md"},
 	{"crates/gostd/LICENSE-GO", "go/LICENSE"},
 	{noticeSource + "/rust/1.97.0/COPYRIGHT-library.html", "rust/1.97.0/COPYRIGHT-library.html"},
 	{noticeSource + "/rust/1.97.0/Unicode-3.0.txt", "rust/1.97.0/Unicode-3.0.txt"},
@@ -181,8 +179,8 @@ func digestsModule(pyVersion string, bins map[string][]byte) []byte {
 		fmt.Fprintf(&b, "    %q: %q,\n", name, hex.EncodeToString(sum[:]))
 	}
 	b.WriteString("}\n")
-	fmt.Fprintf(&b, "TOOLS = %s\n", pyStrings(formatNames()))
-	fmt.Fprintf(&b, "COMMANDS = %s\n", pyStrings(commandNames()))
+	fmt.Fprintf(&b, "TOOLS = %s\n", pyStrings(formatNames))
+	fmt.Fprintf(&b, "COMMANDS = %s\n", pyStrings(commandNames))
 	return []byte(b.String())
 }
 
@@ -209,7 +207,7 @@ func licenseFileLines() string {
 // 2.4 for License-Expression and License-File (PEP 639). The description
 // is PyPI's project page.
 func metadata(pyVersion string) []byte {
-	names := joinNames(formatNames())
+	names := joinNames(formatNames)
 	return []byte("Metadata-Version: 2.4\n" +
 		"Name: " + distName + "\n" +
 		"Version: " + pyVersion + "\n" +
@@ -240,13 +238,13 @@ func metadata(pyVersion string) []byte {
 		"x86_64 and aarch64 (glibc and musl).\n\n" +
 		"## Command line\n\n" +
 		"```sh\nuv tool install documentdriver   # or: pip install documentdriver\n" +
-		cli.Spell("docx", "find report.docx draft") + "\n" +
-		cli.Spell("docx", "apply report.docx plan.json -o out.docx") + "\n" +
-		"uvx " + cli.Spell("", "read deck.pptx") + "   # once, without installing\n" +
+		spell("docx", "find report.docx draft") + "\n" +
+		spell("docx", "apply report.docx plan.json -o out.docx") + "\n" +
+		"uvx " + spell("", "read deck.pptx") + "   # once, without installing\n" +
 		"```\n\n" +
 		"Installing puts the program on PATH; `python -m documentdriver` runs it\n" +
-		"too. `" + cli.Spell("", "help") + "` lists the formats and their commands,\n" +
-		"and `" + cli.Spell("docx", "help ops") + "` the operations a plan takes.\n\n" +
+		"too. `" + spell("", "help") + "` lists the formats and their commands,\n" +
+		"and `" + spell("docx", "help ops") + "` the operations a plan takes.\n\n" +
 		"## Python\n\n" +
 		"```python\nfrom documentdriver import docx\n\n" +
 		"doc = docx.open(\"report.docx\")              # a path, bytes or a binary file object\n" +

@@ -1,0 +1,11 @@
+arg xlsx
+arg read
+arg out.xlsx
+arg --range
+arg Budget!A1:C3
+arg --detail
+arg styles
+in 4bbfe85dc2b5d2ed00f69dfb2e2dd888d9562024e7a54f48bbda0ac2f6f327bb out.xlsx
+exit 0
+stdout 9ab326e0aa730a0050f29e79aa487f7798412c743d84c78ae30ffabb0cb4a615
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

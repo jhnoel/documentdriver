@@ -344,6 +344,7 @@ impl Env {
                 docx_revise::Mode::Direct,
             )),
             deleted: Default::default(),
+            renamed: Default::default(),
             hazards: Default::default(),
             created: Default::default(),
             ..(**self).clone()

@@ -97,13 +97,15 @@ pub(crate) fn create_command() -> cli::Command {
         summary: "write a new workbook, optionally with a plan applied".into(),
         flags: vec![
             flag("dry-run", "", &[], "check and write nothing"),
-            cli::out_flag(),
+            cli::required_out_flag(),
             flag(
                 "recalc",
                 "",
                 &[],
                 "compute formula values with LibreOffice, as apply --recalc",
             ),
+            hidden("seed", "n"),
+            hidden("clock", "rfc3339"),
         ],
         help: CREATE_HELP.into(),
         ..Default::default()
@@ -154,9 +156,20 @@ pub fn app(version: &str) -> Rc<cli::App> {
         aliases: xlsx_ops::ALIASES,
         no_ops: xlsx_ops::NO_OPS,
         op_docs: Some(crate::op_docs),
-        settings: None,
+        settings: Some(settings),
         debug: None,
     })
+}
+
+/// The fields of an xlsx plan besides those every plan has.
+pub fn settings() -> Vec<cli::FieldDoc> {
+    vec![cli::FieldDoc {
+        name: "author".into(),
+        type_: "string".into(),
+        doc: "The name new comments are by; not empty. Needed when the plan has a comment.add."
+            .into(),
+        ..Default::default()
+    }]
 }
 
 #[cfg(test)]
@@ -239,7 +252,7 @@ mod tests {
             &["read", "b.xlsx", "--kind", "names", "--limit", "x"],
             cli::EXIT_USAGE,
             cli::CODE_USAGE,
-            "--kind",
+            "--limit",
         );
     }
 

@@ -9,7 +9,7 @@ pub struct SetList {
     #[tag(
         json = "levels",
         default_ = "null",
-        doc = "A new list with a format of its own for each level, the first item for level 0; in place of format."
+        doc = "A new list with a format of its own for each level, the first item for level 1; in place of format."
     )]
     pub levels: Option<Vec<ListLevel>>,
     #[tag(
@@ -33,8 +33,8 @@ pub struct SetList {
     pub format: Option<String>,
     #[tag(
         json = "level",
-        default_ = "0",
-        doc = "The level of the items, counting from 0 (0 to 8)."
+        default_ = "1",
+        doc = "The level of the items, 1 to 9."
     )]
     pub level: Whole,
     #[tag(
@@ -61,7 +61,12 @@ impl Spec for SetList {
 pub(crate) fn op_list_set() -> OpDef {
     OpDef {
         name: "list.set".into(),
-        new: Some(Rc::new(|| Box::new(SetList::default()))),
+        new: Some(Rc::new(|| {
+            Box::new(SetList {
+                level: Whole(1),
+                ..Default::default()
+            })
+        })),
         rules: set_list_rules(),
         normalize: Some(Rc::new(normalize_set_list)),
         ..Default::default()
@@ -154,9 +159,14 @@ pub(crate) fn membership(
             h.remove_node(l)?;
         }
     } else {
-        set_val(h, np, "ilvl", &level.0.to_string())?;
+        set_val(h, np, "ilvl", &stored_level(level))?;
     }
     set_val(h, np, "numId", num_id)
+}
+
+/// stored_level is the w:ilvl of a level a plan counts from 1.
+fn stored_level(level: Whole) -> String {
+    level.0.saturating_sub(1).to_string()
 }
 
 /// setVal gives element e's child w:local the w:val value.
@@ -207,7 +217,7 @@ impl Env {
                 abstracts.insert(docx_model::attr_or(c, "abstractNumId").into_owned(), c);
             }
         }
-        let level = o.level.0.to_string();
+        let level = stored_level(o.level);
         let Some(num_id) = o.num_id else {
             let num = self.work().num_id(numbering)?;
             let abs = self.work().abstract_num_id(numbering)?;
@@ -237,7 +247,7 @@ impl Env {
             return Err(reject(
                 "operation_failed",
                 "level",
-                format!("level {level} is not defined by list {id}"),
+                format!("level {} is not defined by list {id}", o.level.0),
             ));
         }
         let mut own_instance = false;
@@ -292,7 +302,7 @@ impl SetList {
     /// given, or nine of format (decimal by default) labelled "•" or "%N.",
     /// the selected level starting at start.
     pub(crate) fn new_levels(&self) -> Vec<docx_build::ListLevel> {
-        let selected = |i: usize| self.start.filter(|_| i as i64 == self.level.int());
+        let selected = |i: usize| self.start.filter(|_| i as i64 + 1 == self.level.int());
         if let Some(levels) = &self.levels {
             return levels
                 .iter()
@@ -301,7 +311,7 @@ impl SetList {
                     let mut b = docx_build::ListLevel {
                         format: l.format.clone(),
                         label: l.label.clone(),
-                        restart_after: l.restart_after.map_or(-1, Whole::int),
+                        restart_after: l.restart_after.map_or(-1, |r| r.int() - 1),
                         indent_left: l.indent_left.map(|v| v.0),
                         indent_right: l.indent_right.map(|v| v.0),
                         first_line: l.first_line_indent.map(|v| v.0),

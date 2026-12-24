@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--range","message":"xlsx read: --range takes a range address: Budget!A1:D10","hint":"write 'Q2 plan'!A1","detail":"the sheet name must be quoted"}]}

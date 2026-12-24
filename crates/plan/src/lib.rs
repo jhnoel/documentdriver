@@ -20,7 +20,9 @@ mod verify;
 mod verify_attrs;
 mod writeset;
 
+pub mod refused;
 pub use hazards::*;
+pub use refused::{NOT_REPLACEABLE, not_replaceable_help};
 pub use result::*;
 pub use tx::*;
 pub use verify::*;

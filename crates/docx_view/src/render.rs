@@ -1,4 +1,5 @@
 use crate::*;
+pub(crate) use docx_model::effective_story_children;
 use gostd::strings::bytes::each_special;
 use gostd::strings::push;
 use ooxml_tree::Node;
@@ -88,39 +89,6 @@ pub(crate) struct Body {
 /// what an unfiltered render gives; a list holding a selected block is
 /// emitted whole.
 pub(crate) type BlockFilter = std::collections::HashMap<Node, bool>;
-
-/// effectiveStoryChildren returns container's children named one of names,
-/// looking through content controls, custom XML and alternate content (its
-/// effective branch), but never into paragraphs, tables or properties. It
-/// recurses only over a tree the tokenizer built.
-pub(crate) fn effective_story_children(container: Node, names: &[&str]) -> Vec<Node> {
-    fn collect(n: Node, names: &[&str], out: &mut Vec<Node>) {
-        for c in n.children_seq() {
-            if is_any_w(c, names) {
-                out.push(c);
-            } else if docx_model::is_local(c, "AlternateContent") {
-                if let Some(b) = docx_model::alternate_content_branch(c) {
-                    collect(b, names, out);
-                }
-            } else if docx_model::is_w(c, "sdt") {
-                if let Some(sc) = docx_model::child_w(c, "sdtContent") {
-                    collect(sc, names, out);
-                }
-            } else if docx_model::is_w(c, "sdtContent") || docx_model::is_w(c, "customXml") {
-                collect(c, names, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    collect(container, names, &mut out);
-    out
-}
-
-/// isAnyW reports whether n is a W element named one of names.
-pub(crate) fn is_any_w(n: impl Into<Option<Node>>, names: &[&str]) -> bool {
-    let n = n.into();
-    names.iter().any(|name| docx_model::is_w(n, name))
-}
 
 /// TableRows returns the rows of table t read shows, those inside content
 /// controls and custom XML included.
@@ -448,7 +416,7 @@ impl PartCtx {
                 " data-list=\"",
                 &escape_attr(&first.id),
                 "\" data-level=\"",
-                &level.to_string(),
+                &level.saturating_add(1).to_string(),
                 "\"",
             ],
         );

@@ -423,9 +423,9 @@ fn off_page_objects() {
             got,
             [Hazard {
                 kind: "off_page".into(),
+                reason: "outside".into(),
                 at: "page0/s1".into(),
                 detail,
-                ..Hazard::default()
             }],
             "{name}"
         );
@@ -737,10 +737,6 @@ fn crop_numbers() {
         assert_eq!(round2(v), want, "{v}");
     }
     assert_eq!(round2(f64::NAN), i64::MIN as f64 / 100.0);
-    assert_eq!(factor("Width*1.25", "Width"), Some(1.25));
-    assert_eq!(factor("ImgWidth * (-0.1)", "ImgWidth"), Some(-0.1));
-    assert_eq!(factor("Height*2", "Width"), None);
-    assert_eq!(factor("", "Width"), None);
 }
 
 #[test]

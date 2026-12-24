@@ -1,0 +1,3 @@
+input: b/contract.docx
+
+In contract.docx: delete the second table (the contact one) completely; in the price table remove the Quantity column and make the header row repeat on each page and be 30 points high; change the footer text to 'Final' and remove the header; move the bookmark from the Prices heading to the Delivery heading. Save as out.docx.

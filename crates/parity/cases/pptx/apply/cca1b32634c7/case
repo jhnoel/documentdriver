@@ -9,8 +9,8 @@ arg ids
 arg in.pptx
 arg plan.json
 in bc04b16b0986eab9c64d34cb5552da3e45346211cc36fc9728bb5b85f9c33723 in.pptx
-in f05527b78deaf670fdeb558b874ceaf2a2d6f3adc2e1c05909ef869c8eab69ce plan.json
-ops group.create
+in 2b9e10709dbb8fb27c0d67354f2a9377a9ce3ab2a51be6616b3d87bf04c30c96 plan.json
+ops object.group
 exit 0
 stdout 3a248b040f44cf7118093598785e2fc9e8154d80168ad5ef88556517d7fd8cae
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

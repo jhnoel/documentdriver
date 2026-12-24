@@ -2,5 +2,5 @@ arg help
 arg vsdx
 arg object.ungroup
 exit 0
-stdout 68e153de0f15f958b04696a79f4d3e6be5ee88ffc6130720b46d7d253027b36f
+stdout 5ef18f73c219c1f2158168c6bf711df543974a2aa88afe320c0efa8cc2bdc4f6
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::Result;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -46,12 +46,21 @@ pub struct Tx {
     /// createdSlides are the addresses of the slides slide.duplicate
     /// made, in order.
     pub(crate) created_slides: RefCell<Vec<String>>,
+    /// created_bytes are the parts of the slides slide.duplicate and
+    /// slide.add made, as each was when made: what the plan changes of them
+    /// afterwards is told by it.
+    pub(crate) created_bytes: RefCell<BTreeMap<String, Vec<u8>>>,
+    /// properties_set is set once document.set_properties has run.
+    pub(crate) properties_set: Cell<bool>,
     /// slideAliases maps the aliases slide.add and slide.duplicate bound
     /// (without $) to the slide parts they made.
     pub(crate) slide_aliases: RefCell<BTreeMap<String, String>>,
     /// notedSlides are the addresses of the slides slide.set_speaker_notes
     /// wrote, in order.
     pub(crate) noted_slides: RefCell<Vec<String>>,
+    /// replaced_slides are the addresses of the slides on which a
+    /// text.replace over the document changed a text, in order.
+    pub(crate) replaced_slides: RefCell<Vec<String>>,
     /// deletedHeld are the addresses of the equations and fields text.set's
     /// delete lists removed (slide3/s17/equation:2), in order.
     pub(crate) deleted_held: RefCell<Vec<String>>,
@@ -64,7 +73,7 @@ pub struct Tx {
     /// them as they were before the plan, in the order first written.
     pub(crate) stale_pictures: RefCell<Vec<String>>,
     /// made are the objects the plan created (object.add, the copy of
-    /// object.duplicate with its descendants, group.create), by
+    /// object.duplicate with its descendants, object.group), by
     /// edit.Ref.Key: their equations and fields are not the
     /// input's, so deleting
     /// them lists nothing in deleted.
@@ -121,8 +130,11 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> Result<Rc<Tx>> {
         deleted_slides: RefCell::default(),
         moved_slides: RefCell::default(),
         created_slides: RefCell::default(),
+        created_bytes: RefCell::default(),
+        properties_set: Cell::default(),
         slide_aliases: RefCell::default(),
         noted_slides: RefCell::default(),
+        replaced_slides: RefCell::default(),
         deleted_held: RefCell::default(),
         held_origin: RefCell::default(),
         stale_pictures: RefCell::default(),
@@ -191,11 +203,15 @@ impl Tx {
 
     /// Finish snapshots the working copy, builds the edit result from the
     /// snapshot with build, and commits unless opt.DryRun (plan.Tx.Finish).
+    /// A plan that changed the deck sets its modified time first.
     pub fn finish(
         &self,
         opt: &plan::Options,
         build: &mut dyn FnMut(&str) -> Result<plan::PlanResult>,
     ) -> Result<plan::PlanResult> {
+        if !self.changed_parts()?.is_empty() {
+            ooxml_coreprops::stamp_modified(&self.pkg, &self.ws.core(), self.tx.ids().now())?;
+        }
         self.tx.finish(opt, build)
     }
 

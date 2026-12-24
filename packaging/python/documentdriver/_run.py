@@ -283,6 +283,7 @@ def _wait(process: Any, stdin: Optional[bytes], timeout: Optional[float]) -> Non
         process.communicate(stdin)
     finally:
         timer.cancel()
+        timer.join()  # else a fork right after finds a second thread
     if expired.is_set() and process.returncode != 0:
         raise subprocess.TimeoutExpired(process.args, timeout)
 

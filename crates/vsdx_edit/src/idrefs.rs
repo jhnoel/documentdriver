@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::{Kind, Node, ScanNode, ScanStack, ScanVisitor};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use vsdx_vsd as vsd;
 
@@ -74,6 +74,16 @@ fn id_ref_of<'a>(
 /// The ID reference element n of a tree makes (id_ref_of).
 fn node_id_ref(n: Node, on: u32) -> Option<IdRef> {
     id_ref_of(n.local(), &|name| n.attr(name), on)
+}
+
+/// The element removed with what element n names by ID: the issue of an
+/// issue's target, else n. A window stays, and is None.
+fn id_ref_owner(n: Node) -> Option<Node> {
+    match n.local() {
+        ELEM_WINDOW => None,
+        ELEM_ISSUE_TARGET if is_elem(n.parent(), ELEM_ISSUE) => n.parent(),
+        _ => Some(n),
+    }
 }
 
 /// idRefScan is a visitor that reports the ID references of a part with a
@@ -274,11 +284,17 @@ impl Workspace {
                 continue; // it broke after a reference: left as it is
             };
             let mut found = Vec::new();
+            let mut gone = HashSet::new();
             let mut on = NO_ID;
             if let Some(root) = d.root() {
                 root.walk(&mut |n| {
                     if n.kind() != Kind::ElementNode || !vsd::is_main(n.space()) {
                         return true;
+                    }
+                    // What an element to be removed holds goes with it: an
+                    // issue may have several targets.
+                    if n.parent().is_some_and(|p| gone.contains(&p)) {
+                        return false;
                     }
                     if n.local() == vsd::ELEM_PAGE
                         && let Some(id) = shape_id(n)
@@ -290,6 +306,7 @@ impl Workspace {
                         && shapes.is_none_or(|s| r.shape != NO_ID && s.contains_key(&r.shape))
                     {
                         found.push(n);
+                        gone.extend(id_ref_owner(n));
                     }
                     true
                 });
@@ -310,9 +327,9 @@ impl Workspace {
     /// deleted page: an issue's target with its issue, and of a window only
     /// the attribute.
     fn drop_id_ref(&self, h: &Rc<ooxml_edit::Handle>, n: Node, page: bool) -> gostd::Result<()> {
-        match n.local() {
-            ELEM_ISSUE_TARGET if is_elem(n.parent(), ELEM_ISSUE) => h.remove_node(n.parent()),
-            ELEM_WINDOW => {
+        match id_ref_owner(n) {
+            Some(owner) => h.remove_node(owner),
+            None => {
                 if n.attr("Sheet").is_some() {
                     h.remove_node_attr(n, "Sheet")?;
                 }
@@ -321,7 +338,6 @@ impl Workspace {
                 }
                 h.set_node_attr(n, "Page", &self.first_page().to_string())
             }
-            _ => h.remove_node(n),
         }
     }
 
@@ -350,6 +366,7 @@ impl Workspace {
                 })
             {
                 found.push(n);
+                return false;
             }
             !is_elem(n, vsd::ELEM_TEXT)
         });

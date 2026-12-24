@@ -1,4 +1,5 @@
 use crate::*;
+pub use docx_model::sect_pr_nodes;
 use ooxml_tree::Node;
 use std::collections::HashSet;
 
@@ -92,23 +93,4 @@ pub fn chrome_part_names(pkg: &docx_model::Package, x: &docx_model::XML) -> Vec<
         }
     }
     parts
-}
-
-/// SectPrNodes returns every w:sectPr of the body's sections in order: those
-/// body blocks carry, then a final body-level one.
-pub fn sect_pr_nodes(x: &docx_model::XML) -> Vec<Node> {
-    let Some(body) = x.body() else {
-        return Vec::new();
-    };
-    let own = |c: Node| {
-        if docx_model::is_w(c, "sectPr") {
-            Some(c)
-        } else {
-            docx_model::find_sect_pr(c)
-        }
-    };
-    effective_story_children(body, &["p", "tbl", "sectPr"])
-        .into_iter()
-        .filter_map(own)
-        .collect()
 }

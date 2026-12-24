@@ -187,6 +187,7 @@ impl ReplaceParagraph {
             mode: ChangeMode(MODE_DIRECT.into()),
             rev: Some(rev.clone()),
             deleted: Default::default(),
+            renamed: Default::default(),
             hazards: Default::default(),
             created: Default::default(),
             ..env.clone()

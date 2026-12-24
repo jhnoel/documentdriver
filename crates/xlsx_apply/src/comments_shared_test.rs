@@ -17,7 +17,6 @@ fn comments_part_of_two_sheets() {
         law_op(CommentAdd {
             at: at_cell("Budget!B2"),
             text: "x".into(),
-            author: "Ada".into(),
         })
     };
     let set = |text: &str| {

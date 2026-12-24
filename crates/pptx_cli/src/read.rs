@@ -11,6 +11,11 @@ const READ_RESULTS: &[cli::ResultForm] = &[
         of: "without --slide",
         shared: &[cli::BASE, cli::NOTES],
         keys: &[
+            cli::key("units", "the unit of lengths"),
+            cli::key(
+                "hazards",
+                "what is wrong with it, each {\"kind\", \"at\", \"detail\"}",
+            ),
             cli::key(
                 "slides",
                 "the slides in order, each {\"index\", \"slide\", \"part\", \"title\", \"objects\"}, with its speaker_notes",
@@ -102,7 +107,25 @@ notes slide (slide.set_speaker_notes takes that value), and the slide layouts
 slide.add makes slides from. With --slide, prints the slide's objects in
 paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list,
-beside the slides). Read never writes."#
+beside the slides). Read never writes.
+
+The list: base, units, slides (id, index, part, title, objects, speaker_notes),
+layouts (id, part, name, type, master, placeholders), properties (the core
+properties the deck stores: title, subject, creator, keywords, description,
+category, content_status, last_modified_by, revision, created, modified),
+hazards (always empty here: a slide's come with --slide) and notes. A slide or layout that cannot be read is left out, with a note,
+and the others keep their index.
+
+A slide: base, slide, units, size, colors, fonts, objects, hazards, notes.
+An object has id, kind (shape, connector, picture, group, other), name and
+what applies of parent, ph, box, rot, flip_h, flip_v, geom, fill, line, html,
+text, from, to, from_glue, to_glue, from_side, to_side, image, crop, hidden.
+html is what text.set takes; text is the plain text text.replace searches.
+A table is kind other with cols, rows and cells: {"html"}, with column_span
+and row_span, {"merged": true} for a cell another covers, {} for one without
+text. A value the file stores outside its range is shown as stored. An
+object whose id is empty or holds /, #, : or ~ has no address and is left
+out, with a note."#
             .into(),
         ..Default::default()
     }

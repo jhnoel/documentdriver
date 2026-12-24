@@ -1,10 +1,5 @@
 use crate::*;
 
-/// filterOperators are ST_FilterOperator's values in snake_case.
-pub(crate) fn filter_operators() -> Vec<String> {
-    xlsx_sheet::shown_enums(xlsx_sheet::FILTER_OPERATOR_ENUM)
-}
-
 /// anyFilterColumn reports whether bad holds for one of o's columns.
 pub(crate) fn any_filter_column(
     o: &RangeSetAutoFilter,
@@ -20,7 +15,6 @@ pub(crate) fn column_in(o: &RangeSetAutoFilter, letter: &str) -> bool {
 
 /// setAutoFilterRules are range.set_auto_filter's rules.
 pub(crate) fn set_auto_filter_rules() -> Vec<Rule> {
-    let operators = filter_operators();
     vec![
         rule(
             "at must be a cell or an area, not whole rows or columns",
@@ -66,22 +60,6 @@ pub(crate) fn set_auto_filter_rules() -> Vec<Rule> {
                 })
             },
             r#"{"op":"range.set_auto_filter","at":"Budget!A1:C10","columns":[{"column":"B","custom":[]}]}"#,
-        ),
-        rule(
-            &format!(
-                "a condition's operator must be one of {}",
-                operators.join(", ")
-            ),
-            "columns",
-            move |o: &RangeSetAutoFilter| {
-                any_filter_column(o, &mut |c| {
-                    c.custom
-                        .iter()
-                        .flatten()
-                        .any(|cf| !operators.contains(&cf.operator))
-                })
-            },
-            r#"{"op":"range.set_auto_filter","at":"Budget!A1:C10","columns":[{"column":"B","custom":[{"operator":"less","value":"5"}]}]}"#,
         ),
     ]
 }

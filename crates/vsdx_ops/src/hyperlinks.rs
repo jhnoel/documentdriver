@@ -39,9 +39,13 @@ impl HyperlinkSpec {
                 cli::field_doc(
                     "name",
                     "string",
-                    "The row's name; Row_1, Row_2, ... by place when left out.",
+                    "The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out. Read shows a link stored without a name under such a name, one no other link has.",
                 ),
-                cli::field_doc("address", "string", "A URL: http, https, mailto or tel."),
+                cli::field_doc(
+                    "address",
+                    "string",
+                    "An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.",
+                ),
                 cli::field_doc(
                     "sub_address",
                     "string",

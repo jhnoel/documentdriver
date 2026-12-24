@@ -74,6 +74,15 @@ pub(crate) fn unsupported_element(name: &str) -> UnsupportedError {
     }
 }
 
+/// Returns an UnsupportedError naming attribute attr of element name, which
+/// nothing holds.
+pub(crate) fn unknown_attribute(attr: &str, name: &str) -> UnsupportedError {
+    UnsupportedError {
+        msg: format!("unknown HTML attribute {attr} on <{name}>"),
+        off: 0,
+    }
+}
+
 /// Returns an UnsupportedError with the unsupported-structure message about `what`.
 pub(crate) fn unsupported_structure(what: impl std::fmt::Display) -> UnsupportedError {
     UnsupportedError {

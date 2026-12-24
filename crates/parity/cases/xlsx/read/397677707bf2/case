@@ -1,0 +1,9 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --range
+arg Tab1!A1:B10
+in 6a7216a88786f266425cc62a1d963db45df7fa8465799e3eca4dc3e0a9ca9c6f in.xlsx
+exit 0
+stdout 9919b681461849bb9e2248c4859a9a1fe427d012acbe1d7b1ffa2c36e58d7455
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

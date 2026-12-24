@@ -183,8 +183,7 @@ impl ObjectGroupSpec {
         let sheet_ref = format!("Sheet.{gid}!");
         for m in &members {
             let cells = group_member_cells(m, x0, y0, w, h, &sheet_ref, corner.as_ref());
-            ws.set_cells(&m.addr, &cells)
-                .or_else(|e| move_edit_error(&e))?;
+            ws.set_cells(&m.addr, &cells)?;
             changed.push(m.addr.clone());
         }
         Ok((group, changed, Vec::new(), String::new()))

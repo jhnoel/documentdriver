@@ -3,7 +3,7 @@ use crate::util_test::*;
 use crate::*;
 use gostd::flate::{DEFAULT_COMPRESSION, deflate};
 use gostd::hash::crc32;
-use gostd::zip::{DEFLATE, Reader, STORE, Writer};
+use gostd::zip::{DEFLATE, FileHeader, Reader, STORE, Writer};
 use std::fs;
 use std::io::Write;
 use std::rc::Rc;
@@ -50,6 +50,53 @@ fn duplicate_part_name_first_wins() {
     p.save_and_close().unwrap();
     let names: Vec<_> = raw_entries(&path).0.iter().map(RawEntry::name).collect();
     assert_eq!(names, ["[Content_Types].xml", "a.xml", "b.xml", "A.xml"]);
+}
+
+/// An entry with data whose name ends in a slash is no part: the package
+/// opens with a note, and a save copies the entry as it is. An empty one is
+/// a directory, which needs no note.
+#[test]
+fn an_entry_with_data_under_a_directorys_name_is_kept() {
+    for descriptor in [false, true] {
+        let mut zw = Writer::new(Vec::new());
+        let body = deflate(b"<b/>", DEFAULT_COMPRESSION).unwrap();
+        for (name, body, method) in [
+            ("[Content_Types].xml", TYPES.as_bytes(), STORE),
+            ("a.xml", b"<a/>", STORE),
+            ("b.xm/", &body, DEFLATE),
+            ("c/", b"", STORE),
+        ] {
+            let plain: &[u8] = if method == STORE { body } else { b"<b/>" };
+            zw.create_raw(FileHeader {
+                name: name.into(),
+                method,
+                flags: if descriptor && !body.is_empty() { 8 } else { 0 },
+                crc32: crc32(plain),
+                compressed_size64: body.len() as u64,
+                uncompressed_size64: plain.len() as u64,
+                ..Default::default()
+            })
+            .unwrap();
+            zw.write_all(body).unwrap();
+        }
+        zw.close().unwrap();
+        let path = temp_file("p.zip", &zw.into_inner());
+        let entry = |path: &str| {
+            let z = Reader::new(Rc::new(fs::read(path).unwrap())).unwrap();
+            let f = z.file.iter().find(|f| f.header.name == b"b.xm/").unwrap();
+            (f.open_raw().unwrap().to_vec(), f.crc32, f.flags)
+        };
+        let before = entry(&path);
+        assert_eq!(before.0, body);
+        let p = must_open(&path);
+        let notes = p.notes();
+        assert!(notes.len() == 1 && notes[0].contains("b.xm/"), "{notes:?}");
+        assert!(!p.has("/b.xm/"));
+        set_x(&p, "/a.xml");
+        p.save_and_close().unwrap();
+        assert_eq!(entry(&path), before);
+        assert_eq!(must_open(&path).notes(), notes);
+    }
 }
 
 /// A content types stream whose root is not Types opens; it declares

@@ -5,7 +5,7 @@ the formats that have it, create():
 
     from documentdriver import docx
     doc = docx.open("report.docx")               # or bytes, or a binary file object
-    at = doc.find("draft")["matches"][0]["id"]
+    at = doc.find("draft")["matches"][0]["at"]
     plan = docx.Plan(change_mode="track", author="Ada")
     plan.text_replace(at=at, select="draft", with_="final")
     doc.apply(plan).document.save("final.docx")  # doc itself never changes

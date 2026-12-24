@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::collections::BTreeMap;
 
 /// MovedEnd is one connector end a move left off its glue: the
 /// connector's address (its first shape with its stored ID), its
@@ -23,7 +24,40 @@ impl MovedEnd {
     }
 }
 
+/// Of each page whose layer list the plan gave, its layers by the name they
+/// have now, with the name the input has the layer under, none for a new one.
+pub type LayerNames = BTreeMap<String, BTreeMap<String, Option<String>>>;
+
 impl Workspace {
+    /// relist_layers records that the layers of page are now those of names,
+    /// each with the name it had before, none for a new one.
+    pub fn relist_layers(&self, page: &str, names: &[(String, Option<String>)]) {
+        let mut all = self.layer_names.borrow_mut();
+        let old = all.remove(page).unwrap_or_default();
+        let input = |was: &String| old.get(was).cloned().unwrap_or_else(|| Some(was.clone()));
+        let now = names
+            .iter()
+            .map(|(name, was)| (name.clone(), was.as_ref().and_then(input)))
+            .collect();
+        all.insert(page.to_string(), now);
+    }
+
+    /// layer_names is what relist_layers recorded.
+    pub fn layer_names(&self) -> LayerNames {
+        self.layer_names.borrow().clone()
+    }
+
+    /// leave_end records that end was left where it was though what it is
+    /// glued to moved, and why, as the reason of a stale_connector hazard.
+    pub fn leave_end(&self, end: MovedEnd, reason: &'static str) {
+        self.left.borrow_mut().insert(end, reason);
+    }
+
+    /// left_ends are the ends leave_end recorded, each with its last reason.
+    pub fn left_ends(&self) -> std::collections::BTreeMap<MovedEnd, &'static str> {
+        self.left.borrow().clone()
+    }
+
     /// MoveShape writes cells to the shape at shape (as SetCells does) and
     /// returns the connector ends that the move leaves stale, in Connect
     /// document order: a BeginX or EndX Connect whose connector and whose

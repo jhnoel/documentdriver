@@ -258,6 +258,9 @@ pub struct ThreadedComment {
     pub person_id: String,
     /// Text is the text element's character data.
     pub text: String,
+    /// Start and End are the element's byte span in the part.
+    pub start: i64,
+    pub end: i64,
 }
 
 /// ReadThreaded reads xml, a threaded comments part: its
@@ -330,6 +333,7 @@ impl ThreadedVisitor {
         match self.depth {
             2 if n.local() == "threadedComment" => {
                 self.cur.text = self.text.clone();
+                (self.cur.start, self.cur.end) = n.span();
                 self.list.push(self.cur.clone());
             }
             3 => self.in_t = false,

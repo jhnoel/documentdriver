@@ -72,7 +72,9 @@ fn running(
 ) -> Run {
     let path = dir.file("in.xlsx");
     std::fs::write(&path, built(book))?;
-    let plan = RefCell::new(xlsx_ops::new_plan(specs));
+    let mut plan = xlsx_ops::new_plan(specs);
+    plan.author = "Bob".into();
+    let plan = RefCell::new(plan);
     Ok(Box::new(move || {
         let _keep = &dir;
         run(&path, &mut plan.borrow_mut(), &opt).map(drop)
@@ -246,7 +248,7 @@ fn scaling_changed_names() {
                 units: units.clone(),
                 ..Default::default()
             };
-            finish_units(&mut res, &data)?;
+            finish_units(&mut res, &data, &data, &Origins::default())?;
             assert_eq!(res.changed_ids.len(), n, "names reported");
             Ok(())
         }))
@@ -426,6 +428,51 @@ fn scaling_growing_both() {
             set_at(i)
         }
     });
+}
+
+/// tables_book is a sheet of n tables, one below the other, each read
+/// by a formula beside it.
+fn tables_book(n: usize) -> Book {
+    let (mut rows, mut tables) = (String::new(), Vec::new());
+    for k in 0..n {
+        let r = 2 * k + 1;
+        write!(
+            rows,
+            r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>Item</t></is></c><c r="C{r}"><f>SUM(Block{k}_x[Item])</f></c></row><row r="{}"><c r="A{}"><v>1</v></c></row>"#,
+            r + 1,
+            r + 1
+        )
+        .unwrap();
+        tables.push(format!(
+            r#"<table id="{}" name="Block{k}_x" displayName="Block{k}_x" ref="A{r}:A{}"><tableColumns count="1"><tableColumn id="1" name="Item"/></tableColumns></table>"#,
+            k + 1,
+            r + 1
+        ));
+    }
+    let mut budget = sheet("Budget", rows);
+    budget.tables = tables;
+    Book {
+        sst: sst(),
+        sheets: vec![budget],
+        ..Book::default()
+    }
+}
+
+/// Copying a sheet's tables is linear in the tables and in the formulas that
+/// read them, not a scan of every table per formula.
+#[test]
+fn scaling_sheet_duplicate_tables() {
+    let name = "sheet.duplicate, many tables";
+    let setup: Setup = &|n| {
+        let copy = xlsx_ops::SheetDuplicate {
+            at: at_sheet("sheet:Budget"),
+            name: "Copy".into(),
+            ..Default::default()
+        };
+        dry_run(|| tables_book(n), vec![Box::new(copy)])
+    };
+    scales("scaling_test::scaling_sheet_duplicate_tables", name, setup);
+    time_scales("scaling_test::scaling_sheet_duplicate_tables", name, setup);
 }
 
 /// Copying a sheet's scoped names, and reporting each copy as changed, is

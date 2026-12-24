@@ -15,10 +15,10 @@ OVERVIEWS: Dict[str, str] = {
         "edit, look at hazards, save.\n"
         "\n"
         "doc = docx.open(\"report.docx\")\n"
-        "matches = doc.find(\"teh\")[\"matches\"]                  # [{\"id\": \"0A1B2C3D\", \"text\": \"...\"}]\n"
+        "matches = doc.find(\"teh\")[\"matches\"]                  # [{\"at\": \"0A1B2C3D\", \"text\": \"...\"}]\n"
         "r = doc.apply({\n"
         "    \"change_mode\": \"track\", \"author\": \"Ada\",          # or \"change_mode\": \"direct\"\n"
-        "    \"ops\": [{\"op\": \"text.replace\", \"at\": m[\"id\"], \"select\": \"teh\", \"with\": \"the\", \"all\": True} for m in matches],\n"
+        "    \"ops\": [{\"op\": \"text.replace\", \"at\": m[\"at\"], \"select\": \"teh\", \"with\": \"the\", \"all\": True} for m in matches],\n"
         "})\n"
         "r.document.save(\"out.docx\")                           # r[\"hazards\"] lists what the edit left wrong\n"
         "\n"
@@ -28,13 +28,13 @@ OVERVIEWS: Dict[str, str] = {
         "raises an EngineError with code, path and message.\n"
         "\n"
         "Methods:\n"
-        "  doc.read(*, kind, view) - Show the document, or one kind of thing in it\n"
-        "  doc.find(query, *, ignore_case, view) - List the paragraphs whose text contains the query\n"
+        "  doc.read(*, kind, view, limit) - Show the document, or one kind of thing in it\n"
+        "  doc.find(query, *, ignore_case, limit) - List the paragraphs whose text contains the query\n"
         "  doc.apply(plan, *, changed, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  doc.diff(other, *, changed) - Show what turns one document into the other\n"
         "  doc.validate(*, against) - List every fault in the document\n"
-        "  doc.xml(part_or_address=None) - List the parts, or get the XML of a part or a paragraph\n"
+        "  doc.xml(part_or_address=None) - List the parts, or get the XML of a part, a paragraph or a table\n"
         "  docx.create(html, *, files, engine) - Make a new document from HTML\n"
         "  docx.create_dry_run(html, *, files, engine) - Check what create would do, without making a document\n"
         "\n"
@@ -60,7 +60,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "doc = pptx.open(\"deck.pptx\")                          # or pptx.create(plan).document\n"
         "slides = doc.read()[\"slides\"]                         # [{\"slide\": \"slide1\", \"title\": \"...\"}]\n"
-        "objects = doc.read(slides[0][\"slide\"])[\"objects\"]\n"
+        "objects = doc.read(slides[0][\"id\"])[\"objects\"]\n"
         "box = next(o for o in objects if o.get(\"name\") == \"API\")  # {\"id\": \"slide1/s10\", \"box\": [x, y, w, h], \"html\", \"fill\"}\n"
         "r = doc.apply({\"ops\": [{\"op\": \"object.set\", \"at\": box[\"id\"], \"fill\": {\"hex\": \"#FFC000\"}, \"html\": \"<p>API v2</p>\"}]})\n"
         "r.document.save(\"out.pptx\")                           # r[\"hazards\"] lists what the edit left wrong\n"
@@ -85,6 +85,7 @@ OVERVIEWS: Dict[str, str] = {
         "  change text: text.replace, text.set (html)\n"
         "  colour, size, place, name: object.set (fill, line, box), object.move\n"
         "  new box, arrow or picture: object.add with kind shape, connector or picture\n"
+        "  new table: table.add (cells); its text: text.set at slide1/s7/row:2/cell:1; row.insert, column.insert and the like\n"
         "  attach an arrow: from_glue, to_glue: \"s12:3\" is shape s12, site 3; give from and to as well\n"
         "  move a box that has arrows: object.move, then object.set from or to of each arrow; hazards names the stale ones\n"
         "  slides: slide.add, slide.duplicate, slide.reorder, slide.delete\n"
@@ -117,13 +118,13 @@ OVERVIEWS: Dict[str, str] = {
         "  doc.read(page_or_master=None, *, page, master, detail, ids, region, units) - List the pages and masters, or show one page's objects\n"
         "  doc.read_svg(page_or_master=None, *, page, master, detail, ids, region, units) - The same as read, as SVG text\n"
         "  doc.find(query, *, ignore_case, page, limit) - List the shapes and shape data whose text contains the query\n"
-        "  doc.xml(address) - Get the source XML of one shape\n"
+        "  doc.xml(page_or_master=None, *, page, master) - Get the source XML of one shape, a page or a master\n"
         "  doc.media(address) - Get the bytes of one image\n"
         "  doc.apply(plan, *, changed, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  vsdx.create(plan=None, *, files, engine) - Make a new drawing, optionally with a plan applied\n"
         "  vsdx.create_dry_run(plan=None, *, files, engine) - Check what create would do, without making a document\n"
-        "  doc.render(page, *, overlay, ids, scale, renderer) - Rasterise a page to a PNG, with optional overlays\n"
+        "  doc.render(page, *, overlay, ids, region, scale, renderer) - Rasterise a page to a PNG, with optional overlays\n"
         "\n"
         "Common operations:\n"
         "  change text: text.set (html), text.replace\n"
@@ -166,7 +167,7 @@ OVERVIEWS: Dict[str, str] = {
         "\n"
         "Common operations:\n"
         "  values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with \"=\")\n"
-        "  look of cells: range.format (bold, \"fill\": \"FFFF00\", \"number_format\": \"0.0%\")\n"
+        "  look of cells: range.format (bold, \"fill\": \"#FFFF00\", \"number_format\": \"0.0%\")\n"
         "  rows and columns: row.insert, column.insert; formulas elsewhere are adjusted\n"
         "  sheets: sheet.add, sheet.rename, sheet.set (freeze)\n"
         "  dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format\n"
@@ -216,6 +217,7 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("`documentdriver pptx read`", "`read()`"),
         ("documentdriver pptx read", "`read()`"),
         ("(usage at a\n    flag)", "(usage in an argument)"),
+        ("read --detail sites", "`read(detail=\"sites\")`"),
         ("read --detail full", "`read(detail=\"full\")`"),
         ("--detail\n  full", "`detail=\"full\"`"),
         ("--changed ids", "`changed=\"ids\"`"),
@@ -238,6 +240,8 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("documentdriver vsdx read", "`read()`"),
         ("(usage at a\n    flag)", "(usage in an argument)"),
         ("render --renderer svg", "`render(renderer=\"svg\")`"),
+        ("read --detail sites", "`read(detail=\"sites\")`"),
+        ("read --detail full", "`read(detail=\"full\")`"),
         ("--changed ids", "`changed=\"ids\"`"),
         ("apply prints:", "apply returns:"),
         ("read --page", "`read(page)`"),
@@ -256,6 +260,7 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("apply --dry-run checks a plan", "`apply_dry_run()` checks a plan"),
         ("documentdriver xlsx help ops", "`xlsx.help(\"ops\")`"),
         ("(usage at a\n    flag)", "(usage in an argument)"),
+        ("read --detail styles", "`read(detail=\"styles\")`"),
         ("read --kind comments", "`read(kind=\"comments\")`"),
         ("--changed ids", "`changed=\"ids\"`"),
         ("apply prints:", "apply returns:"),

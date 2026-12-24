@@ -4,12 +4,25 @@
 /// One key of a result.
 #[derive(Clone, Copy, Debug)]
 pub struct ResultKey {
+    /// The key, or several with ", " between; what is within one by its path
+    /// (`matches[].at`).
     pub name: &'static str,
     /// What it holds, for a list; when it is not in every such result, when
     /// it is there.
     pub doc: &'static str,
     /// Whether it may be absent.
     pub optional: bool,
+}
+
+impl ResultKey {
+    /// The keys of the result itself that the row is about.
+    pub fn top(&self) -> impl Iterator<Item = &'static str> {
+        let names = self.name.split(" (").next().unwrap_or_default();
+        let end = |c: char| c == '.' || c == '[';
+        names
+            .split(", ")
+            .map(move |n| n.split(end).next().unwrap_or_default())
+    }
 }
 
 /// A key that is always there.
@@ -51,7 +64,7 @@ impl ResultForm {
 }
 
 /// The key base of a command that reads a document.
-pub const BASE: ResultKey = key("base", "the hash of the file read");
+pub const BASE: ResultKey = key("base", "the hash of the file read, for a plan's base");
 
 /// The key notes of read and find.
 pub const NOTES: ResultKey = key(
@@ -139,12 +152,24 @@ pub const APPLY_KEYS: [ResultKey; 9] = [
 /// The lines of a list of keys, the text wrapped beside the names.
 pub(crate) fn keys_help<'a>(keys: impl IntoIterator<Item = &'a ResultKey>) -> String {
     const WIDTH: usize = 80;
+    // A longer name has a line of its own.
+    const LONGEST: usize = 24;
     let keys: Vec<&ResultKey> = keys.into_iter().collect();
-    let names = keys.iter().map(|k| k.name.len()).max().unwrap_or(0).max(10);
+    let names = keys
+        .iter()
+        .map(|k| k.name.len())
+        .max()
+        .unwrap_or(0)
+        .clamp(10, LONGEST);
     let mut b = String::new();
     for k in keys {
         let mut line = format!("  {:<names$} ", k.name);
-        let start = line.len();
+        let start = names + 3;
+        if line.len() > start {
+            b += line.trim_end();
+            b.push('\n');
+            line = " ".repeat(start);
+        }
         for word in k.doc.split(' ') {
             if line.len() > start && line.len() + 1 + word.len() > WIDTH {
                 b += &line;

@@ -67,8 +67,8 @@ doc = docx.open("report.docx")              # path, bytes or binary file object
 hits = doc.find("draft")                    # Result: format, base, matches, notes
 plan = docx.Plan(change_mode="track", author="Ada", base=doc.base)
 for m in hits["matches"]:
-    plan.text_replace(at=m["id"], select="draft", with_="final", all=True)
-plan.paragraph_insert(at=hits["matches"][-1]["id"], position="after",
+    plan.text_replace(at=m["at"], select="draft", with_="final", all=True)
+plan.paragraph_insert(at=hits["matches"][-1]["at"], position="after",
                       html="<p>Reviewed.</p>", as_="note")
 plan.comment_add(at="$note", text="Check the date")
 
@@ -359,7 +359,6 @@ both SDKs; words may be joined by ` or ` and put in parentheses:
 | words that are bare names joined by `\|` (`before\|after`, `default\|first\|even`, `open\|resolved`) | `Literal[...]` of the names |
 | `workbook\|sheet:Name` | `str` |
 | `T or U` | `Union[T, U]`; `address or list of addresses` and `html, or a list of html` are `Union[str, Sequence[str]]` |
-| `arrowhead` (pptx `line.head`, `line.tail`) | `str` (TypeScript: a template literal type of its forms) |
 | `value` | `Json` |
 | `rows of values` | `Sequence[Sequence[Json]]` |
 | `object` with `Fields` | the generated `TypedDict` |
@@ -609,7 +608,7 @@ format's `Document`.
 | all | `--pretty` | not exposed: whitespace only |
 | all | `read`, `find` `--format text` | not exposed: `result["markup"]` and the matches are the same text |
 | docx | `read [--kind] [--view]` | `D.read(kind=, view=)` |
-| docx | `find <query> [--ignore-case] [--view]` | `D.find(query, ignore_case=, view=)` |
+| docx | `find <query> [--ignore-case] [--limit]` | `D.find(query, ignore_case=, limit=)` |
 | docx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)`; `-o` is the new snapshot |
 | docx | `diff <other> [--changed]` | `D.diff(other, changed=)` |
 | docx | `validate [--against]` | `D.validate(against=)` |

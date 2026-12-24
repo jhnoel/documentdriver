@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub struct PageDeleteSpec {
     #[tag(
         json = "at",
-        doc = "A page address as read shows it (page0), or $name."
+        doc = "A page address as read shows it (page0), or $name. Its shapes, comments, data links and validation issues go with it, and so does media nothing else uses."
     )]
     pub at: String,
 }
@@ -50,6 +50,6 @@ pub(crate) static PAGE_DELETE_RULES: &[&str] = &["at must be a page address or $
 /// pageDeleteRefuses are page.delete's document-dependent refusals,
 /// one per line. Chunk CC7.
 pub(crate) static PAGE_DELETE_REFUSES: &[&str] = &[
-    "deleting the last foreground page",
-    "deleting a page another page uses as its background or its associated page",
+    "the last foreground page",
+    "a page another page uses as its background, or belongs to as a reviewer's markup",
 ];

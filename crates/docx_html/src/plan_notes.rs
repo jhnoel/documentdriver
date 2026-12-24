@@ -91,8 +91,8 @@ pub fn parse_fragment_note_refs(input: &str, eq: LatexToOMML<'_>) -> gostd::Resu
 /// a paragraph's html into their notes, in order, each with its content
 /// as blocks (or its dialect error). Anything but an aside is refused.
 pub fn parse_notes(asides: &str, eq: LatexToOMML<'_>) -> gostd::Result<Vec<Note>> {
-    let root = htmlx::parse_html(asides, &aside_options())
-        .map_err(|err| html_error("invalid HTML: ", err))?;
+    let root =
+        htmlx::parse_html(asides, &aside_options()).map_err(|err| html_error(asides, err))?;
     // A note is lowered as create lowers read's notes (document HTML).
     let mut l = Lower {
         eq,

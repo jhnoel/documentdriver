@@ -13,11 +13,19 @@ export class Document extends Base {
    * Show the workbook, or the cells of a sheet or range.
    *
    * Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
-   * (id, name, state, stored dimension, tables), defined names, tables and notes.
-   * With `sheet: "Budget"` (its used range) or `range`: the cells, keyed by
-   * address ("B2": 1200), with the range read, the sheet's used range, merges, and
-   * hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is
-   * not hidden; only rows and columns marked hidden are listed.
+   * (id, name, state, stored dimension, freeze, tables), names (id, name, scope,
+   * refers_to, hidden), tables (id, at, name, header, style, columns), properties,
+   * hazards and notes. freeze is the first cell that scrolls, left out when
+   * nothing is frozen; comments is how many a sheet has, left out when none. With
+   * `sheet: "Budget"` (its used range) or `range`: the cells, keyed by address
+   * ("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+   * rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+   * hidden; only rows and columns marked hidden are listed. hyperlinks,
+   * validations and conditional_formats are those that meet the range, whole, each
+   * with at and the fields of the operation that sets it; auto_filter is the
+   * sheet's filter when it meets the range; comments are those on its cells, as
+   * `kind: "comments"` shows them. A chartsheet, dialog or macro sheet has no
+   * cells, and a note.
    *
    * `view: "cells"` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
    * v is the value the file stored, left out when it stored none. `view: "values"`
@@ -33,34 +41,48 @@ export class Document extends Base {
    * own cell included, also have "array":"cse", and those of a data table
    * "array":"data_table".
    *
-   * At most `limit` cells (default 10000; 0 is no limit), cut at a whole row: a
-   * cut read has truncated.next, the range to read next. values_stale says the
-   * workbook asks Excel to recalculate when it opens, so stored values may be out
-   * of date; read never calculates. `detail: "styles"` adds styles: rectangles of
-   * stored cells that share a format, each
-   * {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
-   * sending one back as range.format changes nothing. Default fields are left out;
-   * a format these fields cannot show (a theme colour, a pattern fill, edges that
-   * differ, a row's or column's own format) is left out with a note.
-   * `xlsx.help("values")` lists the value forms. Every result starts with base,
-   * the file's hash, and has notes: what could not be read or shown. Read never
+   * `kind: "names"` and `kind: "tables"` print {"names"} and {"tables"} alone, as
+   * the summary has them; with `sheet`, the names scoped to the sheet. A table's
+   * entry, with op, is the table.add that makes it. `kind: "styles"` returns
+   * {"styles","columns","rows"}, what `detail: "styles"` adds, for every
+   * worksheet; a sheet that cannot be read is left out with a note.
+   * `kind: "comments"` returns {"comments"}: at, author and text of each, with
+   * threaded and replies for a threaded comment.
+   *
+   * At most `limit` cells (default 10000; 0 is no limit), cut at a whole row, and
+   * at most 64 MiB: a cut read has truncated.next, the range to read next, and a
+   * note. A first row longer than the limit is read whole; one past 64 MiB is
+   * operation_failed. merges are shown whole, hidden only within the range.
+   * hazards has stale_values when the workbook asks Excel to recalculate when it
+   * opens, so stored values may be out of date; read never calculates.
+   * `detail: "styles"` adds styles: rectangles of stored cells that share a
+   * format, each {"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in
+   * range.format's fields, so sending one back as range.format changes nothing.
+   * Default fields are left out; a format these fields cannot show (a theme
+   * colour, a pattern fill, edges that differ, a row's or column's own format) is
+   * left out with a note. columns ({"at":"Budget!C:E","width":20}, in characters)
+   * and rows ({"at":"Budget!5:7","height":30}, in points) are the widths and
+   * heights set by hand, in column.format's and row.format's fields; one Excel
+   * sizes by itself is not listed. `xlsx.help("values")` lists the value forms.
+   * Every result starts with base, the file's hash, and has notes
+   * ({"at","reason"}, at most 1,000): what could not be read or shown. Read never
    * writes.
    *
    * every result:
-   *   base        the hash of the file read
+   *   base        the hash of the file read, for a plan's base
    *   notes       what was left out or could not be read, each {"at", "reason"}; []
    *               means the output is complete
    *
    * result without `sheet` or `range`, also:
-   *   values_stale  true when stored values may be out of date
-   *   sheets        the sheets in order, each {"id", "name", "state", "dimension",
-   *                 "freeze", "tables"}
-   *   names         the defined names, each {"name", "scope", "refers_to"}
-   *   tables        the tables, each {"name", "sheet", "ref", "columns"}
-   *   properties    title, author and the other document properties
+   *   hazards     what is wrong with it, each {"kind", "at", "detail"}
+   *   sheets      the sheets in order, each {"id", "name", "state", "dimension",
+   *               "freeze", "tables"}
+   *   names       the defined names, each {"name", "scope", "refers_to"}
+   *   tables      the tables, each {"name", "sheet", "ref", "columns"}
+   *   properties  title, author and the other document properties
    *
    * result with `sheet` or `range`, also:
-   *   values_stale         true when stored values may be out of date
+   *   hazards              what is wrong with it, each {"kind", "at", "detail"}
    *   sheet                the sheet
    *   range                the range read
    *   used_range           with `sheet`: the range that holds cells
@@ -73,14 +95,23 @@ export class Document extends Base {
    *   conditional_formats  the conditional formats, as range.set_conditional_format
    *                        takes them
    *   auto_filter          the filter of the sheet, when it has one
+   *   comments             the comments, as with `kind: "comments"`
    *   hidden               the hidden rows and columns
+   *   columns              with `detail: "styles"`: the columns whose width is set by
+   *                        hand
+   *   rows                 with `detail: "styles"`: the rows whose height is set by
+   *                        hand
    *   styles               with `detail: "styles"`: the formats, as range.format takes
    *                        them
    *   truncated            when `limit` cut the output: {"next"}, the range to read
    *                        next
    *
-   * result with `kind: "comments"`, also:
+   * result with another `kind`, which has its own of these, also:
+   *   names       the defined names, as without `kind: "tables"`      the tables, as without `kind: "styles"`      the formats in use
+   *   columns     with `kind: "styles"`: the columns whose width is set by hand
+   *   rows        with `kind: "styles"`: the rows whose height is set by hand
    *   comments    the comments, each with its cell, author and text
+   *   truncated   when `limit` cut the output
    */
   read(...given: [options?: ReadOptions] | [sheetOrRange: string, options?: ReadOptions]): Promise<Result>;
 
@@ -89,20 +120,28 @@ export class Document extends Base {
    *
    * Returns {"base", "matches", "notes"}: one entry per cell whose value
    * (`view: "values"`, the default) or formula (`view: "formulas"`) contains the
-   * query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
-   * formula as "=..."). Values match as read returns them: numbers in their
-   * shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
-   * booleans as true and false, errors as #N/A. The empty query matches every cell
-   * with a value (or formula). At most `limit` matches (default 10000; 0 is no
-   * limit); a cut search has truncated.after, the last cell matched.
+   * query, as {"at":"Budget!B2","text":"Item","value":"Item"}: the text the query
+   * was found in, and the value as read shows it (a formula as "=..."). A match
+   * with not_replaceable is one text.replace refuses, and why:
+   *   formula       a formula's result, or with `view: "formulas"` the formula
+   *   not_text      a number, boolean, date, time or error
+   *   table_header  in the header row of a table
+   *   rich_text     a cell whose text has parts with formats of their own
+   *
+   * Values match as read returns them: numbers in their shortest form (1200, 0.5),
+   * dates and times as their ISO text (2024-03-01), booleans as true and false,
+   * errors as #N/A. The empty query matches every cell with a value (or formula).
+   * At most `limit` matches (default 10000; 0 is no limit); a cut search has
+   * truncated.after, the last cell matched, and a note. Exactly `limit` matches
+   * are not cut. A search also stops at 64 MiB of output. Hidden sheets are
+   * searched.
    *
    * result:
-   *   base          the hash of the file read
-   *   notes         what was left out or could not be read, each {"at", "reason"};
-   *                 [] means the output is complete
-   *   truncated     when `limit` cut the output: {"after"}, the last match shown
-   *   values_stale  true when stored values may be out of date
-   *   matches       the cells that hold the query, each {"cell", "value"}
+   *   base        the hash of the file read, for a plan's base
+   *   notes       what was left out or could not be read, each {"at", "reason"}; []
+   *               means the output is complete
+   *   truncated   when `limit` cut the output: {"after"}, the last match shown
+   *   matches     the cells that hold the query, each {"cell", "value"}
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
@@ -114,41 +153,70 @@ export class Document extends Base {
    * Applies a plan to the workbook and returns what it did.
    *
    * plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-   * The plan envelope has ops, and optionally base (the hash read shows). A plan
+   * The plan envelope has ops, and optionally base (the hash read shows) and
+   * author (the name comments are by; required when the plan adds one). A plan
    * that fails changes nothing.
    *
    * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
    * still runs). `changed: "ids"` returns each changed unit's id only; full (the
    * default) returns each unit as read shows it. `recalc` computes formula values
-   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
-   * a call with `recalc` is refused (operation_failed), and fullCalcOnLoad and the
-   * stale_values hazard still apply.
+   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; when every
+   * formula got one, the workbook does not ask Excel to recalculate and there is
+   * no stale_values hazard; without LibreOffice a call with `recalc` is refused
+   * (operation_failed).
+   *
+   * changed has one unit for each thing the plan changed, at its address in the
+   * saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
+   * truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+   * validations, conditional_formats, auto_filter, comments, styles; an empty
+   * list, or an empty auto_filter, says there is none now); rows and columns that
+   * got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+   * sheet, a name and a table as read lists them, with an id, a sheet also with
+   * formulas_adjusted; the workbook's properties that changed,
+   * {"id":"document","properties"}. A sheet that was renamed, and a name that
+   * belongs to it, has also was, its old address; deleted does not list it.
+   * Comments, hyperlinks, validations, merges, conditional formats and filters
+   * have no address of their own: one that was removed is missing from the entry
+   * of its cells, and deleted lists only sheets, names, tables, rows and columns
+   * (a deleted sheet stands for what was on it). Both lists are in the workbook's
+   * order, a sheet before what is on it. A range inside another one listed is part
+   * of that entry, and everything is shown as the plan leaves it. What a later
+   * operation deleted is left out, and a plan that changes nothing has "changed":
+   * []. aliases gives the address of each sheet a plan named with as (sheet.add,
+   * sheet.duplicate); $name follows its sheet through renames. A VBA project is
+   * copied as it is.
+   *
+   * An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
+   * in the name doubled), has no $, and is not name: or a table's range.
+   * Operations run in order: after a row.insert the next operation sees the new
+   * row numbers.
    *
    * A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
    * causes and a "detail" to read, whose wording may change. at is an address, a
    * part name or "document"; new is true when the plan made the hazard, false when
-   * the input had it.
-   *   stale_values   at "document": stored results of formulas may be out of date
-   *                  until Office opens the file and recalculates
-   *   ref_error      at the cell or name: a delete turned a reference in its
-   *                  formula into #REF!
-   *   dangling_link  at the cell of a hyperlink, or the sheet of a drawing or form
-   *                  control: its link still names a sheet the plan deleted
-   *   defect         a fault the input already had in a part the plan touched; a
-   *                  plan that would add one is refused (invalid_output)
-   *                  schema     an element or value the format's schema does not
-   *                             allow there
-   *                  xml        a part that is not well-formed XML
-   *                  integrity  an id, name, count or reference that does not
-   *                             agree with the rest
-   *                  package    a part, content type or relationship that is
-   *                             missing or wrong
+   * the input had it. read lists those marked (read) too, without new.
+   *   stale_values    (read) at "document": stored results of formulas may be out
+   *                   of date until Office opens the file and recalculates
+   *   dead_reference  a formula, a link or a form control still names a shape,
+   *                   page or sheet the plan deleted; at is the object or cell
+   *                   that names it, or the sheet of a drawing or form control
+   *   ref_error       at the cell or name: a delete turned a reference in its
+   *                   formula into #REF!
+   *   defect          a fault the input already had in a part the plan touched; a
+   *                   plan that would add one is refused (invalid_output)
+   *                   schema     an element or value the format's schema does not
+   *                              allow there
+   *                   xml        a part that is not well-formed XML
+   *                   integrity  an id, name, count or reference that does not
+   *                              agree with the rest
+   *                   package    a part, content type or relationship that is
+   *                              missing or wrong
    *
    * `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
    * value forms.
    *
    * result:
-   *   base        the hash of the file read
+   *   base        the hash of the file read, for a plan's base
    *   new_base    the hash of the new document: the base of the next plan
    *   dry_run     true when nothing was to be written
    *   aliases     each as name and the address it got
@@ -183,7 +251,10 @@ export * as xlsx from "./xlsx.js";
  * The result's document is the new one.
  *
  * Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
- * when one is given.
+ * when one is given (a plan of apply's form, without base).
+ *
+ * The result has dry_run, saved and new_base (the new file's hash); with a plan
+ * also its aliases, changed, deleted and hazards, as apply returns them.
  *
  * result:
  *   new_base    the hash of the new document: the base of the next plan
@@ -211,9 +282,9 @@ export interface ReadOptions extends CallOptions {
   group?: boolean;
   /** at most n cells, cut at a whole row (default 10000; 0 is no limit) */
   limit?: number;
-  /** what to list (default workbook, with its names and tables; comments: every cell comment, with `sheet` one sheet's) */
-  kind?: "workbook" | "comments";
-  /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields */
+  /** what to list: workbook (default), with its names and tables, or names, tables, styles or comments alone, with `sheet` one sheet's */
+  kind?: "workbook" | "names" | "tables" | "styles" | "comments";
+  /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand */
   detail?: "styles";
 }
 
@@ -248,6 +319,8 @@ export interface CreateOptions extends CallOptions {
 
 /** A plan: operations that apply together or not at all, in order. Its keys are the program's own. */
 export interface Plan {
+  /** The name new comments are by; not empty. Needed when the plan has a comment.add. */
+  author?: string;
   /** The base of the document the plan was made for; the program refuses another. */
   base?: string;
   ops: readonly Op[];
@@ -302,13 +375,19 @@ export type Op =
  *
  * fields:
  *   at                 address, required. The cell, sheet-qualified: Budget!B2.
- *   value              value, required. The value, in the form read shows (help values).
+ *   value              value, required. The value, in the form read shows (help values); not null: range.clear empties a cell.
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a cell inside an array formula, a dynamic-array spill or a data table, its first cell included; detail: an array formula at B2:B5
+ *   a cell in a table's header row; detail: the header of table Sales
+ *   a cell whose formula other cells share, when their own cannot be written out
+ *   a date or time in a workbook whose styles cannot be read, or a Strict one without styles (unreadable_target)
  */
 export interface CellSet {
   op: "cell.set";
   /** The cell, sheet-qualified: Budget!B2. */
   at: string;
-  /** The value, in the form read shows (help values). */
+  /** The value, in the form read shows (help values); not null: range.clear empties a cell. */
   value: Json;
 }
 
@@ -322,18 +401,25 @@ export interface CellSet {
  *
  * fields:
  *   at                 address, required. The range (Budget!A1:C3) or its top-left cell (Budget!A1).
- *   values             rows of values, required. Rows of values, top row first, all the same length; null leaves a cell empty, "" writes an empty string.
+ *   values             rows of values, required. Rows of values, top row first, all the same length, one row and one value or more; null leaves a cell empty, "" writes an empty string.
  *
  * rules:
  *   at must be a cell or an area, not whole rows or columns
  *   values must fill at exactly: as many rows and columns as the range
  *   values run past the last row or column of the sheet
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a range that cuts an array formula, a dynamic-array spill or a data table; detail: an array formula at Budget!B2:B5
+ *   a cell inside an array formula, a dynamic-array spill or a data table, its first cell included; detail: an array formula at B2:B5
+ *   a cell in a table's header row; detail: the header of table Sales
+ *   a cell whose formula other cells share, when their own cannot be written out
+ *   a date or time in a workbook whose styles cannot be read, or a Strict one without styles (unreadable_target)
  */
 export interface RangeSet {
   op: "range.set";
   /** The range (Budget!A1:C3) or its top-left cell (Budget!A1). */
   at: string;
-  /** Rows of values, top row first, all the same length; null leaves a cell empty, "" writes an empty string. */
+  /** Rows of values, top row first, all the same length, one row and one value or more; null leaves a cell empty, "" writes an empty string. */
   values: readonly (readonly Json[])[];
 }
 
@@ -347,6 +433,11 @@ export interface RangeSet {
  *
  * fields:
  *   at                 address, required. The range: Budget!A1:D10, whole rows Budget!5:7 or columns Budget!C:E.
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a range that cuts an array formula, a dynamic-array spill or a data table; detail: an array formula at Budget!B2:B5
+ *   a range with cells of a table's header row; detail: the header of table Sales
+ *   a cell whose formula other cells share, when their own cannot be written out
  */
 export interface RangeClear {
   op: "range.clear";
@@ -357,32 +448,41 @@ export interface RangeClear {
 /**
  * text.replace
  *
- * Replaces exact text inside text cells of a range or a whole sheet. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
+ * Replaces exact text inside text cells of a range, a whole sheet or the whole workbook. A cell matches when its text contains select; occurrence picks the n-th match in row-major order, all replaces every match. Formulas, numbers and other values are not searched.
  *
  * example:
  *   {"op": "text.replace", "at": "Budget!A2", "select": "2024", "with": "2025"}
  *
  * fields:
- *   at                 address, required. A range (Budget!A1:D10) or a sheet (sheet:Budget).
+ *   at                 address, required. A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet.
  *   select             string, required. Exact text to find: case-sensitive, no normalisation.
  *   with               string, required. The replacement text.
- *   occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order.
+ *   occurrence         integer, optional. 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order.
  *   all                boolean, default false. Replace every match. Not with `occurrence`.
  *
  * rules:
  *   select must not be empty
  *   occurrence and all cannot both be given
  *   occurrence counts from 1
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a select no text in at holds (not_found at select)
+ *   an occurrence past the last match (not_found at occurrence)
+ *   several matches without occurrence or all (ambiguous at select); detail: none; matches is their number
+ *   a match in an array formula, a dynamic-array spill or a data table; detail: an array or data table at B2:B5
+ *   a match in a table's header row; detail: the header of table Sales
+ *   a match in a cell with rich text (several formats in one cell); detail: the cell
+ *   a text over 32,767 UTF-16 units (at with); detail: the cell
  */
 export interface TextReplace {
   op: "text.replace";
-  /** A range (Budget!A1:D10) or a sheet (sheet:Budget). */
+  /** A range (Budget!A1:D10), a sheet (sheet:Budget) or "document", every worksheet. */
   at: string;
   /** Exact text to find: case-sensitive, no normalisation. */
   select: string;
   /** The replacement text. */
   with: string;
-  /** 1-based: which match, counting every match of every cell in row-major order. */
+  /** 1-based: which match, counting every match of every cell in row-major order, the sheets in tab order. */
   occurrence?: number;
   /**
    * Replace every match. Not with `occurrence`.
@@ -409,16 +509,18 @@ export interface TextReplace {
  *   count must be from 1 to 1048576
  *
  * refuses (operation_failed at at, unless said):
- *   a multi-cell array formula or a dynamic-array spill the shift cuts
- *   a data table the shift cuts, or whose input cell a delete removes
- *   a pivot table or pivot cache source on the sheet
- *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
- *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
- *   a reference to the sheet from another workbook (external link)
- *   drawing anchors and chart ranges at or after the shift (charts, images, shapes)
- *   comments and threaded comments at or after the shift
- *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
- *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
+ *   an array formula or a dynamic-array spill the shift cuts; detail: such as the array formula at Budget!B2:B5
+ *   a data table the shift cuts, or whose input cell a delete removes; detail: what was found
+ *   a pivot table or pivot cache source on the sheet; detail: such as a pivot table on Budget
+ *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row; detail: such as a table on Budget
+ *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift; detail: such as an x14 extension reference on Budget
+ *   protected ranges, and worksheet elements the tool does not know, at or after the shift; detail: what was found
+ *   a reference to the sheet from another workbook (external link); detail: what was found
+ *   drawing anchors and chart ranges at or after the shift (charts, images, shapes); detail: what was found
+ *   a form control in the sheet's VML drawing at or after the shift, and a comment moved past the edge of the sheet; detail: such as a VML drawing on Budget
+ *   comments to move that cannot be read or that two sheets share (unreadable_target)
+ *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there); detail: such as a cell past column XFD
+ *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target); detail: the cell and the formula
  */
 export interface RowInsert {
   op: "row.insert";
@@ -436,7 +538,7 @@ export interface RowInsert {
 /**
  * row.delete
  *
- * Deletes rows; the rows below move up, references into the deleted rows become #REF!, and ranges across them shrink.
+ * Deletes rows; the rows below move up, references into the deleted rows become #REF!, and ranges across them shrink. A hyperlink, validation or conditional format whose cells are all deleted goes; one that loses its top left cell keeps its rules for the cells left. Each formula left with #REF! is a ref_error hazard.
  *
  * example:
  *   {"op": "row.delete", "at": "Budget!5:6"}
@@ -445,16 +547,18 @@ export interface RowInsert {
  *   at                 address, required. The rows: Budget!5:7.
  *
  * refuses (operation_failed at at, unless said):
- *   a multi-cell array formula or a dynamic-array spill the shift cuts
- *   a data table the shift cuts, or whose input cell a delete removes
- *   a pivot table or pivot cache source on the sheet
- *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
- *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
- *   a reference to the sheet from another workbook (external link)
- *   drawing anchors and chart ranges at or after the shift (charts, images, shapes)
- *   comments and threaded comments at or after the shift
- *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
- *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
+ *   an array formula or a dynamic-array spill the shift cuts; detail: such as the array formula at Budget!B2:B5
+ *   a data table the shift cuts, or whose input cell a delete removes; detail: what was found
+ *   a pivot table or pivot cache source on the sheet; detail: such as a pivot table on Budget
+ *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row; detail: such as a table on Budget
+ *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift; detail: such as an x14 extension reference on Budget
+ *   protected ranges, and worksheet elements the tool does not know, at or after the shift; detail: what was found
+ *   a reference to the sheet from another workbook (external link); detail: what was found
+ *   drawing anchors and chart ranges at or after the shift (charts, images, shapes); detail: what was found
+ *   a form control in the sheet's VML drawing at or after the shift, and a comment moved past the edge of the sheet; detail: such as a VML drawing on Budget
+ *   comments to move that cannot be read or that two sheets share (unreadable_target)
+ *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there); detail: such as a cell past column XFD
+ *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target); detail: the cell and the formula
  */
 export interface RowDelete {
   op: "row.delete";
@@ -480,16 +584,18 @@ export interface RowDelete {
  *   count must be from 1 to 16384
  *
  * refuses (operation_failed at at, unless said):
- *   a multi-cell array formula or a dynamic-array spill the shift cuts
- *   a data table the shift cuts, or whose input cell a delete removes
- *   a pivot table or pivot cache source on the sheet
- *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
- *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
- *   a reference to the sheet from another workbook (external link)
- *   drawing anchors and chart ranges at or after the shift (charts, images, shapes)
- *   comments and threaded comments at or after the shift
- *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
- *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
+ *   an array formula or a dynamic-array spill the shift cuts; detail: such as the array formula at Budget!B2:B5
+ *   a data table the shift cuts, or whose input cell a delete removes; detail: what was found
+ *   a pivot table or pivot cache source on the sheet; detail: such as a pivot table on Budget
+ *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row; detail: such as a table on Budget
+ *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift; detail: such as an x14 extension reference on Budget
+ *   protected ranges, and worksheet elements the tool does not know, at or after the shift; detail: what was found
+ *   a reference to the sheet from another workbook (external link); detail: what was found
+ *   drawing anchors and chart ranges at or after the shift (charts, images, shapes); detail: what was found
+ *   a form control in the sheet's VML drawing at or after the shift, and a comment moved past the edge of the sheet; detail: such as a VML drawing on Budget
+ *   comments to move that cannot be read or that two sheets share (unreadable_target)
+ *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there); detail: such as a cell past column XFD
+ *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target); detail: the cell and the formula
  */
 export interface ColumnInsert {
   op: "column.insert";
@@ -507,7 +613,7 @@ export interface ColumnInsert {
 /**
  * column.delete
  *
- * Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink.
+ * Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink. A hyperlink, validation or conditional format whose cells are all deleted goes; one that loses its top left cell keeps its rules for the cells left. Each formula left with #REF! is a ref_error hazard. A deleted column's filter criteria go.
  *
  * example:
  *   {"op": "column.delete", "at": "Budget!C:C"}
@@ -516,16 +622,18 @@ export interface ColumnInsert {
  *   at                 address, required. The columns: Budget!C:E.
  *
  * refuses (operation_failed at at, unless said):
- *   a multi-cell array formula or a dynamic-array spill the shift cuts
- *   a data table the shift cuts, or whose input cell a delete removes
- *   a pivot table or pivot cache source on the sheet
- *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row
- *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift
- *   a reference to the sheet from another workbook (external link)
- *   drawing anchors and chart ranges at or after the shift (charts, images, shapes)
- *   comments and threaded comments at or after the shift
- *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)
- *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)
+ *   an array formula or a dynamic-array spill the shift cuts; detail: such as the array formula at Budget!B2:B5
+ *   a data table the shift cuts, or whose input cell a delete removes; detail: what was found
+ *   a pivot table or pivot cache source on the sheet; detail: such as a pivot table on Budget
+ *   a table crossed by a column shift; deleting a table's header row, its totals row or its last data row; detail: such as a table on Budget
+ *   x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift; detail: such as an x14 extension reference on Budget
+ *   protected ranges, and worksheet elements the tool does not know, at or after the shift; detail: what was found
+ *   a reference to the sheet from another workbook (external link); detail: what was found
+ *   drawing anchors and chart ranges at or after the shift (charts, images, shapes); detail: what was found
+ *   a form control in the sheet's VML drawing at or after the shift, and a comment moved past the edge of the sheet; detail: such as a VML drawing on Budget
+ *   comments to move that cannot be read or that two sheets share (unreadable_target)
+ *   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there); detail: such as a cell past column XFD
+ *   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target); detail: the cell and the formula
  */
 export interface ColumnDelete {
   op: "column.delete";
@@ -536,7 +644,7 @@ export interface ColumnDelete {
 /**
  * row.format
  *
- * Sets the height of rows (points) or hides or shows them.
+ * Sets the height of rows (points, as `read({ detail: "styles" })` shows them) or hides or shows them.
  *
  * example:
  *   {"op": "row.format", "at": "Budget!1:1", "height": 24}
@@ -563,7 +671,7 @@ export interface RowFormat {
 /**
  * column.format
  *
- * Sets the width of columns (Excel character widths, as read shows them) or hides or shows them.
+ * Sets the width of columns (Excel character widths, as `read({ detail: "styles" })` shows them) or hides or shows them.
  *
  * example:
  *   {"op": "column.format", "at": "Budget!B:C", "width": 14}
@@ -590,10 +698,10 @@ export interface ColumnFormat {
 /**
  * range.format
  *
- * Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.
+ * Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content and diagonal borders are unchanged. A workbook without styles gets a styles part.
  *
  * example:
- *   {"op": "range.format", "at": "Budget!A1:C1", "bold": true, "fill": "DDEBF7", "number_format": "#,##0.00"}
+ *   {"op": "range.format", "at": "Budget!A1:C1", "bold": true, "fill": "#DDEBF7", "number_format": "#,##0.00"}
  *
  * fields:
  *   at                 address, required. The range: Budget!A1:D10 (whole rows or columns format their row or column style).
@@ -601,24 +709,24 @@ export interface ColumnFormat {
  *   bold               boolean, optional. Bold on or off.
  *   italic             boolean, optional. Italic on or off.
  *   underline          boolean, optional. Single underline.
- *   color              string, optional. Font colour, RRGGBB.
- *   fill               string, optional. Solid fill colour, RRGGBB.
- *   align              general|left|center|right|fill|justify|centerContinuous|distributed, optional. Where the content stands, left to right.
+ *   color              string, optional. Font colour: #RRGGBB, RRGGBB or #RGB.
+ *   fill               string, optional. Solid fill colour: #RRGGBB, RRGGBB or #RGB.
+ *   align              general|left|center|right|fill|justify|center_continuous|distributed, optional. Where the content stands, left to right.
  *   valign             top|center|bottom|justify|distributed, optional. Where the content stands, top to bottom.
  *   wrap               boolean, optional. Wrap text.
- *   border             none|thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
- *   border_color       string, optional. The border colour, RRGGBB; with border (default: automatic).
+ *   border             none|thin|medium|dashed|dotted|thick|double|hair|medium_dashed|dash_dot|medium_dash_dot|dash_dot_dot|medium_dash_dot_dot|slant_dash_dot, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
+ *   border_color       string, optional. The border colour, #RRGGBB, RRGGBB or #RGB; with a border other than none (default: automatic).
  *
  * rules:
  *   give at least one format field
  *   number_format must be 1 to 255 characters
  *   number_format must be an Excel format code: quotes and [ ] groups closed, a character after each \, _ and *, at most four sections separated by ;
- *   color must be six hex digits, RRGGBB
- *   fill must be six hex digits, RRGGBB
- *   align must be general, left, center, right, fill, justify, centerContinuous or distributed
- *   valign must be top, center, bottom, justify or distributed
- *   border must be an Excel line style: none, thin, medium, dashed, dotted, thick, double, hair, mediumDashed, dashDot, mediumDashDot, dashDotDot, mediumDashDotDot, slantDashDot
- *   border_color must be six hex digits, RRGGBB, and comes with a border other than none
+ *   border_color comes with a border other than none
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a range of more than 100,000 cells (format whole rows or columns)
+ *   columns, when every row has a format of its own
+ *   a style that cannot be read, or a Strict workbook without styles (unreadable_target)
  */
 export interface RangeFormat {
   op: "range.format";
@@ -632,26 +740,26 @@ export interface RangeFormat {
   italic?: boolean;
   /** Single underline. */
   underline?: boolean;
-  /** Font colour, RRGGBB. */
+  /** Font colour: #RRGGBB, RRGGBB or #RGB. */
   color?: string;
-  /** Solid fill colour, RRGGBB. */
+  /** Solid fill colour: #RRGGBB, RRGGBB or #RGB. */
   fill?: string;
   /** Where the content stands, left to right. */
-  align?: "general" | "left" | "center" | "right" | "fill" | "justify" | "centerContinuous" | "distributed";
+  align?: "general" | "left" | "center" | "right" | "fill" | "justify" | "center_continuous" | "distributed";
   /** Where the content stands, top to bottom. */
   valign?: "top" | "center" | "bottom" | "justify" | "distributed";
   /** Wrap text. */
   wrap?: boolean;
   /** Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them. */
-  border?: "none" | "thin" | "medium" | "dashed" | "dotted" | "thick" | "double" | "hair" | "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot";
-  /** The border colour, RRGGBB; with border (default: automatic). */
+  border?: "none" | "thin" | "medium" | "dashed" | "dotted" | "thick" | "double" | "hair" | "medium_dashed" | "dash_dot" | "medium_dash_dot" | "dash_dot_dot" | "medium_dash_dot_dot" | "slant_dash_dot";
+  /** The border colour, #RRGGBB, RRGGBB or #RGB; with a border other than none (default: automatic). */
   border_color?: string;
 }
 
 /**
  * range.set_hyperlink
  *
- * Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed.
+ * Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed. An entry of read's hyperlinks sent back writes nothing.
  *
  * example:
  *   {"op": "range.set_hyperlink", "at": "Budget!A2", "url": "https://example.com/lease", "display": "Lease"}
@@ -659,7 +767,7 @@ export interface RangeFormat {
  * fields:
  *   at                 address, required. The cell or area the link covers: Budget!A1, Budget!B2:C3 (as read lists it in hyperlinks).
  *   url                string, optional. An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme.
- *   location           string, optional. Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment).
+ *   location           string, optional. Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name; $ is allowed. The location a link already stores is kept whatever it names. With url, a place in the target (a fragment).
  *   display            string, optional. The link's display text attribute; the cell's value is not changed.
  *   tooltip            string, optional. The text shown when the pointer rests on the link.
  *
@@ -672,9 +780,11 @@ export interface RangeFormat {
  *   tooltip must be a non-empty text without control characters; leave it out for none
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts a hyperlink (one that covers cells inside and outside it)
- *   a url on a Strict workbook
- *   a location naming a sheet or defined name the workbook does not have
+ *   a range that cuts a hyperlink (one that covers cells inside and outside it); detail: the link's range
+ *   a new url that is not absolute, has no host (http, https), has a space, or has another scheme than http, https, mailto and tel (javascript:, file:, a relative path) (invalid_operation at url)
+ *   a url in a Strict workbook (at url)
+ *   a new location naming a sheet or defined name the workbook does not have (not_found at location)
+ *   hyperlinks that cannot be read (unreadable_target)
  */
 export interface RangeSetHyperlink {
   op: "range.set_hyperlink";
@@ -682,7 +792,7 @@ export interface RangeSetHyperlink {
   at: string;
   /** An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme. */
   url?: string;
-  /** Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment). */
+  /** Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name; $ is allowed. The location a link already stores is kept whatever it names. With url, a place in the target (a fragment). */
   location?: string;
   /** The link's display text attribute; the cell's value is not changed. */
   display?: string;
@@ -705,7 +815,8 @@ export interface RangeSetHyperlink {
  *   at must be a cell or an area, not whole rows or columns
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts a hyperlink (one that covers cells inside and outside it)
+ *   a range that cuts a hyperlink (one that covers cells inside and outside it); detail: the link's range
+ *   hyperlinks that cannot be read (unreadable_target)
  */
 export interface RangeDeleteHyperlink {
   op: "range.delete_hyperlink";
@@ -716,13 +827,13 @@ export interface RangeDeleteHyperlink {
 /**
  * range.set_validation
  *
- * Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked.
+ * Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked. An entry of read's validations sent back writes nothing.
  *
  * example:
  *   {"op": "range.set_validation", "at": "Budget!D2:D20", "type": "list", "items": ["Open", "Paid"]}
  *
  * fields:
- *   at                 address, required. The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations).
+ *   at                 address, required. The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). Whole rows or columns are stored as their cells: Budget!A:A is Budget!A1:A1048576.
  *   type               none|whole|decimal|list|date|time|text_length|custom, required. none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom.
  *   operator           between|not_between|equal|not_equal|greater_than|less_than|greater_than_or_equal|less_than_or_equal, optional. For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal.
  *   formula1           string, optional. = and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at.
@@ -742,12 +853,9 @@ export interface RangeDeleteHyperlink {
  *
  * rules:
  *   at's areas must not overlap
- *   type must be one of none, whole, decimal, list, date, time, text_length, custom
- *   operator must be one of between, not_between, equal, not_equal, less_than, less_than_or_equal, greater_than, greater_than_or_equal
- *   error.style must be one of stop, warning, information
  *   type none takes no formula1, formula2 or items
  *   items go with type list, instead of formula1
- *   items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 253 characters with the commas
+ *   items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 255 UTF-16 units with the commas
  *   give formula1 (or, for a list, items) for every type but none
  *   formula1 must be a formula: = and a valid formula
  *   formula2 must be a formula: = and a valid formula
@@ -756,13 +864,14 @@ export interface RangeDeleteHyperlink {
  *   error.title and error.text must be non-empty texts without control characters other than tab and line breaks; leave them out for none
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts a data validation (one that covers cells inside and outside it)
- *   a range with cells of an extension-list (x14) data validation, which is read-only
- *   replacing a data validation that holds markup the tool does not model
+ *   a range that cuts a data validation (one that covers cells inside and outside it); detail: the validation's range
+ *   a range with cells of an extension-list (x14) data validation, which is read-only; detail: its range
+ *   replacing a data validation that holds markup the tool does not model; detail: its range
+ *   validations that cannot be read (unreadable_target)
  */
 export interface RangeSetValidation {
   op: "range.set_validation";
-  /** The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). */
+  /** The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). Whole rows or columns are stored as their cells: Budget!A:A is Budget!A1:A1048576. */
   at: string;
   /** none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom. */
   type: "none" | "whole" | "decimal" | "list" | "date" | "time" | "text_length" | "custom";
@@ -809,7 +918,7 @@ export interface RangeSetValidationError {
 /**
  * range.delete_validation
  *
- * Removes the data validations of one or more areas of a sheet. The cells' values are not changed; a range without validations is left as it is.
+ * Removes the data validations of one or more areas of a sheet, those that hold markup the tool does not model included. The cells' values are not changed; a range without validations is left as it is.
  *
  * example:
  *   {"op": "range.delete_validation", "at": "Budget!D2:D20"}
@@ -821,8 +930,9 @@ export interface RangeSetValidationError {
  *   at's areas must not overlap
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts a data validation (one that covers cells inside and outside it)
- *   a range with cells of an extension-list (x14) data validation, which is read-only
+ *   a range that cuts a data validation (one that covers cells inside and outside it); detail: the validation's range
+ *   a range with cells of an extension-list (x14) data validation, which is read-only; detail: its range
+ *   validations that cannot be read (unreadable_target)
  */
 export interface RangeDeleteValidation {
   op: "range.delete_validation";
@@ -833,14 +943,14 @@ export interface RangeDeleteValidation {
 /**
  * range.set_conditional_format
  *
- * Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed.
+ * Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed. An entry of read's conditional_formats sent back writes nothing.
  *
  * example:
- *   {"op": "range.set_conditional_format", "at": "Budget!C2:C20", "rules": [{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "FFC7CE"}}]}
+ *   {"op": "range.set_conditional_format", "at": "Budget!C2:C20", "rules": [{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "#FFC7CE"}}]}
  *
  * fields:
  *   at                 address, required. The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats).
- *   rules              list of object, required. The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"FFC7CE","color":"9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
+ *   rules              list of object, required. The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"#FFC7CE","color":"#9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
  *     rules[].type     cell_is|expression|contains_text|not_contains_text|begins_with|ends_with|contains_blanks|not_contains_blanks|top10|above_average|duplicate_values|unique_values, required. cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).
  *     rules[].priority integer, optional. The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last.
  *     rules[].operator less_than|less_than_or_equal|equal|not_equal|greater_than_or_equal|greater_than|between|not_between, optional. For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.
@@ -856,37 +966,39 @@ export interface RangeDeleteValidation {
  *       rules[].dxf.bold boolean, optional. Bold on (true) or off (false).
  *       rules[].dxf.italic boolean, optional. Italic on or off.
  *       rules[].dxf.underline boolean, optional. Single underline on or off.
- *       rules[].dxf.color string, optional. Font colour, RRGGBB.
- *       rules[].dxf.fill string, optional. Solid fill colour, RRGGBB.
- *       rules[].dxf.border thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Line style of all four edges (thin, medium, dashed, ...).
- *       rules[].dxf.border_color string, optional. Edge colour, RRGGBB; with border.
+ *       rules[].dxf.color string, optional. Font colour: #RRGGBB, RRGGBB or #RGB.
+ *       rules[].dxf.fill string, optional. Solid fill colour: #RRGGBB, RRGGBB or #RGB.
+ *       rules[].dxf.border thin|medium|dashed|dotted|thick|double|hair|medium_dashed|dash_dot|medium_dash_dot|dash_dot_dot|medium_dash_dot_dot|slant_dash_dot, optional. Line style of all four edges (thin, medium, dashed, ...).
+ *       rules[].dxf.border_color string, optional. Edge colour, #RRGGBB, RRGGBB or #RGB; with border.
  *     rules[].stop_if_true boolean, optional. true: rules after this one are not applied to a cell it matches.
  *
  * rules:
  *   at's areas must not overlap
  *   give one rule or more (range.delete_conditional_format removes a conditional format)
- *   a rule's type must be one of cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only)
- *   a cell_is rule takes operator, one of less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between, not_between; other types take none
+ *   a cell_is rule takes operator; other types take none
  *   a cell_is rule takes one formula (two for between and not_between), an expression rule one; other types take none
  *   each formula must be = and a valid formula
  *   contains_text, not_contains_text, begins_with and ends_with take text: 1 to 255 characters without control characters; other types take none
  *   a top10 rule takes rank, 1 to 1000 (with percent, 1 to 100); rank, percent and bottom go with top10 only
  *   above_average, equal_average and std_dev (1 to 3) go with above_average only
  *   a priority must be 1 to 2147483647 and given to one rule only
- *   a dxf sets bold, italic, underline, color, fill or border; colours are six hex digits, RRGGBB; border is a line style other than none (thin, medium, dashed, dotted, thick, double, hair, mediumDashed, dashDot, mediumDashDot, dashDotDot, mediumDashDotDot, slantDashDot), and border_color comes with it
+ *   a dxf sets bold, italic, underline, color, fill or border; border is a line style other than none, and border_color comes with it
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts a conditional format (one that covers cells inside and outside it)
- *   a range with cells of an extension-list (x14) conditional format, which is read-only
- *   replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format
- *   a priority another rule on the sheet has
- *   priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is
+ *   a range that cuts a conditional format (one that covers cells inside and outside it); detail: the conditional format's range
+ *   a range with cells of an extension-list (x14) conditional format, which is read-only; detail: its range
+ *   replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format; detail: its range
+ *   a priority another rule on the sheet has (at rules[i].priority)
+ *   priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is (at rules); detail: the range
+ *   a changed rule with a formula, a number of formulas or a priority the rules above do not allow (one kept as read shows it may have them) (invalid_operation at rules)
+ *   a dxf in a workbook without styles, or whose dxfs cannot be read (unreadable_target at rules[i].dxf)
+ *   conditional formats that cannot be read (unreadable_target)
  */
 export interface RangeSetConditionalFormat {
   op: "range.set_conditional_format";
   /** The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats). */
   at: string;
-  /** The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"FFC7CE","color":"9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true. */
+  /** The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"#FFC7CE","color":"#9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true. */
   rules: readonly RangeSetConditionalFormatRules[];
 }
 
@@ -928,20 +1040,20 @@ export interface RangeSetConditionalFormatRulesDxf {
   italic?: boolean;
   /** Single underline on or off. */
   underline?: boolean;
-  /** Font colour, RRGGBB. */
+  /** Font colour: #RRGGBB, RRGGBB or #RGB. */
   color?: string;
-  /** Solid fill colour, RRGGBB. */
+  /** Solid fill colour: #RRGGBB, RRGGBB or #RGB. */
   fill?: string;
   /** Line style of all four edges (thin, medium, dashed, ...). */
-  border?: "thin" | "medium" | "dashed" | "dotted" | "thick" | "double" | "hair" | "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot";
-  /** Edge colour, RRGGBB; with border. */
+  border?: "thin" | "medium" | "dashed" | "dotted" | "thick" | "double" | "hair" | "medium_dashed" | "dash_dot" | "medium_dash_dot" | "dash_dot_dot" | "medium_dash_dot_dot" | "slant_dash_dot";
+  /** Edge colour, #RRGGBB, RRGGBB or #RGB; with border. */
   border_color?: string;
 }
 
 /**
  * range.delete_conditional_format
  *
- * Removes the conditional formats of one or more areas of a sheet. Cell values and cell formats are not changed; a range without conditional formats is left as it is.
+ * Removes the conditional formats of one or more areas of a sheet, read-only ones (color scales, data bars, icon sets) included. Cell values and cell formats are not changed; a range without conditional formats is left as it is.
  *
  * example:
  *   {"op": "range.delete_conditional_format", "at": "Budget!C2:C20"}
@@ -953,9 +1065,10 @@ export interface RangeSetConditionalFormatRulesDxf {
  *   at's areas must not overlap
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts a conditional format (one that covers cells inside and outside it)
- *   a range with cells of an extension-list (x14) conditional format, which is read-only
- *   a pivot table's conditional format
+ *   a range that cuts a conditional format (one that covers cells inside and outside it); detail: the conditional format's range
+ *   a range with cells of an extension-list (x14) conditional format, which is read-only; detail: its range
+ *   a pivot table's conditional format; detail: its range
+ *   conditional formats that cannot be read (unreadable_target)
  */
 export interface RangeDeleteConditionalFormat {
   op: "range.delete_conditional_format";
@@ -966,7 +1079,7 @@ export interface RangeDeleteConditionalFormat {
 /**
  * range.set_auto_filter
  *
- * Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row.
+ * Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row, and a moved one loses its button settings and sort state. The hidden name _xlnm._FilterDatabase of the sheet is written with it.
  *
  * example:
  *   {"op": "range.set_auto_filter", "at": "Budget!A1:C20"}
@@ -988,12 +1101,12 @@ export interface RangeDeleteConditionalFormat {
  *   a column must not be given twice
  *   a column has values (with blank) or custom (with and), not both, and at least one of them
  *   custom has one or two conditions
- *   a condition's operator must be one of equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal, greater_than
  *
  * refuses (operation_failed at at, unless said):
- *   criteria other than those read shows for the filter at the same range
- *   moving a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)
- *   a range that overlaps a table (a table has a filter of its own)
+ *   columns that are not what read shows for the filter at the same range, or given for a new or moved filter (at columns)
+ *   moving a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand); detail: auto_filter Budget!A1:C10
+ *   a range that overlaps a table (a table has a filter of its own); detail: the table
+ *   a filter that cannot be read (unreadable_target)
  */
 export interface RangeSetAutoFilter {
   op: "range.set_auto_filter";
@@ -1028,7 +1141,7 @@ export interface RangeSetAutoFilterColumnsCustom {
 /**
  * range.delete_auto_filter
  *
- * Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is.
+ * Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is, and so is the hidden name _xlnm._FilterDatabase.
  *
  * example:
  *   {"op": "range.delete_auto_filter", "at": "sheet:Budget"}
@@ -1037,8 +1150,9 @@ export interface RangeSetAutoFilterColumnsCustom {
  *   at                 address, required. The sheet whose filter goes, sheet:Budget, or a range that holds the filter's: Budget!A1:D20.
  *
  * refuses (operation_failed at at, unless said):
- *   a range that cuts the filter (holds some of its cells but not all)
- *   a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand)
+ *   a range that cuts the filter (holds some of its cells but not all); detail: auto_filter Budget!A1:C10
+ *   a filter that has criteria (they hide rows the tool cannot tell from rows hidden by hand); detail: auto_filter Budget!A1:C10
+ *   a filter that cannot be read (unreadable_target)
  */
 export interface RangeDeleteAutoFilter {
   op: "range.delete_auto_filter";
@@ -1049,7 +1163,7 @@ export interface RangeDeleteAutoFilter {
 /**
  * cell.merge
  *
- * Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden.
+ * Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden. A range the sheet already merges writes nothing.
  *
  * example:
  *   {"op": "cell.merge", "at": "Budget!A1:C1"}
@@ -1059,6 +1173,11 @@ export interface RangeDeleteAutoFilter {
  *
  * rules:
  *   at must be an area of two or more cells
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a range that overlaps another merged range; detail: the merged range
+ *   a range that overlaps an array formula or a dynamic-array spill; detail: its range
+ *   a range that overlaps a table; detail: the table's name
  */
 export interface CellMerge {
   op: "cell.merge";
@@ -1079,6 +1198,9 @@ export interface CellMerge {
  *
  * rules:
  *   at must be an area of two or more cells
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a range that is not a merged range (not_found)
  */
 export interface CellSplit {
   op: "cell.split";
@@ -1089,31 +1211,43 @@ export interface CellSplit {
 /**
  * sheet.add
  *
- * Adds an empty worksheet after the last sheet.
+ * Adds an empty worksheet after the last sheet, or before or after to.
  *
  * example:
  *   {"op": "sheet.add", "name": "Notes"}
  *
  * fields:
  *   name               string, required. The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
- *   as                 string, optional. A name for the new sheet; later operations write $name for it.
+ *   as                 string, optional. A name for the new sheet; later operations write $name for it, and $name!B2 for its cells.
+ *   to                 address, optional. The sheet the new one goes next to, with position; left out, the new sheet is the last.
+ *   position           before|after, optional. Before or after to; given with to only.
  *
  * rules:
  *   a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
  *   as is letters, digits, _ and -
+ *   to and position go together
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a name another sheet has, ignoring case (at name)
+ *   a to naming no sheet (not_found at to)
+ *   a new part, when the package's content types cannot be read (unreadable_target)
  */
 export interface SheetAdd {
   op: "sheet.add";
   /** The new sheet's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History. */
   name: string;
-  /** A name for the new sheet; later operations write $name for it. */
+  /** A name for the new sheet; later operations write $name for it, and $name!B2 for its cells. */
   as?: string;
+  /** The sheet the new one goes next to, with position; left out, the new sheet is the last. */
+  to?: string;
+  /** Before or after to; given with to only. */
+  position?: "before" | "after";
 }
 
 /**
  * sheet.duplicate
  *
- * Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to.
+ * Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks, print settings and tables, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. Each table gets a new name, made as Excel makes one (Sales copied is Sales3), and the copy's formulas that name a table of the sheet name its copy. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy, each copied table and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.
  *
  * example:
  *   {"op": "sheet.duplicate", "at": "sheet:Budget", "name": "Budget 2025"}
@@ -1121,7 +1255,7 @@ export interface SheetAdd {
  * fields:
  *   at                 address, required. The worksheet to copy: sheet:Budget, or $name.
  *   name               string, required. The copy's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History.
- *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   as                 string, optional. A name for the copy; later operations write $name for it, and $name!B2 for its cells.
  *   to                 address, optional. The sheet the copy goes next to, with position; left out, the copy goes right after at.
  *   position           before|after, optional. Before or after to; given with to only.
  *
@@ -1131,12 +1265,18 @@ export interface SheetAdd {
  *   to and position go together
  *
  * refuses (operation_failed at at, unless said):
- *   a sheet that is not a worksheet (chartsheet, dialog or macro sheet)
- *   a workbook with a VBA project
- *   a sheet holding any part but printer settings (a table, drawing or chart, comments or VML drawing, pivot table or control)
- *   a hyperlink stored as a relationship to a part of the package
- *   a sheet-scoped name whose formula names the sheet but does not lex cleanly
- *   a relationships part that cannot be read (unreadable_target)
+ *   a name another sheet has, ignoring case (at name)
+ *   a to naming no sheet (not_found at to)
+ *   a sheet that is not a worksheet (chartsheet, dialog or macro sheet); detail: what it is
+ *   a workbook with a VBA project; detail: what was found
+ *   a sheet holding any part but printer settings and tables (a drawing or chart, a background picture, an OLE object, comments or VML drawing, pivot table or control); detail: the part's kind
+ *   a table linked to a query or an XML map; detail: the table
+ *   a formula that would be longer than 8192 characters with the copied table's name; detail: the formula
+ *   a formula that names a table of the sheet but does not lex cleanly (unreadable_target); detail: the formula
+ *   a hyperlink stored as a relationship to a part of the package; detail: what was found
+ *   a sheet-scoped name whose formula names the sheet but does not lex cleanly (unreadable_target); detail: the name
+ *   markup or a relationships part that cannot be read (unreadable_target); detail: what cannot be read
+ *   a new part, when the package's content types cannot be read (unreadable_target)
  */
 export interface SheetDuplicate {
   op: "sheet.duplicate";
@@ -1144,7 +1284,7 @@ export interface SheetDuplicate {
   at: string;
   /** The copy's name: 1 to 31 characters, none of : \ / ? * [ ], not starting or ending with an apostrophe, not History. */
   name: string;
-  /** A name for the copy; later operations write $name for it. */
+  /** A name for the copy; later operations write $name for it, and $name!B2 for its cells. */
   as?: string;
   /** The sheet the copy goes next to, with position; left out, the copy goes right after at. */
   to?: string;
@@ -1155,7 +1295,7 @@ export interface SheetDuplicate {
 /**
  * sheet.rename
  *
- * Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists.
+ * Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists. changed has the sheet with formulas_adjusted.
  *
  * example:
  *   {"op": "sheet.rename", "at": "sheet:Budget", "name": "Plan"}
@@ -1168,14 +1308,14 @@ export interface SheetDuplicate {
  *   a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
  *
  * refuses (operation_failed at at, unless said):
- *   a chart or chartEx whose series reference the sheet (c:f, cx:f)
- *   a pivot cache whose worksheet source names the sheet
- *   a reference to the sheet from another workbook (external link)
- *   a formula naming the sheet that does not lex cleanly
- *   a drawing shape whose text link names the sheet
- *   a form control (ctrlProp or legacy VML) whose formulas name the sheet
- *   a relationships part that cannot be read (what names the sheet could go unseen)
- *   a table that cannot be read (unreadable_target)
+ *   a name another sheet has, ignoring case (at name)
+ *   a chart or chartEx whose series reference the sheet (c:f, cx:f); detail: the part
+ *   a pivot cache whose worksheet source names the sheet; detail: the part
+ *   a reference to the sheet from another workbook (external link); detail: the part
+ *   a drawing shape whose text link names the sheet; detail: the part
+ *   a form control (ctrlProp or legacy VML) whose formulas name the sheet; detail: the part
+ *   a formula or drawing hyperlink naming the sheet that does not lex cleanly (unreadable_target); detail: where it is
+ *   a table, a relationships part or another part that cannot be read (what names the sheet could go unseen) (unreadable_target); detail: what cannot be read
  */
 export interface SheetRename {
   op: "sheet.rename";
@@ -1188,7 +1328,7 @@ export interface SheetRename {
 /**
  * sheet.set
  *
- * Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does.
+ * Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does. A freeze is set in every view of the sheet, scrolled to its top left. A value read shows writes nothing (a sheet without freeze reads as A1).
  *
  * example:
  *   {"op": "sheet.set", "at": "sheet:Budget", "freeze": "A2"}
@@ -1200,8 +1340,12 @@ export interface SheetRename {
  *
  * rules:
  *   give state or freeze
- *   state must be visible, hidden or very_hidden
  *   freeze must be a cell such as B2, without a sheet or $
+ *
+ * refuses (operation_failed at at, unless said):
+ *   hiding the only visible sheet (at state)
+ *   freeze on a sheet that is not a worksheet (a chartsheet, dialog or macro sheet) (at freeze)
+ *   sheet views that cannot be read (unreadable_target)
  */
 export interface SheetSet {
   op: "sheet.set";
@@ -1216,7 +1360,7 @@ export interface SheetSet {
 /**
  * sheet.reorder
  *
- * Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale.
+ * Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale (a stale_values hazard; other moves have none). A move that leaves the order as it was writes nothing.
  *
  * example:
  *   {"op": "sheet.reorder", "at": "sheet:Notes", "to": "sheet:Budget", "position": "after"}
@@ -1225,6 +1369,10 @@ export interface SheetSet {
  *   at                 address, required. The sheet to move: sheet:Budget, or $name.
  *   to                 address, required. The sheet it goes next to.
  *   position           before|after, required. Before or after to.
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a to naming no sheet (not_found at to)
+ *   a to naming the sheet itself (at to)
  */
 export interface SheetReorder {
   op: "sheet.reorder";
@@ -1239,7 +1387,7 @@ export interface SheetReorder {
 /**
  * sheet.delete
  *
- * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling_link hazards.
+ * Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet, which stands for its names and tables; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
  *
  * example:
  *   {"op": "sheet.delete", "at": "sheet:Notes"}
@@ -1249,17 +1397,15 @@ export interface SheetReorder {
  *
  * refuses (operation_failed at at, unless said):
  *   the only sheet, or the last visible sheet
- *   a workbook with a VBA project
- *   a sheet holding a pivot table, slicer, timeline or other unmodelled part
- *   a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f)
- *   another table's calculated-column or totals-row formula that reads the sheet or its tables
- *   a relationships part that cannot be read (what reads the sheet could go unseen)
- *   a table of the sheet that cannot be read (unreadable_target)
- *   a pivot cache whose source is the sheet or one of its tables
- *   slicer or timeline caches, when the sheet has tables
- *   an extension list on another sheet that names the sheet (x14 formats, sparklines)
- *   a function qualified by the sheet's name
- *   a reference whose rewrite would not be a valid formula (an intersection with the sheet's range)
+ *   a workbook with a VBA project; detail: what was found
+ *   a sheet holding a pivot table, slicer, timeline or other unmodelled part; detail: the part
+ *   a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f); detail: the part
+ *   another table's calculated-column or totals-row formula that reads the sheet or its tables; detail: the table
+ *   a pivot cache whose source is the sheet or one of its tables; detail: the part
+ *   slicer or timeline caches, when the sheet has tables; detail: what was found
+ *   an extension list on another sheet that names the sheet (x14 formats, sparklines); detail: that sheet
+ *   a function qualified by the sheet's name, or a reference whose rewrite would not be a valid formula (an intersection with the sheet's range); detail: such as a reference (why)
+ *   a table, a relationships part or another part that cannot be read (what reads the sheet could go unseen) (unreadable_target); detail: what cannot be read
  */
 export interface SheetDelete {
   op: "sheet.delete";
@@ -1283,6 +1429,10 @@ export interface SheetDelete {
  * rules:
  *   a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
  *   refers_to must be a formula: = and a valid formula
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a name the workbook has in the same scope, or a table has, ignoring case (at name); detail: for a table, table Sales
+ *   a scope naming no sheet (not_found at scope)
  */
 export interface NameAdd {
   op: "name.add";
@@ -1337,24 +1487,25 @@ export interface NameDelete {
 /**
  * comment.add
  *
- * Adds a comment (a note, Excel's legacy comment) to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+ * Adds a comment (a note, Excel's legacy comment) to a cell that has none. Its author is the plan's, which the plan must name beside ops: {"author": "Ann", "ops": [...]}. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
  *
  * example:
- *   {"op": "comment.add", "at": "Budget!C5", "text": "Check the total", "author": "Ann"}
+ *   {"op": "comment.add", "at": "Budget!C5", "text": "Check the total"}
  *
  * fields:
  *   at                 address, required. The cell the comment is on: Budget!B2.
  *   text               string, required. The comment's text, as `read({ kind: "comments" })` shows it; new lines are kept.
- *   author             string, required. The name the comment is by, as `read({ kind: "comments" })` shows it.
  *
  * rules:
- *   author must be a non-empty text without control characters
+ *   text is at most 32,767 UTF-16 units
  *
  * refuses (operation_failed at at, unless said):
- *   a cell that already has a comment (use comment.set)
- *   a cell with a threaded comment
- *   a new comments part on a Strict workbook
- *   a VML drawing the tool cannot edit safely (not well-formed, no free shape id in its id blocks, or a note shape already on the cell)
+ *   a cell that already has a comment (use comment.set); detail: comment Budget!A1
+ *   a cell with a threaded comment; detail: threaded comment Budget!A1
+ *   a new comments part or VML drawing in a Strict workbook
+ *   a VML drawing with a note shape on the cell already, or with no free shape id; detail: the note shape or the drawing
+ *   comments, threaded comments or a VML drawing that cannot be read, or that two sheets share (unreadable_target)
+ *   a new part, when the package's content types cannot be read (unreadable_target)
  */
 export interface CommentAdd {
   op: "comment.add";
@@ -1362,8 +1513,6 @@ export interface CommentAdd {
   at: string;
   /** The comment's text, as `read({ kind: "comments" })` shows it; new lines are kept. */
   text: string;
-  /** The name the comment is by, as `read({ kind: "comments" })` shows it. */
-  author: string;
 }
 
 /**
@@ -1378,8 +1527,13 @@ export interface CommentAdd {
  *   at                 address, required. The cell whose comment changes: Budget!B2.
  *   text               string, required. The comment's new text, as `read({ kind: "comments" })` shows it.
  *
+ * rules:
+ *   text is at most 32,767 UTF-16 units
+ *
  * refuses (operation_failed at at, unless said):
- *   a cell with a threaded comment
+ *   a cell without a comment (not_found)
+ *   a cell with a threaded comment; detail: threaded comment Budget!A1
+ *   comments or threaded comments that cannot be read, or that two sheets share (its VML drawing is not touched) (unreadable_target)
  */
 export interface CommentSet {
   op: "comment.set";
@@ -1401,8 +1555,9 @@ export interface CommentSet {
  *   at                 address, required. The cell whose comment goes: Budget!B2.
  *
  * refuses (operation_failed at at, unless said):
- *   a cell with a threaded comment
- *   a VML drawing the tool cannot edit safely
+ *   a cell without a comment (not_found)
+ *   a cell with a threaded comment; detail: threaded comment Budget!A1
+ *   comments, threaded comments or a VML drawing that cannot be read, or that two sheets share (unreadable_target)
  */
 export interface CommentDelete {
   op: "comment.delete";
@@ -1413,7 +1568,7 @@ export interface CommentDelete {
 /**
  * table.add
  *
- * Makes a range an Excel table (a ListObject) with a header row of column names and a filter on it, as Excel's Format as Table does. The cells' values and formats are not changed.
+ * Makes a range an Excel table (a ListObject) with a header row of column names and a filter on it, as Excel's Format as Table does. The cells' values and formats are not changed. The table has no totals row. A table of that name at that range, with the same header and style, writes nothing.
  *
  * example:
  *   {"op": "table.add", "at": "Budget!A1:C20", "name": "Costs"}
@@ -1421,21 +1576,27 @@ export interface CommentDelete {
  * fields:
  *   at                 address, required. The table's range, its header row first: Budget!A1:D10.
  *   name               string, required. The table's name, unique in the workbook among tables and defined names (ignoring case): starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference; at most 255 characters.
- *   header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and its columns are named Column1, Column2, ...
+ *   header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and no filter, and its columns are named Column1, Column2, ...
  *   style              string, optional. The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none.
+ *   columns            list of string, optional. The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ...
+ *   id                 string, optional. The table's address, as read lists it: table: and the name. It adds nothing.
  *
  * rules:
  *   at must be a cell or an area, not whole rows or columns
  *   a name starts with a letter, _ or \, has letters, digits, _, . and \ after, is not a cell reference (A1, R1C1) and is at most 255 characters
  *   a table with a header row has at least two rows: the header and a data row
  *   style must be a non-empty text without control characters
+ *   id is table: and the name
  *
  * refuses (operation_failed at at, unless said):
- *   a name another table or a defined name has (ignoring case)
- *   a range that overlaps a table, merged cells, the sheet's filter, an array formula, a data table or a pivot table
- *   a header cell that is empty, holds a number, a boolean, an error, a date or a formula, or repeats another's name (ignoring case)
- *   a style the workbook does not name (its default table style, its own table styles and those its tables use)
- *   a sheet other than a worksheet, and a Strict workbook
+ *   a name another table or a defined name has, ignoring case (at name); detail: table Sales or name Sales
+ *   a range that overlaps a table, merged cells, the sheet's filter, an array formula, a data table or a pivot table; detail: what it overlaps, such as merged cells Budget!A1:B2
+ *   a header cell that is empty, holds a number, a boolean, an error, a date or a formula, or repeats another's name (ignoring case); detail: header Budget!B1
+ *   a style the workbook does not name (its default table style, its own table styles and those its tables use; the message lists them) (at style); detail: style Name
+ *   columns that are not the names in the header cells or, without a header row, are not one name a column, each its own (at columns); detail: columns Item, Total
+ *   a sheet other than a worksheet, or a Strict workbook
+ *   merges, tables, pivot tables or table styles that cannot be read (unreadable_target)
+ *   a new part, when the package's content types cannot be read (unreadable_target)
  */
 export interface TableAdd {
   op: "table.add";
@@ -1443,16 +1604,20 @@ export interface TableAdd {
   at: string;
   /** The table's name, unique in the workbook among tables and defined names (ignoring case): starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference; at most 255 characters. */
   name: string;
-  /** The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and its columns are named Column1, Column2, ... */
+  /** The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and no filter, and its columns are named Column1, Column2, ... */
   header?: boolean;
   /** The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none. */
   style?: string;
+  /** The column names, as read lists them. With a header row they are the texts of its cells, and must be those; without one they name the columns, left out Column1, Column2, ... */
+  columns?: readonly string[];
+  /** The table's address, as read lists it: table: and the name. It adds nothing. */
+  id?: string;
 }
 
 /**
  * table.delete
  *
- * Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats.
+ * Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats. deleted lists the table.
  *
  * example:
  *   {"op": "table.delete", "at": "table:Costs"}
@@ -1461,10 +1626,11 @@ export interface TableAdd {
  *   at                 address, required. The table, by the name read shows: table:Sales.
  *
  * refuses (operation_failed at at, unless said):
- *   a table a formula, a defined name, a conditional format, a data validation, another table's column formula or an extension list refers to (structured references such as Sales[Amount] are not rewritten)
- *   a table a pivot cache reads, and any table of a workbook with slicer or timeline caches
- *   a table whose filter has criteria (they hide rows)
- *   a table linked to a query (a table part with relationships of its own)
+ *   a table a formula, a defined name, a conditional format, a data validation, another table's column formula or an extension list refers to (structured references such as Sales[Amount] are not rewritten; one inside the table, [@Qty], counts); detail: the first one found, such as formula Budget!B2 or name Total
+ *   a table a pivot cache reads, and any table of a workbook with slicer or timeline caches; detail: what was found
+ *   a table whose filter has criteria (they hide rows); detail: auto_filter table:Sales
+ *   a table linked to a query (a table part with relationships of its own); detail: query table
+ *   a part that could refer to the table and cannot be read (unreadable_target)
  */
 export interface TableDelete {
   op: "table.delete";
@@ -1475,7 +1641,7 @@ export interface TableDelete {
 /**
  * document.set_properties
  *
- * Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.
+ * Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set ("" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision and created are never changed; modified becomes the time of the save, as with every plan that changes the document. A workbook with no core properties part gets one.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Budget 2025", "creator": "Finance"}
@@ -1498,6 +1664,9 @@ export interface TableDelete {
  *   description holds only characters XML can store (no control character other than tab, line feed or carriage return)
  *   category holds only characters XML can store (no control character other than tab, line feed or carriage return)
  *   content_status holds only characters XML can store (no control character other than tab, line feed or carriage return)
+ *
+ * refuses (operation_failed at at, unless said):
+ *   a core properties part that cannot be read (unreadable_target)
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";

@@ -1,0 +1,9 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --range
+arg Q2 plan!A1
+in 6a7216a88786f266425cc62a1d963db45df7fa8465799e3eca4dc3e0a9ca9c6f in.xlsx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 1beee627571d746e9458d4a05ae99850b4bf2524ecff704b51f2e3823b62642e

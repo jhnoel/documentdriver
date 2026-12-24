@@ -3,10 +3,6 @@
 use crate::*;
 use std::collections::BTreeMap;
 
-/// The form of a pptx arrowhead: a kind, then its width and length.
-const ARROWHEAD: &str =
-    "^(none|triangle|stealth|diamond|oval|arrow)( w=(sm|med|lg))?( len=(sm|med|lg))?$";
-
 /// The schema of the plans of the format of app, one definition or operation
 /// a line.
 pub fn plan_schema(app: &App) -> String {
@@ -158,7 +154,6 @@ impl Schema {
             Word::Names(names) => one
                 .text("type", "string")
                 .raw("enum", list(names.iter().map(|n| string(n)))),
-            Word::Arrowhead => one.text("type", "string").text("pattern", ARROWHEAD),
             Word::Bool => one.text("type", "boolean"),
             Word::Int => one.text("type", "integer"),
             Word::Num => one.text("type", "number"),

@@ -3,14 +3,12 @@ package main
 import (
 	"strings"
 	"testing"
-
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
 // TestNotices checks that the packages carry the notices of the crates and
 // the compiler the repository builds with.
 func TestNotices(t *testing.T) {
-	root, err := repo.Root()
+	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
 	}

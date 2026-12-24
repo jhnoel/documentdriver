@@ -7,11 +7,13 @@
 mod case;
 mod diff;
 mod inflate;
+mod record;
 mod run;
 mod zip;
 
 pub use case::*;
 pub use diff::*;
 pub use inflate::*;
+pub use record::*;
 pub use run::*;
 pub use zip::*;

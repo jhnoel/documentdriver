@@ -157,6 +157,7 @@ impl Book {
     pub(crate) fn dxf(&self, id: i64) -> Option<(xlsx_cellfmt::Format, Vec<String>)> {
         let st = self.styles()?;
         let dxf = st.lists.dxfs.get(usize::try_from(id).ok()?)?;
-        Some(xlsx_cellfmt::of_dxf(dxf))
+        let (format, reasons) = xlsx_cellfmt::of_dxf(dxf);
+        Some((crate::styles::shown_format(format), reasons))
     }
 }

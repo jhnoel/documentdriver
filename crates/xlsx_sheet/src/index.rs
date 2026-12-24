@@ -33,12 +33,54 @@ pub struct Index {
     pub(crate) auto_filters: RefCell<Vec<[i64; 2]>>,
     pub(crate) hidden_cols: RefCell<Vec<[i64; 2]>>,
     pub(crate) styled_cols: RefCell<Vec<[i64; 2]>>,
+    /// sized_cols and sized_rows are the runs of columns and rows whose size
+    /// is set by hand (col@customWidth, row@customHeight).
+    pub(crate) sized_cols: RefCell<Vec<Sized>>,
+    pub(crate) sized_rows: RefCell<Vec<Sized>>,
     /// masters are the shared-formula masters in document order
     /// (append-only; RawCell.Master indexes it); shared maps an si to the
     /// index of its latest master.
     pub(crate) masters: RefCell<Vec<Master>>,
     pub(crate) shared: RefCell<std::collections::BTreeMap<i64, i64>>,
     pub(crate) anchors: RefCell<Vec<Anchor>>,
+}
+
+/// Sized is a run of rows or columns of one size set by hand.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct Sized {
+    pub from: i64,
+    pub to: i64,
+    /// size is a row's height in points, a column's width in characters.
+    pub size: f64,
+}
+
+impl Eq for Sized {}
+
+/// push_sized adds lines from..=to of the size stored as text to runs: to the
+/// last run when it goes on with the same size, and not at all when the size
+/// is not a number.
+pub(crate) fn push_sized(runs: &RefCell<Vec<Sized>>, from: i64, to: i64, text: &str) {
+    let Ok(size) = gostd::strconv::parse_float(text, 64) else {
+        return;
+    };
+    if !size.is_finite() {
+        return;
+    }
+    let mut runs = runs.borrow_mut();
+    match runs.last_mut() {
+        Some(run) if run.to == from - 1 && run.size == size => run.to = to,
+        _ => runs.push(Sized { from, to, size }),
+    }
+}
+
+/// clip_sized is the part of runs in lines from..=to.
+fn clip_sized(runs: &[Sized], from: i64, to: i64) -> Vec<Sized> {
+    let clipped = runs.iter().map(|run| Sized {
+        from: run.from.max(from),
+        to: run.to.min(to),
+        ..*run
+    });
+    clipped.filter(|run| run.from <= run.to).collect()
 }
 
 /// rowEntry is one row: num holds the row number in its low 31 bits and
@@ -128,9 +170,11 @@ impl Index {
     /// each with its own hidden <row>.
     pub fn hidden_rows(&self, r1: i64, r2: i64) -> Vec<[i64; 2]> {
         let mut out: Vec<[i64; 2]> = Vec::new();
-        for e in self.rows.borrow().iter() {
+        let rows = self.rows.borrow();
+        let first = rows.partition_point(|e| e.row() < r1);
+        for e in rows[first..].iter().take_while(|e| e.row() <= r2) {
             let r = e.row();
-            if r < r1 || r > r2 || !e.is_hidden() {
+            if !e.is_hidden() {
                 continue;
             }
             match out.last_mut() {
@@ -153,6 +197,21 @@ impl Index {
     /// and merged as HiddenCols does.
     pub fn styled_cols(&self, c1: i64, c2: i64) -> Vec<[i64; 2]> {
         clip_runs(&self.styled_cols.borrow(), c1, c2)
+    }
+
+    /// sized_cols returns the runs of columns whose width is set by hand,
+    /// clipped to columns c1..c2, in ascending order.
+    pub fn sized_cols(&self, c1: i64, c2: i64) -> Vec<Sized> {
+        clip_sized(&self.sized_cols.borrow(), c1, c2)
+    }
+
+    /// sized_rows returns the runs of rows whose height is set by hand,
+    /// clipped to rows r1..r2, in ascending order.
+    pub fn sized_rows(&self, r1: i64, r2: i64) -> Vec<Sized> {
+        let rows = self.sized_rows.borrow();
+        let first = rows.partition_point(|run| run.to < r1);
+        let last = rows.partition_point(|run| run.from <= r2);
+        clip_sized(&rows[first..last.max(first)], r1, r2)
     }
 }
 

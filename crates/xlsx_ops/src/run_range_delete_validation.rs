@@ -15,13 +15,16 @@ pub struct RangeDeleteValidation {
 pub(crate) fn op_range_delete_validation() -> OpDef {
     OpDef {
         rules: delete_validation_rules(),
-        refuses: texts(&[
-            "a range that cuts a data validation (one that covers cells inside and outside it)",
-            "a range with cells of an extension-list (x14) data validation, which is read-only",
-        ]),
+        refuses: vec![
+            no("a range that cuts a data validation (one that covers cells inside and outside it)")
+                .detail("the validation's range"),
+            no("a range with cells of an extension-list (x14) data validation, which is read-only")
+                .detail("its range"),
+            no("validations that cannot be read").unreadable(),
+        ],
         ..new_op::<RangeDeleteValidation>(
             "range.delete_validation",
-            "Removes the data validations of one or more areas of a sheet. The cells' values are not changed; a range without validations is left as it is.",
+            "Removes the data validations of one or more areas of a sheet, those that hold markup the tool does not model included. The cells' values are not changed; a range without validations is left as it is.",
         )
     }
 }
@@ -44,7 +47,7 @@ impl Spec for RangeDeleteValidation {
         }
         let out = splice_validations(&xml, &list, &inside, "", "")?;
         s.set_element("dataValidations", &out)?;
-        changed_areas(env, a);
+        changed_areas(env, a, xlsx_model::Shows::VALIDATIONS);
         Ok(())
     }
 }

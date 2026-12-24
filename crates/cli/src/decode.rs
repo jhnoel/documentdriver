@@ -51,7 +51,7 @@ impl Decoder {
     }
 
     /// The span of `v` in the plan's text.
-    fn span(&mut self, v: &Value) -> Span {
+    pub fn span(&mut self, v: &Value) -> Span {
         self.places.span(&self.text, v.off, v.end)
     }
 

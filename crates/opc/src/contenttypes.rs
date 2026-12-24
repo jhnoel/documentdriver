@@ -280,6 +280,37 @@ impl ContentTypes {
         self.insert("Override", "PartName", &rooted(name), content_type)
     }
 
+    /// set_overrides gives each of the parts names the type content_type, as
+    /// set_override does unless the Default of its extension gives it, with
+    /// one walk over the stream for all of them.
+    pub(crate) fn set_overrides<'a>(
+        &self,
+        names: impl Iterator<Item = &'a str>,
+        content_type: &str,
+    ) -> Result<()> {
+        let root = self.types_root()?;
+        let mut there = HashMap::new();
+        for e in root.elements_seq().filter(|e| e.is(self.ns, "Override")) {
+            there
+                .entry(part_key(&e.attr("PartName").unwrap_or_default()))
+                .or_insert(e);
+        }
+        let mut defaults = HashMap::new();
+        for name in names {
+            let ext = extension(name);
+            let is_default = *(defaults.entry(ext))
+                .or_insert_with(|| self.default(ext).unwrap_or_default() == content_type);
+            if is_default {
+                continue;
+            }
+            match there.get(&part_key(name)) {
+                Some(e) => e.set_attr("ContentType", content_type)?,
+                None => self.insert("Override", "PartName", &rooted(name), content_type)?,
+            }
+        }
+        Ok(())
+    }
+
     /// SetDefault sets the Default for an extension, adding one after the last
     /// Default if there is none.
     pub fn set_default(&self, ext: &str, content_type: &str) -> Result<()> {

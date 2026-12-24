@@ -9,7 +9,7 @@ use std::rc::Rc;
 pub struct ObjectDuplicateSpec {
     #[tag(
         json = "at",
-        doc = "A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture."
+        doc = "A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is."
     )]
     pub at: String,
     #[tag(
@@ -18,6 +18,12 @@ pub struct ObjectDuplicateSpec {
         doc = "A name for the copy; later operations write $name for it."
     )]
     pub as_: String,
+    #[tag(
+        json = "name,omitempty",
+        plan = "optional",
+        doc = "The copy's name, as read shows name; left out, the original's."
+    )]
+    pub name: Option<String>,
     #[tag(
         json = "dx",
         plan = "optional",
@@ -53,7 +59,7 @@ impl ObjectDuplicateSpec {
             v,
             path,
             d,
-            &[need("at"), may("as"), may("dx"), may("dy")],
+            &[need("at"), may("as"), may("name"), may("dx"), may("dy")],
             &mut |name, v, path, d| {
                 self.decode_field(name, v, path, d);
             },
@@ -84,13 +90,14 @@ pub(crate) static OBJECT_DUPLICATE_RULES: &[&str] =
 /// objectDuplicateRefuses are object.duplicate's document-dependent
 /// refusals, one per line.
 pub(crate) static OBJECT_DUPLICATE_REFUSES: &[&str] = &[
-    "masters and stencils: a master shape or a shape in a stencil cannot be edited",
-    "containers/lists/callouts and their members (User.msvStructureType, Relationships), the copied shape or any shape inside it",
-    "a sub-shape a master instance inherits: duplicate the instance",
-    "an OLE object or ink (a Foreign shape that is not a picture), the copied shape or any shape inside it",
-    "a copied shape whose ID another shape on the page shares: references to it are ambiguous",
-    "a formula in the copy that names another shape by its name, not Sheet.N!: it cannot follow the copy",
-    "glue from a copied shape to a shape outside the copy by a cell other than a connector's begin or end (a control handle)",
-    "a page whose highest shape ID, held or named, leaves too few above it for the copy and everything inside it (new IDs are above every ID the page holds or names, to 4294967295)",
-    "with dx or dy, the refusals of object.move on the copy (scaled-page geometry, formula-bound cells)",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout, or a member of one, the shape or any shape inside it",
+    "a shape an instance has from its master: duplicate the instance",
+    "an embedded object or ink, the shape or any shape inside it",
+    "a shape whose ID another shape on the page has",
+    "a formula in the copy that names another shape by its name, which cannot follow the copy",
+    "glue from a copied shape to one that is not copied, by anything but a connector's ends",
+    "a page on which too few shape IDs above those in use are left",
+    "a shape with a defect that would be written twice: invalid_output",
+    "with dx or dy, what object.move refuses of the copy (at; the message names the copy)",
 ];

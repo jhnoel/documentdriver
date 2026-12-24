@@ -6,7 +6,7 @@ arg --clock
 arg 2020-01-02T03:04:05Z
 arg --out=out.vsdx
 in 8fd5b8f976aecaea5c48210fafc58a9c0a120873de05189ad1dfbe56fc5ae10c in.vsdx
-stdin 352d53ce287d9fdac04c218d347ee39632aca947c5bec048d9ac00bd22743c07
+stdin fcb1cc47d7aa679bb8514d900e5eebb25d052d9468b7cf6fb0c9ea383ad0e99e
 ops object.set
 exit 1
 stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

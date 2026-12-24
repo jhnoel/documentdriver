@@ -231,3 +231,38 @@ fn node_accessors() {
     );
     assert_eq!(root.text_content(), "abcd");
 }
+
+/// A page tag no element comes of holds nothing, so strict input refuses
+/// its attributes; one that has none is read past.
+#[test]
+fn attributes_of_tags_that_are_no_element() {
+    let strict = |input: &str, document: bool| {
+        let opts = Options {
+            strict: true,
+            document,
+            ..Default::default()
+        };
+        parse_html(input, &opts).map_err(|err| err.to_string())
+    };
+    for (input, document, want) in [
+        (
+            "<body class=a><p>x</p></body>",
+            false,
+            "unknown HTML attribute class on <body>",
+        ),
+        (
+            "<p>x</p><head id=a>",
+            false,
+            "unknown HTML attribute id on <head>",
+        ),
+        (
+            "<html><body><p>x</p><head id=a></body></html>",
+            true,
+            "unknown HTML attribute id on <head>",
+        ),
+    ] {
+        assert_eq!(strict(input, document).unwrap_err(), want, "{input}");
+    }
+    assert!(strict("<body><p>x</p></body>", false).is_ok());
+    assert!(strict("<html><body class=a><p>x</p></body></html>", true).is_ok());
+}

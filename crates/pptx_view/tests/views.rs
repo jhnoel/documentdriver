@@ -209,6 +209,8 @@ fn sample(font_scale: &str) -> Slide {
             });
             o.text = cell(Text {
                 html: "<p>x &amp; y</p>".into(),
+                plain: "x & y".into(),
+                min_size: None,
                 insets: [91440.0, 45720.0, 91440.0, 45720.0].map(Some),
                 anchor: "ctr".into(),
                 wrap: "square".into(),

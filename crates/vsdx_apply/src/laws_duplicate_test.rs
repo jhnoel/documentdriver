@@ -115,6 +115,7 @@ pub(crate) fn duplicate_suite(src: &str) -> LawSuite<DupValue> {
             }),
             Some((dx, dy)) => Rc::new(ObjectDuplicateSpec {
                 at: t.addr.clone(),
+                name: None,
                 dx,
                 dy,
                 ..Default::default()
@@ -148,6 +149,7 @@ pub(crate) fn duplicate_suite(src: &str) -> LawSuite<DupValue> {
     s.owns = Box::new(owns_copy);
     s.undo = Some(Box::new(|rng, t| {
         let copy = ObjectDuplicateSpec {
+            name: None,
             at: t.addr.clone(),
             as_: "lawcopy".into(),
             dx: (9 * (1 + rng.int_n(3))) as f64,

@@ -39,7 +39,7 @@ pub fn formats() -> Vec<Format> {
             name: "xlsx",
             app: xlsx_cli::app(""),
             ops: xlsx_cli::op_docs(),
-            settings: Vec::new(),
+            settings: xlsx_cli::settings(),
         },
     ]
 }

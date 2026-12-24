@@ -30,7 +30,8 @@ from the level text and ignored), sections
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
 the style read writes on a table, row or cell: width, table-layout,
 margin-left/right as alignment, background-color, vertical-align,
-height, break-inside, border-spacing, padding, border), and images
+height, break-inside, border-spacing, padding, border; {help} gives
+their values), and images
 (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
 CSS pixels; with neither size the image's own, with one its aspect), and
 footnotes and endnotes (<footnote>, <endnote>, inline in a body
@@ -64,7 +65,7 @@ refused):
   html@{INDENT_CHARS_ATTR}  a value that is not left, right and
                            first-line in characters, or an indent CSS
                            also gives
-  html@data-level          a level that is not 0 to 8
+  html@data-level          a level that is not 1 to 9
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
@@ -81,7 +82,7 @@ refused):
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,
-                           data-break-ins, data-break-del, <format pending>),
+                           data-break-ins, data-break-del),
                            list markers (data-num), a class on <h1>..<h6>,
                            a list item of several paragraphs, text or an
                            inline equation outside a paragraph, a field

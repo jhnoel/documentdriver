@@ -3,26 +3,13 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::rc::Rc;
 
-/// The keys of what validate prints.
-const VALIDATE_RESULTS: &[cli::ResultForm] = &[cli::ResultForm {
-    of: "",
-    shared: &[cli::BASE],
-    keys: &[
-        cli::key("valid", "true when there is no finding"),
-        cli::key(
-            "findings",
-            "each {\"part\", \"message\", \"count\", \"at\"}, with --against also \"new\"; at lists up to five places, {\"element\", \"offset\"}",
-        ),
-    ],
-}];
-
 /// validateCommand is the grammar and help of docx validate.
 pub(crate) fn validate_command() -> cli::Command {
     cli::Command {
         name: "validate".into(),
         args: vec!["file.docx".into()],
         json: true,
-        results: VALIDATE_RESULTS,
+        results: crate::result_keys::VALIDATE_RESULTS,
         summary: "list every fault in the document".into(),
         flags: vec![cli::Flag {
             name: "against".into(),
@@ -30,7 +17,8 @@ pub(crate) fn validate_command() -> cli::Command {
             help: "mark the faults the file has more of than this one as new".into(),
             ..Default::default()
         }],
-        help: "Runs on the whole file the check apply runs on its output and lists
+        help: [
+            "Runs on the whole file the check apply runs on its output and lists
 every fault it finds, whoever made it: XML that does not parse, markup
 the schema does not allow (a w:ins without w:author, w:t inside a
 deletion), broken references between parts, duplicate ids, and faults
@@ -44,8 +32,10 @@ file has more of it than the original. That is the rule apply refuses an
 edit by; validate reports old faults too, so that a document edited by
 other means, such as its XML by hand, can be repaired there.
 
-validate never writes and exits 0 whether or not the file is valid."
-            .into(),
+validate never writes and exits 0 whether or not the file is valid.
+A file that is not a package at all is a finding too.",
+        ]
+        .concat(),
         ..Default::default()
     }
 }

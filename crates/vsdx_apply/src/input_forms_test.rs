@@ -8,7 +8,7 @@ use crate::*;
 const PLANS: [&str; 17] = [
     r#"{"op":"object.move","at":"page0/s1","dx":36}"#,
     r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#FF0000"}}"##,
-    r##"{"op":"object.set","at":"page0/s1","line":{"w":2,"color":"#00FF00","dash":2}}"##,
+    r##"{"op":"object.set","at":"page0/s1","line":{"width":2,"color":"#00FF00","dash":2}}"##,
     r#"{"op":"object.set","at":"page0/s3","from_glue":"none"}"#,
     r#"{"op":"object.set","at":"page0/s5","to_glue":"s2:1"}"#,
     r#"{"op":"object.set","at":"page0/s1","hyperlinks":[{"address":"https://a.example/"}]}"#,
@@ -137,11 +137,22 @@ fn custom_part_name() {
     let own = String::from_utf8(parts["/docProps/own.xml"].clone()).unwrap();
     assert!(own.contains(r#"name="RecalcDocument""#), "{own}");
     assert!(!parts.contains_key("/docProps/custom.xml"));
-    let (shown, _, _) = apply_to(&with("<Properties"), PLANS[0]);
-    assert!(
-        shown.contains("RecalcDocument not set: /docProps/own.xml cannot be read"),
-        "{shown}"
-    );
+    let empty = r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"></Properties>"#;
+    for body in [
+        "<Properties".to_string(),
+        format!("{empty}{empty}"),
+        format!("{empty}x"),
+        empty.replace("></", "><a></b></"),
+    ] {
+        let d = with(&body);
+        let (shown, _, out) = apply_to(&d, PLANS[0]);
+        assert!(
+            shown.contains("RecalcDocument not set: /docProps/own.xml cannot be read"),
+            "{body}: {shown}"
+        );
+        let parts = laws::parts(&out).unwrap();
+        assert_eq!(parts["/docProps/own.xml"], body.as_bytes());
+    }
 }
 
 /// unprefixed returns the offset of the first tag of body with no prefix.

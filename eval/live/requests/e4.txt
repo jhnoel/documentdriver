@@ -1,0 +1,3 @@
+input: b/contract.docx
+
+In contract.docx: the Annex should start on a new page and its first page should have a different header that says 'Annex'; turn on different headers for odd and even pages; in the contact table split the merged cell back into two cells; and in several places at once, as tracked changes, replace 'Northwind Ltd' with 'Northwind Limited' and 'Contoso GmbH' with 'Contoso AG' throughout the document. Save as out.docx.

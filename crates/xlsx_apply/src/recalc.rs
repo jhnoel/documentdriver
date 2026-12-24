@@ -5,6 +5,7 @@ use plan::part_key;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use xlsx_integrity::{GateFailure, Scope};
+use xlsx_sheet::FormulaType;
 
 /// recalcCommit is the --recalc step (chunk G18), run after the gate
 /// passed on sealed (the plan's output, not written: the first
@@ -22,13 +23,18 @@ use xlsx_integrity::{GateFailure, Scope};
 ///     computed value can land on a sheet no op touched, a formula that
 ///     reads a changed cell) (a finding the input lacks is
 ///     invalid_output, path ops, as the first gate);
-///  4. unless opt.DryRun, checks that the file at path still holds
+///  4. gives the second output to report, which completes the result from it;
+///  5. unless opt.DryRun, checks that the file at path still holds
 ///     input when target is path (in place: otherwise io,
 ///     "the workbook changed on disk while the plan ran"), and writes the
 ///     second output to target atomically (CommitSealed to target).
 ///
-/// It returns the bytes as written (or as they would be) and the parts
-/// changed from input to them, sorted: scope's and the splice's.
+/// When every formula got a value, the workbook no longer asks Excel to
+/// recalculate when it opens (Workspace.recalculated).
+///
+/// It returns the bytes as written (or as they would be), the parts changed
+/// from input to them, sorted: scope's and the splice's, and whether every
+/// formula got a value.
 ///
 /// Errors: recalc.ErrUnavailable is operation_failed at path --recalc
 /// with the hint "install LibreOffice or set DD_SOFFICE"; LibreOffice
@@ -41,7 +47,8 @@ pub(crate) fn recalc_commit(
     target: &str,
     mut scope: Scope,
     opt: &Options,
-) -> Result<(Rc<Vec<u8>>, Vec<String>, plan::Unchanged)> {
+    report: &mut dyn FnMut(&Rc<Vec<u8>>) -> Result<()>,
+) -> Result<Recalculated> {
     let asked = opt.recalc.as_deref().cloned().unwrap_or_default();
     let ropts = xlsx_recalc::Options {
         soffice: asked.soffice,
@@ -60,6 +67,7 @@ pub(crate) fn recalc_commit(
     let (tx, ws) = begin(&f.path, opt)?;
     let tx = RollbackOnDrop(tx);
     let failed = |err: gostd::Error| gostd::errorf!(wrap err; "apply: recalc: {err}");
+    let mut given = 0;
     for v in &values {
         let s = match ws.sheet(&v.sheet) {
             Ok(s) => s,
@@ -81,6 +89,14 @@ pub(crate) fn recalc_commit(
         // LibreOffice writes t="n" for numbers; the spliced form omits it.
         let t = if v.t == "n" { "" } else { v.t.as_str() };
         s.set_cached_value(v.row, v.col, t, &v.v).map_err(failed)?;
+        // LibreOffice's answer to a function it does not have.
+        if (t, v.v.as_str()) != ("e", "#NAME?") {
+            given += 1;
+        }
+    }
+    let complete = formulas(&ws).map_err(failed)? == Some(given);
+    if complete {
+        ws.recalculated().map_err(failed)?;
     }
     ws.flush().map_err(|err| finish_refusal(err, None))?;
     let mut keys: HashSet<String> = scope.parts.iter().map(|p| part_key(p)).collect();
@@ -88,6 +104,11 @@ pub(crate) fn recalc_commit(
         if keys.insert(part_key(&p)) {
             scope.parts.push(p);
         }
+    }
+    // The request to recalculate that the plan added is gone again.
+    let book = xlsx_sml::workbook_part(&ws.package())?;
+    if complete && same_part(input, &ws.package(), &book).map_err(failed)? {
+        scope.parts.retain(|p| part_key(p) != part_key(&book));
     }
     scope.parts.sort();
     let unchanged = plan::Unchanged::of(&ws.package(), &scope.parts);
@@ -98,6 +119,8 @@ pub(crate) fn recalc_commit(
         ..Default::default()
     };
     let finished = tx.0.finish_sealed(&popts, &mut |out| {
+        // An open sheet and its workspace hold each other: release both.
+        xlsx_edit::Workspace::drop(&ws);
         if let Err(err) = xlsx_integrity::gate_scoped(input, out, &scope) {
             return Err(err
                 .with_as(|g: &GateFailure| invalid_output(g, &BTreeMap::new()).into())
@@ -115,13 +138,70 @@ pub(crate) fn recalc_commit(
                 .into());
             }
         }
+        report(out)?;
         second = out.clone();
         Ok(plan::new_result())
     });
     // An open sheet and its workspace hold each other: release both.
     xlsx_edit::Workspace::drop(&ws);
     finished.map_err(commit_error)?;
-    Ok((second, scope.parts, unchanged))
+    Ok(Recalculated {
+        output: second,
+        parts: scope.parts,
+        unchanged,
+        complete,
+    })
+}
+
+/// Recalculated is what recalc_commit wrote.
+pub(crate) struct Recalculated {
+    pub(crate) output: Rc<Vec<u8>>,
+    pub(crate) parts: Vec<String>,
+    pub(crate) unchanged: plan::Unchanged,
+    pub(crate) complete: bool,
+}
+
+/// same_part says the part name of pkg, a workbook made from input, is as
+/// input has it.
+fn same_part(input: &Rc<Vec<u8>>, pkg: &opc::Package, name: &str) -> Result<bool> {
+    let was = opc::open_shared(input, opc::default_limits())?;
+    let same = was.has(name) && was.part(name)?.bytes()? == pkg.part(name)?.bytes()?;
+    was.close()?;
+    Ok(same)
+}
+
+/// formulas is how many cells of the workbook hold a formula. None: a sheet
+/// cannot be read, or an array formula or a data table fills cells beside its
+/// own, whose values recalc_commit does not write.
+fn formulas(ws: &Rc<xlsx_edit::Workspace>) -> Result<Option<usize>> {
+    let (mut n, mut others) = (0, false);
+    for sheet in ws.sheets() {
+        if sheet.kind != xlsx_edit::SheetKind::KindWorksheet {
+            continue;
+        }
+        let s = match ws.sheet(&sheet.name) {
+            Ok(s) => s,
+            Err(err) if err.find::<xlsx_edit::Unreadable>().is_some() => return Ok(None),
+            Err(err) => return Err(err),
+        };
+        s.each(
+            1,
+            1,
+            xlsx_formula::MAX_ROWS,
+            xlsx_formula::MAX_COLS,
+            &mut |c| {
+                let f = &c.raw.f;
+                n += usize::from(f.present);
+                others |= match f.type_ {
+                    FormulaType::Normal | FormulaType::Shared => false,
+                    _ => f.present && f.ref_.contains(':'),
+                };
+                Ok(())
+            },
+        )?;
+        ws.release(&sheet.name);
+    }
+    Ok((!others).then_some(n))
 }
 
 /// TempWorkbook is a temporary workbook file, removed when it is dropped.

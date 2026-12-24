@@ -32,7 +32,7 @@ pub(crate) fn render_command() -> cli::Command {
                 required: true,
                 ..flag("slide", "slideN", &[], "the slide (required)")
             },
-            cli::out_flag(),
+            cli::required_out_flag(),
             flag("overlay", "ids,sites,glue", &[], "marks to draw"),
             flag(
                 "ids",
@@ -108,6 +108,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     opc::write_file(out, &buf, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
     let b = res.image.bounds();
     let result = render::RenderResult {
+        region: Vec::new(),
         saved: out.into(),
         px: [b.dx(), b.dy()],
         size: [

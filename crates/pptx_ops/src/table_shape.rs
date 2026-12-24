@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
-use gostd::{Error, Result, bail, errorf};
+use gostd::{Error, Result, bail};
 use pptx_ops_edit::Line;
 use pptx_ops_prop::Units;
 use std::rc::Rc;
@@ -147,8 +147,8 @@ impl Compiler {
     /// position compiles an insert's required position, before or after.
     pub(crate) fn position(&mut self, pos: &Opt<String>, at: &str) -> bool {
         if !pos.set {
-            let e = err_missing();
-            self.check(Err(errorf!(wrap e; "{e}: position (before or after {at})")));
+            let why = format!("before or after {at}");
+            self.check(Err(missing_field("position", &why)));
         } else if pos.v != "before" && pos.v != "after" {
             self.fail(
                 "position",

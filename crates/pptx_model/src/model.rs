@@ -1,6 +1,6 @@
 use ooxml_tree::Node;
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// EMUPerPoint is the number of EMU in one point.
@@ -80,7 +80,7 @@ pub struct Slide {
 /// Hazard is a place where the file contradicts itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Hazard {
-    /// stale_connector, dangling_glue, group_frame (inset_overflow and
+    /// stale_connector, dangling_glue, group_frame (text_overflow and
     /// stale_picture are apply's)
     pub kind: String,
     /// the object it concerns
@@ -155,6 +155,35 @@ pub struct Object {
 }
 
 impl Object {
+    /// side returns the side of the object's box that pt, one of its
+    /// connection sites, is on (geom::side), "" for none.
+    pub fn side(&self, pt: geom::Pt) -> &'static str {
+        let on = self.box_.as_deref().and_then(|b| geom::side(b, pt));
+        on.map_or("", |(side, _)| side)
+    }
+
+    /// off_page returns the reason and the detail of the off_page hazard of
+    /// the object on a slide of w by h EMU. A member of a group has none:
+    /// its group stands for it.
+    pub fn off_page(&self, w: f64, h: f64) -> Option<(&'static str, String)> {
+        let b = self.box_.as_deref().filter(|_| self.parent.is_empty())?;
+        if w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        let reason = pptx_derive::off_page(*b, w, h)?;
+        let [x, y, bw, bh, w, h] = [b.x, b.y, b.w, b.h, w, h]
+            .map(|v| pptx_derive::format_num(v / crate::EMU_PER_POINT as f64));
+        let how = if reason == "outside" {
+            "lies outside"
+        } else {
+            "extends past the edge of"
+        };
+        Some((
+            reason,
+            format!("box [{x},{y},{bw},{bh}] pt {how} the slide [0,0,{w},{h}]"),
+        ))
+    }
+
     /// XML returns the exact current bytes of the object's source: its element,
     /// or the whole enclosing mc:AlternateContent when it sits in one. The
     /// slice is a copy.
@@ -226,6 +255,8 @@ pub type Arrow = pptx_derive::Arrow;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Text {
     pub html: String,
+    /// The plain text, as find gives it and text.replace searches it.
+    pub plain: String,
     /// Insets are lIns, tIns, rIns, bIns in EMU; nil where not derived.
     pub insets: [Option<f64>; 4],
     pub anchor: Cow<'static, str>,
@@ -236,6 +267,9 @@ pub struct Text {
     /// through show.BodyJSON, as the body codec does.
     pub attrs: std::collections::BTreeMap<String, Cow<'static, str>>,
     pub autofit: pptx_derive::Autofit,
+    /// The smallest font size of the text, in points: None for a text
+    /// without characters, and where the size of a part of it is not known.
+    pub min_size: Option<f64>,
     /// Levels lists the paragraph levels used (1-based), for which Props
     /// carry resolved defaults.
     pub levels: Vec<i64>,
@@ -333,6 +367,9 @@ pub struct Glue {
     /// or more than one does (see Candidates).
     pub id: RefCell<String>,
     pub site: i64,
+    /// The side of the object's box the site is on (geom::side), "" for
+    /// none and for a site that is not derived.
+    pub side: Cell<&'static str>,
     /// Candidates lists the short ids of every object with the glue id when
     /// there is more than one. The glue is then ambiguous and resolved to
     /// none of them: PowerPoint's choice is not known.

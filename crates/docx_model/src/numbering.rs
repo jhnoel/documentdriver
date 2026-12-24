@@ -529,7 +529,7 @@ pub fn level_text_parts(text: &str) -> impl Iterator<Item = LevelTextPart<'_>> {
 }
 
 /// LevelTextFault reports what is wrong with text as a new level text of
-/// a list level (0 to 8), the one rule create's data-level-text and
+/// a list level (its w:ilvl, 0 to 8), the one rule create's data-level-text and
 /// list.set's levels[].label are checked by (ruling B26): each
 /// placeholder is %1 up to the level's own number (%<level+1>), and
 /// %0, a placeholder above the level and a stray "%" are refused, because
@@ -556,7 +556,7 @@ pub fn level_text_fault(text: &str, level: i64) -> Option<String> {
         }
         if i64::from(p.digit) > own {
             return Some(format!(
-                "names {} at level {level}: a level text shows the numbers of its own level and those above it, %1 to %{own}",
+                "names {} at level {own}: a level text shows the numbers of its own level and those above it, %1 to %{own}",
                 p.text
             ));
         }

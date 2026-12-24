@@ -17,37 +17,8 @@ pub(crate) const ENDNOTES_PART: &str = "word/endnotes.xml";
 pub(crate) struct StoryParagraph {
     pub(crate) node: Node,
     pub(crate) story: &'static str,
-}
-
-/// storyEntries returns the find entries of the paragraphs of the other
-/// stories read shows, after the body's: those of the body's text boxes,
-/// then those of the headers and footers
-/// the sections name (in section order, headers default, first, even, then
-/// footers, each part once), then those of the regular footnotes and then
-/// endnotes whose references the view shows, each in the order first
-/// referenced, the text boxes of a header, footer or note after it. An entry is paragraphEntry's with the story's name; its
-/// id is the address the text operations resolve it by (view's
-/// StoryParagraphs, given in ids), absent when it has none. match gives each
-/// paragraph's text as read shows it and whether to list it. main is
-/// the main document read renders the view from (the settled copy in the
-/// final and original views, view.Visibility.Settled): its sections name
-/// the headers and footers and its references the notes.
-pub(crate) fn story_entries(
-    st: &docx_model::Document,
-    main: &docx_model::XML,
-    ids: &dyn Fn() -> Rc<HashMap<Node, String>>,
-    v: View,
-    opt: &Options,
-    match_: &mut dyn FnMut(Node) -> Option<String>,
-) -> gostd::Result<Vec<Object>> {
-    let mut out = Vec::new();
-    for p in shown_story_paragraphs(st, main, v) {
-        let Some(text) = match_(p.node) else { continue };
-        let mut e = paragraph_entry(p.node, text, ids().get(&p.node).map(String::as_str), opt)?;
-        e.insert("story".into(), p.story.into());
-        out.push(e);
-    }
-    Ok(out)
+    /// The name of its part.
+    pub(crate) part: Rc<str>,
 }
 
 /// box_paragraphs returns the paragraphs of the text boxes that the
@@ -112,7 +83,11 @@ pub(crate) fn note_box_copies(st: &docx_model::Document) {
 }
 
 /// shownStoryParagraphs lists the paragraphs of the text boxes, headers,
-/// footers and notes read shows in view v, in storyEntries' order, as main's sections
+/// footers and notes read shows in view v, in find's order (those of the body's text boxes,
+/// then of the headers and footers the sections name, headers default,
+/// first, even, then footers, each part once, then of the regular footnotes
+/// and endnotes referenced, in the order first referenced, the text boxes
+/// of a part after it), as main's sections
 /// and references name them.
 pub(crate) fn shown_story_paragraphs(
     st: &docx_model::Document,
@@ -122,18 +97,23 @@ pub(crate) fn shown_story_paragraphs(
     let mut out: Vec<StoryParagraph> = Vec::new();
     // add lists the paragraphs of container, but for the body's, and those
     // of their text boxes.
-    let mut add = |container: Node, story: &'static str| {
+    let mut add = |container: Node, story: &'static str, part: &Rc<str>| {
         let paras = nodes_of(docx_model::paragraphs_in(container));
         let boxed = box_paragraphs(Some(container), &paras, v);
         let own = paras.into_iter().filter(|_| !story.is_empty());
-        out.extend(own.map(|node| StoryParagraph { node, story }));
+        out.extend(own.map(|node| StoryParagraph {
+            node,
+            story,
+            part: part.clone(),
+        }));
         out.extend(boxed.into_iter().map(|node| StoryParagraph {
             node,
             story: "text_box",
+            part: part.clone(),
         }));
     };
     if let Some(body) = st.xml.body() {
-        add(body, "");
+        add(body, "", &st.pkg.document_part_name().into());
     }
     let mut seen: HashSet<String> = HashSet::new();
     // The main document, then the headers and footers.
@@ -154,6 +134,7 @@ pub(crate) fn shown_story_paragraphs(
                 } else {
                     "header"
                 },
+                &slot.part.as_str().into(),
             );
         }
         seen.insert(slot.part);
@@ -168,7 +149,7 @@ pub(crate) fn shown_story_paragraphs(
         }
         for id in referenced_notes(&roots, reference, v) {
             if let Some(&n) = notes.get(&id) {
-                add(n, tag);
+                add(n, tag, &part.into());
             }
         }
     }
@@ -220,4 +201,95 @@ pub(crate) fn referenced_notes(roots: &[Node], ref_: &str, v: View) -> Vec<Strin
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// noted is a document whose header and footnote hold
+    /// paragraphs without a stored id; the header's first goes with the final
+    /// view and joins none.
+    fn noted() -> Vec<u8> {
+        let ns = format!(
+            r#"xmlns:w="{}" xmlns:w14="{}""#,
+            docx_model::NSW,
+            docx_model::NSW14
+        );
+        let run = |t: &str| format!("<w:r><w:t>{t}</w:t></w:r>");
+        let gone = r#"<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="A"/></w:rPr></w:pPr><w:del w:id="2" w:author="A"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>"#;
+        let header = format!(
+            r#"<w:hdr {ns}>{gone}<w:p>{}</w:p><w:p w14:paraId="0000000A">{}</w:p><w:p w14:paraId="00000001">{}</w:p></w:hdr>"#,
+            run("Acme header"),
+            run("stored"),
+            run("Acme shared")
+        );
+        let notes = format!(
+            r#"<w:footnotes {ns}><w:footnote w:id="1"><w:p>{}</w:p></w:footnote></w:footnotes>"#,
+            run("Acme note")
+        );
+        let rel = |id: &str, type_: &str, target: &str| {
+            format!(r#"<Relationship Id="{id}" Type="{type_}" Target="{target}"/>"#)
+        };
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}{}</Relationships>"#,
+            rel("rH", ooxml_ctypes::REL_HEADER, "header1.xml"),
+            rel("rN", ooxml_ctypes::REL_FOOTNOTES, "footnotes.xml")
+        );
+        let body = format!(
+            r#"<w:p w14:paraId="00000001">{}<w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rH" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></w:sectPr>"#,
+            run("body")
+        );
+        testdoc::doc(
+            &body,
+            &[
+                ("word/_rels/document.xml.rels", &rels),
+                ("word/header1.xml", &header),
+                ("word/footnotes.xml", &notes),
+            ],
+        )
+    }
+
+    /// id_before is the id of the paragraph of markup that holds text.
+    fn id_before(markup: &str, text: &str) -> String {
+        let at = markup
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {markup}"));
+        let p = &markup[markup[..at].rfind("<p id=\"").expect("an id") + 7..];
+        p[..p.find('"').expect("its end")].to_string()
+    }
+
+    /// A paragraph of a header or note without a stored id has one address,
+    /// the same in every view and in find, and is counted as a repair; one
+    /// with the stored id of a body paragraph has that id with ~2.
+    #[test]
+    fn every_story_paragraph_has_an_address() {
+        let b = noted();
+        let mut ids = Vec::new();
+        for view in ["markup", "final", "original"] {
+            let res = read(&b, "document", view, &Options::default()).expect("reads");
+            let o = res.object();
+            assert_eq!(o["id_repairs_needed"], 3i64.into(), "{view}");
+            let markup = o["markup"].as_str().expect("markup");
+            assert_eq!(id_before(markup, "stored"), "0000000A", "{view}");
+            ids.push([
+                id_before(markup, "Acme header"),
+                id_before(markup, "Acme shared"),
+                id_before(markup, "Acme note"),
+            ]);
+        }
+        assert!(ids[0] == ids[1] && ids[0] == ids[2], "{ids:?}");
+        assert_eq!(ids[0][1], "00000001~2");
+        let req = FindRequest {
+            query: "Acme".into(),
+            ..Default::default()
+        };
+        let res = find(&b, &req, &Options::default()).expect("finds");
+        let found = res.object()["matches"]
+            .as_array()
+            .expect("matches")
+            .to_vec();
+        let found: Vec<&str> = found.iter().filter_map(|m| m.get("at")?.as_str()).collect();
+        assert_eq!(found, ids[0]);
+    }
 }

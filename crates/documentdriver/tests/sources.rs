@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 const FORMATS: [&str; 4] = ["docx", "pptx", "vsdx", "xlsx"];
 
 /// The crates that do not ship: tests, comparisons and generators.
-const DEV: [&str; 6] = [
+const DEV: [&str; 7] = [
     "difffuzz",
+    "fuzz",
     "laws",
     "parity",
     "pptx_coverage",
@@ -350,7 +351,6 @@ const UNDOCUMENTED: &[(&str, usize)] = &[
     ("docx_html", 2),
     ("docx_integrity", 4),
     ("docx_ops", 38),
-    ("docx_view", 1),
     ("godrive", 7),
     ("gostd", 154),
     ("ooxml_edit", 5),

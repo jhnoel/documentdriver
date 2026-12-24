@@ -1,0 +1,12 @@
+arg xlsx
+arg apply
+arg badtypes.xlsx
+arg s.json
+arg -o
+arg out.xlsx
+in 34607a8b1246499a1f86751503c767eecc6c14afa853ef1562b46572d7c19533 badtypes.xlsx
+in fee105c21bd5fa074bb3c47803e68db273d8c4e14526f83089653ef4a3ba6ffd s.json
+ops sheet.add
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr a463a006c17ae35ea12dcaf7de20eeb302be9866f419e2b7cea3a60b625bdf00

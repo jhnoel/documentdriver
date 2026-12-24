@@ -36,6 +36,14 @@ impl Units {
         }
         v * pptx_derive::EMU_PER_POINT as f64
     }
+
+    /// of_emu converts a length in EMU to u.
+    pub fn of_emu(&self, v: f64) -> f64 {
+        if self.0 == EMU {
+            return v;
+        }
+        v / pptx_derive::EMU_PER_POINT as f64
+    }
 }
 
 /// ShowRot formats a rotation in degrees as the views show it, with a

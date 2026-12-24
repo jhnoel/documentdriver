@@ -44,12 +44,7 @@ pub fn geometry() -> Codec<GeomVal> {
         read: Rc::new(read_geom),
         write: Rc::new(write_geom),
         show: Rc::new(|g: &GeomVal| {
-            let shown = pptx_derive::Geom {
-                preset: g.preset.clone(),
-                custom: g.custom,
-                ..Default::default()
-            };
-            let mut s = format!("geom={}", show::geom(&shown));
+            let mut s = format!("geom={}", show::geom(g.custom, &g.preset));
             if !g.adj.is_empty() {
                 s += " adj=";
                 s += show::adj(&g.adj).as_str();

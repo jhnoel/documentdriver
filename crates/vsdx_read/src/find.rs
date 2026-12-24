@@ -35,6 +35,12 @@ pub struct FindResult {
     pub notes: Vec<Note>,
 }
 
+/// Why text.replace refuses a match whatever it touches: it is in a
+/// shape data row, or in the text of a container, list or callout. That of
+/// a picture, a guide or another object gives the object's kind.
+pub const REFUSED_SHAPE_DATA: &str = "shape_data";
+pub const REFUSED_CONTAINER: &str = "container";
+
 /// Match is one match: the shape (its text matched) or the shape data
 /// row (its value matched), and that text as read shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
@@ -43,6 +49,9 @@ pub struct Match {
     pub at: String,
     #[tag(json = "text")]
     pub text: String,
+    /// Why text.replace refuses the match, "" when it takes it.
+    #[tag(json = "not_replaceable,omitempty")]
+    pub not_replaceable: String,
 }
 
 /// Find searches the shapes' effective text and shape data values of
@@ -83,21 +92,51 @@ pub fn find(input: &[u8], base: &str, req: &FindRequest) -> Result<FindResult> {
 }
 
 /// XML returns the exact source bytes of the addressed shape (page or
-/// master shape), its nested shapes included. Chunk R3.
+/// master shape), its nested shapes included, or of the contents of the
+/// addressed page or master.
 pub fn xml(input: &[u8], address: &str) -> Result<Vec<u8>> {
     let a = vsdx_vsd::parse(address)
         .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
-    if a.kind != vsdx_vsd::KIND_SHAPE {
+    let whole = a.kind == vsdx_vsd::KIND_PAGE || a.kind == vsdx_vsd::KIND_MASTER;
+    if a.kind != vsdx_vsd::KIND_SHAPE && !whole {
         return Err(no_object(address));
     }
+    let in_master = a.in_master || a.kind == vsdx_vsd::KIND_MASTER;
     let (_, d, r) = open_doc(input)?;
     let o = vsdx_model::Options::default();
-    let page = if a.in_master {
-        let m = d.master(a.container).ok_or_else(|| no_object(address))?;
+    let no_container = || match d.unlisted(in_master) {
+        Some(_) => absent(
+            &d,
+            if in_master {
+                vsdx_vsd::KIND_MASTER
+            } else {
+                vsdx_vsd::KIND_PAGE
+            },
+            cli::Error::default(),
+        ),
+        None if whole => {
+            let kind = if in_master { "master" } else { "page" };
+            cli::err!(cli::CODE_NOT_FOUND, "", "no {kind} {address}: not found").into()
+        }
+        None => no_object(address),
+    };
+    let bytes = |contents: Result<ooxml_tree::Document>, what: &str| {
+        let contents = contents.map_err(|err| unreadable("", what, &err))?;
+        let root = contents.root().ok_or_else(|| no_object(address))?;
+        Ok(root.bytes())
+    };
+    let page = if in_master {
+        let m = d.master(a.container).ok_or_else(no_container)?;
+        if whole {
+            return bytes(d.master_contents(a.container), "the master cannot be read");
+        }
         vsdx_model::build_master(Some(&d), &r, Some(&m), &o)
             .map_err(|err| unreadable("", "the master cannot be read", &err))?
     } else {
-        let e = page_entry(&d, a.container, a.page_dup).ok_or_else(|| no_object(address))?;
+        let e = page_entry(&d, a.container, a.page_dup).ok_or_else(no_container)?;
+        if whole {
+            return bytes(d.page_contents(Some(&e)), "the page cannot be read");
+        }
         vsdx_model::build_page(Some(&d), &r, Some(&e), &o)
             .map_err(|err| unreadable("", "the page cannot be read", &err))?
     };
@@ -127,7 +166,7 @@ pub(crate) fn no_object(address: &str) -> Error {
 /// and whose detail is err's text.
 pub(crate) fn unreadable(path: &str, msg: &str, err: &Error) -> Error {
     cli::Error {
-        detail: err.to_string(),
+        detail: vsdx_doc::why(err),
         cause: Some(err.clone()),
         ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, path, msg)
     }
@@ -187,14 +226,13 @@ pub(crate) fn find_page<'a>(d: &'a Document, page: &str) -> Result<Ref<'a, DocPa
     {
         return Ok(e);
     }
-    Err(cli::err!(
+    let err = cli::err!(
         cli::CODE_NOT_FOUND,
         "--page",
         "no page {} in the drawing's page list",
         q(page)
-    )
-    .with_hint(exist_in(d, vsdx_vsd::KIND_PAGE))
-    .into())
+    );
+    Err(absent(d, vsdx_vsd::KIND_PAGE, err))
 }
 
 /// pageEntry returns the dup-th page of d with stored ID id (1 for the
@@ -251,24 +289,29 @@ impl Finder {
             checkpoint: self.req.checkpoint.clone(),
             ..Default::default()
         };
-        let page_notes =
-            match vsdx_model::visit_page(Some(d), r, Some(e), &o, Some(&mut |o| self.visit(o))) {
-                Ok(notes) => notes,
-                Err(err) if single => {
-                    return Err(unreadable("--page", "the page cannot be read", &err));
-                }
-                Err(err) => {
-                    let at = vsdx_model::page_sheet(Some(d), r, Some(e))
-                        .id
-                        .borrow()
-                        .clone();
-                    self.res.notes.push(Note {
-                        at,
-                        reason: format!("unreadable: {err}"),
-                    });
-                    return Ok(());
-                }
-            };
+        let page_notes = match vsdx_model::visit_page(
+            Some(d),
+            r,
+            Some(e),
+            &o,
+            Some(&mut |o| self.visit(r, o)),
+        ) {
+            Ok(notes) => notes,
+            Err(err) if single => {
+                return Err(unreadable("--page", "the page cannot be read", &err));
+            }
+            Err(err) => {
+                let at = vsdx_model::page_sheet(Some(d), r, Some(e))
+                    .id
+                    .borrow()
+                    .clone();
+                self.res.notes.push(Note {
+                    at,
+                    reason: format!("unreadable: {}", vsdx_doc::why(&err)),
+                });
+                return Ok(());
+            }
+        };
         // Without a cut nothing was added since, and this appends.
         self.res.notes.splice(
             note_start..note_start,
@@ -279,24 +322,54 @@ impl Finder {
 
     /// visit matches the text and then the shape data values of o, and
     /// reports whether the search goes on.
-    fn visit(&mut self, o: &vsdx_model::Object) -> bool {
+    fn visit(&mut self, r: &Resolver, o: &vsdx_model::Object) -> bool {
         if self.cut {
             return false;
         }
         if o.has_text.get() {
             let text = o.text.borrow().clone();
-            if self.match_(&text) && self.add(&o.id, &text) {
-                return false;
+            if self.match_(&text) {
+                let refused = self.refused(r, o);
+                if self.add(&o.id, &text, refused) {
+                    return false;
+                }
             }
         }
         let props = o.props.borrow().clone();
         for pr in &props {
             let text = prop_text(pr);
-            if !text.is_empty() && self.match_(&text) && self.add(&pr.id, &text) {
+            if !text.is_empty() && self.match_(&text) && self.add(&pr.id, &text, REFUSED_SHAPE_DATA)
+            {
                 return false;
             }
         }
         true
+    }
+
+    /// refused is why text.replace refuses the query in the text of o,
+    /// which contains it: the object's kind, or what the first match a
+    /// replacement cannot keep touches; "" when it takes them all.
+    fn refused(&self, r: &Resolver, o: &vsdx_model::Object) -> &'static str {
+        let Some(node) = o.node.get() else { return "" };
+        match node.attr("Type").as_deref() {
+            Some(vsdx_vsd::SHAPE_TYPE_FOREIGN) if o.kind == vsdx_model::PICTURE => {
+                return "picture";
+            }
+            Some(vsdx_vsd::SHAPE_TYPE_FOREIGN | vsdx_vsd::SHAPE_TYPE_GUIDE) => return "other",
+            _ => {}
+        }
+        let shape = vsdx_inherit::text_shape_of(node);
+        if !vsdx_inherit::structure_type(r, Some(&shape)).is_empty() {
+            return REFUSED_CONTAINER;
+        }
+        let Some(text) = r.text(Some(&shape)).0 else {
+            return "";
+        };
+        let fold = self.req.ignore_case.then_some(casefold::simple as _);
+        vsdx_text::find(&vsdx_text::parse(text).0, &self.folded, fold)
+            .into_iter()
+            .find_map(|m| m.err())
+            .unwrap_or_default()
     }
 
     /// match reports whether text contains the query, folding text first
@@ -312,7 +385,7 @@ impl Finder {
     /// cuts the search. A match beyond the first Limit is not recorded:
     /// the cut names the last match returned, and exactly Limit matches is
     /// not a cut.
-    pub(crate) fn add(&mut self, at: &str, text: &str) -> bool {
+    pub(crate) fn add(&mut self, at: &str, text: &str, refused: &str) -> bool {
         let n = self.res.matches.len();
         if self.req.limit > 0
             && n as i64 >= self.req.limit
@@ -330,6 +403,7 @@ impl Finder {
         self.res.matches.push(Match {
             at: at.into(),
             text: text.into(),
+            not_replaceable: refused.into(),
         });
         false
     }
@@ -413,8 +487,8 @@ mod tests {
             res: FindResult::default(),
             cut: false,
         };
-        assert!(!f.add("page0/s1", "a") && !f.add("page0/s2", "a") && !f.cut);
-        assert!(f.add("page0/s3", "a") && f.cut);
+        assert!(!f.add("page0/s1", "a", "") && !f.add("page0/s2", "a", "") && !f.cut);
+        assert!(f.add("page0/s3", "a", "") && f.cut);
         assert_eq!(f.res.matches.len(), 2);
         assert_eq!(f.res.truncated, Some(cli::Truncated::after("page0/s2")));
         assert_eq!(
