@@ -1,0 +1,6 @@
+arg docx
+arg help
+arg paragraph.join
+exit 0
+stdout 12f6d08133b6476fa0b7dc7c0c05166378fa9d772e36741f59b059ddd840a530
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

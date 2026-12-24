@@ -157,8 +157,9 @@ impl DeleteParagraphs {
         // keeps the function and env the reviser, so it must not hold env.
         let rev = env.reviser();
         let ws = env.work().clone();
-        rev.set_join(Rc::new(move |h, survivor, absorbed| {
-            ws.join_paragraphs(h, survivor, absorbed).map(drop)
+        rev.set_join(Rc::new(move |h, survivor, absorbed, restored| {
+            ws.join_paragraphs(h, survivor, absorbed, restored)
+                .map(drop)
         }));
         // The body goes first, then the others by part name.
         let body_targets = by_part.remove_entry(&main);

@@ -1,0 +1,6 @@
+arg docx
+arg help
+arg paragraph.split
+exit 0
+stdout 0d0aa90c81065a15800f1bae79ca82de7b1498911fd126506d57418a4027c993
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

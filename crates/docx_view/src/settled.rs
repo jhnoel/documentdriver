@@ -154,7 +154,7 @@ fn settle_paired(
     let (orig_moved, parts_joined) = (orig.clone(), parts.clone());
     let o = docx_revise::Options {
         accept: v == View::Final,
-        join: Some(Rc::new(move |_, survivor, absorbed| {
+        join: Some(Rc::new(move |_, survivor, absorbed, _| {
             // The absorbed paragraph leaves the copy: its list moves.
             let mut parts = parts_joined.borrow_mut();
             let mut all = parts.remove(&absorbed).unwrap_or_default();

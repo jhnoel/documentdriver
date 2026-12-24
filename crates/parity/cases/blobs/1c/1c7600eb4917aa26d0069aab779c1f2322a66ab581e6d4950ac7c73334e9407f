@@ -1,0 +1,1 @@
+{"change_mode":"track","author":"A","ops":[{"op":"paragraph.split","at":"10000002","select":"gam","position":"after","as":"second"},{"op":"paragraph.format","at":"$second","alignment":"right"}]}

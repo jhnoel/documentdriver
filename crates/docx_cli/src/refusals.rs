@@ -79,6 +79,14 @@ fn own(op: &str) -> &'static [&'static str] {
         "table.delete" | "table.format" | "row.delete" | "row.format" | "column.delete"
         | "cell.format" | "cell.merge" | "cell.split" => &[BOXED],
         "paragraph.insert" | "paragraph.delete" => &[NOT_NOTES],
+        "paragraph.split" => &[
+            NOT_NOTES,
+            "operation_failed for a point inside a field, a ruby or another object, and in a paragraph that is part of a tracked move",
+        ],
+        "paragraph.join" => &[
+            NOT_NOTES,
+            "operation_failed when no paragraph comes right after it, or when it ends a section",
+        ],
         "paragraph.replace" => &[
             NOT_NOTES,
             "an equation or placeholder of the paragraph that is neither in html nor in delete is operation_failed",

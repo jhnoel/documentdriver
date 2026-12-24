@@ -28,6 +28,8 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::value_alias("alignment", "both", "justify", "trials"),
     cli::value_alias_in("text.insert", "position", "end", "after", "trials"),
     cli::value_alias_in("text.insert", "position", "start", "before", "trials"),
+    cli::value_alias_in("paragraph.split", "position", "end", "after", "trials"),
+    cli::value_alias_in("paragraph.split", "position", "start", "before", "trials"),
     cli::flag_alias("find", "plain", "format=text", "0.4.1"),
     cli::flag_alias("read", "plain", "format=text", "0.4.1"),
     cli::address_alias(
@@ -39,8 +41,15 @@ pub const ALIASES: &[cli::Alias] = &[
 ];
 
 /// The operations that people look for and docx does not have.
-pub const NO_OPS: &[cli::NoOp] = &[cli::NoOp {
-    name: "text.delete",
-    instead: &["text.replace", "paragraph.delete"],
-    how: "text.replace with \"\" as with deletes words, paragraph.delete a paragraph",
-}];
+pub const NO_OPS: &[cli::NoOp] = &[
+    cli::NoOp {
+        name: "text.delete",
+        instead: &["text.replace", "paragraph.delete"],
+        how: "text.replace with \"\" as with deletes words, paragraph.delete a paragraph",
+    },
+    cli::NoOp {
+        name: "paragraph.merge",
+        instead: &["paragraph.join"],
+        how: "paragraph.join joins a paragraph with the one after it",
+    },
+];

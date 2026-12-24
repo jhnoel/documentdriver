@@ -673,7 +673,26 @@ nowhere is `not_found`. `paragraph.delete` of a header's or footer's
 last paragraph behaves as for the body's: the previous paragraph's mark
 goes instead, and the only paragraph of the story is left empty. A
 group alias in the list expands in place.
-The operation applies the same properties once per distinct paragraph.
+`paragraph.split` and `paragraph.join` take the paragraphs
+`paragraph.delete` takes, and change the paragraph break alone: no text,
+formatting or object of either paragraph is rewritten.
+`paragraph.split` divides `at` just before or after `select`, or at its
+start or end without it (one half is then empty). Both halves have the
+paragraph's properties, a pending change of them included; the section
+break and the old mark's revisions stay with the second. The first half
+keeps the id and the second gets a new one, unless the first is empty or
+holds only pending insertions: then the second keeps it. `as` names the
+second half either way. `paragraph.join` joins `at` with the paragraph
+right after it: the result has the second's properties, and its id unless
+the second is empty. It is refused (`operation_failed`) when no paragraph
+comes right after, or `at` ends a section. In track mode a split is one
+inserted paragraph mark and a join one deleted mark; a join of the author's
+own tracked split, and a split where the author's own tracked join is,
+takes the pending mark back instead of adding a revision. Rejecting an
+inserted mark gives the paragraph it divided its id back, whoever divided
+it. A split inside a field, a ruby or another object, or in a paragraph of a
+tracked move, is refused; one inside a link or a tracked change divides it.
+`paragraph.format` applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 
 docx values. These are the
@@ -759,7 +778,7 @@ part (`0pt` and `12pt` in a Strict one, as Word writes them).
 | Noun | Operations |
 | --- | --- |
 | `text` | `text.replace`, `text.revise`, `text.insert`, `text.format` |
-| `paragraph` | `paragraph.insert`, `paragraph.replace`, `paragraph.delete`, `paragraph.format` |
+| `paragraph` | `paragraph.insert`, `paragraph.replace`, `paragraph.delete`, `paragraph.split`, `paragraph.join`, `paragraph.format` |
 | `list` | `list.set` |
 | `equation` | `equation.replace`, `equation.delete` |
 | `table` | `table.insert`, `table.delete`, `table.format` |

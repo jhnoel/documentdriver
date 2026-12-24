@@ -1,5 +1,5 @@
 //! Package ops is the docx plan grammar of the agent contract
-//! (docs/contract.md, section 3): its 43 operations, how a plan is parsed,
+//! (docs/contract.md, section 3): its 45 operations, how a plan is parsed,
 //! validated and normalised, and its canonical JSON.
 //!
 //! The operation table (Ops) has one entry per operation, defined in the
@@ -90,7 +90,9 @@ mod run_list_set;
 mod run_paragraph_delete;
 mod run_paragraph_format;
 mod run_paragraph_insert;
+mod run_paragraph_join;
 mod run_paragraph_replace;
+mod run_paragraph_split;
 mod run_revision_accept;
 mod run_revision_convert_to_formatting;
 mod run_revision_reject;
@@ -192,7 +194,9 @@ pub use run_list_set::*;
 pub use run_paragraph_delete::*;
 pub use run_paragraph_format::*;
 pub use run_paragraph_insert::*;
+pub use run_paragraph_join::*;
 pub use run_paragraph_replace::*;
+pub use run_paragraph_split::*;
 pub use run_revision_accept::*;
 pub use run_revision_convert_to_formatting::*;
 pub use run_revision_reject::*;

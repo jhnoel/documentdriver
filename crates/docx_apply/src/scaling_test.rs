@@ -262,6 +262,12 @@ fn operations() {
         ),
         ("paragraph.delete", "", r#""at":["MID"]"#),
         (
+            "paragraph.split",
+            "",
+            r#""at":"MID","select":"ordinary","position":"before""#,
+        ),
+        ("paragraph.join", "", r#""at":"NEXT""#),
+        (
             "paragraph.replace",
             "",
             r#""at":"NEXT","html":"new <i>text</i>""#,
@@ -439,6 +445,37 @@ fn revisions_of_one_paragraph() {
                 docx(W, &format!("<w:p>{open}{}{close}</w:p>", one.repeat(n))),
                 mode,
                 r#"{"op":"text.revise","all":true,"edits":[{"select":"old","with":"new","all":true}]}"#,
+                "",
+            )
+        });
+    }
+}
+
+/// Splitting a paragraph costs in proportion to its content, and so do many
+/// splits of one paragraph when its content is long.
+#[test]
+fn split_one_paragraph() {
+    let run = "<w:r><w:t>old</w:t></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
+    for (name, open, close) in [
+        ("runs", "", ""),
+        (
+            "a hyperlink",
+            "<w:hyperlink w:anchor=\"a\">",
+            "</w:hyperlink>",
+        ),
+    ] {
+        let name = format!("docx apply paragraph.split, one paragraph, {name}");
+        check("split_one_paragraph", &name, &|n| {
+            let half = run.repeat(n / 2);
+            applying(
+                docx(
+                    &[W, W14, IGNORABLE].concat(),
+                    &format!(
+                        r#"<w:p w14:paraId="0000000A">{open}{half}<w:r><w:t>here</w:t></w:r>{half}{close}</w:p>"#
+                    ),
+                ),
+                TRACK,
+                r#"{"op":"paragraph.split","at":"0000000A","select":"here","position":"before"}"#,
                 "",
             )
         });

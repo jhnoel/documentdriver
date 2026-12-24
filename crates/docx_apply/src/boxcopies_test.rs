@@ -133,7 +133,8 @@ fn copies_stay_equal() {
         (
             r#"{"op":"revision.reject","all":true}"#,
             "direct",
-            "0000001B",
+            // The rejected break divided kept from end: kept was there first.
+            "0000001A",
         ),
         (
             r#"{"op":"revision.accept","at":"revision:21"}"#,

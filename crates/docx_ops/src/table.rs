@@ -1,6 +1,6 @@
 use crate::*;
 
-/// Ops is the operation table: the 43 operations of the agent contract
+/// Ops is the operation table: the 45 operations of the agent contract
 /// (docs/contract.md, section 3), in its order. Each entry is defined in
 /// its own file, run_<name>.go, with the operation's Spec and Run, so that
 /// a change to an operation touches that file only.
@@ -13,6 +13,8 @@ pub fn ops() -> &'static [OpDef] {
         op_paragraph_insert(),
         op_paragraph_replace(),
         op_paragraph_delete(),
+        op_paragraph_split(),
+        op_paragraph_join(),
         op_paragraph_format(),
         op_list_set(),
         op_equation_replace(),

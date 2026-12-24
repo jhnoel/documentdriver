@@ -62,11 +62,36 @@ fn is_wrapper(n: Node) -> bool {
 /// (absorbed's mark removed, its content moved to the front of survivor)
 /// moves absorbed's identity onto survivor: when absorbed has live content
 /// and survivor has none, the joined paragraph is absorbed's text and
-/// keeps its id. It is evaluated before the content moves. This is the
-/// one rule: the settled final and original views and every operation
-/// that joins paragraphs decide by it.
-pub fn identity_moves(absorbed: Node, survivor: Node) -> bool {
+/// keeps its id. restored says that the join rejects an inserted mark, which
+/// puts back together what the mark divided: there the id is absorbed's when
+/// absorbed holds original content, whatever survivor holds. It is
+/// evaluated before the content moves. This is the one rule: the settled
+/// final and original views and every operation that joins paragraphs decide
+/// by it.
+pub fn identity_moves(absorbed: Node, survivor: Node, restored: bool) -> bool {
+    if restored {
+        return holds_original(absorbed);
+    }
     has_content(absorbed) && !has_content(survivor)
+}
+
+/// holds_original reports whether n, a paragraph or content of one, holds
+/// something that is there when every pending insertion is rejected: content,
+/// deleted content included, that is in no insertion. Properties and range
+/// markers are not content.
+pub fn holds_original(n: Node) -> bool {
+    if is_rev_ins(n)
+        || BODY_MILESTONES.iter().any(|l| is_w(n, l))
+        || ["pPr", "smartTagPr", "customXmlPr", "fldData"]
+            .iter()
+            .any(|l| is_w(n, l))
+    {
+        return false;
+    }
+    if is_w(n, "p") || is_wrapper(n) && n.has_elements() {
+        return n.elements_seq().any(holds_original);
+    }
+    true
 }
 
 impl Workspace {
@@ -87,6 +112,7 @@ impl Workspace {
         h: &ooxml_edit::Handle,
         survivor: Node,
         absorbed: Node,
+        restored: bool,
     ) -> gostd::Result<String> {
         let part = h.part();
         let main = part == self.doc;
@@ -99,7 +125,7 @@ impl Workspace {
         };
         let (mut keep, mut gone) = (id(survivor), id(absorbed));
         let reg = self.registry();
-        if identity_moves(absorbed, survivor) {
+        if identity_moves(absorbed, survivor, restored) {
             std::mem::swap(&mut keep, &mut gone);
             for local in ["paraId", "textId"] {
                 let (from, to) = (stored_attr(absorbed, local), stored_attr(survivor, local));
@@ -235,9 +261,12 @@ mod tests {
         ] {
             assert_eq!(has_content(para(content)), want, "{content}");
         }
-        assert!(identity_moves(para("<w:r/>"), para("")));
-        assert!(!identity_moves(para("<w:r/>"), para("<w:r/>")));
-        assert!(!identity_moves(para(""), para("")));
+        assert!(identity_moves(para("<w:r/>"), para(""), false));
+        assert!(!identity_moves(para("<w:r/>"), para("<w:r/>"), false));
+        assert!(identity_moves(para("<w:r/>"), para("<w:r/>"), true));
+        let inserted = r#"<w:ins w:id="1"><w:r/></w:ins>"#;
+        assert!(!identity_moves(para(inserted), para("<w:r/>"), true));
+        assert!(!identity_moves(para(""), para(""), true));
     }
 
     #[test]

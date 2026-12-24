@@ -113,6 +113,8 @@ mod scaling_test;
 #[cfg(test)]
 mod section_header_test;
 #[cfg(test)]
+mod split_join_test;
+#[cfg(test)]
 mod story_ids_test;
 #[cfg(test)]
 mod table_addresses_test;

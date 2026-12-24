@@ -5,6 +5,8 @@
 {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
 {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
 {"op": "paragraph.delete", "at": "0A1B2C3D"}
+{"op": "paragraph.split", "at": "0A1B2C3D", "select": "The Supplier may", "position": "before", "as": "second"}
+{"op": "paragraph.join", "at": "0A1B2C3D"}
 {"op": "paragraph.format", "at": "0A1B2C3D", "alignment": "center", "space_after": 12}
 {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "format": "decimal"}
 {"op": "equation.replace", "at": "0A1B2C3D/equation:1", "latex": "\\frac{a}{b}"}

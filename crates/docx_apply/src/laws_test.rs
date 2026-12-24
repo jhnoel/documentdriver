@@ -419,8 +419,10 @@ pub(crate) fn accept_authored_joined(src: &str, dst: &str) -> Result<()> {
             model::attr(n, "author").as_deref() == Some(LAW_AUTHOR)
         })),
         join: Some(Rc::new(
-            move |h: &ooxml_edit::Handle, survivor: Node, absorbed: Node| {
-                joining.join_paragraphs(h, survivor, absorbed).map(drop)
+            move |h: &ooxml_edit::Handle, survivor: Node, absorbed: Node, restored: bool| {
+                joining
+                    .join_paragraphs(h, survivor, absorbed, restored)
+                    .map(drop)
             },
         )),
         ..Default::default()

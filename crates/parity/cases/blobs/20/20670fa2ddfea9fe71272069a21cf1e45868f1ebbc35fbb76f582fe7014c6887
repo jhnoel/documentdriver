@@ -38,6 +38,7 @@ What was asked, and what does it:
   rewrite a paragraph                  paragraph.replace
   add a paragraph, heading, list item  paragraph.insert
   remove a paragraph                   paragraph.delete
+  split or join paragraphs             paragraph.split, paragraph.join
   bold, colour, size, highlight        text.format
   heading, alignment, spacing          paragraph.format
   make a list, change its numbers      list.set

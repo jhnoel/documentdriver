@@ -5,10 +5,11 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
-/// JoinFn is called before a join moves the content of the second paragraph
-/// into the first.
+/// JoinFn is called before a join moves the content of the third argument,
+/// the absorbed paragraph, into the second, the survivor. The last says that
+/// the join rejects an inserted mark (docx_edit::identity_moves' restored).
 pub type JoinFn =
-    Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>;
+    Rc<dyn Fn(&ooxml_edit::Handle, Node, Node, bool) -> std::result::Result<(), gostd::Error>>;
 
 /// Options say what Settle settles and how.
 #[derive(Clone, Default)]
@@ -462,11 +463,12 @@ impl Settler {
         let Some(next) = docx_model::paragraph_join_target(p) else {
             return Ok(());
         };
+        let restored = ins && !self.accept;
         if let Some(join) = &self.join {
-            wrap(join(&self.h, next, p))?;
+            wrap(join(&self.h, next, p, restored))?;
         }
         if let Some(moved) = &self.moved
-            && docx_edit::identity_moves(p, next)
+            && docx_edit::identity_moves(p, next, restored)
         {
             moved(p, next);
         }

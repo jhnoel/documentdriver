@@ -653,6 +653,54 @@ class Plan(_Plan):
         """
         return self._op("paragraph.delete", ("at", at))
 
+    def paragraph_split(self, *, at: str, position: Literal["before", "after"],
+                        select: Optional[str] = None, occurrence: Optional[int] = None,
+                        as_: Optional[str] = None) -> "Plan":
+        r"""paragraph.split
+
+        Split the paragraph `at` in two, just before or after the selected text, or at its start (`before`) or end (`after`) when `select` is omitted. No text or object is rewritten: what comes after the point is the second paragraph, a space at the point too, and both have the paragraph's properties (style, list, alignment); a section break stays with the second. The first keeps the id, and the second gets a new one; when the first is empty or holds only pending insertions, the second keeps it. `as` names the second either way. A comment or a bookmark around the point goes on in both; a link or a tracked change around it becomes two, and stays two when the split is undone. Tracked: only the new paragraph break is an insertion; where you joined two paragraphs in a tracked change, a split at that point undoes the join instead. Direct: split, no revision.
+
+        example:
+          plan.paragraph_split(at="0A1B2C3D", select="The Supplier may", position="before", as_="second")
+
+        fields:
+          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          select             string, optional. Split just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph, which leaves an empty paragraph there.
+          occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
+          position           before|after, required. Before or after select, or the paragraph's start or end.
+          as                 string, optional. A name for the second paragraph, the one after the new break; later operations write $name for it.
+
+        rules:
+          select must be non-empty; omit it to split at the start or end of the paragraph
+          occurrence must be positive
+          occurrence requires select
+          as is letters, digits, _ and -
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+          operation_failed for a point inside a field, a ruby or another object, and in a paragraph that is part of a tracked move
+        """
+        return self._op("paragraph.split", ("at", at), ("select", select),
+                        ("occurrence", occurrence), ("position", position), ("as", as_))
+
+    def paragraph_join(self, *, at: str) -> "Plan":
+        r"""paragraph.join
+
+        Join the paragraph `at` with the one after it. The text and objects of both stay as they are, in one paragraph with the second's properties (style, list, alignment) and id, as in Word; the id is the first's when the second is empty. Nothing is put between the texts: text.insert adds a space. Tracked: only the paragraph break is a deletion, and read shows the first paragraph with `data-break-del`, its text live, until it is accepted; your own tracked split is undone at once, and the paragraph has its id back. A break that is deleted already stays so. Direct: joined, no revision.
+
+        example:
+          plan.paragraph_join(at="0A1B2C3D")
+
+        fields:
+          at                 address, required. The first of the two paragraphs: its id as read shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
+
+        rules:
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+          operation_failed when no paragraph comes right after it, or when it ends a section
+          refused when change_mode is direct: a paragraph break that is a tracked deletion already
+        """
+        return self._op("paragraph.join", ("at", at))
+
     def paragraph_format(self, *, at: Union[str, Sequence[str]], style: Optional[str] = None,
                          alignment: Optional[Literal["left", "center", "right", "justify"]] = None,
                          indent_left: Optional[Union[float, str]] = None,

@@ -339,7 +339,7 @@ copy it: stop that piece and report `NEEDS-EXPORT: <crate>::<name>: <why>`.
 
 ## docx operations
 
-- The operation table is `docx_ops::ops()`: the contract's 43
+- The operation table is `docx_ops::ops()`: the contract's 45
   operations, one entry each. There is one table.
 - An operation lives in its own file, `run_<name>.rs` (`text.replace` is
   `run_text_replace.rs`): its spec, its table entry and its `run`. Do not

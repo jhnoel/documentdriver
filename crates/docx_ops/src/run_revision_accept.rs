@@ -189,7 +189,9 @@ impl Env {
             accept,
             select,
             join: Some(Rc::new(
-                move |h: &ooxml_edit::Handle, survivor, absorbed| env.join(h, survivor, absorbed),
+                move |h: &ooxml_edit::Handle, survivor, absorbed, restored| {
+                    env.join(h, survivor, absorbed, restored)
+                },
             )),
             drop_emptied_links: true,
             ..Default::default()
@@ -217,8 +219,10 @@ impl Env {
         h: &ooxml_edit::Handle,
         survivor: Node,
         absorbed: Node,
+        restored: bool,
     ) -> std::result::Result<(), gostd::Error> {
-        self.work().join_paragraphs(h, survivor, absorbed)?;
+        self.work()
+            .join_paragraphs(h, survivor, absorbed, restored)?;
         Ok(())
     }
 }

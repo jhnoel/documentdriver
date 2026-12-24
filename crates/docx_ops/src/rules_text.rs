@@ -384,6 +384,36 @@ pub(crate) fn insert_paragraph_rules() -> Vec<Rule> {
     ]
 }
 
+/// split_paragraph_rules are paragraph.split's rules.
+pub(crate) fn split_paragraph_rules() -> Vec<Rule> {
+    vec![
+        rule(
+            "select must be non-empty; omit it to split at the start or end of the paragraph",
+            "select",
+            |s: &SplitParagraph| s.select.as_deref() == Some(""),
+            r#"{"op":"paragraph.split","at":"0000000A","select":"","position":"after"}"#,
+        ),
+        rule(
+            "occurrence must be positive",
+            "occurrence",
+            |s: &SplitParagraph| is_zero(s.occurrence.as_ref()),
+            r#"{"op":"paragraph.split","at":"0000000A","select":"x","occurrence":0,"position":"after"}"#,
+        ),
+        rule(
+            "occurrence requires select",
+            "occurrence",
+            |s: &SplitParagraph| s.occurrence.is_some() && s.select.is_none(),
+            r#"{"op":"paragraph.split","at":"0000000A","occurrence":1,"position":"after"}"#,
+        ),
+        rule(
+            cli::ALIAS_RULE,
+            "as",
+            |s: &SplitParagraph| s.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
+            r#"{"op":"paragraph.split","at":"0000000A","position":"after","as":"the second"}"#,
+        ),
+    ]
+}
+
 pub(crate) const MAX_I32: u64 = 2147483647;
 
 /// badID reports whether an optional id is zero or above signed 32-bit max.

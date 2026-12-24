@@ -347,6 +347,8 @@ OPS: Dict[str, Tuple[str, ...]] = {
         "paragraph.insert",
         "paragraph.replace",
         "paragraph.delete",
+        "paragraph.split",
+        "paragraph.join",
         "paragraph.format",
         "list.set",
         "equation.replace",
