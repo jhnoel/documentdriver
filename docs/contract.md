@@ -705,6 +705,11 @@ inserted mark gives the paragraph it divided its id back, whoever divided
 it. A split inside a field, a ruby or another object, in a paragraph of a
 tracked move, or in a text box or a content control, is refused; one inside a link or a tracked change divides it.
 `paragraph.format` applies the same properties once per distinct paragraph.
+A tracked `paragraph.format` or `list.set` of a paragraph whose format the
+same author already changed, in this plan or an earlier one, is part of that
+one change: accepting it gives the paragraph all of them, and rejecting it
+what it had before the first. Over another author's pending format change it
+is refused, as it is in direct mode over any (`operation_failed`).
 A bad list target identifies its original array index and rejects the plan.
 
 docx values. These are the

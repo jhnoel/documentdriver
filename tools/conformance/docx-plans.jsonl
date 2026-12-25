@@ -665,6 +665,7 @@
 {"id":"list.set/tdf131203/new-decimal-list","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"list.set","at":["56B2BEB6"],"format":"decimal","start":3}]}
 {"id":"list.set/tdf141966_chapterNumberTortureTest/new-decimal-list","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"list.set","at":["013277B2"],"format":"decimal","start":3}]}
 {"id":"list.set/tdf141966_chapterNumberTortureTest/remove-numbering","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"list.set","at":["0839697C"],"remove":true}]}
+{"id":"list.set/mixed/of-a-heading-just-made","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.format","at":"10000002","style":"Heading1"},{"op":"list.set","at":["10000002"],"format":"bullet"},{"op":"paragraph.format","at":"10000002","alignment":"center"}]}
 {"id":"section.set_margins/badroot/all-margins-of-section-1","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
 {"id":"section.set_margins/badroot/last-section-one-margin","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
 {"id":"section.set_margins/dirty/all-margins-of-section-1","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}

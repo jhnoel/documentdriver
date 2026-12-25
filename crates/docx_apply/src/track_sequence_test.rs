@@ -3,7 +3,7 @@
 //! operations leave in direct mode; and rejecting every change gives the
 //! input's text and properties back.
 pub(crate) use crate::laws_test::main_xml;
-use crate::laws_test::{read_file, run_plan, settle_file, view_opt, write_docx};
+use crate::laws_test::{LAW_AUTHOR, read_file, run_plan, settle_file, view_opt, write_docx};
 use laws::{DIRECT, TRACK, TempDir};
 
 /// para is a body paragraph with id, property XML and content XML.
@@ -252,6 +252,72 @@ fn sequence(name: &str, body: &str, ops: [&str; 2]) {
                 "{name}, {how}, accept {accept}: tracked {}",
                 main_xml(&track.1)
             );
+        }
+    }
+}
+
+/// The format and the list of one paragraph change more than once.
+#[test]
+fn track_format_again() {
+    const HEADING: &str = r#"{"op":"paragraph.format","at":"0000000B","style":"Heading1"}"#;
+    const CENTER: &str =
+        r#"{"op":"paragraph.format","at":"0000000B","alignment":"center","indent_left":36}"#;
+    const LIST: &str = r#"{"op":"list.set","at":["0000000B"],"format":"bullet"}"#;
+    const NUMBERS: &str = r#"{"op":"list.set","at":["0000000B"],"format":"decimal","level":2}"#;
+    const NO_LIST: &str = r#"{"op":"list.set","at":["0000000B"],"remove":true}"#;
+    const WORDS: &str = r#"{"op":"text.replace","at":"0000000B","select":"b","with":"words"}"#;
+    for (props, name) in [("", "plain"), (r#"<w:jc w:val="right"/>"#, "right-aligned")] {
+        let body = para("0000000A", "", &run("a"))
+            + &para("0000000B", props, &run("b"))
+            + &para("0000000C", "", &run("c"));
+        for ops in [
+            [HEADING, LIST],
+            [LIST, HEADING],
+            [HEADING, CENTER],
+            [LIST, NUMBERS],
+            [LIST, NO_LIST],
+            [&*format!("{HEADING},{WORDS}"), LIST],
+        ] {
+            sequence(&format!("{name}: {ops:?}"), &body, ops);
+            let doc = apply_steps(&body, TRACK, &ops.map(String::from));
+            let xml = main_xml(&doc.1);
+            assert_eq!(xml.matches("<w:pPrChange ").count(), 1, "{ops:?}: {xml}");
+        }
+    }
+}
+
+/// A pending format change is taken further only by its own author and in
+/// track mode: anything else would settle it, or put one author's change
+/// under another's name.
+#[test]
+fn format_over_a_pending_change() {
+    let body = |author: &str| {
+        let change = format!(
+            r#"<w:jc w:val="center"/><w:pPrChange w:id="1" w:author="{author}"><w:pPr/></w:pPrChange>"#
+        );
+        para("0000000A", &change, &run("a")) + &para("0000000B", "", &run("b"))
+    };
+    for op in [
+        r#"{"op":"paragraph.format","at":"0000000A","space_after":6}"#,
+        r#"{"op":"list.set","at":["0000000A"],"format":"bullet"}"#,
+    ] {
+        for (author, mode, refused) in [
+            (LAW_AUTHOR, TRACK, ""),
+            ("Ann", TRACK, "another author's pending format change"),
+            (LAW_AUTHOR, DIRECT, "a pending format change"),
+            ("Ann", DIRECT, "a pending format change"),
+        ] {
+            let doc = write_docx(&body(author));
+            match run_plan(&doc.1, &doc.1, mode, &format!("[{op}]")) {
+                Ok(_) => assert_eq!(refused, "", "{author} {mode} {op}"),
+                Err(e) => {
+                    let e = e.to_string();
+                    assert!(
+                        !refused.is_empty() && e.contains(refused),
+                        "{author} {mode} {op}: {e}"
+                    );
+                }
+            }
         }
     }
 }

@@ -98,17 +98,7 @@ impl SetList {
                     format!("list.set names paragraph {id} twice"),
                 ));
             }
-            if docx_model::child_w(p, "pPr")
-                .is_some_and(|ppr| docx_model::child_w(ppr, "pPrChange").is_some())
-            {
-                return Err(reject(
-                    "operation_failed",
-                    &field,
-                    format!(
-                        "paragraph {id} has a pending paragraph property revision; settle it first"
-                    ),
-                ));
-            }
+            env.guard_format_change(p, &id, &field)?;
             targets.push((p, id));
         }
         let mut assigned = "0".to_string();

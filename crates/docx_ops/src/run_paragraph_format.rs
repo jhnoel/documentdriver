@@ -410,8 +410,9 @@ impl FormatParagraph {
     /// Run formats the addressed paragraphs (typed.rs format_paragraph_typed): its style,
     /// alignment, indentation and spacing, recorded as a w:pPrChange with the
     /// paragraph's base properties before the change; direct mode accepts it.
-    /// A paragraph with a pending w:pPrChange is refused, as is a style the
-    /// document does not declare.
+    /// A paragraph whose pending w:pPrChange cannot take the change
+    /// (guard_format_change) is refused, as is a style the document does not
+    /// declare.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         env.main()?;
         if let Some(style) = &self.style {
@@ -450,16 +451,7 @@ impl FormatParagraph {
             Stories(STORY_CHROME.0 | STORY_NOTE.0),
             "paragraph.format",
         )?;
-        if docx_model::child_w(p, "pPr")
-            .is_some_and(|ppr| docx_model::child_w(ppr, "pPrChange").is_some())
-        {
-            return Err(reject_pending(
-                "at",
-                format!(
-                    "blocked in paragraph {id}: the paragraph already has a pending format change (w:pPrChange) — incompatible with a new change; accept or reject it before formatting again"
-                ),
-            ));
-        }
+        env.guard_format_change(p, &id, "at")?;
         let cur = read_p_pr(p);
         let mut want = self.target(&cur, docx_model::is_strict(p));
         self.check_stored(&cur)?;
@@ -483,6 +475,37 @@ impl FormatParagraph {
         env.reviser()
             .property(&h, ppr, &mut || apply_p_pr(&h, ppr, &cur, &want, &chars))?;
         env.sync_adoption(&part, p)
+    }
+}
+
+impl Env {
+    /// Refuses, at field, a paragraph with a pending w:pPrChange a change of
+    /// its properties cannot fold into. The plan author's own takes it in
+    /// track mode: the record keeps the properties before the first change,
+    /// so one suggestion holds them all, as Word does. Another author's would
+    /// put the change under their name, and direct mode would settle it.
+    pub(crate) fn guard_format_change(
+        &self,
+        p: Node,
+        id: &str,
+        field: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        let Some(change) =
+            docx_model::child_w(p, "pPr").and_then(|ppr| docx_model::child_w(ppr, "pPrChange"))
+        else {
+            return Ok(());
+        };
+        let has = if self.mode.0 == MODE_DIRECT {
+            "a pending format change"
+        } else if docx_model::attr_or(change, "author") != self.author {
+            "another author's pending format change"
+        } else {
+            return Ok(());
+        };
+        Err(reject_pending(
+            field,
+            format!("paragraph {id} has {has} (w:pPrChange); accept or reject it first"),
+        ))
     }
 }
 

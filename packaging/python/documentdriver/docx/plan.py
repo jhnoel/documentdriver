@@ -715,7 +715,7 @@ class Plan(_Plan):
                          clear: Optional[Sequence[Literal["style", "alignment", "indent_left", "indent_right", "first_line_indent", "space_before", "space_after", "line_spacing", "page_break_before"]]] = None) -> "Plan":
         r"""paragraph.format
 
-        Change the style, alignment, spacing, indents and page break before of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).
+        Change the style, alignment, spacing, indents and page break before of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange), one for all of the author's own pending changes of the paragraph's format and list; over another author's it is refused, and in direct mode over any.
 
         example:
           plan.paragraph_format(at="0A1B2C3D", alignment="center", space_after=12)
@@ -761,7 +761,7 @@ class Plan(_Plan):
                  remove: Optional[bool] = None) -> "Plan":
         r"""list.set
 
-        Assign selected paragraphs to a new or existing list. `remove` explicitly suppresses inherited numbering. Tracked: w:pPrChange; rejecting it also removes the list definitions it added once nothing refers to them (definitions the input already left unreferenced stay). Direct: applied, no revision.
+        Assign selected paragraphs to a new or existing list. `remove` explicitly suppresses inherited numbering. Tracked: w:pPrChange, shared with the author's own pending paragraph.format; over another author's it is refused, and in direct mode over any. Rejecting it also removes the list definitions it added once nothing refers to them (definitions the input already left unreferenced stay). Direct: applied, no revision.
 
         example:
           plan.list_set(at=["0A1B2C3D", "0A1B2C3E"], format="decimal")

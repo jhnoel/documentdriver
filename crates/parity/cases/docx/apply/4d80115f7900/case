@@ -1,0 +1,12 @@
+arg docx
+arg apply
+arg in.docx
+arg plan.json
+arg -o
+arg out.docx
+in d46823bf5560375b43a7d7f90bb229cd0381fc5fb96ca59e02a80713e826a0aa in.docx
+in 8458331012d9253a53dcddab2ba9158babedc40d022ed95f4db8c85e5a699ef6 plan.json
+ops list.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 686cdfbb3dfb6d377785f050f106219bc40861383e3356dd3cbc74227b82edcc
