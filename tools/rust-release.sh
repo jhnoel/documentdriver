@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Rust program for release, one file for each target:
 # OUT/documentdriver-VERSION-OS-ARCH, as `cargo run -p release -- -programs OUT`
-# takes them. It publishes nothing.
+# takes them, and for Linux and the Mac the programs of one format beside it
+# (OUT/docx-VERSION-OS-ARCH). It publishes nothing.
 #
 # Usage: tools/rust-release.sh VERSION OUT [target...]
 #
@@ -12,6 +13,9 @@
 #   windows-amd64  with the import libraries of Rust's rust-mingw component
 #   wasip1-wasm    the WebAssembly build, by tools/build-wasm.sh
 #   darwin-arm64   on a Mac only: it needs Apple's linker and SDK
+#
+# PROGRAMS in the environment names the programs to build, by default
+# "documentdriver docx pptx xlsx vsdx".
 #
 # The default is every target this machine can build. The compiler is the one
 # rust-toolchain.toml names; its own linker links all but the Mac program, so
@@ -30,6 +34,7 @@ if [ $# = 0 ]; then
   [ "$(uname -s)" != Darwin ] || set -- "$@" darwin-arm64
 fi
 
+programs="${PROGRAMS:-documentdriver docx pptx xlsx vsdx}"
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target"
 target="$(cd "$target" && pwd)"
@@ -173,7 +178,17 @@ for t in "$@"; do
     CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" tools/build-wasm.sh "$out/documentdriver-$version-$t$suffix"
     continue
   fi
-  CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" CARGO_ENCODED_RUSTFLAGS="$(encode "${flags[@]}" "${remap[@]}")" \
-    cargo build --release --locked -q -p documentdriver --target "$triple"
-  cp "$target/rust-release/$triple/release/$made" "$out/documentdriver-$version-$t$suffix"
+  for program in $programs; do
+    case "$program" in
+      documentdriver) features=() ;;
+      docx | pptx | xlsx | vsdx)
+        [ "$t" != windows-amd64 ] || continue
+        features=(--no-default-features --features "single,$program")
+        ;;
+      *) echo "rust-release: no program $program" >&2; exit 2 ;;
+    esac
+    CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" CARGO_ENCODED_RUSTFLAGS="$(encode "${flags[@]}" "${remap[@]}")" \
+      cargo build --release --locked -q -p documentdriver ${features[@]+"${features[@]}"} --target "$triple"
+    cp "$target/rust-release/$triple/release/$made" "$out/$program-$version-$t$suffix"
+  done
 done

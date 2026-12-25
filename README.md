@@ -24,6 +24,11 @@ The format may be left out when the document comes first: `documentdriver read
 report.docx`. It is then the one the package itself states, never a guess from
 the file's name, and `"format"` in the result says which it was.
 
+Each format is also a program of its own, `docx`, `pptx`, `xlsx` and `vsdx`,
+with the same commands and a fraction of the size: `docx read report.docx`.
+They are downloads on the
+[releases page](https://github.com/jhnoel/documentdriver/releases).
+
 ## Install
 
 One package gives you both: the `documentdriver` command and a Python SDK

@@ -32,6 +32,9 @@ pub struct Case {
     pub ops: Vec<String>,
     /// The case needs LibreOffice.
     pub soffice: bool,
+    /// The format of the program under test, when it is one of the separate
+    /// programs (see [`Case::single`]). It is not part of the case's text.
+    pub single: Option<String>,
 }
 
 /// Undoes the escapes of a case file's values: `\\`, `\n`, `\r`, `\t`, and
@@ -72,6 +75,29 @@ fn escape(s: &str) -> String {
 }
 
 impl Case {
+    /// The same case for the program of `format` alone: without the format's
+    /// name on the command line, and `docx read` where the recorded streams
+    /// show `documentdriver docx read`. None when it names no such format,
+    /// and for --version, which names the program.
+    pub fn single(&self, format: &str) -> Option<Case> {
+        let mut c = self.clone();
+        if c.args.first().is_none_or(|a| a != format) || c.args.iter().any(|a| a == "--version") {
+            return None;
+        }
+        c.args.remove(0);
+        c.single = Some(format.to_string());
+        Some(c)
+    }
+
+    /// What a recorded stream is for the program under test.
+    pub fn spelled(&self, recorded: Vec<u8>) -> Vec<u8> {
+        let Some(format) = &self.single else {
+            return recorded;
+        };
+        let named = format!("documentdriver {format}");
+        crate::replace(&recorded, named.as_bytes(), format.as_bytes())
+    }
+
     /// The case file's text, which parse reads.
     pub fn text(&self) -> String {
         let mut s = self.input_text();
@@ -159,7 +185,7 @@ impl Case {
 
     /// The command line as a shell would take it.
     pub fn command_line(&self) -> String {
-        let mut s = String::from("documentdriver");
+        let mut s = self.single.clone().unwrap_or("documentdriver".into());
         for a in &self.args {
             s.push(' ');
             let plain = !a.is_empty()

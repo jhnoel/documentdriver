@@ -9,5 +9,10 @@ gostd = { path = "../gostd" }
 ids = { path = "../ids" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 
+[features]
+# The program holds one format and is named after it: every text shows its
+# commands as `docx read in.docx`.
+single = []
+
 [lints]
 workspace = true

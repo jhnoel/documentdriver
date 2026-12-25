@@ -7,11 +7,19 @@ use std::rc::Rc;
 /// that shows a command builds it with spell.
 pub const PROGRAM_NAME: &str = "documentdriver";
 
+/// The program is one of the separate ones, which hold one format and are
+/// named after it (docx, pptx, xlsx, vsdx).
+const SINGLE: bool = cfg!(feature = "single");
+
 /// Returns the command line of format for rest ("help ops"), as every help
 /// text, hint and message shows it: always the named form, `documentdriver
 /// docx help ops`, which is valid however the caller started. format is ""
-/// for the program's own commands (rest "help").
+/// for the program's own commands (rest "help"). In the program of one
+/// format it is `docx help ops`.
 pub fn spell(format: &str, rest: &str) -> String {
+    if SINGLE {
+        return format!("{format} {rest}");
+    }
     if format.is_empty() {
         return format!("{PROGRAM_NAME} {rest}");
     }
@@ -63,6 +71,11 @@ impl Program {
             Ok(taken) => taken,
             Err(e) => return write_errors(stderr, "", &e.into()),
         };
+        if SINGLE && let [a] = self.apps.as_slice() {
+            // The format's name may lead, as in the program of all formats.
+            let named = args.first().and_then(|name| self.app(name)).is_some();
+            return self.named(a, &args[usize::from(named)..], shown, stdout, stderr);
+        }
         let mut usage = |hint: String, message: String| {
             write_errors(
                 stderr,
@@ -126,10 +139,10 @@ impl Program {
             Some(a) => self.named(a, args, shown, stdout, stderr),
             None => {
                 let e = err!(
-                    CODE_INTERNAL,
+                    CODE_USAGE,
                     "",
-                    "no application for the recognised format {}",
-                    q(&format)
+                    "the document is {format}, which this program was built without; it has {}",
+                    self.having(|_| true).join(", ")
                 );
                 write_errors(stderr, "", &e.into())
             }
@@ -167,7 +180,10 @@ impl Program {
         formats.sort_unstable();
         let version = self.apps.first().map_or("", |a| a.version.as_str());
         match marshal(&Version {
-            tool: PROGRAM_NAME,
+            tool: match self.apps.first() {
+                Some(a) if SINGLE => &a.tool,
+                _ => PROGRAM_NAME,
+            },
             version,
             formats,
         }) {

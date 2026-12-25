@@ -11,6 +11,7 @@
 #   recycle  tests and committed cases, with every use of a recycled tree
 #            node refused (documentdriver's feature recycle-check)
 #   parity   the release program replays every committed case
+#   single   the programs of one format replay the committed cases of theirs
 #   fuzz     a short run of crates/fuzz: no panic, abort, hang or runaway
 #            memory in the parsers and the program (make fuzz runs longer)
 #   sdkgen   the generated files of the SDKs are what the tables give
@@ -27,7 +28,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity fuzz sdkgen deps hygiene repro wasip1 wasm)
+steps=(fmt clippy test recycle parity single fuzz sdkgen deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -63,6 +64,19 @@ step_parity() {
     "$target/release/parity" --bin "$target/release/documentdriver" --cases crates/parity/cases
 }
 
+# In a target directory of its own: these programs have the name of the one
+# with all formats. A parity that selects nothing would pass, so count.
+step_single() (
+  cargo build --release --locked -p parity || exit 1
+  parity="$target/release/parity"
+  export CARGO_TARGET_DIR="$target/single"
+  for f in docx pptx xlsx vsdx; do
+    cargo test --release --locked -p documentdriver --no-default-features --features "single,$f" --test single || exit 1
+    [ "$("$parity" --cases crates/parity/cases --single "$f" --list | wc -l)" -gt 50 ] || { echo "too few $f cases"; exit 1; }
+    "$parity" --bin "$CARGO_TARGET_DIR/release/documentdriver" --cases crates/parity/cases --single "$f" || exit 1
+  done
+)
+
 # FUZZ_COUNT cases from FUZZ_SEED on for each parser, and half as many for
 # each target that runs the program.
 step_fuzz() {
@@ -80,6 +94,7 @@ step_hygiene() { tools/hygiene.sh; }
 
 # Each build has its own sources and its own empty target directory, so a
 # path that reaches the program shows as a difference.
+# One program of a single format stands for the four, which differ in that name only.
 # The directories have a space in their names, and no program may name them.
 step_repro() (
   work="$(mktemp -d)" || exit 1
@@ -95,7 +110,7 @@ step_repro() (
     src="$work/$i src" home="$work/$i cargo"
     mkdir "$src" "$home" && git archive HEAD | tar -x -C "$src" || exit 1
     cp -R "${CARGO_HOME:-$HOME/.cargo}/registry" "$home/" || exit 1
-    (cd "$src" && CARGO_HOME="$home" CARGO_TARGET_DIR="$src/target" tools/rust-release.sh 0.0.0 "$work/$i" "$native" wasip1-wasm) || exit 1
+    (cd "$src" && CARGO_HOME="$home" CARGO_TARGET_DIR="$src/target" PROGRAMS="documentdriver docx" tools/rust-release.sh 0.0.0 "$work/$i" "$native" wasip1-wasm) || exit 1
     rm -rf "$src" "$home"
   done
   shasum -a 256 "$work"/one/* "$work"/two/*

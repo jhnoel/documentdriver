@@ -6080,3 +6080,26 @@ agents wrote in the trials (`eval/surfaces/usage-errors.md`); the test
 chooses what is suggested: no name is taken for another. The hidden option
 `--suggestions N`, before the format, sets how many there are (0 to 5) for
 the trials.
+
+## Separate programs beside the one (2026-12-24)
+
+A release has `docx`, `pptx`, `xlsx` and `vsdx` as programs of their own,
+beside `documentdriver`, as plain downloads. The Python and npm packages
+carry `documentdriver` alone: most of the short names are taken there, and
+through an SDK the programs do the same.
+
+- **One source.** A program of one format is the crate `documentdriver`
+  built with `--no-default-features --features single,docx`. A format's
+  feature puts it in the program; `single` names the program after it, in
+  one place (`cli::spell`, `Program::run` and `--version`). Without
+  `single`, `--features docx` is a `documentdriver` that holds Word only,
+  with its usual command lines. Nothing is read from `argv[0]`.
+- **The leading format name is taken** (`docx docx read f`), so a caller
+  can swap one program for the other. Another format's name is an unknown
+  command, and another format's document is what it is when the format is
+  named: `invalid_document`.
+- **Check.** `tools/rust-check.sh single` replays each format's recorded
+  cases on its program (`parity --single`): exit codes and files are the
+  same bytes, and streams differ in the spelling of command lines only.
+- **Size** (macOS arm64, MB, gzip in brackets): docx 11.6 (4.3), pptx 8.0
+  (3.0), xlsx 8.7 (3.2), vsdx 15.3 (6.6), all four in one 32.5 (13.2).

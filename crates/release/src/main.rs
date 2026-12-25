@@ -1,6 +1,7 @@
 //! Command release builds a documentdriver release into a directory
 //! (default dist/): the program for linux/amd64 and linux/arm64 (each for
-//! glibc and, static, for musl) as documentdriver-VERSION-PLATFORM, one Python wheel per platform carrying it
+//! glibc and, static, for musl) as documentdriver-VERSION-PLATFORM, those of
+//! one format each beside it (docx-VERSION-PLATFORM), one Python wheel per platform carrying it
 //! (packaging/python), the npm packages of the JavaScript SDK (packaging/js:
 //! one per platform, one with the WebAssembly build, and the SDK), and
 //! SHA256SUMS over all of them. The packages have sorted entries and fixed
@@ -29,6 +30,7 @@ mod target;
 mod tests;
 mod wheel;
 
+use files::{FORMATS, TOOL};
 use gostd::{hash, hex};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -146,8 +148,12 @@ fn build(root: &Path, version: &str, py_version: &str, out: &Path, programs: &Pa
     };
     let mut bins = Vec::new();
     for t in &TARGETS {
-        let program = target::read_program(programs, version, t, &private)?;
-        put(t.binary_name(version), &program, true)?;
+        let program = target::read_program(programs, TOOL, version, t, &private)?;
+        put(t.binary_name(TOOL, version), &program, true)?;
+        for f in FORMATS {
+            let program = target::read_program(programs, f, version, t, &private)?;
+            put(t.binary_name(f, version), &program, true)?;
+        }
         let name = wheel::file_name(py_version, t.tags);
         eprintln!("wheel {name}");
         let whl = wheel::make(py_version, t.tags, &package, &licenses, &program)
@@ -155,7 +161,7 @@ fn build(root: &Path, version: &str, py_version: &str, out: &Path, programs: &Pa
         put(name, &whl, false)?;
         bins.push(program);
     }
-    let wasm = target::read_program(programs, version, &WASM, &private)?;
+    let wasm = target::read_program(programs, TOOL, version, &WASM, &private)?;
     for (name, tgz) in npm::make(root, version, &bins, &wasm, &licenses)? {
         eprintln!("npm {name}");
         put(name, &tgz, false)?;
@@ -193,7 +199,7 @@ fn check(out: &Path, version: &str, py_version: &str) -> Result<()> {
             .ok_or_else(|| format!("{SUMS} does not list {name}"))
     };
     for t in &TARGETS {
-        let raw = t.binary_name(version);
+        let raw = t.binary_name(TOOL, version);
         take(&raw)?;
         let name = wheel::file_name(py_version, t.tags);
         let failed = |e| format!("{name}: {e}");
@@ -203,6 +209,14 @@ fn check(out: &Path, version: &str, py_version: &str) -> Result<()> {
             run::packed(&program, version).map_err(failed)?;
         }
         eprintln!("ok {name}");
+        for f in FORMATS {
+            let name = t.binary_name(f, version);
+            take(&name)?;
+            if t.is_host() {
+                run::single(&out.join(&name), f, version)?;
+            }
+            eprintln!("ok {name}");
+        }
     }
     for package in npm::packages() {
         let name = npm::file_name(&package, version);

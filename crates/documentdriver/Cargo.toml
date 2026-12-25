@@ -6,17 +6,25 @@ edition.workspace = true
 [dependencies]
 cli = { path = "../cli" }
 docs = { path = "../docs" }
-docx_cli = { path = "../docx_cli" }
+docx_cli = { path = "../docx_cli", optional = true }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ooxml_tree = { path = "../ooxml_tree", optional = true }
 opc = { path = "../opc" }
-pptx_cli = { path = "../pptx_cli" }
+pptx_cli = { path = "../pptx_cli", optional = true }
 render_fonts = { path = "../render_fonts", optional = true }
-vsdx_cli = { path = "../vsdx_cli" }
-xlsx_cli = { path = "../xlsx_cli" }
+vsdx_cli = { path = "../vsdx_cli", optional = true }
+xlsx_cli = { path = "../xlsx_cli", optional = true }
 
 [features]
+default = ["docx", "pptx", "xlsx", "vsdx"]
+# The formats the program holds.
+docx = ["dep:docx_cli"]
+pptx = ["dep:pptx_cli"]
+xlsx = ["dep:xlsx_cli"]
+vsdx = ["dep:vsdx_cli"]
+# With exactly one of them: the program is named after its format.
+single = ["cli/single"]
 # The program stops at any use of a recycled tree node.
 recycle-check = ["ooxml_tree/recycle-check"]
 # The program holds no fonts and reads them from /fonts when vsdx measures

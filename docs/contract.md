@@ -25,7 +25,16 @@ named format is never overridden: `documentdriver docx read book.xlsx` is
 `invalid_document`. `create` has no input document and always names the
 format. As a format's name, on a command line and in the SDKs, `word`,
 `excel`, `powerpoint` and `visio` are taken for `docx`, `xlsx`, `pptx` and
-`vsdx`; results and help show the standard names only. Apart from errors found before a format is established (§2), both
+`vsdx`; results and help show the standard names only.
+
+The formats also come as separate executables, named `docx`, `pptx`,
+`xlsx` and `vsdx`. Each is `documentdriver` for one format, with the same
+commands, plans, results and exit codes: `docx read in.docx` prints what
+`documentdriver docx read in.docx` prints, and its help and hints show the
+short command lines. The format's name may lead there too (`docx docx read
+in.docx`), so a caller can use either executable with one command line.
+
+Apart from errors found before a format is established (§2), both
 forms print the same result.
 
 ```
@@ -3908,7 +3917,9 @@ Real files have defects the tool did not make. The rule:
 
 - The contract has one integer version, now `1`. `documentdriver
   --version` prints `{"tool":"documentdriver","version":"<release>",
-  "contract":1,"formats":["docx","pptx","vsdx","xlsx"]}`.
+  "contract":1,"formats":["docx","pptx","vsdx","xlsx"]}`. The executable
+  of one format names itself and its format: `"tool":"docx"`,
+  `"formats":["docx"]`.
 - A plan may say `"contract": 1`. A tool refuses a plan with a higher
   number than it implements (`invalid_plan`, path `contract`).
 - Additive changes keep the version: new ops, new optional fields, new

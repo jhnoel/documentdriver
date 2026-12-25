@@ -55,13 +55,20 @@ fn run() -> i32 {
     ) as i32
 }
 
-/// program returns the program: its four formats and how a document's
+#[cfg(not(any(feature = "docx", feature = "pptx", feature = "xlsx", feature = "vsdx")))]
+compile_error!("the program needs a format: docx, pptx, xlsx or vsdx");
+
+/// program returns the program: its formats and how a document's
 /// format is recognised.
 pub(crate) fn program() -> cli::Program {
     let apps = [
+        #[cfg(feature = "docx")]
         docx_cli::app(VERSION),
+        #[cfg(feature = "pptx")]
         pptx_cli::app(VERSION),
+        #[cfg(feature = "xlsx")]
         xlsx_cli::app(VERSION),
+        #[cfg(feature = "vsdx")]
         vsdx_cli::app(VERSION),
     ];
     cli::Program {

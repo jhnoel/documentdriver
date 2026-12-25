@@ -13,6 +13,7 @@ CI.
 | File | What |
 | --- | --- |
 | `documentdriver-<version>-<platform>` | The program, for `linux-amd64`, `linux-arm64`, `linux-amd64-musl` and `linux-arm64-musl`: built from the Rust sources by `tools/rust-release.sh`. The first two use the system's glibc, 2.17 or later; the musl ones are static and run on any Linux, Alpine and empty images too. Each has the version stamped into `--version` |
+| `docx-<version>-<platform>`, `pptx-…`, `xlsx-…`, `vsdx-…` | The same program with one format, named after it (`docx read in.docx`), for the same four platforms. They are downloads only: no wheel or npm package carries them |
 | `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. There are four, of which pip takes the right one: `manylinux2014_x86_64` and `manylinux2014_aarch64` with the glibc programs, `musllinux_1_1_x86_64` and `musllinux_1_1_aarch64` with the static ones. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
 | `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64`, `linux-x64-musl` and `linux-arm64-musl` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm` (`tools/build-wasm.sh`), which carries the fonts of Visio pages as files. All have the release's version as given |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
@@ -205,15 +206,15 @@ The steps one by one:
 
 ## Publishing to GitHub Releases
 
-By hand, by the owner, once the tag is pushed. The four plain programs and
-`SHA256SUMS` go up exactly as built, as a draft first:
+By hand, by the owner, once the tag is pushed. The twenty plain programs (`documentdriver`
+and the four of one format, each for four platforms) and `SHA256SUMS` go up exactly as built, as a draft first:
 
 ```sh
 v=0.1.0
 (cd dist && sha256sum -c SHA256SUMS)
 gh release create "v$v" --repo jhnoel/documentdriver --verify-tag --draft \
   --title "documentdriver $v" --notes "Verify a download with SHA256SUMS." \
-  dist/documentdriver-$v-linux-* dist/SHA256SUMS
+  dist/{documentdriver,docx,pptx,xlsx,vsdx}-$v-linux-* dist/SHA256SUMS
 ```
 
 Read the draft on GitHub, then publish it:
@@ -225,7 +226,7 @@ gh release edit "v$v" --repo jhnoel/documentdriver --draft=false
 Each file is then at
 `https://github.com/jhnoel/documentdriver/releases/download/v<version>/<file>`.
 GitHub adds the source of the tag by itself. A release is public: upload
-nothing but these five files, and never replace one, as consumers pin digests.
+nothing but these 21 files, and never replace one, as consumers pin digests.
 
 ## Publishing to npm
 

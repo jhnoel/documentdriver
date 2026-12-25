@@ -2,7 +2,8 @@
 
 documentdriver ships one program, `documentdriver <format> <command>`, with
 four formats on one OOXML engine: `pptx`, `docx`, `xlsx` and `vsdx`
-(Visio). The program is Rust, in `crates/`. The Go program it was ported
+(Visio). The same crate also builds a program for each format alone (`docx`,
+features `single,docx`). The program is Rust, in `crates/`. The Go program it was ported
 from is only in the history (`docs/switch.md`). Agents run the program on
 documents they did not write, so every input is untrusted.
 

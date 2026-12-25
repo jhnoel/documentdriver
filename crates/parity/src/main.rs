@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const USAGE: &str =
     "usage: parity --bin <path> --cases <dir> [--filter substr]... [--jobs N] [--limit N]
               [--shard i/n] [--show K] [--soffice] [--skip id]... [--failed file] [--list]
+              [--single format]
        parity --cases <dir> --extract <case id> --to <dir>
        parity --bin <path> --cases <dir> --record [--files <dir>] [--stdin <file>] -- <argument>...
        parity --bin <path> --cases <dir> --update --filter substr [--filter substr]...
@@ -25,6 +26,7 @@ const USAGE: &str =
 --failed   write the failing case ids to this file
 --list     print the selected cases instead of running them
 --extract  write a case's inputs, streams and expected files into a directory
+--single   the program is that of this format alone: run the cases that name it
 --record   add the case of this command line; --files holds its input files
 --update   run the selected cases, show what differs and record it as expected
 ";
@@ -39,6 +41,7 @@ struct Options {
     shard: (usize, usize),
     show: usize,
     soffice: bool,
+    single: Option<String>,
     skip: Vec<String>,
     failed: Option<PathBuf>,
     list: bool,
@@ -81,6 +84,7 @@ fn parse() -> Result<Options, String> {
                 }
             }
             "--soffice" => o.soffice = true,
+            "--single" => o.single = Some(value()?),
             "--skip" => o.skip.push(value()?),
             "--failed" => o.failed = Some(value()?.into()),
             "--list" => o.list = true,
@@ -221,7 +225,13 @@ fn run() -> Result<bool, String> {
     if o.update && o.filter.is_empty() {
         return Err("--update needs --filter: look at each case it changes".into());
     }
+    if o.update && o.single.is_some() {
+        return Err("--update records what the program of all formats does".into());
+    }
     let mut cases = store.load()?;
+    if let Some(f) = &o.single {
+        cases = cases.iter().filter_map(|c| c.single(f)).collect();
+    }
     cases.retain(|c| {
         let text = format!("{} {} {}", c.id, c.ops.join(" "), c.command_line());
         o.filter.iter().all(|f| text.contains(f.as_str()))

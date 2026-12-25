@@ -165,19 +165,19 @@ fn programs() {
         let dir = Path::new(dir.path());
         refused(
             &name,
-            target::read_program(dir, "1.2.3", want, &[]),
-            "the program for ",
+            target::read_program(dir, TOOL, "1.2.3", want, &[]),
+            "the program documentdriver for ",
         );
         for (is, program) in &programs {
-            std::fs::write(dir.join(want.program_name("1.2.3")), program).unwrap();
-            let got = target::read_program(dir, "1.2.3", want, &[]);
+            std::fs::write(dir.join(want.program_name(TOOL, "1.2.3")), program).unwrap();
+            let got = target::read_program(dir, TOOL, "1.2.3", want, &[]);
             if *is == name {
                 assert_eq!(got.as_ref(), Ok(program), "{name}");
             } else {
                 refused(
                     is,
                     got.clone(),
-                    &format!("the program for {}: ", want.platform()),
+                    &format!("the program documentdriver for {}: ", want.platform()),
                 );
                 refused(is, got, is);
             }
@@ -191,8 +191,8 @@ fn programs_cut_short() {
     let read = |t: &Target, program: &[u8]| {
         let dir = gostd::os::mkdir_temp("release-test-").unwrap();
         let dir = Path::new(dir.path());
-        std::fs::write(dir.join(t.program_name("1.2.3")), program).unwrap();
-        target::read_program(dir, "1.2.3", t, &[])
+        std::fs::write(dir.join(t.program_name(TOOL, "1.2.3")), program).unwrap();
+        target::read_program(dir, TOOL, "1.2.3", t, &[])
     };
     let mut linux = elf(62);
     linux[40] = 100; // the section headers: where, how large, how many
@@ -211,7 +211,7 @@ fn programs_name_no_private_path() {
     let dir = Path::new(dir.path());
     let mut program = elf(62);
     program.extend(b"panicked at /builder/a b/.cargo/registry/lib.rs, /cargo/lib.rs, /roots.rs");
-    std::fs::write(dir.join(TARGETS[0].program_name("1.2.3")), program).unwrap();
+    std::fs::write(dir.join(TARGETS[0].program_name(TOOL, "1.2.3")), program).unwrap();
     for (private, ok) in [
         ("/builder/a b", false),
         ("/builder/a b/", false),
@@ -221,7 +221,7 @@ fn programs_name_no_private_path() {
         ("/", true),
         ("", true),
     ] {
-        let got = target::read_program(dir, "1.2.3", &TARGETS[0], &[private.into()]);
+        let got = target::read_program(dir, TOOL, "1.2.3", &TARGETS[0], &[private.into()]);
         assert_eq!(got.is_ok(), ok, "{private}: {:?}", got.err());
     }
     assert_eq!(

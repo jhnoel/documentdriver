@@ -1,6 +1,6 @@
 //! The platforms of a release and their programs.
 use crate::Result;
-use crate::files::{TOOL, read};
+use crate::files::read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -78,16 +78,17 @@ impl Target {
         }
     }
 
-    /// The release file name of its program: documentdriver-0.1.0-linux-amd64.
-    pub fn binary_name(&self, version: &str) -> String {
-        format!("{TOOL}-{version}-{}", self.platform())
+    /// The release file name of its program `tool`, documentdriver or the name of
+    /// the format it is for alone: documentdriver-0.1.0-linux-amd64.
+    pub fn binary_name(&self, tool: &str, version: &str) -> String {
+        format!("{tool}-{version}-{}", self.platform())
     }
 
     /// The file name tools/rust-release.sh gives its program:
     /// [`Target::binary_name`], and the WebAssembly build with its extension.
-    pub fn program_name(&self, version: &str) -> String {
+    pub fn program_name(&self, tool: &str, version: &str) -> String {
         let extension = if *self == WASM { ".wasm" } else { "" };
-        self.binary_name(version) + extension
+        self.binary_name(tool, version) + extension
     }
 
     /// Reports whether the programs of this target run on this machine.
@@ -138,16 +139,17 @@ pub fn build_programs(root: &Path, version: &str, dir: &Path) -> Result<()> {
     }
 }
 
-/// The program for `t` from the directory `programs`, once its header says it
+/// The program `tool` for `t` from the directory `programs`, once its header says it
 /// is one. It must not name the directories `private`, those of the machine
 /// that built it.
 pub fn read_program(
     programs: &Path,
+    tool: &str,
     version: &str,
     t: &Target,
     private: &[PathBuf],
 ) -> Result<Vec<u8>> {
-    let name = t.program_name(version);
+    let name = t.program_name(tool, version);
     let program = read(&programs.join(&name));
     let checked = program.and_then(|b| {
         check_no_paths(&b, private)?;
@@ -158,7 +160,7 @@ pub fn read_program(
             Err(format!("{name}: it is a program for {got}"))
         }
     });
-    checked.map_err(|e| format!("the program for {}: {e}", t.platform()))
+    checked.map_err(|e| format!("the program {tool} for {}: {e}", t.platform()))
 }
 
 /// The directories of this machine no program may name: the home directory,

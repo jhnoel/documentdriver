@@ -63,7 +63,7 @@ rust() { for s in "$@"; do step "$s" one_rust "$s"; done; }
 targets() { for t in "$@"; do step "$t" make --no-print-directory "$t"; done; }
 
 (rust fmt clippy test parity fuzz sdkgen wasip1 wasm; targets pysdk jssdk) &
-(rust recycle) &
+(rust recycle single) &
 (rust repro) &
 (targets recipes go-tools; rust deps hygiene) &
 wait

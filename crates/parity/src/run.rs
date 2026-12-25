@@ -66,16 +66,14 @@ fn files(dir: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
     Ok(out)
 }
 
-/// `text` with every mention of the directory `dir` written as `name`, as the
-/// recorder writes it.
-fn replace(text: &[u8], dir: &Path, name: &str) -> Vec<u8> {
-    let dir = dir.as_os_str().as_encoded_bytes();
+/// `text` with `new` for every `old`.
+pub(crate) fn replace(text: &[u8], old: &[u8], new: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
     while at < text.len() {
-        if text[at..].starts_with(dir) {
-            out.extend_from_slice(name.as_bytes());
-            at += dir.len();
+        if text[at..].starts_with(old) {
+            out.extend_from_slice(new);
+            at += old.len();
         } else {
             out.push(text[at]);
             at += 1;
@@ -133,7 +131,10 @@ pub fn play(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Result<O
         std::thread::sleep(nap);
         nap = (nap * 2).min(Duration::from_millis(5));
     };
-    let clean = |b: Vec<u8>| replace(&replace(&b, &work, "{WORK}"), &tmp, "{TMP}");
+    // As the recorder writes the directories.
+    let path = |p: &Path| p.as_os_str().as_encoded_bytes().to_vec();
+    let (work_path, tmp_path) = (path(&work), path(&tmp));
+    let clean = |b: Vec<u8>| replace(&replace(&b, &work_path, b"{WORK}"), &tmp_path, b"{TMP}");
     Ok(Some(Played {
         exit: status.code(),
         stdout: clean(fs::read(&out)?),
@@ -168,7 +169,7 @@ pub fn compare(store: &Store, c: &Case, p: &Played) -> io::Result<Vec<String>> {
         ("stdout", &p.stdout, &c.stdout),
         ("stderr", &p.stderr, &c.stderr),
     ] {
-        let want = store.blob(want)?;
+        let want = c.spelled(store.blob(want)?);
         if *got != want {
             diffs.push(format!("{name}: {}", diff_text(got, &want)));
         }

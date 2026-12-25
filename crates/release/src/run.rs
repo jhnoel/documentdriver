@@ -18,31 +18,44 @@ fn output(path: &Path, args: &[&str]) -> Result<String> {
     String::from_utf8(out.stdout).map_err(|e| failed(e.to_string()))
 }
 
-/// Runs `path` with --version and checks that it names the program, the
-/// version and every format, then each format's help.
-pub fn program(path: &Path, version: &str) -> Result<()> {
+/// Runs `path` with --version and checks that it names the program `tool`,
+/// the version and `formats`, all of them.
+fn says(path: &Path, tool: &str, version: &str, formats: &[&str]) -> Result<()> {
     let printed = output(path, &["--version"])?;
     let is = |v: Option<&json::Value>, want: &str| v.and_then(json::Value::as_str) == Some(want);
     let right = json::parse(printed.as_bytes()).is_ok_and(|v| {
-        is(v.get("tool"), TOOL)
+        is(v.get("tool"), tool)
             && is(v.get("version"), version)
             && v.get("formats")
                 .and_then(json::Value::as_array)
-                .is_some_and(|formats| {
-                    formats.len() == FORMATS.len()
-                        && formats
-                            .iter()
-                            .zip(FORMATS)
-                            .all(|(f, want)| is(Some(f), want))
+                .is_some_and(|got| {
+                    got.len() == formats.len()
+                        && got.iter().zip(formats).all(|(f, want)| is(Some(f), want))
                 })
     });
-    if !right {
-        return Err(format!(
-            "{} --version = {}, want tool {TOOL} version {version} formats {FORMATS:?}",
-            path.display(),
-            printed.trim()
-        ));
+    if right {
+        return Ok(());
     }
+    Err(format!(
+        "{} --version = {}, want tool {tool} version {version} formats {formats:?}",
+        path.display(),
+        printed.trim()
+    ))
+}
+
+/// Checks what the program of one format says it is, and its help.
+pub fn single(path: &Path, format: &str, version: &str) -> Result<()> {
+    says(path, format, version, &[format])?;
+    let help = output(path, &["help"])?;
+    if !help.contains(&format!("usage: {format} <command>")) {
+        return Err(format!("{} help printed {help:?}", path.display()));
+    }
+    Ok(())
+}
+
+/// Checks what the program of all formats says it is, and each format's help.
+pub fn program(path: &Path, version: &str) -> Result<()> {
+    says(path, TOOL, version, &FORMATS)?;
     for f in FORMATS {
         let help = output(path, &[f, "help"])?;
         if !help.contains(&format!("usage: {TOOL} {f} ")) {
