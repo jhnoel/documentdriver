@@ -666,6 +666,67 @@ fn names_after_a_split_of_inserted_text() {
     assert_eq!(markup(&settled), markup(&write_docx(&body).1));
 }
 
+/// Deleting a paragraph leaves the others their ids and properties, whether
+/// or not a comment stands in it: its marker is no text.
+#[test]
+fn delete_a_commented_paragraph() {
+    let two = para("0000000A", "", &run("", "one"))
+        + &para("0000000B", r#"<w:jc w:val="center"/>"#, &run("", "two"));
+    let comment = |at: &str, select: &str| {
+        format!(r#"{{"op":"comment.add","at":"{at}","select":"{select}","text":"note"}}"#)
+    };
+    let delete = |id: &str| format!(r#"{{"op":"paragraph.delete","at":["{id}"]}}"#);
+    // The last paragraph, and one before another.
+    for (gone, kept, select) in [
+        ("0000000B", "0000000A", "two"),
+        ("0000000A", "0000000B", "one"),
+    ] {
+        for ops in [
+            delete(gone),
+            format!("{},{}", comment(gone, select), delete(gone)),
+        ] {
+            let track = apply(&two, TRACK, &ops);
+            let settled = track.0.file("settled.docx");
+            settle_file(&track.1, &settled, true).unwrap();
+            for path in [settled, apply(&two, DIRECT, &ops).1.clone()] {
+                assert_eq!(body_paragraph_ids(&path), [kept], "{ops}");
+                assert_eq!(
+                    markup(&path).contains("center"),
+                    kept == "0000000B",
+                    "{ops}"
+                );
+            }
+        }
+    }
+    // The middle paragraph is all the author's insertion.
+    let body = para("0000000A", "", &run("", "one two")) + &para("0000000E", "", &run("", "end"));
+    let split = |at: &str, select: &str, name: &str| {
+        format!(
+            r#"{{"op":"paragraph.split","at":"{at}","select":"{select}","position":"after","as":"{name}"}}"#
+        )
+    };
+    let made = format!(
+        r#"{{"op":"text.insert","at":"0000000A","select":"one","position":"after","html":" as I see it"}},{},{},{}"#,
+        comment("0000000A", "I see"),
+        split("0000000A", "I see", "mid"),
+        split("$mid", " it", "last"),
+    );
+    let doc = apply(&body, TRACK, &made);
+    let ids = body_paragraph_ids(&doc.1);
+    assert_eq!(texts(&doc.1), ["one as I see", " it", " two", "end"]);
+    run_plan(&doc.1, &doc.1, TRACK, &format!("[{}]", delete(&ids[1]))).unwrap();
+    assert_eq!(texts(&doc.1), ["one as I see", " two", "end"]);
+    assert_eq!(body_paragraph_ids(&doc.1), [&*ids[0], &*ids[2], &*ids[3]]);
+    // The comment is on text of the first paragraph, and stays.
+    let settled = doc.0.file("settled.docx");
+    settle_file(&doc.1, &settled, true).unwrap();
+    for path in [&doc.1, &settled] {
+        let xml = main_xml(path);
+        assert_eq!(xml.matches("<w:commentReference ").count(), 1, "{xml}");
+        assert!(!xml.contains("<w:del "), "{xml}");
+    }
+}
+
 /// A range that ends, or starts, between two paragraphs still covers the
 /// same text once they are joined.
 #[test]

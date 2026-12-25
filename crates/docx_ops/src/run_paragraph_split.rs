@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 /// SplitParagraph is paragraph.split.
@@ -122,12 +122,20 @@ impl SplitParagraph {
         if open_fields(first) > 0 {
             return Err(split_refusal(&self.field(), &id, "a field"));
         }
+        // A comment's reference goes with the text it comments on.
+        let marks = references_of(first, second);
+        let first = &[first, &marks].concat();
+        let second: Vec<Node> = second
+            .iter()
+            .copied()
+            .filter(|n| !marks.contains(n))
+            .collect();
         // The half the paragraph's own element, and so its id, stays with.
         let original = |half: &[Node]| half.iter().any(|&c| docx_edit::holds_original(c));
         let content = |&c: &Node| !named(c, docx_model::BODY_MILESTONES);
         let pending = docx_model::paragraph_mark_ins(x).is_some();
         let first_has_content = first.iter().any(content);
-        let stays_first = original(first) || pending && !original(second) && first_has_content;
+        let stays_first = original(first) || pending && !original(&second) && first_has_content;
 
         let Some(c) = x.parent().filter(|c| docx_edit::type_(*c).is_some()) else {
             return Err(reject(
@@ -177,7 +185,7 @@ impl SplitParagraph {
             region.workspace().record_copy(copy, ppr);
             region.place_new(n, copy)?;
         }
-        for &node in if stays_first { second } else { first } {
+        for &node in if stays_first { &second } else { first } {
             region.append(n, node)?;
         }
         env.divide_properties(&region, &part, left, n)?;
@@ -242,6 +250,38 @@ fn open_fields(nodes: &[Node]) -> i64 {
     open
 }
 
+/// The comment references at the front of second whose range ends in first,
+/// where only pending insertions stand before them: a reference comes after
+/// the whole insertion its range ends in. One after other text stays, so that
+/// rejecting the split gives the paragraph back.
+fn references_of(first: &[Node], second: &[Node]) -> Vec<Node> {
+    let front = second
+        .iter()
+        .take_while(|&&n| !docx_edit::holds_original(n));
+    let mut marks: Vec<Node> = front
+        .copied()
+        .filter(|&n| docx_edit::comment_mark(n))
+        .collect();
+    if marks.is_empty() {
+        return marks;
+    }
+    let mut ended = HashSet::new();
+    for n in first {
+        n.walk(&mut |c| {
+            if docx_model::is_w(c, "commentRangeEnd") {
+                ended.insert(docx_model::attr_or(c, "id").to_string());
+            }
+            true
+        });
+    }
+    marks.retain(|n| {
+        n.elements_seq()
+            .filter(|&c| docx_model::is_w(c, "commentReference"))
+            .all(|c| ended.contains(&*docx_model::attr_or(c, "id")))
+    });
+    marks
+}
+
 /// beside_field is the place in a paragraph's content for a break at mid: past
 /// the field code or the end of a field whose result the point is just before
 /// or after, so that the field stays whole. Any other place stays.
@@ -299,16 +339,6 @@ fn named(n: Node, names: &[&str]) -> bool {
     names.iter().any(|l| docx_model::is_w(n, l))
 }
 
-/// comment_mark reports whether n is a run that holds only a comment's
-/// reference, which stands after the text it comments on.
-fn comment_mark(n: Node) -> bool {
-    docx_model::is_w(n, "r")
-        && n.elements_seq()
-            .any(|c| docx_model::is_w(c, "commentReference"))
-        && n.elements_seq()
-            .all(|c| named(c, &["rPr", "commentReference"]))
-}
-
 impl Env {
     /// cut_at divides the content of paragraph x at final-view character
     /// point, which has text on both sides, and returns the first child of x
@@ -353,8 +383,8 @@ impl Env {
         let mut behind = after;
         loop {
             if behind {
-                while let Some(next) =
-                    docx_model::next_element(n).filter(|&m| named(m, ENDS) || comment_mark(m))
+                while let Some(next) = docx_model::next_element(n)
+                    .filter(|&m| named(m, ENDS) || docx_edit::comment_mark(m))
                 {
                     n = next;
                 }

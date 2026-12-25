@@ -12,9 +12,18 @@ pub struct Join {
     pub absorbed: String,
 }
 
+/// comment_mark reports whether n is a run that holds only a comment's
+/// reference, which stands after the text it comments on and is no text.
+pub fn comment_mark(n: Node) -> bool {
+    is_w(n, "r")
+        && n.elements_seq().any(|c| is_w(c, "commentReference"))
+        && n.elements_seq()
+            .all(|c| is_w(c, "rPr") || is_w(c, "commentReference"))
+}
+
 /// HasContent reports whether paragraph p has live content: an element
 /// other than its properties, a pending deletion, a body-level range
-/// marker, or an insertion, hyperlink, simple field or other inline
+/// marker, a comment's reference, or an insertion, hyperlink, simple field or other inline
 /// wrapper that holds no live content itself. A simple field with nothing
 /// in it counts: Word computes its result. A hyperlink left with only deleted content or range
 /// markers goes when its deletion is accepted (revision.accept's
@@ -26,6 +35,7 @@ pub fn has_content(p: Node) -> bool {
         if !is_element(c)
             || is_w(c, "pPr")
             || is_rev_del(c)
+            || comment_mark(c)
             || BODY_MILESTONES.iter().any(|l| is_w(c, l))
         {
             return false;
@@ -81,10 +91,11 @@ pub fn identity_moves(absorbed: Node, survivor: Node, restored: bool) -> bool {
 
 /// holds_original reports whether n, a paragraph or content of one, holds
 /// something that is there when every pending insertion is rejected: content,
-/// deleted content included, that is in no insertion. Properties and range
-/// markers are not content.
+/// deleted content included, that is in no insertion. Properties, range
+/// markers and comment references are not content.
 pub fn holds_original(n: Node) -> bool {
     if is_rev_ins(n)
+        || comment_mark(n)
         || BODY_MILESTONES.iter().any(|l| is_w(n, l))
         || ["pPr", "smartTagPr", "customXmlPr", "fldData"]
             .iter()
