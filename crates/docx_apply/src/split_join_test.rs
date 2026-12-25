@@ -623,6 +623,49 @@ fn names_after_a_split() {
     assert_eq!(body_paragraph_ids(&track.1), ["0000000A", "0000000E"]);
 }
 
+/// The same where the first half is the author's insertion and so gives the
+/// paragraph's id to the second: the name goes with the text, not the id.
+#[test]
+fn names_after_a_split_of_inserted_text() {
+    let body = para("0000000A", "", &run("", "one two")) + &para("0000000E", "", &run("", "end"));
+    let insert = r#"{"op":"text.insert","at":"0000000A","select":"one","position":"after","html":" new text"}"#;
+    let split = |at: &str, select: &str, name: &str| {
+        format!(
+            r#"{{"op":"paragraph.split","at":"{at}","select":"{select}","position":"after","as":"{name}"}}"#
+        )
+    };
+    let twice = format!(
+        "{insert},{},{}",
+        split("0000000A", "new", "mid"),
+        split("$mid", " text", "last")
+    );
+    let centre =
+        |at: &str| format!(r#"{{"op":"paragraph.format","at":"{at}","alignment":"center"}}"#);
+    for (op, want) in [
+        (
+            r#"{"op":"paragraph.delete","at":["$mid"]}"#.to_string(),
+            "false|one new</p>\nfalse| two</p>\nfalse|end</p>\n",
+        ),
+        (
+            centre("$mid"),
+            "false|one new</p>\ntrue| text</p>\nfalse| two</p>\nfalse|end</p>\n",
+        ),
+        (
+            centre("$last"),
+            "false|one new</p>\nfalse| text</p>\ntrue| two</p>\nfalse|end</p>\n",
+        ),
+    ] {
+        let [track, direct] = both_ways(&body, &format!("{twice},{op}"));
+        assert_eq!(track, want, "track {op}");
+        assert_eq!(direct, want, "direct {op}");
+    }
+    // Rejecting still gives the paragraph and its id back.
+    let doc = apply(&body, TRACK, &twice);
+    let settled = doc.0.file("settled.docx");
+    settle_file(&doc.1, &settled, false).unwrap();
+    assert_eq!(markup(&settled), markup(&write_docx(&body).1));
+}
+
 /// A range that ends, or starts, between two paragraphs still covers the
 /// same text once they are joined.
 #[test]

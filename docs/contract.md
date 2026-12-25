@@ -692,7 +692,8 @@ break and an insertion or deletion of the old mark stay with the second. The fir
 keeps the id and the second gets a new one, unless the first is empty, or
 holds only pending insertions in a paragraph that is not itself inserted:
 then the second keeps it. `as` names the
-second half either way. `paragraph.join` joins `at` with the paragraph
+second half either way, and an earlier alias of the paragraph its first
+half, or the whole text when that half is empty. `paragraph.join` joins `at` with the paragraph
 right after it: the result has the second's properties, and its id unless
 the second is empty. It is refused (`operation_failed`) when no paragraph
 comes right after, or `at` ends a section. Range markers

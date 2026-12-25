@@ -126,8 +126,8 @@ impl SplitParagraph {
         let original = |half: &[Node]| half.iter().any(|&c| docx_edit::holds_original(c));
         let content = |&c: &Node| !named(c, docx_model::BODY_MILESTONES);
         let pending = docx_model::paragraph_mark_ins(x).is_some();
-        let stays_first =
-            original(first) || pending && !original(second) && first.iter().any(content);
+        let first_has_content = first.iter().any(content);
+        let stays_first = original(first) || pending && !original(second) && first_has_content;
 
         let Some(c) = x.parent().filter(|c| docx_edit::type_(*c).is_some()) else {
             return Err(reject(
@@ -187,6 +187,10 @@ impl SplitParagraph {
         if part == ws.document_part() {
             // A header or footer paragraph is found by its stored id.
             ws.registry().bind_paragraph(&new_id, n);
+        }
+        if !stays_first && first_has_content {
+            // An earlier name of the paragraph stands for its first half.
+            ws.registry().rename_paragraph(&id, &new_id);
         }
         env.created
             .borrow_mut()

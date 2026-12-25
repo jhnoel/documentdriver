@@ -284,6 +284,18 @@ impl Registry {
         Ok(())
     }
 
+    /// Makes every alias and group member that names the paragraph from name
+    /// the paragraph to: its text is there now.
+    pub fn rename_paragraph(&self, from: &str, to: &str) {
+        let mut aliases = self.aliases.borrow_mut();
+        let mut groups = self.groups.borrow_mut();
+        for id in aliases.values_mut().chain(groups.values_mut().flatten()) {
+            if id == from {
+                *id = to.into();
+            }
+        }
+    }
+
     /// Alias returns the paraId (or, for a table alias, "$name") an alias
     /// names.
     pub fn alias(&self, name: &str) -> gostd::Result<String> {
