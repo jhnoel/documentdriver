@@ -288,13 +288,14 @@ impl Workspace {
             let mut on = NO_ID;
             if let Some(root) = d.root() {
                 root.walk(&mut |n| {
-                    if n.kind() != Kind::ElementNode || !vsd::is_main(n.space()) {
-                        return true;
-                    }
                     // What an element to be removed holds goes with it: an
-                    // issue may have several targets.
+                    // issue may have several targets, or nested elements in
+                    // any namespace.
                     if n.parent().is_some_and(|p| gone.contains(&p)) {
                         return false;
+                    }
+                    if n.kind() != Kind::ElementNode || !vsd::is_main(n.space()) {
+                        return true;
                     }
                     if n.local() == vsd::ELEM_PAGE
                         && let Some(id) = shape_id(n)
@@ -306,7 +307,10 @@ impl Workspace {
                         && shapes.is_none_or(|s| r.shape != NO_ID && s.contains_key(&r.shape))
                     {
                         found.push(n);
-                        gone.extend(id_ref_owner(n));
+                        if let Some(owner) = id_ref_owner(n) {
+                            gone.insert(owner);
+                            return false;
+                        }
                     }
                     true
                 });

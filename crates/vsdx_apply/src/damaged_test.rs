@@ -101,6 +101,71 @@ fn issues_with_several_targets() {
     assert_eq!(codes(&d.path, PLANS[5]), []);
 }
 
+/// Nested ID-ref elements inside a removed issue or comment (whether directly
+/// inside an IssueTarget or wrapped in a foreign namespace) go once with their
+/// enclosing element and never fail with edit's outside-handle error.
+#[test]
+fn issues_with_nested_or_foreign_targets() {
+    let target = "<IssueTarget PageID='0' ShapeID='6'/>";
+    let ns = vsdx_vsd::NS_MAIN2012;
+    let cases = [
+        // Foreign-namespace wrapper after IssueTarget inside the same Issue.
+        (
+            "visio/validation.xml",
+            target,
+            format!(
+                "{target}<x xmlns='urn:other'><IssueTarget xmlns='{ns}' PageID='0' ShapeID='6'/></x>"
+            ),
+            PLANS[5],
+        ),
+        // Nested IssueTarget directly inside IssueTarget under Issue.
+        (
+            "visio/validation.xml",
+            target,
+            format!("<IssueTarget PageID='0' ShapeID='6'>{target}</IssueTarget>"),
+            PLANS[5],
+        ),
+        // Nested Issue inside IssueTarget under Issue.
+        (
+            "visio/validation.xml",
+            target,
+            format!(
+                "<IssueTarget PageID='0' ShapeID='6'><Issue ID='9'>{target}</Issue></IssueTarget>"
+            ),
+            PLANS[5],
+        ),
+        // Window inside IssueTarget under Issue.
+        (
+            "visio/validation.xml",
+            target,
+            "<IssueTarget PageID='0' ShapeID='6'><Window Page='0' Sheet='6'/></IssueTarget>"
+                .to_string(),
+            PLANS[5],
+        ),
+        // Foreign-namespace wrapper inside a removed CommentEntry.
+        (
+            "visio/comments.xml",
+            "about box 6",
+            format!(
+                "<x xmlns='urn:other'><CommentEntry xmlns='{ns}' AuthorID='1' PageID='0' ShapeID='6' Date='2026-01-01T00:00:00' CommentID='9'>nested</CommentEntry></x>"
+            ),
+            PLANS[5],
+        ),
+        // Same nested IssueTarget shape on page.delete (page1 -> Issue ID='2').
+        (
+            "visio/validation.xml",
+            "<IssueTarget PageID='1' ShapeID='4294967295'/>",
+            "<IssueTarget PageID='1' ShapeID='4294967295'><IssueTarget PageID='1' ShapeID='4294967295'/></IssueTarget>"
+                .to_string(),
+            PLANS[11],
+        ),
+    ];
+    for (part, old, new, plan) in cases {
+        let d = patched("v20-refs", &[(part, old, &new)]);
+        assert_eq!(codes(&d.path, plan), [], "{part}: {new}");
+    }
+}
+
 /// A drawing whose style sheets do not include 3, Visio's Normal, takes new
 /// shapes, connectors and groups: they name a style sheet it has, or none.
 #[test]

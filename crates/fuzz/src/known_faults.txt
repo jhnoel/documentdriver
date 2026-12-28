@@ -1,1 +1,0 @@
-vsdx edit: /visio/validation.xml: edit: element is outside the handle's own content
