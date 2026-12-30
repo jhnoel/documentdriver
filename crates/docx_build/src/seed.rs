@@ -91,7 +91,7 @@ pub fn kept_for_new_text(rpr: impl Into<Option<Node>>) -> Vec<u8> {
 /// SameAsShown reports whether formatting f is what the seed's run
 /// already has: every property f carries equals the run's direct value
 /// or the value it resolves to (an unset property counts as the direct
-/// one when the run sets none).
+/// one when the run sets none, or when read leaves it out).
 pub fn same_as_shown(f: &Fmt, seed: &RunSeed) -> bool {
     !SEED_PROPS
         .iter()
@@ -124,16 +124,19 @@ pub fn same_on_paragraph(f: &Fmt, seed: &RunSeed) -> bool {
         &RunSeed {
             direct: on_paragraph(&seed.direct),
             resolved: on_paragraph(&seed.resolved),
+            shown: on_paragraph(&seed.shown),
             ..Default::default()
         },
     )
 }
 
 /// changedProp reports whether the property only selects differs in f
-/// from both the seed's direct and its resolved formatting.
+/// from the seed's direct, its resolved and its shown formatting.
 pub(crate) fn changed_prop(only: Only, f: &Fmt, seed: &RunSeed) -> bool {
     let v = only(&on_resets(f));
-    v != only(&on_resets(&seed.direct)) && v != only(&on_resets(&seed.resolved))
+    [&seed.direct, &seed.resolved, &seed.shown]
+        .iter()
+        .all(|own| v != only(&on_resets(own)))
 }
 
 /// onResets returns f without the reset bits of the properties it
@@ -313,6 +316,16 @@ mod tests {
         ));
         assert!(same_as_shown(&plain, &seed(&plain, &bold)));
         assert!(!same_as_shown(&bold, &seed(&plain, &plain)));
+        // A direct value read leaves out, and one it shows.
+        let left_out = RunSeed {
+            shown: plain.clone(),
+            ..seed(&bold, &bold)
+        };
+        let shown = RunSeed {
+            shown: bold.clone(),
+            ..seed(&bold, &bold)
+        };
+        assert!(same_as_shown(&plain, &left_out) && !same_as_shown(&plain, &shown));
         // Bold is not shown on the paragraph; bold switched off is.
         assert!(same_on_paragraph(&bold, &seed(&plain, &plain)));
         assert!(!same_on_paragraph(

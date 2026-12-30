@@ -19,6 +19,7 @@ mod changed;
 mod deleted;
 mod narrow;
 mod readhash;
+mod refused;
 mod things;
 mod units;
 
@@ -109,6 +110,8 @@ mod range_marker_test;
 #[cfg(test)]
 mod redline_test;
 #[cfg(test)]
+mod redundant_format_test;
+#[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod section_header_test;
@@ -122,5 +125,7 @@ mod table_addresses_test;
 mod table_structure_test;
 #[cfg(test)]
 mod track_sequence_test;
+#[cfg(test)]
+mod unique_text_test;
 #[cfg(test)]
 mod word_styles_test;

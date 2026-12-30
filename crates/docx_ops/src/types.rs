@@ -95,9 +95,16 @@ pub struct InsertAnchor(pub String);
 pub(crate) const WHOLE_DOCUMENT: &str = "document";
 
 /// TextPlace is where text.replace looks for its text: a paragraph address,
-/// or WHOLE_DOCUMENT.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
+/// or WHOLE_DOCUMENT, which a plan that names no place means.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextPlace(pub String);
+
+impl Default for TextPlace {
+    /// The whole document.
+    fn default() -> TextPlace {
+        TextPlace(WHOLE_DOCUMENT.into())
+    }
+}
 
 impl TextPlace {
     /// is_document reports whether the place is the whole document.

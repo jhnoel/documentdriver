@@ -12,24 +12,32 @@ export class Document extends Base {
   /**
    * Show the document, or one kind of thing in it.
    *
-   * Returns the document as JSON: markup (HTML, with each paragraph's address in
-   * its id), and the tables, sections, styles, equations and comments the markup
-   * refers to. `kind` lists one kind of thing instead: sections, tables, comments,
-   * revisions, bookmarks, styles or assets. Read never writes.
+   * Returns the document as JSON: markup (HTML), and the tables, sections,
+   * equations and comments the markup refers to. `kind` lists one kind of thing
+   * instead: sections, tables, comments, revisions, bookmarks, styles or assets.
+   * Read never writes.
    *
-   * A text box's paragraphs are in an <aside data-box> after the section (or the
-   * header, footer or note) that holds it, each with its id. data-box is the
-   * placeholder of the drawing.
+   * The markup names a paragraph's style with data-style (none for the default
+   * one) and a character style on its span, and shows direct formatting only where
+   * it differs from what the style gives: text without any looks as its style
+   * says. `kind: "styles"` has what each style looks like.
    *
-   * The markup shows direct formatting, and names paragraph and character styles
-   * with data-style. A header, footer or note paragraph whose id the file does not
-   * store has none. A text box Word stores in two forms is shown once; a note says
-   * where the two read differently.
+   * `ids` adds the addresses operations take: id on each paragraph, table, row and
+   * cell. `find()` gives them for a text too, and an edit of a text found once
+   * needs none. A header, footer or note paragraph whose id the file does not
+   * store has none.
    *
    * `limit` n keeps the first n paragraphs of the markup, headers and table cells
    * counted, and the tables, equations, selections, images and comments that
-   * belong to them; sections and styles are the whole document's. With another
-   * `kind` it keeps the first n entries.
+   * belong to them; sections are the whole document's. `offset` n starts after the
+   * first n; page says which of how many are shown. A page that starts inside a
+   * table row has the cells from there on. With another `kind` they count its
+   * entries.
+   *
+   * A text box's paragraphs are in an <aside data-box> after the section (or the
+   * header, footer or note) that holds it. data-box is the placeholder of the
+   * drawing. A text box Word stores in two forms is shown once; a note says where
+   * the two read differently.
    *
    * read is a projection of the package's XML. Each paragraph's id is its address
    * in the XML: `xml(id)` returns that <w:p> as the file holds it, and `xml()`
@@ -42,7 +50,7 @@ export class Document extends Base {
    *
    * result of the document, also:
    *   kind, view                document, and the `view` shown
-   *   markup                    the document as HTML
+   *   markup                    the document as HTML; with `ids`, addresses in it
    *   properties                the document's properties the file stores (title,
    *                             creator, ...), as document.set_properties takes them
    *   even_and_odd              whether even pages have headers and footers of their
@@ -83,10 +91,8 @@ export class Document extends Base {
    *   sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
    *                             (default, first, even), part, and explicit, false
    *                             for one inherited
-   *   styles                    the styles the markup names and the default, by id,
-   *                             each its resolved CSS
-   *   default_style             the default style's id
-   *   other_styles[]            the ids of the others; `kind: "styles"` describes them
+   *   default_style             the id of the style of a paragraph the markup names
+   *                             none for; `kind: "styles"` describes the styles
    *   equations[]               id; at, its paragraph; display, true for a block;
    *                             editable, whether equation.replace takes it
    *   comments[]                the threads, as `kind: "comments"` lists them
@@ -100,14 +106,18 @@ export class Document extends Base {
    *                             unicode_scalar
    *   id_repairs_needed         how many paragraphs have an id the file does not
    *                             store yet; the first apply stores them
-   *   truncated.after           the last paragraph with an address, when `limit` cut
-   *                             the result
+   *   page                      offset, count and total: how many paragraphs come
+   *                             before those shown, how many are shown, and how many
+   *                             there are; missing when all are shown
+   *   truncated.after           the last paragraph shown with an address, when more
+   *                             come after it
    *
    * result with another `kind`, which has its own of these, also:
    *   kind                      the kind
    *   id_repairs_needed         as above
    *   selection_space           as above
-   *   truncated.after           the last entry, when `limit` cut the result
+   *   page                      as above, of the entries
+   *   truncated.after           the last entry shown, when more come after it
    *   sections[]                as above
    *   tables[], shared_cell_properties[]
    *                             as above; `limit` counts tables
@@ -489,6 +499,12 @@ export interface ReadOptions extends CallOptions {
   view?: "markup" | "final" | "original";
   /** at most n paragraphs of the document, or entries of another `kind` (default 10000; 0 is no limit) */
   limit?: number;
+  /** leave out the first n of them, for the next page (default 0) */
+  offset?: number;
+  /** the paragraphs around this one (a paragraph's or a table's address), 21 or `limit` of them */
+  around?: string;
+  /** give each paragraph, table, row and cell its address, as id */
+  ids?: boolean;
 }
 
 export interface FindOptions extends CallOptions {
@@ -614,7 +630,7 @@ export interface PlanStyles {
  *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
+ *   at                 address, default "document". The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out, or "document": the whole document, where select must be there once: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
  *   select             string, required. The exact text, as read shows it.
  *   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
  *   occurrence         integer, optional. Which match of select in at, counting from 1; needed when select is there more than once.
@@ -631,12 +647,15 @@ export interface PlanStyles {
  */
 export interface TextReplace {
   op: "text.replace";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments. */
-  at: string;
   /** The exact text, as read shows it. */
   select: string;
   /** Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here. */
   with: string;
+  /**
+   * The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out, or "document": the whole document, where select must be there once: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
+   * Default: "document".
+   */
+  at?: string;
   /** Which match of select in at, counting from 1; needed when select is there more than once. */
   occurrence?: number;
   /**
@@ -657,7 +676,7 @@ export interface TextReplace {
  *   {"op": "text.revise", "at": "0A1B2C3D", "edits": [{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}]}
  *
  * fields:
- *   at                 address, optional. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   all                boolean, default false. The whole body, in place of at.
  *   within             string, optional. The text to look in: only matches inside it count. Left out: all of at.
  *   occurrence         integer, optional. Which match of within, counting from 1.
@@ -684,7 +703,7 @@ export interface TextRevise {
   op: "text.revise";
   /** The replacements, all found in the text as it was before the operation. */
   edits: readonly TextReviseEdits[];
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at?: string;
   /**
    * The whole body, in place of at.
@@ -723,7 +742,7 @@ export interface TextReviseEdits {
  *   {"op": "text.insert", "at": "0A1B2C3D", "select": "the Supplier", "position": "after", "with": " and its agents"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select.
  *   select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -731,6 +750,7 @@ export interface TextReviseEdits {
  *   html               string, optional. Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.
  *
  * rules:
+ *   give at (a paragraph) or select (a text the document has once)
  *   text.insert takes with (plain text) or html (text, <footnote> and <endnote>)
  *   with and html exclude each other; choose one
  *   select must be non-empty; omit it to insert at the start or end of the paragraph
@@ -742,10 +762,10 @@ export interface TextReviseEdits {
  */
 export interface TextInsert {
   op: "text.insert";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
-  at: string;
   /** Before or after select, or the paragraph's start or end. */
   position: "before" | "after";
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select. */
+  at?: string;
   /** Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph. */
   select?: string;
   /** Which match of select, counting from 1; needed when select is there more than once. */
@@ -765,7 +785,7 @@ export interface TextInsert {
  *   {"op": "text.format", "at": "0A1B2C3D", "select": "30 days", "bold": true, "color": "#C00000"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is.
  *   select             string, required. The exact text, as read shows it.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   style              string, optional. The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it.
@@ -793,10 +813,10 @@ export interface TextInsert {
  */
 export interface TextFormat {
   op: "text.format";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
-  at: string;
   /** The exact text, as read shows it. */
   select: string;
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is. */
+  at?: string;
   /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
   /** The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it. */
@@ -873,7 +893,7 @@ export interface ParagraphInsert {
  *   {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   html               string, required. The paragraph as read shows it, or its content alone.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
  *   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
@@ -894,7 +914,7 @@ export interface ParagraphInsert {
  */
 export interface ParagraphReplace {
   op: "paragraph.replace";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** The paragraph as read shows it, or its content alone. */
   html: string;
@@ -936,7 +956,7 @@ export interface ParagraphDelete {
  *   {"op": "paragraph.split", "at": "0A1B2C3D", "select": "The Supplier may", "position": "before", "as": "second"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, optional. Split just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph, which leaves an empty paragraph there.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -955,7 +975,7 @@ export interface ParagraphDelete {
  */
 export interface ParagraphSplit {
   op: "paragraph.split";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** Before or after select, or the paragraph's start or end. */
   position: "before" | "after";
@@ -976,7 +996,7 @@ export interface ParagraphSplit {
  *   {"op": "paragraph.join", "at": "0A1B2C3D"}
  *
  * fields:
- *   at                 address, required. The first of the two paragraphs: its id as read shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
+ *   at                 address, required. The first of the two paragraphs: its id as find shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
  *
  * rules:
  *   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
@@ -986,7 +1006,7 @@ export interface ParagraphSplit {
  */
 export interface ParagraphJoin {
   op: "paragraph.join";
-  /** The first of the two paragraphs: its id as read shows it (0A1B2C3D), or $name. It is joined with the paragraph after it. */
+  /** The first of the two paragraphs: its id as find shows it (0A1B2C3D), or $name. It is joined with the paragraph after it. */
   at: string;
 }
 
@@ -1208,7 +1228,7 @@ export interface EquationDelete {
  *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "cells": [["Item", "Cost"], ["Rent", "1200"]], "header": true}
  *
  * fields:
- *   at                 address, required. The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, required. The paragraph to insert beside: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   position           before|after, required. Before or after at.
  *   cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
  *   rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
@@ -1229,7 +1249,7 @@ export interface EquationDelete {
  */
 export interface TableInsert {
   op: "table.insert";
-  /** The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
+  /** The paragraph to insert beside: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** Before or after at. */
   position: "before" | "after";
@@ -2177,7 +2197,7 @@ export interface FooterDelete {
  *   {"op": "comment.add", "at": "0A1B2C3D", "select": "30 days", "text": "Check with finance."}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select.
  *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   to                 address, optional. The paragraph the comment ends in, a later one than at, for a comment across paragraphs. Left out: the comment stays in the paragraph at names.
@@ -2186,6 +2206,7 @@ export interface FooterDelete {
  *   text               string, required. The comment, plain text; \n starts a new paragraph.
  *
  * rules:
+ *   give at (a paragraph) or select (a text the document has once)
  *   comment text must be non-empty
  *   occurrence must be positive
  *   occurrence requires select
@@ -2199,10 +2220,10 @@ export interface FooterDelete {
  */
 export interface CommentAdd {
   op: "comment.add";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
-  at: string;
   /** The comment, plain text; \n starts a new paragraph. */
   text: string;
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select. */
+  at?: string;
   /** The exact text, as read shows it. Left out: the whole paragraph. */
   select?: string;
   /** Which match of select, counting from 1; needed when select is there more than once. */
@@ -2291,7 +2312,7 @@ export interface CommentDelete {
  *   {"op": "bookmark.add", "at": "0A1B2C3D", "name": "Payment", "select": "30 days"}
  *
  * fields:
- *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+ *   at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   name               string, required. A letter, then letters, digits or _, 40 characters at most; not one the document has.
  *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
@@ -2306,7 +2327,7 @@ export interface CommentDelete {
  */
 export interface BookmarkAdd {
   op: "bookmark.add";
-  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
+  /** The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** A letter, then letters, digits or _, 40 characters at most; not one the document has. */
   name: string;

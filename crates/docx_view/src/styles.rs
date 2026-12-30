@@ -226,6 +226,10 @@ pub struct Styles {
     /// charProps are the run properties of each character style's chain
     /// (characterProps).
     pub(crate) char_props: RefCell<HashMap<String, Rc<RunProps>>>,
+    /// bases and table_bases are what each paragraph and table style gives
+    /// a run (paragraph_base, table_base).
+    pub(crate) bases: RefCell<HashMap<Option<String>, Rc<Base>>>,
+    pub(crate) table_bases: RefCell<HashMap<Option<String>, Rc<Base>>>,
     /// pkg takes the notes on run property values read cannot show
     /// (noteBad), noted the values already noted.
     pub(crate) pkg: Option<Rc<docx_model::Package>>,
@@ -727,7 +731,8 @@ impl Styles {
         }
     }
 
-    /// projectRun renders direct properties separately from named styles.
+    /// projectRun renders direct properties separately from named styles,
+    /// without those that repeat what the text has anyway (drop_redundant).
     /// Where the markup has no style reference, retain the resolved values.
     /// In a paragraph whose markup does not carry its style's run formatting
     /// (not direct), a run with a character style also keeps what the
@@ -748,6 +753,9 @@ impl Styles {
             props.clear_set_by(&self.character_props(&style));
         }
         self.collect_run(rpr, &mut props);
+        if direct {
+            self.drop_redundant(run, rpr, original, &style, &mut props);
+        }
         let mut f = props.format();
         f.character_style = style.into_owned();
         f

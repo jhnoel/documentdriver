@@ -20,7 +20,7 @@ commands:
 
 How to work:
   1. documentdriver docx read in.docx
-     shows the document and the address of everything in it.
+     shows the document; with --ids, the address of everything in it too.
   2. Write plan.json, the operations in order:
      {"change_mode": "track", "author": "Ada", "ops": [...]}
      One plan can hold every change; an operation that makes something
@@ -33,7 +33,9 @@ How to work:
   5. The result's changed shows each thing as it is now, and hazards what is
      wrong with the document. Compare them with what was asked.
 
-Addresses are the ids read shows: 0A1B2C3D (a paragraph), table:1,
+Words need no address: an edit finds its select in the document when it is
+there once, and lists the places when it is not. Other changes take the ids
+find shows, and read with --ids: 0A1B2C3D (a paragraph), table:1,
 table:1/row:2, table:1/row:2/cell:1, section:final, comment:0. A paragraph's
 id stays when others are added or removed; table:2 and row:3 are places in
 the document as it was read.
@@ -59,12 +61,11 @@ What was asked, and what does it:
   what changed between two files       diff
 
 Example: change a term as a tracked change, and say why in a comment
-  documentdriver docx find in.docx "30 days"
   documentdriver docx apply in.docx plan.json -o out.docx
 with this plan.json:
   {"author": "Ada", "change_mode": "track", "ops": [
-    {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"},
-    {"op": "comment.add", "at": "0A1B2C3D", "select": "45 days",
+    {"op": "text.replace", "select": "within 30 days", "with": "within 45 days"},
+    {"op": "comment.add", "select": "within 45 days",
      "text": "Agreed on Monday."}
   ]}
 
@@ -83,8 +84,11 @@ Easily got wrong:
   - Every plan states change_mode, "track" or "direct"; one that tracks or
     comments also states author. Track when the reader is to see the changes.
   - select is text of one paragraph, exactly as it reads after the changes
-    made so far. When it is there more than once, add occurrence (from 1) or
-    "all": true.
+    made so far. When it is there more than once, make it longer, add
+    at or occurrence (from 1), or "all": true.
+  - read shows formatting only where it differs from the paragraph's style;
+    --kind styles shows the styles. A long document reads in pages: --limit and
+    --offset, or --around an address find gave.
   - text.replace takes plain text in with, and keeps the formatting; to
     replace with formatted content use text.insert or paragraph.replace.
   - In a plan a list item is a paragraph: next to another item, paragraph.insert

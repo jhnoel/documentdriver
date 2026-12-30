@@ -137,7 +137,7 @@ impl SignedPoints {
 
 /// PARAGRAPH_FORM is what a paragraph address is, for the message that
 /// refuses one.
-pub(crate) const PARAGRAPH_FORM: &str = "a paragraph address is the paragraph's id as read shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it); a table cell that holds one paragraph, table:1/row:2/cell:1; or $name, $name/paragraph:2 or $name/row:2/cell:1 with the as of an earlier operation";
+pub(crate) const PARAGRAPH_FORM: &str = "a paragraph address is the paragraph's id as find shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it); a table cell that holds one paragraph, table:1/row:2/cell:1; or $name, $name/paragraph:2 or $name/row:2/cell:1 with the as of an earlier operation";
 
 /// parseParagraphAddress checks a paragraph address; the error says what
 /// is wrong.

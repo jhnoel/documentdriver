@@ -254,7 +254,7 @@ fn apply_new(
     }));
     let mut res = docx_apply::run_new(&input, plan, &opt)?;
     if let Some(d) = res.diagnostic.take() {
-        return Err(refusal(d));
+        return Err(refusals(d, std::mem::take(&mut res.more)));
     }
     let changes = Changes::of(&res, &before.take(), false);
     (result.changed, result.deleted, result.hazards) =

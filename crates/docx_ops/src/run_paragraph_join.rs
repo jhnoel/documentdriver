@@ -6,7 +6,7 @@ use std::rc::Rc;
 pub struct JoinParagraph {
     #[tag(
         json = "at",
-        doc = "The first of the two paragraphs: its id as read shows it (0A1B2C3D), or $name. It is joined with the paragraph after it."
+        doc = "The first of the two paragraphs: its id as find shows it (0A1B2C3D), or $name. It is joined with the paragraph after it."
     )]
     pub at: ParagraphAddress,
 }

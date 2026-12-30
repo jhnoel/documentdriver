@@ -5,6 +5,7 @@ use cli::{Example, Guide};
 /// The guide of xlsx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit and create Excel workbooks (.xlsx): values, formulas, number formats, rows and columns, sheets, tables, filters, validation, conditional formats, names and comments. Use it whenever an Excel file is to be read or changed.",
+    reading: "",
     addresses: "Addresses are written as in Excel, always with the sheet: Budget!B2,
 Budget!A1:D9, Budget!5:7 (rows), Budget!C:C (columns), 'Q1 plan'!B2; and
 sheet:Budget (a sheet), name:Tax. read alone lists the sheets;

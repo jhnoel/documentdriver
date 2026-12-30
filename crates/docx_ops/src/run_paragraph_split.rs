@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub struct SplitParagraph {
     #[tag(
         json = "at",
-        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
+        doc = "The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
     )]
     pub at: ParagraphAddress,
     #[tag(

@@ -567,7 +567,7 @@ def strict_values(binary, source):
     """The placeholder values of the Strict plans for one document, from `docx read`:
     P, the first body paragraph holding only plain text, and WORD, its first word;
     TABLE when the document has a table (table:1)."""
-    result = subprocess.run([binary, 'docx', 'read', str(source)], capture_output=True, text=True)
+    result = subprocess.run([binary, 'docx', 'read', '--ids', str(source)], capture_output=True, text=True)
     if result.returncode != 0:
         return {}
     document = json.loads(result.stdout)

@@ -5,6 +5,7 @@ use cli::{Example, Guide};
 /// The guide of pptx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit and create PowerPoint decks (.pptx): text, shapes, connectors, pictures, tables, speaker notes, and adding, copying, ordering or removing slides. Use it whenever a PowerPoint file is to be read or changed.",
+    reading: "",
     addresses: "Addresses are the ids read shows: slide3 (a slide), slide3/s17 (an object on
 it), slide3/s17/row:2/cell:1 (a table's cell). read alone lists the slides;
 read --slide slide3 shows the objects of one. slide3 is a slide's name, not

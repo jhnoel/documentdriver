@@ -19,6 +19,8 @@ mod limit;
 mod measures;
 mod properties;
 mod read;
+#[cfg(test)]
+mod redundant_test;
 mod revisions;
 mod runcontent;
 mod sections;

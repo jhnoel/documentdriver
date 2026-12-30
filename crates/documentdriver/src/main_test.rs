@@ -163,7 +163,7 @@ fn test_packages_are_freed() {
     assert_eq!(run_frees(&["xlsx", "create", "-o", &at("in.xlsx")]), 0);
     assert_eq!(run_frees(&["vsdx", "create", "-o", &at("in.vsdx")]), 0);
     let mut read = Vec::new();
-    let args = ["docx", "read", &at("in.docx")].map(String::from);
+    let args = ["docx", "read", &at("in.docx"), "--ids"].map(String::from);
     assert_eq!(
         crate::main_::program().run(&args, &mut read, &mut Vec::new()),
         0

@@ -1,3 +1,4 @@
+use crate::refused::Refused;
 use crate::*;
 use docx_ops::{Env, Rejection};
 use docx_revise::DATE_LAYOUT;
@@ -160,8 +161,10 @@ pub struct ApplyResult {
     pub outcome: Outcome,
     /// Source is "sha256:<hex>" of the input.
     pub source: String,
-    /// Diagnostic is set when the outcome is Rejected.
+    /// Diagnostic is set when the outcome is Rejected, and more are the
+    /// other operations that would be refused too (fold_operations).
     pub diagnostic: Option<Diagnostic>,
+    pub more: Vec<Diagnostic>,
     /// Report is set once the operations ran (also for some rejections).
     pub report: Option<Report>,
     /// Parts lists the parts the plan changed (none: a no-op plan writes
@@ -279,7 +282,7 @@ fn run_on(
     let f = fold(path, input, p, now, opt)?;
     res.report = Some(f.report);
     if f.diag.is_some() {
-        (res.outcome, res.diagnostic) = (REJECTED, f.diag);
+        (res.outcome, res.diagnostic, res.more) = (REJECTED, f.diag, f.more);
         return Ok(res);
     }
     Ok(ApplyResult {
@@ -333,6 +336,7 @@ pub(crate) fn revision_time(opt: &Options) -> std::result::Result<Time, Diagnost
 pub(crate) struct Folded {
     pub(crate) report: Report,
     pub(crate) diag: Option<Diagnostic>,
+    pub(crate) more: Vec<Diagnostic>,
     pub(crate) changed: Vec<String>,
     pub(crate) paras: Vec<String>,
     pub(crate) deleted: Vec<String>,
@@ -521,6 +525,7 @@ fn fold_operations(
     let mut renamed = BTreeMap::new();
     let mut changed_by: BTreeMap<String, i64> = BTreeMap::new();
     let oplog = docx_integrity::new_op_log();
+    let mut refused = Refused::default();
     for (i, op) in p.ops.iter_mut().enumerate() {
         let i = i as i64;
         let rev = docx_revise::new(&p.author, now, mode);
@@ -538,18 +543,28 @@ fn fold_operations(
         let Some(spec) = op.spec.as_deref_mut() else {
             return Err(errorf!("ops[{i}] {name}: the operation was not decoded"));
         };
+        if refused.follows_from(spec) {
+            continue;
+        }
         if !keeps_para_ids(name) {
             ws.drop_para_ids();
         }
         let applied = resolve_aliases(&env, spec)
             .and_then(|()| claim_alias(ws.registry(), spec))
             .and_then(|()| {
-                tx.run(name, &mut || {
+                let mut run = || {
                     spec.run(&env)?;
                     env.reviser().finish()?;
                     let created = env.created.borrow().clone();
                     define_aliases(ws.registry(), spec, &created)
-                })
+                };
+                match refused.any() {
+                    // The transaction takes no operation after one that
+                    // failed: this one is only tried on its working copy,
+                    // which is thrown away.
+                    true => run(),
+                    false => tx.run(name, &mut run),
+                }
             });
         let mut entry = OpReport {
             index: i,
@@ -571,17 +586,21 @@ fn fold_operations(
                 err = unreadable_at(name, err);
             }
             let Some(r) = refused_by(&err) else {
+                if refused.any() {
+                    break;
+                }
                 return Err(errorf!(wrap err; "ops[{i}] {name}: {err}"));
             };
-            entry.applied = false;
-            rep.ops.push(entry);
-            (rep.completed, rep.stopped_at) = (i, i);
+            if !refused.any() {
+                entry.applied = false;
+                rep.ops.push(entry);
+                (rep.completed, rep.stopped_at) = (i, i);
+            }
             let mut path = format!("ops[{i}]");
             if !r.field.is_empty() {
                 path = format!("{path}.{}", r.field);
             }
-            return Ok(Folded::refused(
-                rep,
+            let went_on = refused.add(
                 Diagnostic {
                     code: r.code,
                     message: r.msg,
@@ -590,7 +609,15 @@ fn fold_operations(
                     hint: r.hint,
                     matches: r.matches,
                 },
-            ));
+                spec,
+            );
+            if went_on {
+                continue;
+            }
+            break;
+        }
+        if refused.any() {
+            continue;
         }
         oplog.record(i, &**ws.core())?;
         rep.ops.push(entry);
@@ -608,6 +635,9 @@ fn fold_operations(
             changed_by.contains_key(&plan::part_key(name))
         }))?;
         changed_by.extend(changed.iter().map(|name| (plan::part_key(name), i)));
+    }
+    if refused.any() {
+        return Ok(refused.folded(rep));
     }
     opt.mark("operations done");
     let unsynced = match &copies {

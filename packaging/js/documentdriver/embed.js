@@ -623,29 +623,37 @@ async function release(v) {
   }
 }
 const docx = Object.freeze(defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
-    help: `doc.read({ kind?, view?, limit? })
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"], ["offset", "offset", "number"], ["around", "around", "string"], ["ids", "ids", "boolean"]],
+    help: `doc.read({ kind?, view?, limit?, offset?, around?, ids? })
 
 Show the document, or one kind of thing in it.
 
-Returns the document as JSON: markup (HTML, with each paragraph's address in
-its id), and the tables, sections, styles, equations and comments the markup
-refers to. \`kind\` lists one kind of thing instead: sections, tables, comments,
-revisions, bookmarks, styles or assets. Read never writes.
+Returns the document as JSON: markup (HTML), and the tables, sections,
+equations and comments the markup refers to. \`kind\` lists one kind of thing
+instead: sections, tables, comments, revisions, bookmarks, styles or assets.
+Read never writes.
 
-A text box's paragraphs are in an <aside data-box> after the section (or the
-header, footer or note) that holds it, each with its id. data-box is the
-placeholder of the drawing.
+The markup names a paragraph's style with data-style (none for the default
+one) and a character style on its span, and shows direct formatting only where
+it differs from what the style gives: text without any looks as its style
+says. \`kind: "styles"\` has what each style looks like.
 
-The markup shows direct formatting, and names paragraph and character styles
-with data-style. A header, footer or note paragraph whose id the file does not
-store has none. A text box Word stores in two forms is shown once; a note says
-where the two read differently.
+\`ids\` adds the addresses operations take: id on each paragraph, table, row and
+cell. \`find()\` gives them for a text too, and an edit of a text found once
+needs none. A header, footer or note paragraph whose id the file does not
+store has none.
 
 \`limit\` n keeps the first n paragraphs of the markup, headers and table cells
 counted, and the tables, equations, selections, images and comments that
-belong to them; sections and styles are the whole document's. With another
-\`kind\` it keeps the first n entries.
+belong to them; sections are the whole document's. \`offset\` n starts after the
+first n; page says which of how many are shown. A page that starts inside a
+table row has the cells from there on. With another \`kind\` they count its
+entries.
+
+A text box's paragraphs are in an <aside data-box> after the section (or the
+header, footer or note) that holds it. data-box is the placeholder of the
+drawing. A text box Word stores in two forms is shown once; a note says where
+the two read differently.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
@@ -658,7 +666,7 @@ every result:
 
 result of the document, also:
   kind, view                document, and the \`view\` shown
-  markup                    the document as HTML
+  markup                    the document as HTML; with \`ids\`, addresses in it
   properties                the document's properties the file stores (title,
                             creator, ...), as document.set_properties takes them
   even_and_odd              whether even pages have headers and footers of their
@@ -699,10 +707,8 @@ result of the document, also:
   sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
                             (default, first, even), part, and explicit, false
                             for one inherited
-  styles                    the styles the markup names and the default, by id,
-                            each its resolved CSS
-  default_style             the default style's id
-  other_styles[]            the ids of the others; \`kind: "styles"\` describes them
+  default_style             the id of the style of a paragraph the markup names
+                            none for; \`kind: "styles"\` describes the styles
   equations[]               id; at, its paragraph; display, true for a block;
                             editable, whether equation.replace takes it
   comments[]                the threads, as \`kind: "comments"\` lists them
@@ -716,14 +722,18 @@ result of the document, also:
                             unicode_scalar
   id_repairs_needed         how many paragraphs have an id the file does not
                             store yet; the first apply stores them
-  truncated.after           the last paragraph with an address, when \`limit\` cut
-                            the result
+  page                      offset, count and total: how many paragraphs come
+                            before those shown, how many are shown, and how many
+                            there are; missing when all are shown
+  truncated.after           the last paragraph shown with an address, when more
+                            come after it
 
 result with another \`kind\`, which has its own of these, also:
   kind                      the kind
   id_repairs_needed         as above
   selection_space           as above
-  truncated.after           the last entry, when \`limit\` cut the result
+  page                      as above, of the entries
+  truncated.after           the last entry shown, when more come after it
   sections[]                as above
   tables[], shared_cell_properties[]
                             as above; \`limit\` counts tables
@@ -765,6 +775,12 @@ options:
       shown (markup, the default), accepted (final) or rejected (original)
   limit: number - at most n paragraphs of the document, or entries of
       another \`kind\` (default 10000; 0 is no limit)
+  offset: number - leave out the first n of them, for the next page
+      (default 0)
+  around: string - the paragraphs around this one (a paragraph's or a
+      table's address), 21 or \`limit\` of them
+  ids: boolean - give each paragraph, table, row and cell its address, as
+      id
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, limit? })
@@ -1141,7 +1157,7 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ kind?, view?, limit? }) - Show the document, or one kind of thing in it
+  doc.read({ kind?, view?, limit?, offset?, around?, ids? }) - Show the document, or one kind of thing in it
   doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
@@ -1181,6 +1197,7 @@ method and its options.
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
   ["--changed ids", "`changed: \"ids\"`"],
   ["apply prints:", "apply returns:"],
+  ["--ids", "`ids`"],
 ], {
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",

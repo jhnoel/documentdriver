@@ -8,9 +8,10 @@ use std::rc::Rc;
 pub struct CommentAdd {
     #[tag(
         json = "at",
-        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
+        default_ = "null",
+        doc = "The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select."
     )]
-    pub at: ParagraphAddress,
+    pub at: Option<ParagraphAddress>,
     #[tag(
         json = "select",
         default_ = "null",
@@ -322,7 +323,12 @@ impl CommentAdd {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let ws = env.work();
         let (main, _) = env.main()?;
-        let (p, id) = env.body_paragraph(&self.at, "comment.add")?;
+        let (at, occurrence) = env.text_place(
+            self.at.as_ref(),
+            self.select.as_deref(),
+            self.occurrence.as_ref(),
+        )?;
+        let (p, id) = env.body_paragraph(&at, "comment.add")?;
         let last = match &self.to {
             Some(to) => Some(self.last(env, to, p, &id)?),
             None => None,
@@ -331,7 +337,7 @@ impl CommentAdd {
             p,
             id,
             select: self.select.as_ref(),
-            occurrence: self.occurrence,
+            occurrence,
             fields: ["at", "select", "occurrence"],
         };
         let span = first.span()?;

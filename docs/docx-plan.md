@@ -55,7 +55,7 @@ example:
   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
+  at                 address, default "document". The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out, or "document": the whole document, where select must be there once: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
   select             string, required. The exact text, as read shows it.
   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
   occurrence         integer, optional. Which match of select in at, counting from 1; needed when select is there more than once.
@@ -82,7 +82,7 @@ example:
   {"op": "text.revise", "at": "0A1B2C3D", "edits": [{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}]}
 
 fields:
-  at                 address, optional. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
   all                boolean, default false. The whole body, in place of at.
   within             string, optional. The text to look in: only matches inside it count. Left out: all of at.
   occurrence         integer, optional. Which match of within, counting from 1.
@@ -117,7 +117,7 @@ example:
   {"op": "text.insert", "at": "0A1B2C3D", "select": "the Supplier", "position": "after", "with": " and its agents"}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select.
   select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
   position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -125,6 +125,7 @@ fields:
   html               string, optional. Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.
 
 rules:
+  give at (a paragraph) or select (a text the document has once)
   text.insert takes with (plain text) or html (text, <footnote> and <endnote>)
   with and html exclude each other; choose one
   select must be non-empty; omit it to insert at the start or end of the paragraph
@@ -146,7 +147,7 @@ example:
   {"op": "text.format", "at": "0A1B2C3D", "select": "30 days", "bold": true, "color": "#C00000"}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is.
   select             string, required. The exact text, as read shows it.
   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
   style              string, optional. The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it.
@@ -208,7 +209,7 @@ example:
   {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
   html               string, required. The paragraph as read shows it, or its content alone.
   delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
   redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
@@ -256,7 +257,7 @@ example:
   {"op": "paragraph.split", "at": "0A1B2C3D", "select": "The Supplier may", "position": "before", "as": "second"}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
   select             string, optional. Split just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph, which leaves an empty paragraph there.
   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
   position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -285,7 +286,7 @@ example:
   {"op": "paragraph.join", "at": "0A1B2C3D"}
 
 fields:
-  at                 address, required. The first of the two paragraphs: its id as read shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
+  at                 address, required. The first of the two paragraphs: its id as find shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
 
 rules:
   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
@@ -423,7 +424,7 @@ example:
   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "cells": [["Item", "Cost"], ["Rent", "1200"]], "header": true}
 
 fields:
-  at                 address, required. The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, required. The paragraph to insert beside: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
   position           before|after, required. Before or after at.
   cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
   rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
@@ -981,7 +982,7 @@ example:
   {"op": "comment.add", "at": "0A1B2C3D", "select": "30 days", "text": "Check with finance."}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select.
   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
   to                 address, optional. The paragraph the comment ends in, a later one than at, for a comment across paragraphs. Left out: the comment stays in the paragraph at names.
@@ -990,6 +991,7 @@ fields:
   text               string, required. The comment, plain text; \n starts a new paragraph.
 
 rules:
+  give at (a paragraph) or select (a text the document has once)
   comment text must be non-empty
   occurrence must be positive
   occurrence requires select
@@ -1067,7 +1069,7 @@ example:
   {"op": "bookmark.add", "at": "0A1B2C3D", "name": "Payment", "select": "30 days"}
 
 fields:
-  at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+  at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
   name               string, required. A letter, then letters, digits or _, 40 characters at most; not one the document has.
   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.

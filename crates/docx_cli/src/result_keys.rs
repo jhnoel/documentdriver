@@ -52,7 +52,7 @@ pub(crate) const XML_RESULTS: &[ResultForm] = &[ResultForm {
 #[rustfmt::skip]
 pub(crate) const READ: Keys = &[
     key("kind, view", "document, and the --view shown"),
-    key("markup", "the document as HTML"),
+    key("markup", "the document as HTML; with --ids, addresses in it"),
     key("properties", "the document's properties the file stores (title, creator, ...), as document.set_properties takes them"),
     maybe("even_and_odd", "whether even pages have headers and footers of their own, as document.set_even_odd_headers takes it; missing when the file does not say"),
     key("tables[]", "id; grid_twips, the column widths in twips; properties; rows[]"),
@@ -66,16 +66,15 @@ pub(crate) const READ: Keys = &[
     maybe("sections[].columns", "num; space, in points; sep; equal_width; definitions[]: width and spacing of each column, in points"),
     key("sections[]", "break_type (next_page, continuous, even_page, odd_page, next_column); first_page; page_numbering: fmt, start"),
     maybe("sections[].stories[]", "its headers and footers: scope (hdr, ftr), kind (default, first, even), part, and explicit, false for one inherited"),
-    key("styles", "the styles the markup names and the default, by id, each its resolved CSS"),
-    maybe("default_style", "the default style's id"),
-    maybe("other_styles[]", "the ids of the others; --kind styles describes them"),
+    maybe("default_style", "the id of the style of a paragraph the markup names none for; --kind styles describes the styles"),
     maybe("equations[]", "id; at, its paragraph; display, true for a block; editable, whether equation.replace takes it"),
     maybe("comments[]", "the threads, as --kind comments lists them"),
     maybe("assets[]", "the images: url, as the markup's src; asset_url; mime; size; parts"),
     maybe("selections.paragraphs[]", "[at, text]: the paragraphs whose text may read differently in the markup (tracked changes, placeholders, notes), with the text select matches"),
     maybe("selection_space", "view, final: selections and anchors count the text with tracked changes accepted; offset_unit, unicode_scalar"),
     key("id_repairs_needed", "how many paragraphs have an id the file does not store yet; the first apply stores them"),
-    maybe("truncated.after", "the last paragraph with an address, when --limit cut the result"),
+    maybe("page", "offset, count and total: how many paragraphs come before those shown, how many are shown, and how many there are; missing when all are shown"),
+    maybe("truncated.after", "the last paragraph shown with an address, when more come after it"),
 ];
 
 /// READ_KINDS are the keys of read with each other --kind.
@@ -84,7 +83,8 @@ pub(crate) const READ_KINDS: Keys = &[
     key("kind", "the kind"),
     maybe("id_repairs_needed", "as above"),
     maybe("selection_space", "as above"),
-    maybe("truncated.after", "the last entry, when --limit cut the result"),
+    maybe("page", "as above, of the entries"),
+    maybe("truncated.after", "the last entry shown, when more come after it"),
     maybe("sections[]", "as above"),
     maybe("tables[], shared_cell_properties[]", "as above; --limit counts tables"),
     maybe("comments[]", "id; status, open or resolved; root and replies[], each author, date, text and the stored para_id and durable_id, a reply also id"),

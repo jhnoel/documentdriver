@@ -30,6 +30,36 @@ pub struct RunFormat {
     pub has_font: bool,
 }
 
+/// run_format_of is f, with its character style, in the form other crates
+/// take.
+pub(crate) fn run_format_of(f: FmtState, character_style: Cow<'static, str>) -> RunFormat {
+    let off = |bit: u8, on: bool| f.resets & bit != 0 && !on;
+    RunFormat {
+        character_style,
+        bold: f.bold,
+        italic: f.italic,
+        underline: f.underline,
+        strike: f.strike,
+        bold_off: off(RESET_BOLD, f.bold),
+        italic_off: off(RESET_ITALIC, f.italic),
+        underline_off: off(RESET_UNDERLINE, f.underline),
+        strike_off: off(RESET_STRIKE, f.strike),
+        vert: match f.vert {
+            VertAlign::Superscript => "superscript",
+            VertAlign::Subscript => "subscript",
+            VertAlign::Baseline if f.resets & RESET_BASELINE != 0 => "baseline",
+            VertAlign::Baseline => "",
+        },
+        highlight: f.highlight,
+        color: f.color,
+        has_color: f.has_color,
+        size: f.size,
+        has_size: f.has_size,
+        font: f.font,
+        has_font: f.has_font,
+    }
+}
+
 impl Styles {
     /// ResolvedRun is the formatting run resolves to in the markup view:
     /// document defaults, its paragraph's style, its character style and its
@@ -37,31 +67,10 @@ impl Styles {
     /// where it names no style, so they are what the run shows there.
     pub fn resolved_run(&self, run: Node) -> RunFormat {
         let f = self.run_format(run, false);
-        let off = |bit: u8, on: bool| f.resets & bit != 0 && !on;
-        RunFormat {
-            character_style: self.shown_character_style(docx_model::child_w(run, "rPr")),
-            bold: f.bold,
-            italic: f.italic,
-            underline: f.underline,
-            strike: f.strike,
-            bold_off: off(RESET_BOLD, f.bold),
-            italic_off: off(RESET_ITALIC, f.italic),
-            underline_off: off(RESET_UNDERLINE, f.underline),
-            strike_off: off(RESET_STRIKE, f.strike),
-            vert: match f.vert {
-                VertAlign::Superscript => "superscript",
-                VertAlign::Subscript => "subscript",
-                VertAlign::Baseline if f.resets & RESET_BASELINE != 0 => "baseline",
-                VertAlign::Baseline => "",
-            },
-            highlight: f.highlight,
-            color: f.color,
-            has_color: f.has_color,
-            size: f.size,
-            has_size: f.has_size,
-            font: f.font,
-            has_font: f.has_font,
-        }
+        run_format_of(
+            f,
+            self.shown_character_style(docx_model::child_w(run, "rPr")),
+        )
     }
 
     /// cascade_of is paragraphCascade for a paragraph of style id, or of the

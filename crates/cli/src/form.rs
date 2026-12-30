@@ -78,18 +78,23 @@ impl Parsed {
     /// The value of --limit, 0 for no limit. Anything but a whole number
     /// from 0 to 2^31-1 in digits is a wrong command line.
     pub fn limit(&self) -> Result<i64, Error> {
-        if !self.has("limit") {
-            return Ok(DEFAULT_LIMIT);
+        self.whole("limit", DEFAULT_LIMIT)
+    }
+
+    /// The value of flag, a whole number as --limit's, default without it.
+    pub fn whole(&self, flag: &str, default: i64) -> Result<i64, Error> {
+        if !self.has(flag) {
+            return Ok(default);
         }
         const MOST: i64 = i32::MAX as i64;
-        let s = self.get("limit");
+        let s = self.get(flag);
         let n = s.parse().ok().filter(|n| (0..=MOST).contains(n));
         n.filter(|_| s.bytes().all(|c| c.is_ascii_digit()))
             .ok_or_else(|| {
                 err!(
                     CODE_USAGE,
-                    "--limit",
-                    "--limit is a whole number from 0 to {MOST}, not {}",
+                    &format!("--{flag}"),
+                    "--{flag} is a whole number from 0 to {MOST}, not {}",
                     q(s)
                 )
             })

@@ -196,7 +196,7 @@ fn alias_names() {
     files.run(&["vsdx", "create", "-o", "in.vsdx"]);
     std::fs::write(files.0.join("in.html"), "<p>One</p>").unwrap();
     files.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
-    let read = files.run(&["docx", "read", "in.docx"]);
+    let read = files.run(&["docx", "read", "in.docx", "--ids"]);
     let read = String::from_utf8(read.stdout).unwrap();
     let id = read.split("<p id=\\\"").nth(1).unwrap_or(&read);
     let id = id.split('\\').next().unwrap();

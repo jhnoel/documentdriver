@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 /// readDocument is the document read kind (api.rs typed_read "document"):
-/// the agent markup of the view, with the style catalog, tables, sections,
+/// the agent markup of the view, with the tables, sections,
 /// equations, selections, assets and comment threads it refers to.
 /// viewName is the --view value ("" for none).
 pub(crate) fn read_document(
@@ -36,28 +36,13 @@ pub(crate) fn read_document(
     }
 
     let styles = docx_view::load_styles(&st.pkg);
-    let catalog = styles.catalog();
-    let def = styles.default_paragraph_style();
-    let mut other: Vec<Value> = Vec::new();
-    let mut kept = Object::new();
-    for (id, css) in catalog {
-        if rendered.style_ids.contains_key(&id) || def == Some(id.as_str()) {
-            kept.insert(id, css.into());
-        } else {
-            other.push(id.into());
-        }
-    }
     value.extend(tables(st)?);
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
     };
     set("sections", sections(st, v == docx_view::View::Original));
-    set("styles", kept.into());
-    if let Some(def) = def {
+    if let Some(def) = styles.default_paragraph_style() {
         set("default_style", def.into());
-    }
-    if !other.is_empty() {
-        set("other_styles", other.into());
     }
     let eqs = equation_descriptors(st);
     if !eqs.is_empty() {

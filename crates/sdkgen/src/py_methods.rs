@@ -151,7 +151,7 @@ fn flag_param(format: &str, f: &cli::Flag) -> Result<Param> {
     }
     let typ = match (f.value.as_str(), f.name.as_str()) {
         // The table does not say whether n is an integer, so each is listed.
-        ("n", "limit") => "int",
+        ("n", "limit" | "offset") => "int",
         ("n", "scale") => "float",
         ("ids" | "ids,sites,glue" | "colours" | "names", _) => "Union[str, Sequence[str]]",
         ("x,y,w,h", _) => "Sequence[float]",

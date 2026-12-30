@@ -172,6 +172,12 @@ pub(crate) const COMMENT_TEXT_MSG: &str = "comment text must be non-empty";
 
 pub(crate) fn comment_add_rules() -> Vec<Rule> {
     vec![
+        missing(rule(
+            "give at (a paragraph) or select (a text the document has once)",
+            "",
+            |c: &CommentAdd| c.at.is_none() && c.select.is_none(),
+            r#"{"op":"comment.add","text":"t"}"#,
+        )),
         rule(
             COMMENT_TEXT_MSG,
             "text",

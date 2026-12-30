@@ -1,0 +1,18 @@
+arg docx
+arg read
+arg in.docx
+arg --around
+arg 0E7B8930
+arg --limit
+arg 3
+arg --ids
+arg --format
+arg text
+in c42330f027811fc63fdd37b3d20b8bf9a50303a8d6067cac66a2aeb8847a4ebc in.docx
+in a250e0c187f7e8cc63962abbaa6f7768a17f12c9d0f271e5d71660d27cd9c95f noat.json
+in f9111fd0cb60a87dd4e12aab9fb2c617bcb5674cc7efd41e8751b6e1d061dc5f unique.json
+in 60c406210581cf30d6ed1b62ef69351e05905edb6bc928de83474d441da96a7e wrong.json
+ops text.replace paragraph.insert text.format comment.add text.insert comment.add text.replace text.insert text.format comment.add
+exit 0
+stdout e43c187e04be772b63d1c5f7052ac62542b1697637c1ef456e561b57733e8b12
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

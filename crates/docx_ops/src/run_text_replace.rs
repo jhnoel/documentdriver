@@ -6,7 +6,8 @@ use std::rc::Rc;
 pub struct ReplaceText {
     #[tag(
         json = "at",
-        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. \"document\" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments."
+        default_ = "\"document\"",
+        doc = "The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out, or \"document\": the whole document, where select must be there once: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments."
     )]
     pub at: TextPlace,
     #[tag(json = "select", doc = "The exact text, as read shows it.")]
@@ -69,55 +70,13 @@ impl ReplaceText {
     /// counted in the order of its parts: the body, the headers, the footers
     /// and the notes.
     fn everywhere(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let mut found = Vec::new();
-        let paragraphs = env.document_paragraphs()?;
-        for s in &paragraphs {
-            let matches = span_find(s.paragraph, &self.select);
-            let id = env.work().story_address(s.paragraph);
-            found.extend(matches.into_iter().map(|m| (s, id.clone(), m)));
-        }
-        let n = found.len();
-        match self.occurrence {
-            _ if n == 0 => {
-                return Err(reject(
-                    "not_found",
-                    "select",
-                    "select is nowhere in the document's current text; it must lie within one paragraph and match exactly, capitals included",
-                ));
-            }
-            Some(k) if k.0 > n as u64 => {
-                return Err(reject(
-                    "not_found",
-                    "occurrence",
-                    format!(
-                        "occurrence {} is out of range: the document has select {n} times",
-                        k.0
-                    ),
-                ));
-            }
-            Some(k) => found = vec![found.swap_remove((k.0 - 1) as usize)],
-            None if n > 1 && !self.all => {
-                return Err(Rejection {
-                    code: "ambiguous".into(),
-                    field: "select".into(),
-                    matches: n as i64,
-                    msg: format!(
-                        "the document has select {n} times: write \"all\": true to replace each, or the occurrence, from 1"
-                    ),
-                    ..Default::default()
-                }
-                .into());
-            }
-            None => {}
-        }
-        for same in found.chunk_by(|a, b| a.1 == b.1) {
-            let (s, id, _) = &same[0];
-            outside_body(s.paragraph, id)?;
-            let t = env.text_target(s.part.to_string(), s.paragraph, id.to_string())?;
-            let edits: Vec<_> = same
-                .iter()
-                .map(|(_, _, m)| self.edit(m.start, m.end))
-                .collect();
+        let ways = ", or \"all\": true to replace each";
+        let found = env.find_unique(&self.select, self.occurrence.as_ref(), self.all, ways)?;
+        for same in found.chunk_by(|a, b| a.p == b.p) {
+            let m = &same[0];
+            outside_body(m.p, &m.id)?;
+            let t = env.text_target(m.part.clone(), m.p, m.id.clone())?;
+            let edits: Vec<_> = same.iter().map(|m| self.edit(m.start, m.end)).collect();
             env.edit_text(&t, &edits)?;
         }
         Ok(())

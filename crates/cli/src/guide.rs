@@ -7,6 +7,9 @@ use crate::{PROGRAM_NAME, spell};
 pub struct Guide {
     /// When to use the program, for someone who has not read anything of it.
     pub when: &'static str,
+    /// What reading the document shows; "" is "shows the document and the
+    /// address of everything in it."
+    pub reading: &'static str,
     /// What an address looks like, and which command shows it.
     pub addresses: &'static str,
     /// A plan with the settings most plans of the format need and without its
@@ -50,7 +53,7 @@ impl Guide {
         let mut b = format!(
             "\nHow to work:\n\
              \x20 1. {}\n\
-             \x20    shows the document and the address of everything in it.\n\
+             \x20    {}\n\
              \x20 2. Write plan.json, the operations in order:\n\
              \x20    {}\n\
              \x20    One plan can hold every change; an operation that makes something\n\
@@ -64,6 +67,10 @@ impl Guide {
              \x20    wrong with the document. Compare them with what was asked.\n\
              \n{}\n\nWhat was asked, and what does it:\n",
             say(&format!("read in.{tool}")),
+            match self.reading {
+                "" => "shows the document and the address of everything in it.",
+                reading => reading,
+            },
             self.sketch(),
             say(&format!("apply in.{tool} plan.json --dry-run")),
             say(&format!("apply in.{tool} plan.json -o out.{tool}")),

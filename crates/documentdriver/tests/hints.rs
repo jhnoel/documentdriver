@@ -212,7 +212,7 @@ fn near_commands() {
 #[test]
 fn cell_paragraph() {
     let files = Files::new("cell");
-    let (_, read, _) = files.run("docx read in.docx");
+    let (_, read, _) = files.run("docx read in.docx --ids");
     let id = read.split(r#"<p id=\""#).nth(1).unwrap().get(..8).unwrap();
     let made = format!(
         r#"{{"op":"table.insert","at":"{id}","position":"after","rows":2,"columns":3,"as":"n"}},"#

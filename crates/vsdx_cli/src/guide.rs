@@ -5,6 +5,7 @@ use cli::{Example, Guide};
 /// The guide of vsdx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit and create Visio drawings (.vsdx): shapes, text, connectors, shape data, pages, groups and layers. Use it whenever a Visio file is to be read or changed.",
+    reading: "",
     addresses: "Addresses are the ids read shows: page0 (a page), page0/s5 (a shape on it),
 page0/s5/prop:Cost (a shape's data). read alone lists the pages and the
 masters; read --page page0 shows the shapes and connections of one.",

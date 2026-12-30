@@ -1,0 +1,6 @@
+{"change_mode":"track","author":"Ada","ops":[
+{"op":"text.replace","select":"30 days","with":"60 days"},
+{"op":"text.insert","select":"Last words","position":"after","with":" of all"},
+{"op":"text.format","select":"paid late","bold":true},
+{"op":"text.replace","select":"The Buyer","occurrence":1,"with":"The Customer"},
+{"op":"comment.add","select":"60 days","text":"Agreed."}]}

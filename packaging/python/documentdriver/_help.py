@@ -28,7 +28,7 @@ OVERVIEWS: Dict[str, str] = {
         "raises an EngineError with code, path and message.\n"
         "\n"
         "Methods:\n"
-        "  doc.read(*, kind, view, limit) - Show the document, or one kind of thing in it\n"
+        "  doc.read(*, kind, view, limit, offset, around, ids) - Show the document, or one kind of thing in it\n"
         "  doc.find(query, *, ignore_case, limit) - List the paragraphs whose text contains the query\n"
         "  doc.apply(plan, *, changed, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
@@ -200,6 +200,7 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("read --kind bookmarks", "`read(kind=\"bookmarks\")`"),
         ("--changed ids", "`changed=\"ids\"`"),
         ("apply prints:", "apply returns:"),
+        ("--ids", "`ids`"),
     ),
     "pptx": (
         ("A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused raises an EngineError. What it holds of each error:"),

@@ -189,6 +189,10 @@ pub struct RunSeed {
     /// either is the run's own and is left as it is.
     pub direct: Fmt,
     pub resolved: Fmt,
+    /// Shown is the formatting read's markup gives the run where its
+    /// paragraph names a style: Direct without what the text has anyway.
+    /// A property the html leaves out as read does is the run's own too.
+    pub shown: Fmt,
     /// Changed marks a seed for content the html changes (not the same
     /// unit at the same place): the copy keeps, of what read does not
     /// show, only the properties every text of the run's script and
