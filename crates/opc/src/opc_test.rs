@@ -611,3 +611,31 @@ fn a_cut_member_is_not_copied() {
         assert_eq!(name.as_deref(), Some(&*format!("/{last}")), "{e}");
     }
 }
+
+/// A folder's entry whose local header is damaged stops a save as a part's
+/// does, and the error names it.
+#[test]
+fn a_damaged_folder_is_named() {
+    let mut data = with_a_folder();
+    let save = |b: &[u8]| open_mem(b).write_zip(&mut Vec::new());
+    save(&data).unwrap();
+    let at = data.windows(4).rposition(|w| w == b"PK\x03\x04").unwrap();
+    data[at] = b'X';
+    let e = save(&data).unwrap_err();
+    let name = e.with_as(|e: &PartError| e.name.clone());
+    assert_eq!(name.as_deref(), Some("/junk/"), "{e}");
+}
+
+/// A zip of a part and, last, the entry of the folder junk/.
+fn with_a_folder() -> Vec<u8> {
+    let mut zw = gostd::zip::Writer::new(Vec::new());
+    for name in ["a.xml", "junk/"] {
+        let h = gostd::zip::FileHeader {
+            name: name.into(),
+            ..Default::default()
+        };
+        zw.create_header(h).unwrap();
+    }
+    zw.close().unwrap();
+    zw.into_inner()
+}

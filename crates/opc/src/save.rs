@@ -697,20 +697,24 @@ impl<W: Write> Write for Tally<W> {
 /// copyMember copies an untouched member's compressed bytes. It uses
 /// zip.Writer.Copy, except when the central header carries a zip64 extra
 /// field, which the writer would duplicate; then the same raw copy is done
-/// with that field removed. A member whose data the archive does not hold
-/// whole is a *PartError: its copy would declare bytes that are not there,
-/// and the package could not be opened again. One the archive of zr no longer
-/// holds, because its file was shortened, is ErrChangedOnDisk.
+/// with that field removed. A member, a folder's entry too, whose local
+/// header is damaged or whose data the archive does not hold whole is a
+/// *PartError: its copy would declare bytes that are not there, and the
+/// package could not be opened again. One the archive of zr no longer holds,
+/// because its file was shortened, is ErrChangedOnDisk.
 fn copy_member(zw: &mut ZipWriter, zr: &gostd::zip::Reader, zf: &File) -> Result<()> {
+    let damaged = |err| {
+        Error::of(PartError {
+            name: format!("/{}", member_name(&zf.name)),
+            err,
+        })
+    };
     let raw = match zf.raw() {
         Err(_) if zr.is_shortened() => return Err(err_changed_on_disk()),
-        raw => raw?,
+        raw => raw.map_err(damaged)?,
     };
     if !raw.is_whole() {
-        return Err(Error::of(PartError {
-            name: format!("/{}", member_name(&zf.name)),
-            err: gostd::zip::err_format(),
-        }));
+        return Err(damaged(gostd::zip::err_format()));
     }
     zw.create_raw(FileHeader {
         extra: strip_zip64(&zf.extra),
