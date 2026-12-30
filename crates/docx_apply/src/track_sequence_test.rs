@@ -352,3 +352,35 @@ fn again(body: &str, op: &str) {
         [1, 2].map(|n| main_xml(&apply_steps(body, TRACK, &vec![op.to_string(); n]).1));
     assert_eq!(twice, once, "{op} again changed the document");
 }
+
+/// The tail of a deletion follows later edits of the paragraph whose
+/// properties it took, also those the schema table does not list: Word's
+/// w15:collapsed of a collapsed heading, and a misplaced element.
+#[test]
+fn a_tail_takes_unlisted_properties() {
+    const COLLAPSED: &str =
+        r#"<w15:collapsed xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"/>"#;
+    for odd in [COLLAPSED, "<w:tcPr/>"] {
+        let (_dir, src) = write_docx(&format!(
+            r#"<w:p w14:paraId="0000000A"><w:pPr><w:jc w:val="right"/>{odd}</w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p w14:paraId="0000000B"><w:r><w:t>b</w:t></w:r></w:p>"#
+        ));
+        let dir = laws::TempDir::new();
+        let (deleted, out) = (dir.file("deleted.docx"), dir.file("out.docx"));
+        let delete = r#"[{"op":"paragraph.delete","at":"0000000B"}]"#;
+        run_plan(&src, &deleted, TRACK, delete).unwrap();
+        for op in [
+            r#"{"op":"paragraph.format","at":"0000000A","alignment":"center"}"#,
+            r#"{"op":"paragraph.replace","at":"0000000A","html":"<p style=\"text-align:center\">new</p>"}"#,
+        ] {
+            run_plan(&deleted, &out, TRACK, &format!("[{op}]"))
+                .unwrap_or_else(|e| panic!("{odd} {op}: {e}"));
+            let xml = main_xml(&out);
+            let tail = &xml[xml.find("0000000B").unwrap()..];
+            let props = &tail[..tail.find("<w:pPrChange").unwrap()];
+            assert!(
+                props.contains(r#"<w:jc w:val="center"/>"#) && props.matches(odd).count() == 1,
+                "{op}: {tail}"
+            );
+        }
+    }
+}

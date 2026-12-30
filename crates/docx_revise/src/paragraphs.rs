@@ -330,7 +330,9 @@ impl Reviser {
             }
             for &c in next {
                 let copy = h.workspace().copy(c).map_err(revise_failed)?;
-                h.place_new(ppr, copy).map_err(revise_failed)?;
+                // The schema table does not list every child: w15:collapsed.
+                h.place_copy(ppr, copy, &docx_edit::w("pPrChange"))
+                    .map_err(revise_failed)?;
             }
             Ok(())
         })?;

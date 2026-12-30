@@ -259,14 +259,8 @@ pub(crate) fn adopt_mark(
         }
         for &c in &want {
             let cp = h.workspace().copy(c)?;
-            // A child the schema table does not list (a w14 text effect)
-            // follows the ones before it, ahead of the change record.
-            match h.place_new(rpr, cp) {
-                Err(e) if e.is(&ooxml_edit::err_not_a_child()) => {
-                    h.place_unlisted(rpr, cp, &docx_edit::w("rPrChange"))?;
-                }
-                r => r?,
-            }
+            // The schema table does not list every child: a w14 text effect.
+            h.place_copy(rpr, cp, &docx_edit::w("rPrChange"))?;
         }
         Ok(())
     })?;
