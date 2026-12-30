@@ -18,12 +18,15 @@ build:
 install:
 	cargo install --locked --path crates/documentdriver
 
-fmt clippy test:
+fmt clippy:
 	tools/rust-check.sh $@
+
+test:
+	tools/rust-check.sh test timed
 
 # check is the quick gate, for every commit.
 check: recipes go-tools
-	tools/rust-check.sh fmt clippy deps sdkgen test
+	tools/rust-check.sh fmt clippy deps sdkgen test timed
 
 # ci is the whole gate, before a merge to main and a push (tools/ci.sh).
 ci:

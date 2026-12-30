@@ -7,9 +7,12 @@
 #
 #   fmt      rustfmt changes nothing
 #   clippy   no warning in any target
-#   test     every unit and integration test
+#   test     every unit and integration test but those of timed
 #   recycle  tests and committed cases, with every use of a recycled tree
 #            node refused (documentdriver's feature recycle-check)
+#   timed    the tests that hold a program to a time, which a busy machine
+#            fails: one after the other, and in make ci with nothing beside
+#   timed_recycle  the same tests in the build of recycle
 #   parity   the release program replays every committed case
 #   single   the programs of one format replay the committed cases of theirs
 #   fuzz     a short run of crates/fuzz: no panic, abort, hang or runaway
@@ -28,7 +31,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity single fuzz sdkgen deps hygiene repro wasip1 wasm)
+steps=(fmt clippy test timed recycle timed_recycle parity single fuzz sdkgen deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -40,8 +43,27 @@ step_fmt() { cargo fmt --all --check; }
 
 step_clippy() { cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings; }
 
+# The tests of the steps timed and timed_recycle, by their full names, in the
+# test programs limits and faults. The other steps skip these names exactly.
+timed=(part_size every_kind_of_fault_is_found)
+skip_timed=(--exact)
+for t in "${timed[@]}"; do skip_timed+=(--skip "$t"); done
+
+# timed_tests runs them with the options given to cargo test. A name that
+# matches no test would pass, so count.
+timed_tests() {
+  local out rc
+  out="$(cargo test "$@" --workspace --locked --no-fail-fast --test limits --test faults -- --exact "${timed[@]}" 2>&1)"
+  rc=$?
+  echo "$out"
+  [ "$rc" = 0 ] || return 1
+  [ "$(grep -c '^test .* ok$' <<<"$out")" = "${#timed[@]}" ] || { echo "not every test of ${timed[*]} ran"; return 1; }
+}
+
 # The integration test of parity runs the debug program, so build it first.
-step_test() { cargo build --locked -p documentdriver && cargo test --workspace --locked --no-fail-fast; }
+step_test() { cargo build --locked -p documentdriver && cargo test --workspace --locked --no-fail-fast -- "${skip_timed[@]}"; }
+
+step_timed() { timed_tests; }
 
 # A program built without the check would pass everything here.
 has_recycle_check() {
@@ -55,9 +77,11 @@ step_recycle() (
   check=(--release --locked --features documentdriver/recycle-check)
   cargo build "${check[@]}" --workspace --bins &&
     has_recycle_check "$CARGO_TARGET_DIR/release/documentdriver" &&
-    cargo test "${check[@]}" --workspace --no-fail-fast &&
+    cargo test "${check[@]}" --workspace --no-fail-fast -- "${skip_timed[@]}" &&
     "$CARGO_TARGET_DIR/release/parity" --bin "$CARGO_TARGET_DIR/release/documentdriver" --cases crates/parity/cases
 )
+
+step_timed_recycle() { CARGO_TARGET_DIR="$target/recycle" timed_tests --release --features documentdriver/recycle-check; }
 
 step_parity() {
   cargo build --release --locked -p documentdriver -p parity &&
