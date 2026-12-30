@@ -1,0 +1,28 @@
+<section data-section="1">
+<p>one</p>
+<table data-table="1"><tbody>
+<tr>
+<td style="background-color:#FF0000;">
+<p>a1</p>
+</td>
+<td>
+<p>b1</p>
+</td>
+</tr>
+<tr>
+<td rowspan="2">
+<p>a3</p>
+</td>
+</tr>
+<tr>
+<td>
+<p>b4</p>
+</td>
+</tr>
+</tbody></table>
+<p>two</p>
+</section>
+<section data-section="2">
+<p>three</p>
+</section>
+<!-- layout left out; --layout shows it -->

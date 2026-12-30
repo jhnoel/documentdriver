@@ -623,29 +623,41 @@ async function release(v) {
   }
 }
 const docx = Object.freeze(defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
-    help: `doc.read({ kind?, view?, limit? })
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"], ["offset", "offset", "number"], ["around", "around", "string"], ["ids", "ids", "boolean"], ["layout", "layout", "boolean"]],
+    help: `doc.read({ kind?, view?, limit?, offset?, around?, ids?, layout? })
 
 Show the document, or one kind of thing in it.
 
-Returns the document as JSON: markup (HTML, with each paragraph's address in
-its id), and the tables, sections, styles, equations and comments the markup
-refers to. \`kind\` lists one kind of thing instead: sections, tables, comments,
-revisions, bookmarks, styles or assets. Read never writes.
+Returns the document as JSON: markup (HTML), and the tables, sections,
+equations and comments the markup refers to. \`kind\` lists one kind of thing
+instead: sections, tables, comments, revisions, bookmarks, styles or assets.
+Read never writes.
 
-A text box's paragraphs are in an <aside data-box> after the section (or the
-header, footer or note) that holds it, each with its id. data-box is the
-placeholder of the drawing.
+The markup names a paragraph's style with data-style (none for the default
+one) and a character style on its span, and shows direct formatting only where
+it differs from what the style gives: text without any looks as its style
+says. \`kind: "styles"\` has what each style looks like.
 
-The markup shows direct formatting, and names paragraph and character styles
-with data-style. A header, footer or note paragraph whose id the file does not
-store has none. A text box Word stores in two forms is shown once; a note says
-where the two read differently.
+Layout is left out: the spacing, line height and right indent of paragraphs,
+and everything but the colours of tables, rows and cells. \`layout\` shows it
+too. Sent back in a plan, markup without it leaves it as it is.
+
+\`ids\` adds the addresses operations take: id on each paragraph, table, row and
+cell. \`find()\` gives them for a text too, and an edit of a text found once
+needs none. A header, footer or note paragraph whose id the file does not
+store has none.
 
 \`limit\` n keeps the first n paragraphs of the markup, headers and table cells
 counted, and the tables, equations, selections, images and comments that
-belong to them; sections and styles are the whole document's. With another
-\`kind\` it keeps the first n entries.
+belong to them; sections are the whole document's. \`offset\` n starts after the
+first n; page says which of how many are shown. A page that starts inside a
+table row has the cells from there on. With another \`kind\` they count its
+entries.
+
+A text box's paragraphs are in an <aside data-box> after the section (or the
+header, footer or note) that holds it. data-box is the placeholder of the
+drawing. A text box Word stores in two forms is shown once; a note says where
+the two read differently.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
@@ -658,7 +670,7 @@ every result:
 
 result of the document, also:
   kind, view                document, and the \`view\` shown
-  markup                    the document as HTML
+  markup                    the document as HTML; with \`ids\`, addresses in it
   properties                the document's properties the file stores (title,
                             creator, ...), as document.set_properties takes them
   even_and_odd              whether even pages have headers and footers of their
@@ -699,10 +711,8 @@ result of the document, also:
   sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
                             (default, first, even), part, and explicit, false
                             for one inherited
-  styles                    the styles the markup names and the default, by id,
-                            each its resolved CSS
-  default_style             the default style's id
-  other_styles[]            the ids of the others; \`kind: "styles"\` describes them
+  default_style             the id of the style of a paragraph the markup names
+                            none for; \`kind: "styles"\` describes the styles
   equations[]               id; at, its paragraph; display, true for a block;
                             editable, whether equation.replace takes it
   comments[]                the threads, as \`kind: "comments"\` lists them
@@ -716,14 +726,20 @@ result of the document, also:
                             unicode_scalar
   id_repairs_needed         how many paragraphs have an id the file does not
                             store yet; the first apply stores them
-  truncated.after           the last paragraph with an address, when \`limit\` cut
-                            the result
+  left_out[]                layout, when the document has some and \`layout\` was
+                            not given
+  page                      offset, count and total: how many paragraphs come
+                            before those shown, how many are shown, and how many
+                            there are; missing when all are shown
+  truncated.after           the last paragraph shown with an address, when more
+                            come after it
 
 result with another \`kind\`, which has its own of these, also:
   kind                      the kind
   id_repairs_needed         as above
   selection_space           as above
-  truncated.after           the last entry, when \`limit\` cut the result
+  page                      as above, of the entries
+  truncated.after           the last entry shown, when more come after it
   sections[]                as above
   tables[], shared_cell_properties[]
                             as above; \`limit\` counts tables
@@ -765,6 +781,14 @@ options:
       shown (markup, the default), accepted (final) or rejected (original)
   limit: number - at most n paragraphs of the document, or entries of
       another \`kind\` (default 10000; 0 is no limit)
+  offset: number - leave out the first n of them, for the next page
+      (default 0)
+  around: string - the paragraphs around this one (a paragraph's or a
+      table's address), 21 or \`limit\` of them
+  ids: boolean - give each paragraph, table, row and cell its address, as
+      id
+  layout: boolean - show layout too: spacing, right indents, widths,
+      borders and padding
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, limit? })
@@ -1124,16 +1148,30 @@ Checks what create would do and makes no document. See help("create").
 ` },
 ], `docx reads, edits and creates Word documents. What an edit does not target stays as it was.
 
-Work in this order: open, read or find to get addresses, apply one plan with every
-edit, look at hazards, save.
+Work in this order: open and read, apply one plan with every edit, look at hazards, save.
+One script can do all of it, and read every document of a task. Every call is awaited,
+help too.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
+console.log((await doc.read()).markup);               // its text as HTML, tracked changes marked
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
+  ops: [
+    { op: "text.replace", select: "teh", with: "the" },
+    { op: "comment.add", select: "roof", text: "Which one?" },
+  ],
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
+
+An edit finds its select in the document when it is there once; when it is not, the
+error lists the places, and the edit takes at (an address), occurrence or all: true.
+Other operations take an address: (await doc.find("text")).matches[0].at, or the ids that
+doc.read({ ids: true }) shows. A refusal lists every edit whose text or address is wrong.
+r.changed shows each paragraph as it is now: there is no need to read it all again.
+
+A new document is written whole, as HTML:
+const made = await docx.create({ html: "<h1>Review</h1><p>Two <b>points</b>.</p><table><tr><td>4.2</td><td>High</td></tr></table>" });
+await made.document.save("new.docx");
 
 A document never changes: apply returns { document, hazards, changed, aliases, ... },
 all or nothing, and document is the new one: save that, for doc is still the old one.
@@ -1141,7 +1179,7 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ kind?, view?, limit? }) - Show the document, or one kind of thing in it
+  doc.read({ kind?, view?, limit?, offset?, around?, ids?, layout? }) - Show the document, or one kind of thing in it
   doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
@@ -1159,8 +1197,22 @@ Common operations:
   tables: row.insert, column.insert, cell.format; a cell's text is a paragraph with an id of its own
   page and header: section.set_layout, section.set_margins, header.set, footer.set
 
+Fields of common operations, optional ones in brackets:
+  text.replace: select, with [at, occurrence, all, redline]
+  text.insert: position (before|after) [at, select, occurrence, with, html]
+  text.format: select [at, occurrence, style, bold, italic, underline, strike, superscript, subscript, color, highlight, font_size, clear]
+  paragraph.insert: at, position (before|after) [html, style, as]
+  paragraph.replace: at, html [delete, redline]
+  paragraph.delete: at
+  paragraph.format: at [style, alignment, indent_left, indent_right, first_line_indent, space_before, space_after, line_spacing, page_break_before, clear]
+  table.insert: at, position (before|after) [cells, rows, columns, column_widths, header, as]
+  row.insert: at, position (before|after) [count, cells, as]
+  comment.add: text [at, select, occurrence, to, to_select, to_occurrence]
+  header.set: at, html [kind, delete, redline]
+  footer.set: at, html [kind, delete, redline]
+
 docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
-look up the fields of an operation before you use it. docx.help("read") explains a
+look up an operation that is not above before you use it. docx.help("read") explains a
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
@@ -1171,6 +1223,7 @@ method and its options.
   ["The help of a command lists the keys of its result.", "The documentation of a method lists the keys of its result."],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["the hash of the file written: the base", "the hash of the new document: the base"],
+  ["documentdriver docx read <file> --ids", "`read({ ids: true })`"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
   ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
@@ -1181,6 +1234,7 @@ method and its options.
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
   ["--changed ids", "`changed: \"ids\"`"],
   ["apply prints:", "apply returns:"],
+  ["--ids", "`ids`"],
 ], {
   media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
   render: "LibreOffice can convert the file to PDF, which shows it drawn",
@@ -2384,8 +2438,19 @@ Common operations:
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
   new workbook: xlsx.create(plan): it starts with one sheet, Sheet1
 
+Fields of common operations, optional ones in brackets:
+  cell.set: at, value
+  range.set: at, values
+  range.format: at [number_format, bold, italic, underline, color, fill, align, valign, wrap, border, border_color]
+  column.format: at [width, hidden]
+  row.insert: at, position (before|after) [count]
+  sheet.add: name [as, to, position]
+  sheet.rename: at, name
+  sheet.set: at [state, freeze]
+  text.replace: at, select, with [occurrence, all]
+
 xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
-look up the fields of an operation before you use it. xlsx.help("read") explains a
+look up an operation that is not above before you use it. xlsx.help("read") explains a
 method and its options.
 "values" lists the forms of a cell value.
 `, [

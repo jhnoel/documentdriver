@@ -2,6 +2,9 @@ use crate::result_keys;
 use std::io::Write;
 use std::rc::Rc;
 
+/// AROUND is how many paragraphs --around shows without --limit.
+const AROUND: usize = 21;
+
 /// VIEWS are the values of --view.
 pub(crate) const VIEWS: [&str; 3] = ["markup", "final", "original"];
 
@@ -40,30 +43,68 @@ pub(crate) fn read_command() -> cli::Command {
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
             cli::limit_flag("paragraphs of the document, or entries of another --kind"),
+            cli::Flag {
+                name: "offset".into(),
+                value: "n".into(),
+                help: "leave out the first n of them, for the next page (default 0)".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "around".into(),
+                value: "address".into(),
+                help: format!(
+                    "the paragraphs around this one (a paragraph's or a table's address), {AROUND} or --limit of them"
+                ),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "ids".into(),
+                help: "give each paragraph, table, row and cell its address, as id".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "layout".into(),
+                help: "show layout too: spacing, right indents, widths, borders and padding".into(),
+                ..Default::default()
+            },
             cli::format_flag(
                 &["json", "text"],
                 "json (default), or text: the markup alone",
             ),
         ],
         help: [
-            "Prints the document as JSON: markup (HTML, with each paragraph's address
-in its id), and the tables, sections, styles, equations and comments the
-markup refers to. --kind lists one kind of thing instead: sections, tables,
-comments, revisions, bookmarks, styles or assets. Read never writes.
+            "Prints the document as JSON: markup (HTML), and the tables, sections,
+equations and comments the markup refers to. --kind lists one kind of thing
+instead: sections, tables, comments, revisions, bookmarks, styles or
+assets. Read never writes.
 
-A text box's paragraphs are in an <aside data-box> after the section (or
-the header, footer or note) that holds it, each with its id. data-box is
-the placeholder of the drawing.
+The markup names a paragraph's style with data-style (none for the
+default one) and a character style on its span, and shows direct
+formatting only where it differs from what the style gives: text without
+any looks as its style says. --kind styles has what each style looks like.
 
-The markup shows direct formatting, and names paragraph and character
-styles with data-style. A header, footer or note paragraph whose id the
-file does not store has none. A text box Word stores in two forms is
-shown once; a note says where the two read differently.
+Layout is left out: the spacing, line height and right indent of paragraphs,
+and everything but the colours of tables, rows and cells. --layout shows it
+too. Sent back in a plan, markup without it leaves it as it is.
+
+--ids adds the addresses operations take: id on each paragraph, table, row
+and cell. ",
+            &cli::spell("docx", "find"),
+            " gives them for a text too, and an edit of
+a text found once needs none. A header, footer or note paragraph whose id
+the file does not store has none.
 
 --limit n keeps the first n paragraphs of the markup, headers and table
 cells counted, and the tables, equations, selections, images and comments
-that belong to them; sections and styles are the whole document's. With
-another --kind it keeps the first n entries.
+that belong to them; sections are the whole document's. --offset n starts
+after the first n; page says which of how many are shown. A page that
+starts inside a table row has the cells from there on. With another --kind
+they count its entries.
+
+A text box's paragraphs are in an <aside data-box> after the section (or
+the header, footer or note) that holds it. data-box is the placeholder of
+the drawing. A text box Word stores in two forms is shown once; a note
+says where the two read differently.
 
 read is a projection of the package's XML. Each paragraph's id is its
 address in the XML: ",
@@ -130,6 +171,30 @@ fn cut(res: &docx_read::ReadResult) -> Option<cli::Truncated> {
     Some(cli::Truncated::after(after.unwrap_or_default()))
 }
 
+/// page_line is the last line of a read as text that shows a page of the
+/// document: which paragraphs, of how many, and how to read on.
+fn page_line(res: &docx_read::ReadResult) -> String {
+    let number = |key| {
+        let page = res.value.get("page")?;
+        page.get(key).and_then(|n| n.as_int())
+    };
+    let (Some(offset), Some(count), Some(total)) =
+        (number("offset"), number("count"), number("total"))
+    else {
+        return String::new();
+    };
+    let end = offset + count;
+    let shown = match count {
+        0 => "no paragraphs".to_string(),
+        _ => format!("paragraphs {} to {end}", offset + 1),
+    };
+    let next = match end < total {
+        true => format!("; --offset {end} reads on"),
+        false => String::new(),
+    };
+    format!("<!-- {shown} of {total}{next} -->\n")
+}
+
 /// readFile reads the document at the path the caller gave.
 pub(crate) fn read_file(path: &str) -> gostd::Result<Vec<u8>> {
     docx_apply::read_input(path)
@@ -154,6 +219,7 @@ pub(crate) fn run_read(
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
     let limit = p.limit()?;
+    let offset = p.whole("offset", 0)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
@@ -176,15 +242,59 @@ pub(crate) fn run_read(
         )
         .into());
     }
+    for flag in ["ids", "around", "layout"] {
+        if p.has(flag) && kind != "document" {
+            let flag = format!("--{flag}");
+            return Err(
+                cli::err!(cli::CODE_USAGE, &flag, "{flag} goes with --kind document").into(),
+            );
+        }
+    }
+    if p.has("around") && p.has("offset") {
+        return Err(cli::err!(
+            cli::CODE_USAGE,
+            "--around",
+            "--around and --offset exclude each other"
+        )
+        .into());
+    }
     let mut res = docx_read::read(&input, kind, p.get("view"), opt)?;
-    docx_read::limit(&mut res, kind, limit);
+    let count = match usize::try_from(limit) {
+        Ok(0) | Err(_) => usize::MAX,
+        Ok(n) => n,
+    };
+    let window = if p.has("around") {
+        let at = p.get("around");
+        let n = if p.has("limit") { count } else { AROUND };
+        docx_read::around(&res, at, n).ok_or_else(|| {
+            cli::err!(
+                cli::CODE_NOT_FOUND,
+                "--around",
+                "the document shows nothing with the address {}",
+                gostd::fmt::q(at)
+            )
+        })?
+    } else {
+        docx_view::Window {
+            offset: offset as usize,
+            count,
+        }
+    };
+    docx_read::page(&mut res, kind, window);
+    if !p.has("ids") {
+        docx_read::hide_ids(&mut res);
+    }
+    if !p.has("layout") {
+        docx_read::hide_layout(&mut res);
+    }
     if p.is_text()
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
         let mut text = format!("{markup}\n");
-        if let Some(cut) = cut(&res) {
-            text += &format!("<!-- more after {}: --limit cut the read -->\n", cut.after);
+        if res.value.contains_key("left_out") {
+            text += "<!-- layout left out; --layout shows it -->\n";
         }
+        text += &page_line(&res);
         return p.write_text(stdout, &text);
     }
     write_result(p, stdout, res)

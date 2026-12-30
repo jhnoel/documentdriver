@@ -230,7 +230,12 @@ at the plan object. Inside an HTML field, `@name` names an attribute and
 (JSON, shape, every op's rules, HTML) is checked for the whole plan, and
 all those errors come back together, in plan order. Once the document is
 open the tool fails fast: the first op that does not apply is the only
-error.
+error. docx goes on after a `not_found` or an `ambiguous`: every later op
+that names something the document does not have, or has more than once, is
+reported too, in plan order, so that one answer is enough to correct the
+plan. The ops are tried as if the refused one were not there; one that uses
+an alias a refused op would have made is passed over without an error of its
+own. Any other refusal of a later op is left for the next run.
 
 | Code | When | Needs the document | Exit |
 | --- | --- | --- | --- |
@@ -242,7 +247,7 @@ error.
 | `invalid_document` | the container is unreadable (not a zip, no main part) or a safety limit trips (§10). Never for a defect in a part the command did not need | yes | 1 |
 | `stale_base` | the plan's `base` is not this document's hash | yes | 1 |
 | `not_found` | an address, alias or `select` text is not in the document | yes | 1 |
-| `ambiguous` | `select` matches more than once and the op has neither `occurrence` nor `all`; `matches` gives the count | yes | 1 |
+| `ambiguous` | `select` matches more than once and the op has neither `occurrence` nor `all`; `matches` gives the count. docx: when the op was to find `select` in the whole document (§6), `detail` lists the places, one a line: the number `occurrence` takes, the address of the paragraph and the text around the match, up to 30 characters on each side; the first 50, then how many more | yes | 1 |
 | `refused_in_mode` | docx: the op cannot be recorded as a tracked change; use `change_mode: direct` | yes | 1 |
 | `unreadable_target` | the op's own target is too broken to edit safely (§10). The only refusal a pre-existing defect can cause | yes | 1 |
 | `operation_failed` | any other reason an op does not apply to this document, including an op this version does not implement yet (`path` names the op) | yes | 1 |
@@ -2787,6 +2792,12 @@ Text inside a paragraph is addressed by content, never by offsets.
 - **A span** is `at` + `select`, plus `occurrence` (1-based) or `all`
   where the op allows it. One match needs neither. Several matches with
   neither is `ambiguous`; no match is `not_found`.
+- docx: `text.replace`, `text.insert`, `text.format` and `comment.add` may
+  leave `at` out when they have a `select`. The text is then looked for in
+  the whole document, as `find` searches it, and must be there once, or
+  `occurrence` counts its matches through the document. Without `at` and
+  without `select` such an op is `invalid_plan`. The other operations
+  take an address, which `find` shows, and `read` with `--ids`.
 - **A whole paragraph** is `at` with no `select`.
 - **An insertion point** is `position: "before" | "after"` with a span
   (just before or after the selected text), or with `at` alone (the
@@ -3159,7 +3170,11 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   document defaults on a paragraph that names no style where the
   document has no default paragraph style, and that markup sent back
   writes nothing. A property the paragraph sets directly is written
-  where its value differs.
+  where its value differs. Left out, an indent or alignment the paragraph
+  sets goes, so that it has its style's; layout (§8) stays, as `read` does
+  not show it: `paragraph.format` with `clear` takes it away.
+- `header.set` and `footer.set` take a table of the story back as `read`
+  shows it with or without `--ids` and `--layout`.
 - Indents (`margin-left`, `margin-right`, `text-indent`; ECMA-376 Part
   1 §17.3.1.12) are resolved attribute by attribute through the
   document defaults, the style chain and the paragraph's own `w:ind`.
@@ -3342,7 +3357,9 @@ form in `read` output and in plans (`help values`).
   `properties` comes after `layouts` and before `notes`:
   `{"base","slides","layouts","properties","notes"}`.
 - **docx** `read <file>` gives the document (`markup` and the tables,
-  sections, styles, equations, comments it refers to); `--kind
+  sections, equations, comments it refers to; the styles are in `--kind
+  styles`, and `default_style` names the one of a paragraph that names
+  none); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
   gives `{"base","matches":[…]}`. With `--plain` they print text instead
@@ -3363,6 +3380,41 @@ form in `read` output and in plans (`help values`).
   `endnote` or `text_box`) and no `index`; its `id` is the address read shows and
   the text operations take, absent when read shows the paragraph
   without one. Comments are not searched (`read --kind comments`).
+- **docx, formatting.** The markup shows formatting set on the text itself
+  only where it differs from what the text has without it, by the
+  document's defaults and its paragraph's style: a run that sets 11 points
+  under a style of 11 points reads as plain text. Left out are only a font,
+  size, colour or switch (bold, italic, ...) that change nothing. Black
+  under a style with no colour is left out too, unless the text stands on
+  a shading, a highlight, a page background or in a text box, where
+  automatic text may not be black. What cannot be told is shown: a
+  property that a character or table style also sets, or a theme font. So
+  is all formatting of a run with a tracked formatting change. Sent back,
+  such markup writes nothing, and the text keeps the properties it stores;
+  `xml <address>` shows them.
+- **docx, layout.** The markup leaves layout out: the `margin-top`,
+  `margin-bottom`, `margin-right` and `line-height` of paragraphs, and every
+  style property of a table, row or cell but its colours. When that leaves
+  something out the result has `"left_out":["layout"]`, and `--format text`
+  ends with a comment that says so; `--layout` shows it. Left indents, first
+  line indents and alignment are always shown: they can say which clause
+  belongs to which, and what is a title. `changed` and `diff` always show
+  layout.
+- **docx, pages.** `--offset n` leaves out the first n paragraphs and
+  `--limit n` ends after n of them; headers, footers, notes and table cells
+  are counted, in the order of the markup. `--around <address>` gives the
+  `--limit` paragraphs (default 21) with that one in the middle; with
+  `--offset` or a `--kind` it is `usage`, and an address the markup does
+  not show is `not_found` at `--around`. When not every paragraph is shown
+  the result has `"page":{"offset","count","total"}`: `offset` plus `count`
+  is the next page's `--offset`, up to `total`. When more follow, it also
+  has `"truncated":{"after"}` and a note. `--format text` ends with the same
+  in a comment, `<!-- paragraphs 201 to 300 of 950; --offset 300 reads on -->`.
+- **docx, addresses.** The markup has the `id` of paragraphs, tables, rows
+  and cells only with `--ids`, in JSON and in text. The other members of the
+  JSON (`tables`, `comments`, ...), `find`, `changed` and errors always give
+  addresses.
+- **docx, details.**
   Document reads (projection version 6) keep section layout in `sections`.
   HTML keeps the section index and first-page flag. A section's lengths
   are points, as `section.set_margins` and `section.set_layout` take

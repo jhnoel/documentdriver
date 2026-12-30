@@ -143,7 +143,7 @@ pub const FORMATS: [Format; 4] = [
         },
         main: ("word/document.xml", "document", "document"),
         edit: |base| {
-            let read = ok("base", &["docx", "read", base]);
+            let read = ok("base", &["docx", "read", base, "--ids"]);
             let (_, id) = read.split_once(r#"<p id=\""#).expect("a paragraph's id");
             format!(
                 r#"{{"change_mode":"direct","ops":[{{"op":"text.replace","at":"{}","select":"Hello","with":"Howdy"}}]}}"#,

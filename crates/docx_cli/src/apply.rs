@@ -99,7 +99,7 @@ pub(crate) fn ops_intro() -> String {
     [
         "Operations of a docx plan. Required fields first, optional in brackets.
 at is an address as ",
-        &cli::spell("docx", "read"),
+        &cli::spell("docx", "read <file> --ids"),
         " shows it: a paragraph (0A1B2C3D), table:1,
 table:1/row:2, table:1/column:3, table:1/row:2/cell:1, section:2,
 comment:3, revision:7, bookmark:Name, 0A1B2C3D/equation:2, and
@@ -284,8 +284,17 @@ pub(crate) fn contract_code(code: &str) -> &'static str {
     }
 }
 
-/// refusal turns a rejected run's diagnostic into the contract's error.
-pub(crate) fn refusal(d: docx_apply::Diagnostic) -> gostd::Error {
+/// refusals turns a rejected run's diagnostics into the contract's errors.
+pub(crate) fn refusals(
+    first: docx_apply::Diagnostic,
+    more: Vec<docx_apply::Diagnostic>,
+) -> gostd::Error {
+    let all = std::iter::once(first).chain(more);
+    cli::Errors(all.map(refusal).collect()).into()
+}
+
+/// refusal turns one diagnostic of a rejected run into the contract's error.
+fn refusal(d: docx_apply::Diagnostic) -> cli::Error {
     let code = contract_code(&d.code);
     let path = if code == cli::CODE_USAGE {
         "--clock"
@@ -298,7 +307,6 @@ pub(crate) fn refusal(d: docx_apply::Diagnostic) -> gostd::Error {
         matches: d.matches,
         ..cli::Error::new(code, path, d.message)
     }
-    .into()
 }
 
 /// runApply applies the parsed plan to the document and writes its JSON result.
@@ -345,7 +353,7 @@ pub(crate) fn run_apply(
     };
     let mut res = docx_apply::run(path, plan, &opt)?;
     if let Some(d) = res.diagnostic.take() {
-        return Err(refusal(d));
+        return Err(refusals(d, std::mem::take(&mut res.more)));
     }
     if !dry_run {
         if res.parts.is_empty() {
@@ -413,7 +421,7 @@ mod tests {
             message: "m".into(),
             ..Default::default()
         };
-        let e = refusal(d).with_as(cli::Error::clone).unwrap();
+        let e = refusal(d);
         assert_eq!(
             (e.code.as_str(), e.path.as_str(), e.message.as_str()),
             ("usage", "--clock", "m")

@@ -5,6 +5,7 @@ use cli::{Example, Guide};
 /// The guide of vsdx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit and create Visio drawings (.vsdx): shapes, text, connectors, shape data, pages, groups and layers. Use it whenever a Visio file is to be read or changed.",
+    reading: "",
     addresses: "Addresses are the ids read shows: page0 (a page), page0/s5 (a shape on it),
 page0/s5/prop:Cost (a shape's data). read alone lists the pages and the
 masters; read --page page0 shows the shapes and connections of one.",
@@ -31,6 +32,8 @@ masters; read --page page0 shows the shapes and connections of one.",
         ("look at the page", &["render"]),
         ("a new drawing", &["create"]),
     ],
+    common: &[],
+    calls: &[],
     examples: &[
         Example {
             title: "a new drawing: two boxes, and an arrow that stays with them",
@@ -48,6 +51,7 @@ masters; read --page page0 shows the shapes and connections of one.",
    "from": [192, 96], "to": [288, 96], "from_glue": "$a:2", "to_glue": "$b:4",
    "line": {"end": "triangle"}}
 ]}"##,
+            html: false,
         },
         Example {
             title: "change a shape's text and fill, and move another",
@@ -61,6 +65,7 @@ masters; read --page page0 shows the shapes and connections of one.",
   {"op": "object.set", "at": "page0/s1", "fill": "#E2EFDA"},
   {"op": "object.move", "at": "page0/s2", "dx": 36}
 ]}"##,
+            html: false,
         },
     ],
     mistakes: &[

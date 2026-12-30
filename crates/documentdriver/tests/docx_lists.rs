@@ -51,7 +51,7 @@ fn definitions_have_the_levels_of_create() {
     let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
     write("plain.html", "<p>One</p><p>Two</p>");
     docx(dir, &["create", "--html", "plain.html", "-o", "plain.docx"]);
-    let read = docx(dir, &["read", "plain.docx"]);
+    let read = docx(dir, &["read", "plain.docx", "--ids"]);
     let id = id_of(&read);
     for (format, tag) in [
         ("bullet", "ul"),
@@ -85,7 +85,7 @@ fn definitions_have_the_levels_of_create() {
             }
         }
         // A definition the document has stays as it is beside the new one.
-        let read = docx(dir, &["read", "want.docx"]);
+        let read = docx(dir, &["read", "want.docx", "--ids"]);
         let item = id_of(&read);
         write(
             "plan.json",

@@ -3,5 +3,5 @@ arg --help
 arg -h
 arg --bogus
 exit 0
-stdout c83dacaf2cf96c460cf46ea849143b24e41e80931f21b25f4a8f7794eadaee7c
+stdout cfd0d09b8aebcde3863fa6a69ba29691c2cb0b1970af5922e18cc44db93a4915
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

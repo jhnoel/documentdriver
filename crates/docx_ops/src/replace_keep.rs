@@ -74,10 +74,10 @@ struct Seeds<'a> {
     rd: &'a PartReads,
     seeds: HashMap<Node, Rc<RunSeed>>,
     /// changed are the seeds of changed content (RunSeed.changed), one per
-    /// kind of run they make (the kept properties, the direct and the
-    /// resolved formatting), so new text over several old runs that seed
+    /// kind of run they make (the kept properties, the direct, the
+    /// resolved and the shown formatting), so new text over several old runs that seed
     /// it alike stays one run.
-    changed: HashMap<(Vec<u8>, Fmt, Fmt), Rc<RunSeed>>,
+    changed: HashMap<(Vec<u8>, [Fmt; 3]), Rc<RunSeed>>,
 }
 
 impl Seeds<'_> {
@@ -88,11 +88,14 @@ impl Seeds<'_> {
             return Some(s.clone());
         }
         let r_pr = docx_model::child_w(run, "rPr");
-        let resolved = resolved_fmt(&self.rd.styles().resolved_run(run));
+        let styles = self.rd.styles();
+        let resolved = resolved_fmt(&styles.resolved_run(run));
+        let shown = resolved_fmt(&styles.shown_run(run));
         let s = Rc::new(RunSeed {
             r_pr,
             direct: docx_build::direct_format(r_pr),
             resolved,
+            shown,
             changed: false,
         });
         self.seeds.insert(run, s.clone());
@@ -104,8 +107,7 @@ impl Seeds<'_> {
         let s = self.of(run)?;
         let key = (
             docx_build::kept_for_new_text(s.r_pr),
-            s.direct.clone(),
-            s.resolved.clone(),
+            [s.direct.clone(), s.resolved.clone(), s.shown.clone()],
         );
         Some(
             self.changed

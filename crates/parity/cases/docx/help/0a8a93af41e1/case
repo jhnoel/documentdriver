@@ -2,5 +2,5 @@ arg docx
 arg help
 arg paragraph.split
 exit 0
-stdout aa7442b4a9cec995ae25f05f3e679d2b5218b08faf3fd3348d46f43718ddf569
+stdout 1ec851e41a1fb4b4ee64fb21f6404738547a93720d4ffdaab9589ef09ff8de04
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

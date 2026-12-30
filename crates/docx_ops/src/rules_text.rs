@@ -91,6 +91,12 @@ pub(crate) fn replace_paragraph_rules() -> Vec<Rule> {
 
 pub(crate) fn insert_text_rules() -> Vec<Rule> {
     vec![
+        missing(rule(
+            "give at (a paragraph) or select (a text the document has once)",
+            "",
+            |i: &InsertText| i.at.is_none() && i.select.is_none(),
+            r#"{"op":"text.insert","position":"after","with":"y"}"#,
+        )),
         rule(
             "text.insert takes with (plain text) or html (text, <footnote> and <endnote>)",
             "with",

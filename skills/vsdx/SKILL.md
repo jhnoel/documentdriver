@@ -24,13 +24,13 @@ How to work:
      {"ops": [...]}
      One plan can hold every change; an operation that makes something
      names it with "as", and later ones write $name for it.
-  3. documentdriver vsdx apply in.vsdx plan.json --dry-run
-     checks the plan and shows what it would change. An error names the
-     field at fault (ops[2].at) and what it takes.
-  4. documentdriver vsdx apply in.vsdx plan.json -o out.vsdx
-     writes the result. Without -o the document is replaced.
-  5. The result's changed shows each thing as it is now, and hazards what is
-     wrong with the document. Compare them with what was asked.
+  3. documentdriver vsdx apply in.vsdx plan.json -o out.vsdx
+     writes the result, or nothing when any operation is refused: an error
+     names the field at fault (ops[2].at) and what it takes. Without -o the
+     document is replaced; with --dry-run nothing is written.
+  4. The result's changed shows each thing as it is now, and hazards what is
+     wrong with the document. Compare them with what was asked; there is no
+     need to read the document again.
 
 Addresses are the ids read shows: page0 (a page), page0/s5 (a shape on it),
 page0/s5/prop:Cost (a shape's data). read alone lists the pages and the

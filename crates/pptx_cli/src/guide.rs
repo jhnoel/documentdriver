@@ -5,6 +5,7 @@ use cli::{Example, Guide};
 /// The guide of pptx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit and create PowerPoint decks (.pptx): text, shapes, connectors, pictures, tables, speaker notes, and adding, copying, ordering or removing slides. Use it whenever a PowerPoint file is to be read or changed.",
+    reading: "",
     addresses: "Addresses are the ids read shows: slide3 (a slide), slide3/s17 (an object on
 it), slide3/s17/row:2/cell:1 (a table's cell). read alone lists the slides;
 read --slide slide3 shows the objects of one. slide3 is a slide's name, not
@@ -38,6 +39,8 @@ its place: it stays when slides are moved.",
         ("look at the slide", &["render"]),
         ("a new deck", &["create"]),
     ],
+    common: &[],
+    calls: &[],
     examples: &[
         Example {
             title: "change a shape's text and colours, and move another",
@@ -52,6 +55,7 @@ its place: it stays when slides are moved.",
    "line": {"width": 2, "color": "#1F3864"}},
   {"op": "object.move", "at": "slide1/s7", "dx": 40, "dy": -20}
 ]}"##,
+            html: false,
         },
         Example {
             title: "two boxes, and an arrow that stays with them",
@@ -71,6 +75,7 @@ its place: it stays when slides are moved.",
    "geom": "straight_connector1", "from_glue": "$a:right", "to_glue": "$b:left",
    "line": {"width": 1.5, "color": {"scheme": "tx1"}, "end": "triangle"}}
 ]}"#,
+            html: false,
         },
         Example {
             title: "a new deck: a title slide, and a slide with bullets",
@@ -86,6 +91,7 @@ its place: it stays when slides are moved.",
   {"op": "text.set", "at": "$b/s2", "html": "<p>Results</p>"},
   {"op": "text.set", "at": "$b/s3", "html": "<p>Sales rose</p><p>Costs fell</p>"}
 ]}"#,
+            html: false,
         },
     ],
     mistakes: &[

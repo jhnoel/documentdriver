@@ -5,6 +5,7 @@ use cli::{Example, Guide};
 /// The guide of xlsx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit and create Excel workbooks (.xlsx): values, formulas, number formats, rows and columns, sheets, tables, filters, validation, conditional formats, names and comments. Use it whenever an Excel file is to be read or changed.",
+    reading: "",
     addresses: "Addresses are written as in Excel, always with the sheet: Budget!B2,
 Budget!A1:D9, Budget!5:7 (rows), Budget!C:C (columns), 'Q1 plan'!B2; and
 sheet:Budget (a sheet), name:Tax. read alone lists the sheets;
@@ -49,6 +50,24 @@ read --sheet sheet:Budget shows the cells of one.",
         ),
         ("a new workbook", &["create"]),
     ],
+    common: &[
+        "cell.set",
+        "range.set",
+        "range.format",
+        "column.format",
+        "row.insert",
+        "sheet.add",
+        "sheet.rename",
+        "sheet.set",
+        "text.replace",
+    ],
+    calls: &[(
+        "make a workbook with one plan, and read it back",
+        &[
+            "create plan.json -o out.xlsx",
+            "read out.xlsx --sheet sheet:Orders",
+        ],
+    )],
     examples: &[
         Example {
             title: "a new workbook with values, formulas and formats",
@@ -66,6 +85,7 @@ read --sheet sheet:Budget shows the cells of one.",
   {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "#DDEBF7"},
   {"op": "range.format", "at": "Orders!B2:B3", "number_format": "#,##0.00"}
 ]}"##,
+            html: false,
         },
         Example {
             title: "add a row below row 3, and a sum under the column",
@@ -79,6 +99,7 @@ read --sheet sheet:Budget shows the cells of one.",
   {"op": "range.set", "at": "Orders!A4:D4", "values": [["Toner", 80, 1, "=B4*C4"]]},
   {"op": "cell.set", "at": "Orders!D5", "value": "=SUM(D2:D4)"}
 ]}"#,
+            html: false,
         },
     ],
     mistakes: &[

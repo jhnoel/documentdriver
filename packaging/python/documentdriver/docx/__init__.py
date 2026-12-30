@@ -27,30 +27,44 @@ class Document(_Document):
 
     def read(self, *,
              kind: Optional[Literal["document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
-             view: Optional[Literal["markup", "final", "original"]] = None, limit: Optional[int] = None) -> Result:
+             view: Optional[Literal["markup", "final", "original"]] = None, limit: Optional[int] = None,
+             offset: Optional[int] = None, around: Optional[str] = None, ids: bool = False,
+             layout: bool = False) -> Result:
         r"""Show the document, or one kind of thing in it.
 
         Returns a Result, a read-only mapping of the program's JSON object. This
         document never changes. A refused call raises EngineError.
 
-        Returns the document as JSON: markup (HTML, with each paragraph's address in
-        its id), and the tables, sections, styles, equations and comments the markup
-        refers to. `kind` lists one kind of thing instead: sections, tables, comments,
-        revisions, bookmarks, styles or assets. Read never writes.
+        Returns the document as JSON: markup (HTML), and the tables, sections,
+        equations and comments the markup refers to. `kind` lists one kind of thing
+        instead: sections, tables, comments, revisions, bookmarks, styles or assets.
+        Read never writes.
 
-        A text box's paragraphs are in an <aside data-box> after the section (or the
-        header, footer or note) that holds it, each with its id. data-box is the
-        placeholder of the drawing.
+        The markup names a paragraph's style with data-style (none for the default
+        one) and a character style on its span, and shows direct formatting only where
+        it differs from what the style gives: text without any looks as its style
+        says. `kind="styles"` has what each style looks like.
 
-        The markup shows direct formatting, and names paragraph and character styles
-        with data-style. A header, footer or note paragraph whose id the file does not
-        store has none. A text box Word stores in two forms is shown once; a note says
-        where the two read differently.
+        Layout is left out: the spacing, line height and right indent of paragraphs,
+        and everything but the colours of tables, rows and cells. `layout` shows it
+        too. Sent back in a plan, markup without it leaves it as it is.
+
+        `ids` adds the addresses operations take: id on each paragraph, table, row and
+        cell. `find()` gives them for a text too, and an edit of a text found once
+        needs none. A header, footer or note paragraph whose id the file does not
+        store has none.
 
         `limit` n keeps the first n paragraphs of the markup, headers and table cells
         counted, and the tables, equations, selections, images and comments that
-        belong to them; sections and styles are the whole document's. With another
-        `kind` it keeps the first n entries.
+        belong to them; sections are the whole document's. `offset` n starts after the
+        first n; page says which of how many are shown. A page that starts inside a
+        table row has the cells from there on. With another `kind` they count its
+        entries.
+
+        A text box's paragraphs are in an <aside data-box> after the section (or the
+        header, footer or note) that holds it. data-box is the placeholder of the
+        drawing. A text box Word stores in two forms is shown once; a note says where
+        the two read differently.
 
         read is a projection of the package's XML. Each paragraph's id is its address
         in the XML: `xml(id)` returns that <w:p> as the file holds it, and `xml()`
@@ -63,7 +77,7 @@ class Document(_Document):
 
         result of the document, also:
           kind, view                document, and the `view` shown
-          markup                    the document as HTML
+          markup                    the document as HTML; with `ids`, addresses in it
           properties                the document's properties the file stores (title,
                                     creator, ...), as document.set_properties takes them
           even_and_odd              whether even pages have headers and footers of their
@@ -104,10 +118,8 @@ class Document(_Document):
           sections[].stories[]      its headers and footers: scope (hdr, ftr), kind
                                     (default, first, even), part, and explicit, false
                                     for one inherited
-          styles                    the styles the markup names and the default, by id,
-                                    each its resolved CSS
-          default_style             the default style's id
-          other_styles[]            the ids of the others; `kind="styles"` describes them
+          default_style             the id of the style of a paragraph the markup names
+                                    none for; `kind="styles"` describes the styles
           equations[]               id; at, its paragraph; display, true for a block;
                                     editable, whether equation.replace takes it
           comments[]                the threads, as `kind="comments"` lists them
@@ -121,14 +133,20 @@ class Document(_Document):
                                     unicode_scalar
           id_repairs_needed         how many paragraphs have an id the file does not
                                     store yet; the first apply stores them
-          truncated.after           the last paragraph with an address, when `limit` cut
-                                    the result
+          left_out[]                layout, when the document has some and `layout` was
+                                    not given
+          page                      offset, count and total: how many paragraphs come
+                                    before those shown, how many are shown, and how many
+                                    there are; missing when all are shown
+          truncated.after           the last paragraph shown with an address, when more
+                                    come after it
 
         result with another `kind`, which has its own of these, also:
           kind                      the kind
           id_repairs_needed         as above
           selection_space           as above
-          truncated.after           the last entry, when `limit` cut the result
+          page                      as above, of the entries
+          truncated.after           the last entry shown, when more come after it
           sections[]                as above
           tables[], shared_cell_properties[]
                                     as above; `limit` counts tables
@@ -170,8 +188,16 @@ class Document(_Document):
               shown (markup, the default), accepted (final) or rejected (original)
           limit: int - at most n paragraphs of the document, or entries of another
               `kind` (default 10000; 0 is no limit)
+          offset: int - leave out the first n of them, for the next page (default
+              0)
+          around: str - the paragraphs around this one (a paragraph's or a table's
+              address), 21 or `limit` of them
+          ids: bool - give each paragraph, table, row and cell its address, as id
+          layout: bool - show layout too: spacing, right indents, widths, borders
+              and padding
         """
-        return self._json("read", (("--kind", kind), ("--view", view), ("--limit", limit)))
+        return self._json("read", (("--kind", kind), ("--view", view), ("--limit", limit), ("--offset", offset),
+                          ("--around", around), ("--ids", ids), ("--layout", layout)))
 
     def find(self, query: str, *, ignore_case: bool = False, limit: Optional[int] = None) -> Result:
         r"""List the paragraphs whose text contains the query.

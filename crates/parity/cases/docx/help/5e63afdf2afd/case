@@ -2,5 +2,5 @@ arg docx
 arg help
 arg paragraph.join
 exit 0
-stdout 582e7ace806d335a41b1382550c5c0c9b51af46398db7917accacd564bcbca9b
+stdout 62263bc3ed8abb39181d4e6b9d287058cfe3abee8af61d96996463b0318c46e6
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

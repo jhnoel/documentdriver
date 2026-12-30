@@ -1,0 +1,6 @@
+{"change_mode":"track","author":"Ada","ops":[
+{"op":"text.replace","select":"Buyer","with":"Customer"},
+{"op":"paragraph.insert","at":"0000FFFF","position":"after","html":"<p>x</p>","as":"new"},
+{"op":"text.replace","at":"$new","select":"x","with":"y"},
+{"op":"text.format","select":"Fee","bold":true},
+{"op":"comment.add","select":"60 days","text":"Agreed."}]}

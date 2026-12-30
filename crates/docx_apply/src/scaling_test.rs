@@ -192,7 +192,11 @@ fn reads() {
         let b = input(n);
         Ok(Box::new(move || {
             let mut res = docx_read::read(&b, "document", "", &opt())?;
-            docx_read::limit(&mut res, "document", (n / 2) as i64);
+            let half = docx_view::Window {
+                offset: 1,
+                count: n / 2,
+            };
+            docx_read::page(&mut res, "document", half);
             assert!(res.value.contains_key("truncated"), "nothing was cut");
             Ok(())
         }))

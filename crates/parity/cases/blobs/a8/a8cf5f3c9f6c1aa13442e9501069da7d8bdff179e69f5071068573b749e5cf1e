@@ -1,0 +1,17 @@
+<section data-section="1">
+<h1 data-style="Heading1">Terms</h1>
+<p data-style="Body11" style="margin-left:36pt;text-align:center;">The Supplier delivers within <span style="color:#C00000;font-size:14pt;">30 days</span>.</p>
+<p>The Buyer pays within 45 days.</p>
+<table data-table="1"><tbody>
+<tr>
+<td style="background-color:#1F3864;">
+<p style="color:#000000;">Fee</p>
+</td>
+<td>
+<p>Fee paid late</p>
+</td>
+</tr>
+</tbody></table>
+<p>Last words, the Buyer agrees.</p>
+</section>
+<!-- layout left out; --layout shows it -->

@@ -432,8 +432,8 @@ class Plan(_Plan):
         super().__init__(settings=(("change_mode", change_mode), ("author", author), ("redline", redline), ("styles", styles)),
                          base=base)
 
-    def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
-                     all: Optional[bool] = None,
+    def text_replace(self, *, select: str, with_: str, at: Optional[str] = None,
+                     occurrence: Optional[int] = None, all: Optional[bool] = None,
                      redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""text.replace
 
@@ -443,7 +443,7 @@ class Plan(_Plan):
           plan.text_replace(at="0A1B2C3D", select="30 days", with_="45 days")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. "document" is the whole document: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
+          at                 address, default "document". The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out, or "document": the whole document, where select must be there once: all the text find searches, in its order: the body with its tables, text boxes, headers and footers, then notes; not comments.
           select             string, required. The exact text, as read shows it.
           with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
           occurrence         integer, optional. Which match of select in at, counting from 1; needed when select is there more than once.
@@ -473,7 +473,7 @@ class Plan(_Plan):
           plan.text_revise(at="0A1B2C3D", edits=[{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}])
 
         fields:
-          at                 address, optional. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           all                boolean, default false. The whole body, in place of at.
           within             string, optional. The text to look in: only matches inside it count. Left out: all of at.
           occurrence         integer, optional. Which match of within, counting from 1.
@@ -499,7 +499,7 @@ class Plan(_Plan):
         return self._op("text.revise", ("at", at), ("all", all), ("within", within),
                         ("occurrence", occurrence), ("edits", edits), ("redline", redline))
 
-    def text_insert(self, *, at: str, position: Literal["before", "after"],
+    def text_insert(self, *, position: Literal["before", "after"], at: Optional[str] = None,
                     select: Optional[str] = None, occurrence: Optional[int] = None,
                     with_: Optional[str] = None, html: Optional[str] = None) -> "Plan":
         r"""text.insert
@@ -510,7 +510,7 @@ class Plan(_Plan):
           plan.text_insert(at="0A1B2C3D", select="the Supplier", position="after", with_=" and its agents")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select.
           select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -518,6 +518,7 @@ class Plan(_Plan):
           html               string, optional. Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.
 
         rules:
+          give at (a paragraph) or select (a text the document has once)
           text.insert takes with (plain text) or html (text, <footnote> and <endnote>)
           with and html exclude each other; choose one
           select must be non-empty; omit it to insert at the start or end of the paragraph
@@ -530,11 +531,12 @@ class Plan(_Plan):
         return self._op("text.insert", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("position", position), ("with", with_), ("html", html))
 
-    def text_format(self, *, at: str, select: str, occurrence: Optional[int] = None,
-                    style: Optional[str] = None, bold: Optional[bool] = None,
-                    italic: Optional[bool] = None, underline: Optional[bool] = None,
-                    strike: Optional[bool] = None, superscript: Optional[bool] = None,
-                    subscript: Optional[bool] = None, color: Optional[str] = None,
+    def text_format(self, *, select: str, at: Optional[str] = None,
+                    occurrence: Optional[int] = None, style: Optional[str] = None,
+                    bold: Optional[bool] = None, italic: Optional[bool] = None,
+                    underline: Optional[bool] = None, strike: Optional[bool] = None,
+                    superscript: Optional[bool] = None, subscript: Optional[bool] = None,
+                    color: Optional[str] = None,
                     highlight: Optional[Literal["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "dark_blue", "dark_cyan", "dark_green", "dark_magenta", "dark_red", "dark_yellow", "dark_gray", "light_gray", "none"]] = None,
                     font_size: Optional[Union[float, str]] = None,
                     clear: Optional[Sequence[Literal["bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"]]] = None) -> "Plan":
@@ -546,7 +548,7 @@ class Plan(_Plan):
           plan.text_format(at="0A1B2C3D", select="30 days", bold=True, color="#C00000")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is.
           select             string, required. The exact text, as read shows it.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           style              string, optional. The id of a character style of the document, or of one of Word (Strong, Emphasis), which is added when the document lacks it.
@@ -609,13 +611,13 @@ class Plan(_Plan):
                           redline: Optional[Literal["diff", "exact"]] = None) -> "Plan":
         r"""paragraph.replace
 
-        Replace the content of the paragraph `at` with `html`. Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
+        Replace the content of the paragraph `at` with `html`. Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; its layout, such as spacing, stays unless the html states it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
 
         example:
           plan.paragraph_replace(at="0A1B2C3D", html="<p>Payment is due <b>within 45 days</b>.</p>")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           html               string, required. The paragraph as read shows it, or its content alone.
           delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
           redline            diff|exact, optional. How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode.
@@ -664,7 +666,7 @@ class Plan(_Plan):
           plan.paragraph_split(at="0A1B2C3D", select="The Supplier may", position="before", as_="second")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           select             string, optional. Split just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph, which leaves an empty paragraph there.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -693,7 +695,7 @@ class Plan(_Plan):
           plan.paragraph_join(at="0A1B2C3D")
 
         fields:
-          at                 address, required. The first of the two paragraphs: its id as read shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
+          at                 address, required. The first of the two paragraphs: its id as find shows it (0A1B2C3D), or $name. It is joined with the paragraph after it.
 
         rules:
           takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
@@ -848,7 +850,7 @@ class Plan(_Plan):
           plan.table_insert(at="0A1B2C3D", position="after", cells=[["Item", "Cost"], ["Rent", "1200"]], header=True)
 
         fields:
-          at                 address, required. The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, required. The paragraph to insert beside: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           position           before|after, required. Before or after at.
           cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
           rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
@@ -1454,7 +1456,7 @@ class Plan(_Plan):
         """
         return self._op("footer.delete", ("at", at), ("kind", kind))
 
-    def comment_add(self, *, at: str, text: str, select: Optional[str] = None,
+    def comment_add(self, *, text: str, at: Optional[str] = None, select: Optional[str] = None,
                     occurrence: Optional[int] = None, to: Optional[str] = None,
                     to_select: Optional[str] = None, to_occurrence: Optional[int] = None) -> "Plan":
         r"""comment.add
@@ -1465,7 +1467,7 @@ class Plan(_Plan):
           plan.comment_add(at="0A1B2C3D", select="30 days", text="Check with finance.")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, optional. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select.
           select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
           to                 address, optional. The paragraph the comment ends in, a later one than at, for a comment across paragraphs. Left out: the comment stays in the paragraph at names.
@@ -1474,6 +1476,7 @@ class Plan(_Plan):
           text               string, required. The comment, plain text; \n starts a new paragraph.
 
         rules:
+          give at (a paragraph) or select (a text the document has once)
           comment text must be non-empty
           occurrence must be positive
           occurrence requires select
@@ -1550,7 +1553,7 @@ class Plan(_Plan):
           plan.bookmark_add(at="0A1B2C3D", name="Payment", select="30 days")
 
         fields:
-          at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
+          at                 address, required. The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           name               string, required. A letter, then letters, digits or _, 40 characters at most; not one the document has.
           select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.

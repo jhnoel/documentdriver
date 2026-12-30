@@ -609,6 +609,13 @@ impl Value {
             _ => None,
         }
     }
+    /// The integer, for an `Int`.
+    pub fn as_int(&self) -> Option<i64> {
+        match self {
+            Value::Int(i) => Some(*i),
+            _ => None,
+        }
+    }
     /// The items, for an `Array`.
     pub fn as_array(&self) -> Option<&[Value]> {
         match self {

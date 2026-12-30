@@ -133,6 +133,7 @@ mod table_structure;
 mod targets;
 mod tokens;
 mod types;
+mod unique_text;
 mod word_styles;
 
 pub use addresses::*;

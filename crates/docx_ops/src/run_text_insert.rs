@@ -6,9 +6,10 @@ use std::rc::Rc;
 pub struct InsertText {
     #[tag(
         json = "at",
-        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
+        default_ = "null",
+        doc = "The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is; needed without select."
     )]
-    pub at: ParagraphAddress,
+    pub at: Option<ParagraphAddress>,
     #[tag(
         json = "select",
         doc = "Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.",
@@ -69,7 +70,12 @@ impl InsertText {
     /// and the references of new footnotes and endnotes (insertPieces) go in
     /// at the point as one insertion, the notes into their notes parts.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let mut t = env.text_target_of(&self.at)?;
+        let (at, occurrence) = env.text_place(
+            self.at.as_ref(),
+            self.select.as_deref(),
+            self.occurrence.as_ref(),
+        )?;
+        let mut t = env.text_target_of(&at)?;
         t.beside = true;
         t.anchor_after = self.position.0 == "after";
         t.edge = match (t.anchor_after, &self.select) {
@@ -86,7 +92,7 @@ impl InsertText {
         };
         let mut point = 0;
         if let Some(select) = &self.select {
-            let (cs, ce, _) = select_one(t.p, &t.id, select, self.occurrence.as_ref())?;
+            let (cs, ce, _) = select_one(t.p, &t.id, select, occurrence.as_ref())?;
             point = if self.position.0 == "after" { ce } else { cs };
         } else if self.position.0 == "after" {
             point = docx_span::read(t.p)

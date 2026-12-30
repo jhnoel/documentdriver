@@ -1,15 +1,27 @@
 docx reads, edits and creates Word documents. What an edit does not target stays as it was.
 
-Work in this order: open, read or find to get addresses, apply one plan with every
-edit, look at hazards, save.
+Work in this order: open and read, apply one plan with every edit, look at hazards, save.
+One script can do all of it, and read every document of a task.
 
 doc = docx.open("report.docx")
-matches = doc.find("teh")["matches"]                  # [{"at": "0A1B2C3D", "text": "..."}]
+print(doc.read()["markup"])                           # its text as HTML, tracked changes marked
 r = doc.apply({
     "change_mode": "track", "author": "Ada",          # or "change_mode": "direct"
-    "ops": [{"op": "text.replace", "at": m["at"], "select": "teh", "with": "the", "all": True} for m in matches],
+    "ops": [
+        {"op": "text.replace", "select": "teh", "with": "the"},
+        {"op": "comment.add", "select": "roof", "text": "Which one?"},
+    ],
 })
 r.document.save("out.docx")                           # r["hazards"] lists what the edit left wrong
+
+An edit finds its select in the document when it is there once; when it is not, the
+error lists the places, and the edit takes "at" (an address), "occurrence" or "all": True.
+Other operations take an address: doc.find("text")["matches"][0]["at"], or the ids that
+doc.read(ids=True) shows. A refusal lists every edit whose text or address is wrong.
+r["changed"] shows each paragraph as it is now: there is no need to read it all again.
+
+A new document is written whole, as HTML:
+docx.create(html="<h1>Review</h1><p>Two <b>points</b>.</p><table><tr><td>4.2</td><td>High</td></tr></table>").document.save("new.docx")
 
 A document never changes: apply, all or nothing, returns the result, a mapping (for
 json.dumps: dict(r)) with the new document in .document. Save that; doc is still the old one.
@@ -27,8 +39,11 @@ Common operations:
   tables: row.insert, column.insert, cell.format; a cell's text is a paragraph with an id of its own
   page and header: section.set_layout, section.set_margins, header.set, footer.set
 
+Fields of common operations, optional ones in brackets:
+{operations}
+
 docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
-look up the fields of an operation before you use it. docx.help("read") explains a
+look up an operation that is not above before you use it. docx.help("read") explains a
 method and its options.
 "html" is the HTML that read shows and plans take.
 A plan is this mapping, its JSON, or a docx.Plan() with a method per operation.

@@ -5,7 +5,10 @@ use cli::{Example, Guide};
 /// The guide of docx.
 pub(crate) const GUIDE: Guide = Guide {
     when: "Read, edit, compare and create Word documents (.docx): change text with or without tracked changes, comments, tables, lists, headers, footers, sections and styles. Use it whenever a Word document is to be read or changed.",
-    addresses: "Addresses are the ids read shows: 0A1B2C3D (a paragraph), table:1,
+    reading: "shows the document; --format text is its HTML alone, --ids adds addresses.",
+    addresses: "Words need no address: an edit finds its select in the document when it is
+there once, and lists the places when it is not. Other changes take the ids
+find shows, and read with --ids: 0A1B2C3D (a paragraph), table:1,
 table:1/row:2, table:1/row:2/cell:1, section:final, comment:0. A paragraph's
 id stays when others are added or removed; table:2 and row:3 are places in
 the document as it was read.",
@@ -48,19 +51,44 @@ the document as it was read.",
         ("a new document", &["create"]),
         ("what changed between two files", &["diff"]),
     ],
+    common: &[
+        "text.replace",
+        "text.insert",
+        "text.format",
+        "paragraph.insert",
+        "paragraph.replace",
+        "paragraph.delete",
+        "paragraph.format",
+        "table.insert",
+        "row.insert",
+        "comment.add",
+        "header.set",
+        "footer.set",
+    ],
+    calls: &[
+        (
+            "read all the documents of a task",
+            &["read a.docx --format text", "read b.docx --format text"],
+        ),
+        (
+            "look at the places of two terms",
+            &[
+                "find a.docx \"30 days\" --format text",
+                "find a.docx \"notice\" --format text",
+            ],
+        ),
+    ],
     examples: &[
         Example {
             title: "change a term as a tracked change, and say why in a comment",
-            commands: &[
-                "find in.docx \"30 days\"",
-                "apply in.docx plan.json -o out.docx",
-            ],
+            commands: &["apply in.docx plan.json -o out.docx"],
             plan: r#"
 {"author": "Ada", "change_mode": "track", "ops": [
-  {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"},
-  {"op": "comment.add", "at": "0A1B2C3D", "select": "45 days",
+  {"op": "text.replace", "select": "within 30 days", "with": "within 45 days"},
+  {"op": "comment.add", "select": "within 45 days",
    "text": "Agreed on Monday."}
 ]}"#,
+            html: false,
         },
         Example {
             title: "add a paragraph and a table, without tracking",
@@ -73,11 +101,30 @@ the document as it was read.",
    "header": true, "cells": [["Item", "Price"], ["Paper", "12.00"]]},
   {"op": "cell.format", "at": "$prices/row:1/cell:1", "fill": "#DDEBF7"}
 ]}"##,
+            html: false,
+        },
+        Example {
+            title: "a new document, its whole body written as HTML",
+            commands: &[
+                "create --html body.html -o out.docx",
+                "read out.docx --format text",
+            ],
+            plan: r##"
+<footer><p>Page <page-number></page-number></p></footer>
+<h1>Review</h1>
+<p>Two points need an <b>answer</b> before <span style="color:#C00000">1 May</span>.</p>
+<ol><li>The price</li><li>The term<ul><li>its start</li></ul></li></ol>
+<table>
+  <tr><th style="background-color:#DDEBF7">Clause</th><th style="background-color:#DDEBF7">Risk</th></tr>
+  <tr><td>4.2</td><td>High</td></tr>
+</table>"##,
+            html: true,
         },
     ],
     mistakes: &[
         "Every plan states change_mode, \"track\" or \"direct\"; one that tracks or\ncomments also states author. Track when the reader is to see the changes.",
-        "select is text of one paragraph, exactly as it reads after the changes\nmade so far. When it is there more than once, add occurrence (from 1) or\n\"all\": true.",
+        "select is text of one paragraph, exactly as it reads after the changes\nmade so far. When it is there more than once, make it longer, add\nat or occurrence (from 1), or \"all\": true.",
+        "read shows formatting only where it differs from the paragraph's style\n(--kind styles) and leaves layout such as spacing out (--layout). A long\ndocument reads in pages: --limit and --offset, or --around an address find\ngave.",
         "text.replace takes plain text in with, and keeps the formatting; to\nreplace with formatted content use text.insert or paragraph.replace.",
         "In a plan a list item is a paragraph: next to another item, paragraph.insert\nwith the bare text as html makes one more; list.set makes a list of\nparagraphs. <ul><li> is for create.",
         "Colours are #RRGGBB in upper case, lengths are points (72 to an inch).",

@@ -341,7 +341,8 @@ operations and fields in table order, no map iteration.
 - The form of a `value` (xlsx `cell.set`, vsdx `prop.add`, `prop.set`,
   pptx `custom`): typed `Json`.
 - Whether a flag value `n` is an integer or a number; the generator lists
-  `--limit` as an integer and `--scale` as a number, and fails on another.
+  `--limit` and `--offset` as integers and `--scale` as a number, and fails
+  on another.
 - The members of `--overlay` (`ids,sites,glue` is the flag's value name,
   not an enumeration): `Union[str, Sequence[str]]`.
 - Result shapes: not typed.

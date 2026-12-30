@@ -289,7 +289,7 @@ func (b *bench) apply(format, in string, plan json.RawMessage, out string) error
 // paragraph returns the id of the first paragraph that holds text, or of
 // the first one in a table cell.
 func (b *bench) paragraph(in, text string) (string, error) {
-	data, err := b.call("docx", "read", in, "--view", "final")
+	data, err := b.call("docx", "read", in, "--view", "final", "--ids")
 	if err != nil {
 		return "", err
 	}

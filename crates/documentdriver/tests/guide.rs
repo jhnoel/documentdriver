@@ -26,11 +26,13 @@ fn section<'a>(help: &'a str, from: &str) -> Vec<&'a str> {
     lines.take_while(|l| !l.is_empty()).collect()
 }
 
-/// The examples of a help text: the commands and the plan of each.
+/// The examples of a help text: the commands of each, and what is in its
+/// plan.json or body.html.
 fn examples(help: &str) -> Vec<(Vec<String>, String)> {
     let mut out = Vec::new();
     for example in help.split("\nExample: ").skip(1) {
-        let (commands, rest) = example.split_once("with this plan.json:\n").unwrap();
+        let (commands, rest) = example.split_once("with this ").unwrap();
+        let (_, rest) = rest.split_once(":\n").unwrap();
         let commands = commands.lines().skip(1).map(|l| l.trim().to_string());
         let plan = rest.split("\n\n").next().unwrap();
         out.push((commands.collect(), plan.to_string()));
@@ -92,7 +94,11 @@ fn guides_work() {
         }
 
         let examples = examples(&help);
-        let want = if format == "pptx" { 3 } else { 2 };
+        let want = if ["docx", "pptx"].contains(&format) {
+            3
+        } else {
+            2
+        };
         assert_eq!(examples.len(), want, "{format}");
         input(format, &dir, &examples[0].1);
         let mut plans: Vec<String> = examples.iter().map(|e| e.1.clone()).collect();
@@ -107,7 +113,9 @@ fn guides_work() {
             plans = plans.iter().map(|p| p.replace("0A1B2C3D", id)).collect();
         }
         for ((commands, _), plan) in examples.iter().zip(&plans) {
-            std::fs::write(dir.join("plan.json"), plan).unwrap();
+            let html = commands[0].contains("body.html");
+            let file = if html { "body.html" } else { "plan.json" };
+            std::fs::write(dir.join(file), plan).unwrap();
             for command in commands {
                 let args: Vec<String> = command
                     .split('"')

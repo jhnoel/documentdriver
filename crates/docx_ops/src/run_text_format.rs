@@ -7,9 +7,10 @@ use std::rc::Rc;
 pub struct FormatText {
     #[tag(
         json = "at",
-        doc = "The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
+        default_ = "null",
+        doc = "The paragraph: its id as find shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. Left out: the one place in the document where select is."
     )]
-    pub at: ParagraphAddress,
+    pub at: Option<ParagraphAddress>,
     #[tag(json = "select", doc = "The exact text, as read shows it.")]
     pub select: String,
     #[tag(
@@ -234,8 +235,13 @@ impl FormatText {
                 format!("unknown character style {}", gostd::fmt::q(style)),
             ));
         }
-        let t = env.text_target_of(&self.at)?;
-        let (cs, ce, _) = select_one(t.p, &t.id, &self.select, self.occurrence.as_ref())?;
+        let (at, occurrence) = env.text_place(
+            self.at.as_ref(),
+            Some(&self.select),
+            self.occurrence.as_ref(),
+        )?;
+        let t = env.text_target_of(&at)?;
+        let (cs, ce, _) = select_one(t.p, &t.id, &self.select, occurrence.as_ref())?;
         let para = docx_span::read(t.p);
         let s = para.select(docx_model::View::Current, cs, ce)?;
         ruby_guard(&para, &t.id, s, "select")?;
