@@ -25,8 +25,11 @@ Common operations:
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
   new workbook: xlsx.create(plan): it starts with one sheet, Sheet1
 
+Fields of common operations, optional ones in brackets:
+{operations}
+
 xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
-look up the fields of an operation before you use it. xlsx.help("read") explains a
+look up an operation that is not above before you use it. xlsx.help("read") explains a
 method and its options.
 "values" lists the forms of a cell value.
 A plan is this mapping, its JSON, or a xlsx.Plan() with a method per operation.

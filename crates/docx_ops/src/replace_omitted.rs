@@ -37,7 +37,9 @@ pub(crate) fn declared_paragraph_css(a: &docx_html::ParaAttrs) -> BTreeSet<Strin
 /// order, that paragraph p sets directly, that read shows on it under
 /// style (has false: the paragraph names none), and that the block
 /// element a leaves out: their values (and, for an indent, its character
-/// units) differ from what the paragraph inherits.
+/// units) differ from what the paragraph inherits. Its layout is never one:
+/// read leaves it out, so html without it does not ask for it to go
+/// (paragraph.format's clear does).
 pub(crate) fn omitted_properties(
     a: &docx_html::ParaAttrs,
     p: Node,
@@ -55,6 +57,9 @@ pub(crate) fn omitted_properties(
     let chars_inherited = indent_chars(&styles.resolved_indent_chars(style, has, None));
     let mut out = Vec::new();
     for &name in DIRECT_PARAGRAPH_ATTRS.keys() {
+        if docx_view::PARAGRAPH_LAYOUT.contains(&name) {
+            continue;
+        }
         if declared.contains(name) || !sets_directly(ppr, name) {
             continue;
         }

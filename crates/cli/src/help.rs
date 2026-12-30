@@ -238,6 +238,38 @@ pub fn type_name(t: &Type) -> String {
     }
 }
 
+/// The fields of an operation on one line, required ones first and optional
+/// ones in brackets; with values, the values of a required one that has few.
+fn op_fields(op: &OpDoc, values: bool) -> String {
+    let names = |required: bool| -> Vec<String> {
+        let of = op.fields.iter().filter(|f| f.required == required);
+        of.map(
+            |f| match values && required && (1..4).contains(&f.enum_.len()) {
+                true => format!("{} ({})", f.name, f.enum_.join("|")),
+                false => f.name.clone(),
+            },
+        )
+        .collect()
+    };
+    let mut line = names(true).join(", ");
+    let opt = names(false);
+    if !opt.is_empty() {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line += &format!("[{}]", opt.join(", "));
+    }
+    line
+}
+
+/// The operations of ops called names, each on a line with its fields, in
+/// the order of names.
+pub fn op_lines(names: &[&str], ops: &[OpDoc]) -> String {
+    let named = |name: &&str| ops.iter().find(|op| op.name == *name);
+    let line = |op: &OpDoc| format!("  {}: {}\n", op.name, op_fields(op, true));
+    names.iter().filter_map(named).map(line).collect()
+}
+
 /// The `help ops` text: every operation on one line with its fields,
 /// required ones first and optional ones in brackets.
 pub fn ops_help(tool: &str, intro: &str, ops: &[OpDoc]) -> String {
@@ -252,21 +284,7 @@ pub fn ops_help(tool: &str, intro: &str, ops: &[OpDoc]) -> String {
         .max()
         .unwrap_or(0);
     for op in ops {
-        let names = |required: bool| -> Vec<&str> {
-            op.fields
-                .iter()
-                .filter(|f| f.required == required)
-                .map(|f| f.name.as_str())
-                .collect()
-        };
-        let mut line = names(true).join(", ");
-        let opt = names(false);
-        if !opt.is_empty() {
-            if !line.is_empty() {
-                line.push(' ');
-            }
-            line += &format!("[{}]", opt.join(", "));
-        }
+        let line = op_fields(op, false);
         b += &format!("{:<width$}  {line}\n", op.name);
     }
     b += &format!(

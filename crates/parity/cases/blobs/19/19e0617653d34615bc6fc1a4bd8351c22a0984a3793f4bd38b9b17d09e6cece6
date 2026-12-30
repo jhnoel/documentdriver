@@ -16,13 +16,13 @@ How to work:
      {"ops": [...]}
      One plan can hold every change; an operation that makes something
      names it with "as", and later ones write $name for it.
-  3. documentdriver xlsx apply in.xlsx plan.json --dry-run
-     checks the plan and shows what it would change. An error names the
-     field at fault (ops[2].at) and what it takes.
-  4. documentdriver xlsx apply in.xlsx plan.json -o out.xlsx
-     writes the result. Without -o the document is replaced.
-  5. The result's changed shows each thing as it is now, and hazards what is
-     wrong with the document. Compare them with what was asked.
+  3. documentdriver xlsx apply in.xlsx plan.json -o out.xlsx
+     writes the result, or nothing when any operation is refused: an error
+     names the field at fault (ops[2].at) and what it takes. Without -o the
+     document is replaced; with --dry-run nothing is written.
+  4. The result's changed shows each thing as it is now, and hazards what is
+     wrong with the document. Compare them with what was asked; there is no
+     need to read the document again.
 
 Addresses are written as in Excel, always with the sheet: Budget!B2,
 Budget!A1:D9, Budget!5:7 (rows), Budget!C:C (columns), 'Q1 plan'!B2; and
@@ -46,6 +46,22 @@ What was asked, and what does it:
   a link                             range.set_hyperlink
   add, change, remove a comment      comment.add, comment.set, comment.delete
   a new workbook                     create
+
+Fields of common operations, optional ones in brackets:
+  cell.set: at, value
+  range.set: at, values
+  range.format: at [number_format, bold, italic, underline, color, fill, align, valign, wrap, border, border_color]
+  column.format: at [width, hidden]
+  row.insert: at, position (before|after) [count]
+  sheet.add: name [as, to, position]
+  sheet.rename: at, name
+  sheet.set: at [state, freeze]
+  text.replace: at, select, with [occurrence, all]
+
+In one call:
+  make a workbook with one plan, and read it back
+    documentdriver xlsx create plan.json -o out.xlsx &&
+    documentdriver xlsx read out.xlsx --sheet sheet:Orders
 
 Example: a new workbook with values, formulas and formats
   documentdriver xlsx create plan.json -o out.xlsx

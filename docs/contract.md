@@ -3170,7 +3170,11 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   document defaults on a paragraph that names no style where the
   document has no default paragraph style, and that markup sent back
   writes nothing. A property the paragraph sets directly is written
-  where its value differs.
+  where its value differs. Left out, an indent or alignment the paragraph
+  sets goes, so that it has its style's; layout (§8) stays, as `read` does
+  not show it: `paragraph.format` with `clear` takes it away.
+- `header.set` and `footer.set` take a table of the story back as `read`
+  shows it with or without `--ids` and `--layout`.
 - Indents (`margin-left`, `margin-right`, `text-indent`; ECMA-376 Part
   1 §17.3.1.12) are resolved attribute by attribute through the
   document defaults, the style chain and the paragraph's own `w:ind`.
@@ -3388,6 +3392,14 @@ form in `read` output and in plans (`help values`).
   is all formatting of a run with a tracked formatting change. Sent back,
   such markup writes nothing, and the text keeps the properties it stores;
   `xml <address>` shows them.
+- **docx, layout.** The markup leaves layout out: the `margin-top`,
+  `margin-bottom`, `margin-right` and `line-height` of paragraphs, and every
+  style property of a table, row or cell but its colours. When that leaves
+  something out the result has `"left_out":["layout"]`, and `--format text`
+  ends with a comment that says so; `--layout` shows it. Left indents, first
+  line indents and alignment are always shown: they can say which clause
+  belongs to which, and what is a title. `changed` and `diff` always show
+  layout.
 - **docx, pages.** `--offset n` leaves out the first n paragraphs and
   `--limit n` ends after n of them; headers, footers, notes and table cells
   are counted, in the order of the markup. `--around <address>` gives the

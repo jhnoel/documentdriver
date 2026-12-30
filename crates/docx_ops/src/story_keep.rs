@@ -431,7 +431,8 @@ pub(crate) fn kept_table_refs(
 /// order, and src may hold no other table: the tables are cut out, the
 /// html between them parsed as paragraphs, and gaps counts the
 /// paragraphs before each table, for keepStory to pair the story block
-/// by block. A table changed, added or left out is refused
+/// by block. As read renders it is with or without its addresses and its
+/// layout (read_forms). A table changed, added or left out is refused
 /// (storyTables.changed).
 pub(crate) fn split_story_tables(
     op: &str,
@@ -452,7 +453,9 @@ pub(crate) fn split_story_tables(
     let mut paras = Vec::new();
     let mut rest = src;
     for table in &tables {
-        let Some((before, after)) = rest.split_once(table.as_str()) else {
+        let forms = read_forms(table);
+        let found = forms.iter().find_map(|form| rest.split_once(form.as_str()));
+        let Some((before, after)) = found else {
             return Err(t.changed());
         };
         if has_table(before) {
@@ -467,6 +470,16 @@ pub(crate) fn split_story_tables(
     }
     paras.extend(story_paras(rest)?);
     Ok((paras, t))
+}
+
+/// read_forms is html, read's markup with all it can show, as each read
+/// shows it: with or without addresses (--ids) and layout (--layout).
+pub(crate) fn read_forms(html: &str) -> Vec<String> {
+    let mut forms = vec![html.to_string(), docx_view::without_ids(html)];
+    for i in 0..forms.len() {
+        forms.extend(docx_view::without_layout(&forms[i]));
+    }
+    forms
 }
 
 /// storyParas parses story html src (no table) into paragraphs, as

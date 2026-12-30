@@ -22,6 +22,10 @@ export class Document extends Base {
    * it differs from what the style gives: text without any looks as its style
    * says. `kind: "styles"` has what each style looks like.
    *
+   * Layout is left out: the spacing, line height and right indent of paragraphs,
+   * and everything but the colours of tables, rows and cells. `layout` shows it
+   * too. Sent back in a plan, markup without it leaves it as it is.
+   *
    * `ids` adds the addresses operations take: id on each paragraph, table, row and
    * cell. `find()` gives them for a text too, and an edit of a text found once
    * needs none. A header, footer or note paragraph whose id the file does not
@@ -106,6 +110,8 @@ export class Document extends Base {
    *                             unicode_scalar
    *   id_repairs_needed         how many paragraphs have an id the file does not
    *                             store yet; the first apply stores them
+   *   left_out[]                layout, when the document has some and `layout` was
+   *                             not given
    *   page                      offset, count and total: how many paragraphs come
    *                             before those shown, how many are shown, and how many
    *                             there are; missing when all are shown
@@ -505,6 +511,8 @@ export interface ReadOptions extends CallOptions {
   around?: string;
   /** give each paragraph, table, row and cell its address, as id */
   ids?: boolean;
+  /** show layout too: spacing, right indents, widths, borders and padding */
+  layout?: boolean;
 }
 
 export interface FindOptions extends CallOptions {
@@ -887,7 +895,7 @@ export interface ParagraphInsert {
 /**
  * paragraph.replace
  *
- * Replace the content of the paragraph `at` with `html`. Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
+ * Replace the content of the paragraph `at` with `html`. Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; its layout, such as spacing, stays unless the html states it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
  *
  * example:
  *   {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}

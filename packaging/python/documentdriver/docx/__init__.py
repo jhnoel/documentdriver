@@ -28,7 +28,8 @@ class Document(_Document):
     def read(self, *,
              kind: Optional[Literal["document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
              view: Optional[Literal["markup", "final", "original"]] = None, limit: Optional[int] = None,
-             offset: Optional[int] = None, around: Optional[str] = None, ids: bool = False) -> Result:
+             offset: Optional[int] = None, around: Optional[str] = None, ids: bool = False,
+             layout: bool = False) -> Result:
         r"""Show the document, or one kind of thing in it.
 
         Returns a Result, a read-only mapping of the program's JSON object. This
@@ -43,6 +44,10 @@ class Document(_Document):
         one) and a character style on its span, and shows direct formatting only where
         it differs from what the style gives: text without any looks as its style
         says. `kind="styles"` has what each style looks like.
+
+        Layout is left out: the spacing, line height and right indent of paragraphs,
+        and everything but the colours of tables, rows and cells. `layout` shows it
+        too. Sent back in a plan, markup without it leaves it as it is.
 
         `ids` adds the addresses operations take: id on each paragraph, table, row and
         cell. `find()` gives them for a text too, and an edit of a text found once
@@ -128,6 +133,8 @@ class Document(_Document):
                                     unicode_scalar
           id_repairs_needed         how many paragraphs have an id the file does not
                                     store yet; the first apply stores them
+          left_out[]                layout, when the document has some and `layout` was
+                                    not given
           page                      offset, count and total: how many paragraphs come
                                     before those shown, how many are shown, and how many
                                     there are; missing when all are shown
@@ -186,9 +193,11 @@ class Document(_Document):
           around: str - the paragraphs around this one (a paragraph's or a table's
               address), 21 or `limit` of them
           ids: bool - give each paragraph, table, row and cell its address, as id
+          layout: bool - show layout too: spacing, right indents, widths, borders
+              and padding
         """
         return self._json("read", (("--kind", kind), ("--view", view), ("--limit", limit), ("--offset", offset),
-                          ("--around", around), ("--ids", ids)))
+                          ("--around", around), ("--ids", ids), ("--layout", layout)))
 
     def find(self, query: str, *, ignore_case: bool = False, limit: Optional[int] = None) -> Result:
         r"""List the paragraphs whose text contains the query.

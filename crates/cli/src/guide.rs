@@ -1,6 +1,6 @@
 //! What a format's help says beyond its commands: how to work with it. The
 //! skill of the format (skills/, by crates/sdkgen) is the same text.
-use crate::{PROGRAM_NAME, spell};
+use crate::{OpDoc, PROGRAM_NAME, op_lines, spell};
 
 /// How an agent gets a document of one format changed.
 #[derive(Clone, Default)]
@@ -17,6 +17,12 @@ pub struct Guide {
     pub plan: &'static str,
     /// What people ask for, and the operations or commands that do it.
     pub tasks: &'static [(&'static str, &'static [&'static str])],
+    /// The operations whose fields it lists, so that most plans need no other
+    /// help.
+    pub common: &'static [&'static str],
+    /// What to do in one call rather than several, and the commands for it,
+    /// without the program and the format.
+    pub calls: &'static [(&'static str, &'static [&'static str])],
     /// Commands and plans to copy.
     pub examples: &'static [Example],
     /// What is easily got wrong, and what is right.
@@ -30,8 +36,10 @@ pub struct Example {
     pub title: &'static str,
     /// The commands, without the program and the format.
     pub commands: &'static [&'static str],
-    /// The plan, plan.json in the commands.
+    /// The plan, plan.json in the commands; with html, the HTML, body.html.
     pub plan: &'static str,
+    /// The file is HTML, not a plan.
+    pub html: bool,
 }
 
 impl Guide {
@@ -45,7 +53,7 @@ impl Guide {
 
     /// The guide as text for the format named tool, whose document files
     /// have the extension tool. An empty guide has none.
-    pub(crate) fn text(&self, tool: &str) -> String {
+    pub(crate) fn text(&self, tool: &str, ops: &[OpDoc]) -> String {
         if self.tasks.is_empty() {
             return String::new();
         }
@@ -59,12 +67,12 @@ impl Guide {
              \x20    One plan can hold every change; an operation that makes something\n\
              \x20    names it with \"as\", and later ones write $name for it.\n\
              \x20 3. {}\n\
-             \x20    checks the plan and shows what it would change. An error names the\n\
-             \x20    field at fault (ops[2].at) and what it takes.\n\
-             \x20 4. {}\n\
-             \x20    writes the result. Without -o the document is replaced.\n\
-             \x20 5. The result's changed shows each thing as it is now, and hazards what is\n\
-             \x20    wrong with the document. Compare them with what was asked.\n\
+             \x20    writes the result, or nothing when any operation is refused: an error\n\
+             \x20    names the field at fault (ops[2].at) and what it takes. Without -o the\n\
+             \x20    document is replaced; with --dry-run nothing is written.\n\
+             \x20 4. The result's changed shows each thing as it is now, and hazards what is\n\
+             \x20    wrong with the document. Compare them with what was asked; there is no\n\
+             \x20    need to read the document again.\n\
              \n{}\n\nWhat was asked, and what does it:\n",
             say(&format!("read in.{tool}")),
             match self.reading {
@@ -72,7 +80,6 @@ impl Guide {
                 reading => reading,
             },
             self.sketch(),
-            say(&format!("apply in.{tool} plan.json --dry-run")),
             say(&format!("apply in.{tool} plan.json -o out.{tool}")),
             self.addresses,
         );
@@ -80,12 +87,24 @@ impl Guide {
         for (asked, with) in self.tasks {
             b += &format!("  {asked:<width$}  {}\n", with.join(", "));
         }
+        if !self.common.is_empty() {
+            b += "\nFields of common operations, optional ones in brackets:\n";
+            b += &self.common_lines(ops);
+        }
+        if !self.calls.is_empty() {
+            b += "\nIn one call:\n";
+        }
+        for (what, commands) in self.calls {
+            let commands: Vec<String> = commands.iter().map(|c| say(c)).collect();
+            b += &format!("  {what}\n    {}\n", commands.join(" &&\n    "));
+        }
         for e in self.examples {
             b += &format!("\nExample: {}\n", e.title);
             for c in e.commands {
                 b += &format!("  {}\n", say(c));
             }
-            b += &format!("with this plan.json:\n{}\n", indented(e.plan));
+            let file = if e.html { "body.html" } else { "plan.json" };
+            b += &format!("with this {file}:\n{}\n", indented(e.plan));
         }
         b += "\nEasily got wrong:\n";
         for m in self.mistakes {
@@ -99,6 +118,12 @@ impl Guide {
             w = say("help <command>").len(),
         );
         b
+    }
+
+    /// The lines of the operations whose fields the guide lists, of those of
+    /// ops.
+    pub fn common_lines(&self, ops: &[OpDoc]) -> String {
+        op_lines(self.common, ops)
     }
 
     /// The front matter of the format's skill: its name and when to use it.

@@ -46,6 +46,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "offset": {"value": "n", "enum": (), "hidden": False, "required": False},
                 "around": {"value": "address", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "", "enum": (), "hidden": False, "required": False},
+                "layout": {"value": "", "enum": (), "hidden": False, "required": False},
                 "format": {"value": "json|text", "enum": ("json", "text"), "hidden": False, "required": False},
             },
         },

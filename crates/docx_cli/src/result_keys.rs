@@ -73,6 +73,7 @@ pub(crate) const READ: Keys = &[
     maybe("selections.paragraphs[]", "[at, text]: the paragraphs whose text may read differently in the markup (tracked changes, placeholders, notes), with the text select matches"),
     maybe("selection_space", "view, final: selections and anchors count the text with tracked changes accepted; offset_unit, unicode_scalar"),
     key("id_repairs_needed", "how many paragraphs have an id the file does not store yet; the first apply stores them"),
+    maybe("left_out[]", "layout, when the document has some and --layout was not given"),
     maybe("page", "offset, count and total: how many paragraphs come before those shown, how many are shown, and how many there are; missing when all are shown"),
     maybe("truncated.after", "the last paragraph shown with an address, when more come after it"),
 ];

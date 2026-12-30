@@ -34,7 +34,14 @@ pub fn overview(f: &Format) -> Result<String> {
             )
         })
         .collect();
-    Ok(format!("{before}{lines}{after}"))
+    Ok(format!("{before}{lines}{after}").replace("{operations}\n", &operations(f)))
+}
+
+/// Returns the lines of the operations whose fields an overview lists, for
+/// its {operations} line.
+pub fn operations(f: &Format) -> String {
+    let docs = f.app.op_docs.map_or_else(Vec::new, |docs| docs());
+    f.app.guide.common_lines(&docs)
 }
 
 /// Returns how a method is called: doc.find(query, *, ignore_case, view).

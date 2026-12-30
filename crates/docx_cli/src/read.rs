@@ -62,6 +62,11 @@ pub(crate) fn read_command() -> cli::Command {
                 help: "give each paragraph, table, row and cell its address, as id".into(),
                 ..Default::default()
             },
+            cli::Flag {
+                name: "layout".into(),
+                help: "show layout too: spacing, right indents, widths, borders and padding".into(),
+                ..Default::default()
+            },
             cli::format_flag(
                 &["json", "text"],
                 "json (default), or text: the markup alone",
@@ -77,6 +82,10 @@ The markup names a paragraph's style with data-style (none for the
 default one) and a character style on its span, and shows direct
 formatting only where it differs from what the style gives: text without
 any looks as its style says. --kind styles has what each style looks like.
+
+Layout is left out: the spacing, line height and right indent of paragraphs,
+and everything but the colours of tables, rows and cells. --layout shows it
+too. Sent back in a plan, markup without it leaves it as it is.
 
 --ids adds the addresses operations take: id on each paragraph, table, row
 and cell. ",
@@ -233,7 +242,7 @@ pub(crate) fn run_read(
         )
         .into());
     }
-    for flag in ["ids", "around"] {
+    for flag in ["ids", "around", "layout"] {
         if p.has(flag) && kind != "document" {
             let flag = format!("--{flag}");
             return Err(
@@ -275,10 +284,16 @@ pub(crate) fn run_read(
     if !p.has("ids") {
         docx_read::hide_ids(&mut res);
     }
+    if !p.has("layout") {
+        docx_read::hide_layout(&mut res);
+    }
     if p.is_text()
         && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
     {
         let mut text = format!("{markup}\n");
+        if res.value.contains_key("left_out") {
+            text += "<!-- layout left out; --layout shows it -->\n";
+        }
         text += &page_line(&res);
         return p.write_text(stdout, &text);
     }

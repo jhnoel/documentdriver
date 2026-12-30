@@ -99,7 +99,7 @@ pub(crate) fn ops_intro() -> String {
     [
         "Operations of a docx plan. Required fields first, optional in brackets.
 at is an address as ",
-        &cli::spell("docx", "read"),
+        &cli::spell("docx", "read <file> --ids"),
         " shows it: a paragraph (0A1B2C3D), table:1,
 table:1/row:2, table:1/column:3, table:1/row:2/cell:1, section:2,
 comment:3, revision:7, bookmark:Name, 0A1B2C3D/equation:2, and

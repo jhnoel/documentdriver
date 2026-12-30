@@ -3,8 +3,8 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help, create, createDryRun } = /** @type {any} */ (defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"], ["offset", "offset", "number"], ["around", "around", "string"], ["ids", "ids", "boolean"]],
-    help: `doc.read({ kind?, view?, limit?, offset?, around?, ids? })
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"], ["limit", "limit", "number"], ["offset", "offset", "number"], ["around", "around", "string"], ["ids", "ids", "boolean"], ["layout", "layout", "boolean"]],
+    help: `doc.read({ kind?, view?, limit?, offset?, around?, ids?, layout? })
 
 Show the document, or one kind of thing in it.
 
@@ -17,6 +17,10 @@ The markup names a paragraph's style with data-style (none for the default
 one) and a character style on its span, and shows direct formatting only where
 it differs from what the style gives: text without any looks as its style
 says. \`kind: "styles"\` has what each style looks like.
+
+Layout is left out: the spacing, line height and right indent of paragraphs,
+and everything but the colours of tables, rows and cells. \`layout\` shows it
+too. Sent back in a plan, markup without it leaves it as it is.
 
 \`ids\` adds the addresses operations take: id on each paragraph, table, row and
 cell. \`find()\` gives them for a text too, and an edit of a text found once
@@ -102,6 +106,8 @@ result of the document, also:
                             unicode_scalar
   id_repairs_needed         how many paragraphs have an id the file does not
                             store yet; the first apply stores them
+  left_out[]                layout, when the document has some and \`layout\` was
+                            not given
   page                      offset, count and total: how many paragraphs come
                             before those shown, how many are shown, and how many
                             there are; missing when all are shown
@@ -161,6 +167,8 @@ options:
       table's address), 21 or \`limit\` of them
   ids: boolean - give each paragraph, table, row and cell its address, as
       id
+  layout: boolean - show layout too: spacing, right indents, widths,
+      borders and padding
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, limit? })
@@ -520,16 +528,30 @@ Checks what create would do and makes no document. See help("create").
 ` },
 ], `docx reads, edits and creates Word documents. What an edit does not target stays as it was.
 
-Work in this order: open, read or find to get addresses, apply one plan with every
-edit, look at hazards, save.
+Work in this order: open and read, apply one plan with every edit, look at hazards, save.
+One script can do all of it, and read every document of a task. Every call is awaited,
+help too.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
+console.log((await doc.read()).markup);               // its text as HTML, tracked changes marked
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
+  ops: [
+    { op: "text.replace", select: "teh", with: "the" },
+    { op: "comment.add", select: "roof", text: "Which one?" },
+  ],
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
+
+An edit finds its select in the document when it is there once; when it is not, the
+error lists the places, and the edit takes at (an address), occurrence or all: true.
+Other operations take an address: (await doc.find("text")).matches[0].at, or the ids that
+doc.read({ ids: true }) shows. A refusal lists every edit whose text or address is wrong.
+r.changed shows each paragraph as it is now: there is no need to read it all again.
+
+A new document is written whole, as HTML:
+const made = await docx.create({ html: "<h1>Review</h1><p>Two <b>points</b>.</p><table><tr><td>4.2</td><td>High</td></tr></table>" });
+await made.document.save("new.docx");
 
 A document never changes: apply returns { document, hazards, changed, aliases, ... },
 all or nothing, and document is the new one: save that, for doc is still the old one.
@@ -537,7 +559,7 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ kind?, view?, limit?, offset?, around?, ids? }) - Show the document, or one kind of thing in it
+  doc.read({ kind?, view?, limit?, offset?, around?, ids?, layout? }) - Show the document, or one kind of thing in it
   doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
@@ -555,8 +577,22 @@ Common operations:
   tables: row.insert, column.insert, cell.format; a cell's text is a paragraph with an id of its own
   page and header: section.set_layout, section.set_margins, header.set, footer.set
 
+Fields of common operations, optional ones in brackets:
+  text.replace: select, with [at, occurrence, all, redline]
+  text.insert: position (before|after) [at, select, occurrence, with, html]
+  text.format: select [at, occurrence, style, bold, italic, underline, strike, superscript, subscript, color, highlight, font_size, clear]
+  paragraph.insert: at, position (before|after) [html, style, as]
+  paragraph.replace: at, html [delete, redline]
+  paragraph.delete: at
+  paragraph.format: at [style, alignment, indent_left, indent_right, first_line_indent, space_before, space_after, line_spacing, page_break_before, clear]
+  table.insert: at, position (before|after) [cells, rows, columns, column_widths, header, as]
+  row.insert: at, position (before|after) [count, cells, as]
+  comment.add: text [at, select, occurrence, to, to_select, to_occurrence]
+  header.set: at, html [kind, delete, redline]
+  footer.set: at, html [kind, delete, redline]
+
 docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
-look up the fields of an operation before you use it. docx.help("read") explains a
+look up an operation that is not above before you use it. docx.help("read") explains a
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
@@ -567,6 +603,7 @@ method and its options.
   ["The help of a command lists the keys of its result.", "The documentation of a method lists the keys of its result."],
   ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["the hash of the file written: the base", "the hash of the new document: the base"],
+  ["documentdriver docx read <file> --ids", "`read({ ids: true })`"],
   ["`documentdriver docx help <op>`", "`docx.help(op)`"],
   ["documentdriver docx help schema", "`docx.help(\"schema\")`"],
   ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],

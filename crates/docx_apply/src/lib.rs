@@ -108,6 +108,8 @@ mod page_break_test;
 #[cfg(test)]
 mod range_marker_test;
 #[cfg(test)]
+mod read_forms_test;
+#[cfg(test)]
 mod redline_test;
 #[cfg(test)]
 mod redundant_format_test;

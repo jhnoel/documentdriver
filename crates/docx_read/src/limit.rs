@@ -74,6 +74,17 @@ pub fn hide_ids(res: &mut ReadResult) {
     }
 }
 
+/// hide_layout takes the layout out of a read document's markup and says so
+/// in left_out, when it had any.
+pub fn hide_layout(res: &mut ReadResult) {
+    let markup = res.value.get("markup").and_then(Value::as_str);
+    if let Some(markup) = markup.and_then(docx_view::without_layout) {
+        res.value.insert("markup".into(), markup.into());
+        let layout = Value::Array(vec!["layout".into()]);
+        res.value.insert("left_out".into(), layout);
+    }
+}
+
 /// keep_shown drops from a document's lists what belongs to paragraphs
 /// and tables not in ids, and the images not in sources.
 fn keep_shown(value: &mut Object, ids: &BTreeSet<String>, sources: &BTreeSet<String>) {

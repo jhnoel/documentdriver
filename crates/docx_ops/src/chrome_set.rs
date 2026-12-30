@@ -825,7 +825,7 @@ impl Env {
         };
         let same = del.is_empty()
             && !read.blank
-            && src == read.html
+            && read_forms(&read.html).iter().any(|form| src == form)
             && (kind != "first" || title_page_on(sect))
             && (kind != "even" || self.settings_on("evenAndOddHeaders"));
         (read, Some(part), same)

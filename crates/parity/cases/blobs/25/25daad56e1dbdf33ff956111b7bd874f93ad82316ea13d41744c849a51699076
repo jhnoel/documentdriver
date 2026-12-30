@@ -20,13 +20,13 @@ How to work:
      {"ops": [...]}
      One plan can hold every change; an operation that makes something
      names it with "as", and later ones write $name for it.
-  3. documentdriver pptx apply in.pptx plan.json --dry-run
-     checks the plan and shows what it would change. An error names the
-     field at fault (ops[2].at) and what it takes.
-  4. documentdriver pptx apply in.pptx plan.json -o out.pptx
-     writes the result. Without -o the document is replaced.
-  5. The result's changed shows each thing as it is now, and hazards what is
-     wrong with the document. Compare them with what was asked.
+  3. documentdriver pptx apply in.pptx plan.json -o out.pptx
+     writes the result, or nothing when any operation is refused: an error
+     names the field at fault (ops[2].at) and what it takes. Without -o the
+     document is replaced; with --dry-run nothing is written.
+  4. The result's changed shows each thing as it is now, and hazards what is
+     wrong with the document. Compare them with what was asked; there is no
+     need to read the document again.
 
 Addresses are the ids read shows: slide3 (a slide), slide3/s17 (an object on
 it), slide3/s17/row:2/cell:1 (a table's cell). read alone lists the slides;

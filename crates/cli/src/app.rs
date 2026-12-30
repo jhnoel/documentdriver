@@ -103,7 +103,11 @@ impl App {
             "help",
             prefixed_bar(&topics)
         );
-        b += &self.guide.text(&self.tool);
+        let ops = match self.guide.common {
+            [] => Vec::new(),
+            _ => self.op_docs.map_or_else(Vec::new, |f| f()),
+        };
+        b += &self.guide.text(&self.tool, &ops);
         b += &format!(
             "\n{} prints the tool, its release and the formats.\nA command prints one JSON result on stdout; on failure one errors object\non stderr and exit 1 (2 for a wrong command line).\n",
             spell(&self.tool, "--version")

@@ -8,5 +8,5 @@ in f9111fd0cb60a87dd4e12aab9fb2c617bcb5674cc7efd41e8751b6e1d061dc5f unique.json
 in 60c406210581cf30d6ed1b62ef69351e05905edb6bc928de83474d441da96a7e wrong.json
 ops text.replace paragraph.insert text.format comment.add text.insert comment.add text.replace text.insert text.format comment.add
 exit 0
-stdout 93ac70027b4f0ffc6f00b4955787cc769ebc0d8b82317fc15d49f9b4dfa3562f
+stdout ae9aed077f7130a996228180b8e141bdeffe1dd36764c511d1ecd99eb9806ccb
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

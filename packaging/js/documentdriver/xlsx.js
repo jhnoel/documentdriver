@@ -329,8 +329,19 @@ Common operations:
   dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
   new workbook: xlsx.create(plan): it starts with one sheet, Sheet1
 
+Fields of common operations, optional ones in brackets:
+  cell.set: at, value
+  range.set: at, values
+  range.format: at [number_format, bold, italic, underline, color, fill, align, valign, wrap, border, border_color]
+  column.format: at [width, hidden]
+  row.insert: at, position (before|after) [count]
+  sheet.add: name [as, to, position]
+  sheet.rename: at, name
+  sheet.set: at [state, freeze]
+  text.replace: at, select, with [occurrence, all]
+
 xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
-look up the fields of an operation before you use it. xlsx.help("read") explains a
+look up an operation that is not above before you use it. xlsx.help("read") explains a
 method and its options.
 "values" lists the forms of a cell value.
 `, [

@@ -366,6 +366,7 @@ fn definition(f: &Format, ms: &[Method], pairs: &[(String, String)]) -> Result<S
         );
     }
     let text = js_overview::overview(format, ms)?;
+    let text = text.replace("{operations}\n", &crate::py_help::operations(f));
     let pairs: String = pairs
         .iter()
         .map(|(from, to)| format!("  [{}, {}],\n", q(from), q(to)))

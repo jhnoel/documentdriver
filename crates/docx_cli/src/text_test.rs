@@ -68,12 +68,12 @@ fn pages_and_addresses_of_read() {
     let dir = laws::TempDir::new();
     let file = document(&dir);
     let read = |args: &[&str]| printed(&[&["read", &file, "--format", "text"], args].concat());
-    let whole = read(&[]);
+    let whole = read(&["--layout"]);
     assert!(
         !whole.contains(" id=") && !whole.contains("<!--"),
         "{whole}"
     );
-    let ids = read(&["--ids"]);
+    let ids = read(&["--ids", "--layout"]);
     assert!(
         ids.contains(r#"<table data-table="1" id="table:1""#),
         "{ids}"
