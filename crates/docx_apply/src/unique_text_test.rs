@@ -137,3 +137,55 @@ fn every_lookup_that_fails_is_reported() {
         ["not_found ops[0].select", "not_found ops[1].at"]
     );
 }
+
+/// An operation is passed over only when an address of it is the name of
+/// something a refused operation would have made: not when its text has the
+/// name, nor when its address is a longer name.
+#[test]
+fn only_an_address_names_what_was_not_made() {
+    let after = |op: &str| -> Vec<String> {
+        let ops = format!(
+            r#"[{{"op":"paragraph.insert","at":"0000000F","position":"after","html":"x","as":"p"}},{op}]"#
+        );
+        let all = refused(BODY, &ops).into_iter().skip(1);
+        all.map(|d| format!("{} {}", d.code, d.path)).collect()
+    };
+    for with in ["costs $price", "$p", "$p/paragraph:2"] {
+        let op = format!(r#"{{"op":"text.replace","select":"none","with":"{with}"}}"#);
+        assert_eq!(after(&op), ["not_found ops[1].select"], "{with}");
+    }
+    assert_eq!(
+        after(r#"{"op":"paragraph.delete","at":"$pq"}"#),
+        ["not_found ops[1].at"]
+    );
+    for op in [
+        r#"{"op":"paragraph.delete","at":"$p"}"#,
+        r#"{"op":"paragraph.delete","at":["0000000A","$p/paragraph:2"]}"#,
+        r#"{"op":"row.delete","at":"$p/row:1"}"#,
+        r#"{"op":"equation.delete","at":"$p/equation:1"}"#,
+        r#"{"op":"section.set_first_page","at":"section:$p","enabled":true}"#,
+        r#"{"op":"comment.add","at":"0000000A","to":"$p","text":"t"}"#,
+    ] {
+        assert_eq!(after(op), [""; 0], "{op}");
+    }
+}
+
+/// A refusal of another kind after a lookup that failed waits for the next
+/// run (docs/contract.md, How many errors), and ends this one.
+#[test]
+fn another_refusal_waits_for_the_next_run() {
+    let even = r#"{"op":"header.set","at":"section:1","kind":"even","html":"<p>x</p>"}"#;
+    let none = r#"{"op":"text.replace","select":"none","with":"y"}"#;
+    let codes = |ops: &str| -> Vec<String> {
+        let all = refused(BODY, ops).into_iter();
+        all.map(|d| format!("{} {}", d.code, d.path)).collect()
+    };
+    assert_eq!(
+        codes(&format!("[{none},{even},{none}]")),
+        ["not_found ops[0].select"]
+    );
+    assert_eq!(
+        codes(&format!("[{even},{none}]")),
+        ["refused_in_mode ops[0].kind"]
+    );
+}
