@@ -585,9 +585,6 @@ fn settle_story(h: &Rc<ooxml_edit::Handle>, root: Node) -> gostd::Result<bool> {
     Ok(any)
 }
 
-/// emptySettings is a settings part without settings.
-pub(crate) const EMPTY_SETTINGS: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>";
-
 impl Env {
     /// evenAndOdd turns the document's even and odd headers on, adding the
     /// settings part when there is none. A w:evenAndOddHeaders it makes is
@@ -599,16 +596,7 @@ impl Env {
         let ws = self.work();
         let part = match self.settings_part() {
             Some(part) => part,
-            None => {
-                let part = "/word/settings.xml";
-                ws.add_part(
-                    ctypes::REL_SETTINGS,
-                    ctypes::CT_WORDPROCESSINGML_SETTINGS,
-                    part,
-                    EMPTY_SETTINGS,
-                )?;
-                part.to_string()
-            }
+            None => ws.ensure_settings_part()?,
         };
         let h = ws.core().part(&part)?;
         let root = self.settings_root(&part)?;

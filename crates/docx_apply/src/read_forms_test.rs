@@ -76,3 +76,41 @@ fn header_with_a_table() {
     let err = run_plan(&src, &dst, DIRECT, &set(&shown.replace("cell", "x"))).unwrap_err();
     assert_eq!(refusal(&err).unwrap().path, "ops[0].html");
 }
+
+/// An even header needs a setting: a settings part that the document does
+/// not name is an unreadable target, not a fault of the program.
+#[test]
+fn even_header_beside_an_unrelated_settings_part() {
+    let settings =
+        r#"<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#;
+    let (_dir, src) = header_doc("default", "<w:p/>", settings);
+    let rels = part(&src, "/word/_rels/document.xml.rels");
+    let unnamed = rels.replace("relationships/settings", "relationships/other");
+    assert_ne!(rels, unnamed);
+    let names = [
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "word/document.xml",
+        "word/header1.xml",
+        "word/settings.xml",
+    ];
+    let mut members: Vec<opc::ZipMember> = names
+        .iter()
+        .map(|name| opc::ZipMember {
+            name: (*name).into(),
+            body: part(&src, &format!("/{name}")),
+        })
+        .collect();
+    members.push(opc::ZipMember {
+        name: "word/_rels/document.xml.rels".into(),
+        body: unnamed,
+    });
+    std::fs::write(&src, opc::build_zip(&members).unwrap()).unwrap();
+    let set = r#"[{"op":"header.set","at":"section:final","kind":"even","html":"<p>x</p>"}]"#;
+    let err = run_plan(&src, &format!("{src}.out.docx"), DIRECT, set).unwrap_err();
+    let refused = refusal(&err).unwrap();
+    assert_eq!(
+        (refused.code.as_str(), refused.path.as_str()),
+        ("unreadable_target", "ops[0]")
+    );
+}
