@@ -259,8 +259,9 @@ release-smoke:
 # file in the repository. Before uploading it re-checks dist/
 # (crates/release -check: SHA256SUMS, every wheel's RECORD and tags), and
 # for PyPI it also wants a clean tree with HEAD tagged vVERSION. Only the
-# wheels go up: the raw binaries and SHA256SUMS belong to the download
-# host. --check-url makes a rerun skip files already uploaded with the
+# wheels go up, the four that SHA256SUMS lists, so a machine no wheel is
+# for (a Mac) can publish too: the raw binaries and SHA256SUMS belong to
+# the download host. --check-url makes a rerun skip files already uploaded with the
 # same hash. PUBLISH_DRY_RUN=1 passes uv publish --dry-run (no token).
 # Usage: make publish VERSION=0.2.0 [PYPI=testpypi] [PUBLISH_DRY_RUN=1]
 PYPI ?= pypi
@@ -281,9 +282,8 @@ publish:
 	fi; \
 	[ -n "$(PUBLISH_DRY_RUN)" ] || [ -n "$$UV_PUBLISH_TOKEN" ] || { echo "publish: set UV_PUBLISH_TOKEN to a $(PYPI) API token for documentdriver"; exit 1; }; \
 	$(RELEASE) -version $(VERSION) -out dist -check; \
-	py="$$(basename "$$($(RELEASE) -version $(VERSION) -out dist -host-wheel)" | cut -d- -f2)"; \
-	set -- dist/documentdriver-$$py-py3-none-*.whl; \
-	{ [ "$$#" = 4 ] && [ -f "$$1" ]; } || { echo "publish: want 4 wheels for $$py in dist/, found: $$*"; exit 1; }; \
+	set -- $$(awk '/\.whl$$/ { print "dist/" $$2 }' dist/SHA256SUMS); \
+	[ "$$#" = 4 ] || { echo "publish: want 4 wheels for $(VERSION) in dist/SHA256SUMS, found: $$*"; exit 1; }; \
 	echo "publish: $$* -> $(PYPI)"; \
 	uv publish --trusted-publishing never --publish-url "$$up" --check-url "$$check" $(if $(PUBLISH_DRY_RUN),--dry-run) "$$@"
 
