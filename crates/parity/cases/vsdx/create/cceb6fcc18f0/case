@@ -1,5 +1,6 @@
 arg vsdx
 arg create
+arg --empty
 arg --clock
 arg 2020-01-02T03:04:05Z
 arg --seed

@@ -15,8 +15,8 @@ fn out_is_a_pipe() {
     let html = temp_file("in.html", b"<p>One</p>");
     let mut commands: Vec<Vec<String>> = vec![
         vec!["docx".into(), "create".into(), "--html".into(), html],
-        vec!["xlsx".into(), "create".into()],
-        vec!["vsdx".into(), "create".into()],
+        vec!["xlsx".into(), "create".into(), "--empty".into()],
+        vec!["vsdx".into(), "create".into(), "--empty".into()],
     ];
     for f in &FORMATS {
         let base = (f.base)();

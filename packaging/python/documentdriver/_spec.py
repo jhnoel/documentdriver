@@ -104,6 +104,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": True,
             "flags": {
+                "empty": {"value": "", "enum": (), "hidden": False, "required": False},
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "html": {"value": "doc.html|-", "enum": (), "hidden": False, "required": False},
@@ -157,6 +158,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": True,
             "flags": {
+                "empty": {"value": "", "enum": (), "hidden": False, "required": False},
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "size": {"value": "16:9|4:3", "enum": ("16:9", "4:3"), "hidden": False, "required": False},
@@ -254,6 +256,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": True,
             "flags": {
+                "empty": {"value": "", "enum": (), "hidden": False, "required": False},
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "seed": {"value": "n", "enum": (), "hidden": True, "required": False},
@@ -325,6 +328,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": True,
             "flags": {
+                "empty": {"value": "", "enum": (), "hidden": False, "required": False},
                 "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": True},
                 "recalc": {"value": "", "enum": (), "hidden": False, "required": False},

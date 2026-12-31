@@ -271,9 +271,9 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given. Returns the edit result without base: dry_run, saved,
-new_base, aliases, changed, deleted, hazards and parts. The plan must not have
-base.
+when one is given. Without a plan the document is blank. Returns the edit
+result without base: dry_run, saved, new_base, aliases, changed, deleted,
+hazards and parts. The plan must not have base.
 
 result:
   new_base    the hash of the new document: the base of the next plan

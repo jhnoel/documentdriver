@@ -255,7 +255,7 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
     for f in c
         .flags
         .iter()
-        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run"))
+        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run" | "empty"))
     {
         if f.name == "format" {
             (other_views, at) = (views(c, f)?, flags.len());

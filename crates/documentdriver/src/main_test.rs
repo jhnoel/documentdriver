@@ -160,8 +160,14 @@ fn test_packages_are_freed() {
         run_frees(&["docx", "create", "--html", &html, "-o", &at("in.docx")]),
         0
     );
-    assert_eq!(run_frees(&["xlsx", "create", "-o", &at("in.xlsx")]), 0);
-    assert_eq!(run_frees(&["vsdx", "create", "-o", &at("in.vsdx")]), 0);
+    assert_eq!(
+        run_frees(&["xlsx", "create", "--empty", "-o", &at("in.xlsx")]),
+        0
+    );
+    assert_eq!(
+        run_frees(&["vsdx", "create", "--empty", "-o", &at("in.vsdx")]),
+        0
+    );
     let mut read = Vec::new();
     let args = ["docx", "read", &at("in.docx"), "--ids"].map(String::from);
     assert_eq!(
@@ -255,6 +261,8 @@ fn fixtures(dir: &TempDir) {
         let mut args = vec![f, "create", "-o", &out];
         if f == "docx" {
             args.extend(["--html", &html]);
+        } else {
+            args.push("--empty");
         }
         assert_eq!(exec(&args).0, cli::EXIT_OK, "{f} create");
     }
@@ -422,7 +430,7 @@ fn test_format_in_every_result() {
                 // file, which holds the time of the save.
                 ("apply", _) => vec![&doc, &plan, "--dry-run", "--clock", CLOCK],
                 ("diff", _) => vec![&doc, &doc],
-                ("create", _) => vec!["-o", &created],
+                ("create", _) => vec!["--empty", "-o", &created],
                 ("render", "vsdx") => {
                     vec![&doc, "--page", "page0", "--renderer", "svg", "-o", &picture]
                 }

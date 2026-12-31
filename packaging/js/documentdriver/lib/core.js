@@ -380,6 +380,8 @@ async function call(Document, spec, doc, given, { read, keep }) {
       args.push(`--${flag}=-`);
     } else args.push(`--${flag}`, typeof value === "string" ? utf8(value) : value);
   }
+  // The program wants the input of create named: without a plan or a text that is --empty.
+  if (stdin === undefined && spec.command === "create") args.push("--empty");
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await read(source, options.signal);
     checkFileName(name);

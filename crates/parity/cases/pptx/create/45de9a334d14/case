@@ -1,5 +1,6 @@
 arg pptx
 arg create
+arg --empty
 arg --fonts
 arg
 arg -o

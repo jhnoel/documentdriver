@@ -1,5 +1,5 @@
 //! `create` is one command in every format: a new document, with a plan
-//! applied to it when one is given (docs/contract.md, create).
+//! applied to it, from HTML, or blank with --empty (docs/contract.md, create).
 use gostd::json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -31,6 +31,26 @@ fn run(dir: &Path, args: &[&str], stdin: &str) -> (i32, Value) {
     } else {
         out.stderr
     };
+    let value = gostd::json::parse(&text)
+        .unwrap_or_else(|e| panic!("{args:?}: {e}: {}", String::from_utf8_lossy(&text)));
+    (out.status.code().unwrap(), value)
+}
+
+/// run with a stdin that stays open and empty until the program ends.
+fn run_open(dir: &Path, args: &[&str]) -> (i32, Value) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_documentdriver"))
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let open = child.stdin.take();
+    let out = child.wait_with_output().unwrap();
+    drop(open);
+    let ok = out.status.success();
+    let text = if ok { out.stdout } else { out.stderr };
     let value = gostd::json::parse(&text)
         .unwrap_or_else(|e| panic!("{args:?}: {e}: {}", String::from_utf8_lossy(&text)));
     (out.status.code().unwrap(), value)
@@ -85,10 +105,8 @@ fn the_result_is_the_edit_result() {
     for (format, plan) in PLANS {
         let name = format!("new.{format}");
         for planned in [false, true] {
-            let mut args = vec![format, "create", "-o", &name];
-            if planned {
-                args.push("-");
-            }
+            let input = if planned { "-" } else { "--empty" };
+            let args = [format, "create", input, "-o", &name];
             let (code, v) = run(&dir, &[&args[..], &["--dry-run"]].concat(), plan);
             assert_eq!(code, 0, "{format}: {v:?}");
             assert!(
@@ -140,7 +158,7 @@ fn what_create_refuses() {
             (1, ("invalid_plan".into(), "base".into())),
             "{format}: {v:?}"
         );
-        let (code, v) = run(&dir, &[format, "create", "--dry-run"], "");
+        let (code, v) = run(&dir, &[format, "create", "--empty", "--dry-run"], "");
         assert_eq!(code, 0, "{format}: {v:?}");
         let (code, v) = run(&dir, &[format, "create"], "");
         assert_eq!(
@@ -153,28 +171,91 @@ fn what_create_refuses() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// docx create takes the body as HTML and then the plan. Without
-/// change_mode the plan is direct; contents counts what the document holds.
+/// create takes its input from its arguments alone: without one, or with
+/// more than one, it is refused at once and writes nothing, whatever is on
+/// stdin. The child's stdin stays open here, so a create that read it
+/// would never end.
 #[test]
-fn a_document_from_html_and_a_plan() {
+fn create_takes_one_input_that_is_named() {
+    let dir = dir("input");
+    std::fs::write(dir.join("doc.html"), "<p>a</p>").unwrap();
+    for (format, plan) in PLANS {
+        std::fs::write(dir.join("plan.json"), plan).unwrap();
+        let out = format!("new.{format}");
+        let mut refused = vec![
+            (vec![], ""),
+            (vec!["--dry-run"], ""),
+            (vec!["plan.json", "--empty"], "--empty"),
+            (vec!["-", "--empty"], "--empty"),
+        ];
+        if format == "docx" {
+            refused.extend([
+                (vec!["--html", "doc.html", "--empty"], "--empty"),
+                (vec!["--html", "-", "--empty"], "--empty"),
+                (vec!["plan.json", "--html", "doc.html"], "--html"),
+                (vec!["-", "--html", "doc.html"], "--html"),
+                (vec!["-", "--html", "-"], "--html"),
+            ]);
+        }
+        for (input, path) in refused {
+            let args = [&[format, "create", "-o", &out], &input[..]].concat();
+            let (code, v) = run_open(&dir, &args);
+            assert_eq!(
+                (code, refusal(&v)),
+                (2, ("usage".into(), path.into())),
+                "{args:?}: {v:?}"
+            );
+            if input.is_empty() {
+                let said = text(&v, "errors.0.message") + &text(&v, "errors.0.hint");
+                assert!(said.contains("--empty") && said.contains("stdin"), "{said}");
+                assert_eq!(said.contains("--html"), format == "docx", "{said}");
+            }
+            assert!(!dir.join(&out).exists(), "{args:?}");
+        }
+        // A blank document does not wait for stdin either.
+        let (code, v) = run_open(&dir, &[format, "create", "--empty", "-o", &out]);
+        assert_eq!((code, &text(&v, "saved")), (0, &out), "{v:?}");
+        // A file and stdin give the same document.
+        let args = |input| [format, "create", input, "--dry-run"];
+        let (named, piped) = (
+            run_open(&dir, &args("plan.json")),
+            run(&dir, &args("-"), plan),
+        );
+        assert_eq!((named.0, piped.0), (0, 0), "{format}: {named:?} {piped:?}");
+        assert_eq!(
+            at(&named.1, "parts").as_array().map(|a| a.len()),
+            at(&piped.1, "parts").as_array().map(|a| a.len()),
+            "{format}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// docx create takes the body as HTML, or a plan for a document without
+/// content. Without change_mode the plan is direct; contents counts what the
+/// document holds.
+#[test]
+fn a_document_from_html_or_a_plan() {
     let dir = dir("docx");
     let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     let html = format!(
         r#"<p>One</p><table><tr><td>a</td><td>b</td></tr></table><p><img src="data:image/png;base64,{pixel}" alt="x"></p>"#
     );
     std::fs::write(dir.join("doc.html"), html).unwrap();
-    let ops = r#""ops":[{"op":"text.replace","at":"table:1/row:1/cell:2","select":"b","with":"c"},{"op":"table.insert","at":"table:1/row:1/cell:1","position":"before","rows":1,"columns":1}]"#;
-    let args = [
-        "docx", "create", "-", "--html", "doc.html", "-o", "new.docx",
-    ];
+    let counts = |v: &Value| {
+        ["paragraphs", "tables", "pictures"].map(|k| at(v, &format!("contents.{k}")).as_f64())
+    };
+    let args = ["docx", "create", "--html", "doc.html", "-o", "new.docx"];
+    let (code, v) = run(&dir, &args, "");
+    assert_eq!(code, 0, "{v:?}");
+    assert_eq!(counts(&v), [Some(4.0), Some(1.0), Some(1.0)], "{v:?}");
+
+    let ops = r#""ops":[{"op":"paragraph.replace","at":"00000001","html":"One"},{"op":"table.insert","at":"00000001","position":"before","rows":1,"columns":1}]"#;
+    let args = ["docx", "create", "-", "-o", "new.docx"];
     let (code, v) = run(&dir, &args, &format!("{{{ops}}}"));
     assert_eq!(code, 0, "{v:?}");
     assert_eq!(text(&v, "change_mode"), "direct");
-    let counts =
-        ["paragraphs", "tables", "pictures"].map(|k| at(&v, &format!("contents.{k}")).as_f64());
-    assert_eq!(counts, [Some(5.0), Some(2.0), Some(1.0)], "{v:?}");
-    let (_, read) = run(&dir, &["docx", "read", "new.docx"], "");
-    assert!(text(&read, "markup").contains(">c<"), "{read:?}");
+    assert_eq!(counts(&v), [Some(2.0), Some(1.0), Some(0.0)], "{v:?}");
 
     // The body from stdin, and the plan's own change mode.
     let (code, v) = run(
@@ -195,14 +276,9 @@ fn a_document_from_html_and_a_plan() {
     assert_eq!((code, &text(&v, "change_mode")[..]), (0, "track"), "{v:?}");
 
     for (args, stdin, want) in [
-        (
-            &["docx", "create", "-", "--html", "-", "-o", "x.docx"][..],
-            "",
-            (2, "usage", "--html"),
-        ),
         // HTML where the plan goes.
         (
-            &["docx", "create", "doc.html", "-o", "x.docx"],
+            &["docx", "create", "doc.html", "-o", "x.docx"][..],
             "",
             (2, "usage", ""),
         ),

@@ -9,7 +9,7 @@ with no `unsafe` code and one small dependency. A command is `documentdriver <fo
   and creates new decks.
 - `docx` reads Word documents (text, tables, sections, comments, tracked
   changes, equations as LaTeX), edits them, with changes tracked or direct,
-  and creates new ones, from HTML, a plan or both.
+  and creates new ones, from HTML or a plan.
 - `xlsx` reads and edits Excel workbooks: cells, formulas, sheets,
   defined names and formats, and creates new workbooks.
 - `vsdx` reads, edits and creates Visio drawings: pages, shapes,
@@ -146,7 +146,8 @@ documentdriver pptx create plan.json -o new.pptx         # a new deck with the p
 
 documentdriver docx read report.docx                     # markup, tables, sections, comments
 documentdriver docx find report.docx "indemnif"          # paragraphs containing the text
-documentdriver docx create plan.json --html body.html -o new.docx  # a new document
+documentdriver docx create --html body.html -o new.docx  # a new document
+documentdriver xlsx create --empty -o new.xlsx           # a blank workbook
 
 documentdriver xlsx read book.xlsx --sheet sheet:Budget  # cells, keyed by address
 documentdriver xlsx apply book.xlsx plan.json -o out.xlsx

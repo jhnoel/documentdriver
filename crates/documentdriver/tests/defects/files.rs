@@ -165,7 +165,7 @@ pub const FORMATS: [Format; 4] = [
     },
     Format {
         name: "xlsx",
-        base: || created("xlsx", &["create"]),
+        base: || created("xlsx", &["create", "--empty"]),
         main: ("xl/workbook.xml", "workbook", "workbook"),
         edit: |_| r#"{"ops":[{"op":"cell.set","at":"Sheet1!B1","value":5}]}"#.into(),
         other: r#"{"ops":[{"op":"cell.set","at":"Sheet1!A1","value":1}]}"#,
@@ -205,7 +205,7 @@ impl Format {
     pub fn titled(&self) -> String {
         // The drawing's own fixture names no page Page-1.
         let base = if self.name == "vsdx" {
-            created("vsdx", &["create"])
+            created("vsdx", &["create", "--empty"])
         } else {
             (self.base)()
         };

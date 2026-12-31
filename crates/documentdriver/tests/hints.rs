@@ -15,9 +15,9 @@ impl Files {
         let files = Files(dir);
         for args in [
             "docx create --html in.html",
-            "pptx create",
-            "vsdx create",
-            "xlsx create",
+            "pptx create --empty",
+            "vsdx create --empty",
+            "xlsx create --empty",
         ] {
             let (code, _, err) = files.run(&format!("{args} -o in.{}", &args[..4]));
             assert_eq!(code, 0, "{err}");
@@ -643,9 +643,9 @@ fn create_without_a_file() {
     std::fs::write(files.0.join("new.html"), "<p>One</p>").unwrap();
     for (format, input) in [
         ("docx", "--html new.html "),
-        ("pptx", ""),
-        ("vsdx", ""),
-        ("xlsx", ""),
+        ("pptx", "--empty "),
+        ("vsdx", "--empty "),
+        ("xlsx", "--empty "),
     ] {
         let line = format!("{format} create {input}");
         let (code, out, err) = files.run(&format!("{line}--dry-run"));

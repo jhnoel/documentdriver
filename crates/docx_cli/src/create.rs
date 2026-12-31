@@ -39,6 +39,7 @@ pub(crate) fn create_command() -> cli::Command {
         results: CREATE_RESULTS,
         summary: "write a new document, optionally with a plan applied".into(),
         flags: vec![
+            cli::empty_flag(),
             flag("dry-run", "", "check and write nothing"),
             cli::required_out_flag(),
             flag("html", "doc.html|-", "the body of the new document"),
@@ -57,8 +58,10 @@ fn create_help() -> String {
     format!(
         r#"Writes a new document and applies the plan to it when one is given. The
 document has one empty paragraph, {BLANK_PARAGRAPH}, on Letter paper with margins
-of 72 points, or with --html the body the HTML gives. The plan must not have
-base, and may leave change_mode out: it is then direct.
+of 72 points, or with --html the body the HTML gives.
+Takes exactly one input: a plan, as a file or as - for stdin, --html, or
+--empty for a blank document.
+The plan must not have base, and may leave change_mode out: it is then direct.
 
 changed is what the plan changed, not what the HTML gave.
 
@@ -183,20 +186,20 @@ fn read_create_plan(name: &str) -> gostd::Result<docx_ops::Plan> {
     }
 }
 
-/// run_create builds the new document, applies the plan to it and writes the
-/// JSON result.
+/// run_create builds the new document from its one input, a plan, HTML or
+/// nothing, and writes the JSON result.
 pub(crate) fn run_create(
     p: &cli::Parsed,
     stdout: &mut dyn Write,
     ropt: &docx_read::Options,
 ) -> gostd::Result<()> {
-    let (out, html, dry_run) = (p.created("document")?, p.get("html"), p.has("dry-run"));
-    let plan = p.args.first().map(String::as_str);
-    if html == "-" && plan == Some("-") {
-        let msg = "the plan and the HTML cannot both be stdin: give one as a file";
-        return Err(cli::Error::new(cli::CODE_USAGE, "--html", msg).into());
-    }
-    let plan = plan.map(read_create_plan).transpose()?;
+    let (out, html, dry_run) = (
+        p.created("document", true)?,
+        p.get("html"),
+        p.has("dry-run"),
+    );
+    let plan = p.args.first();
+    let plan = plan.map(|name| read_create_plan(name)).transpose()?;
     let (doc, mut written) = if p.has("html") {
         build(&read_html(html)?)?
     } else {

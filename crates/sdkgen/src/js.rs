@@ -263,7 +263,7 @@ fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> 
     for f in c
         .flags
         .iter()
-        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run"))
+        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run" | "empty"))
     {
         if f.name == "format" {
             other_views = views(c, f)?;

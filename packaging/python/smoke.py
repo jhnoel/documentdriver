@@ -140,7 +140,7 @@ def check_run(release):
     raw, _ = run("docx", ["xml", "in.docx", "/word/document.xml"], {"in.docx": buf.getvalue()}, raw=True)
     assert raw == utf16, raw[:80]
 
-    res, xlsx = run("xlsx", ["create", "-o", "new.xlsx"], output="new.xlsx")
+    res, xlsx = run("xlsx", ["create", "--empty", "-o", "new.xlsx"], output="new.xlsx")
     assert xlsx and xlsx[:2] == b"PK", res
     facts, _ = run("xlsx", ["read", "in.xlsx"], {"in.xlsx": xlsx})
     assert isinstance(facts, dict), facts

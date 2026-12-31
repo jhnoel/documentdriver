@@ -45,7 +45,7 @@ impl Formats {
             let out = f.file.display().to_string();
             let args = match f.name {
                 "docx" => vec!["create", "--html", &html, "-o", &out],
-                _ => vec!["create", "-o", &out],
+                _ => vec!["create", "--empty", "-o", &out],
             };
             assert_eq!(run(f, &args).0, 0, "{}", f.name);
         }

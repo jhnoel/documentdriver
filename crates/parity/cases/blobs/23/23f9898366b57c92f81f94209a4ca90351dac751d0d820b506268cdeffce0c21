@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","message":"pptx create: missing input: <plan.json|-> or --empty","hint":"stdin is read only where - names it; --empty makes a blank deck"}]}

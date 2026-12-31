@@ -1,5 +1,6 @@
 arg pptx
 arg create
+arg --empty
 arg --accents
 arg #111111,#222222,#333333,#444444,#555555,#666666,#777777
 arg -o

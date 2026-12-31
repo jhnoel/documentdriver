@@ -361,7 +361,7 @@ mod tests {
         );
         std::fs::create_dir(&folder).unwrap();
         let out = format!("{folder}/x.png");
-        assert_eq!(run(&["create", "-o", &drawing]).0, 0);
+        assert_eq!(run(&["create", "--empty", "-o", &drawing]).0, 0);
         std::fs::write(&out, "before").unwrap();
         let restore = opc::set_fault_hook_for(
             &out,

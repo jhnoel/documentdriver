@@ -43,8 +43,8 @@ documentdriver [<format>] find  <file> <query> [flags]      docx: paragraphs; pp
 documentdriver [<format>] apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
 documentdriver [<format>] diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
 documentdriver [<format>] validate <file> [--against <original>]  docx: every fault in the file
-documentdriver <format> create <doc.html|-> [--dry-run] -o <out>     docx: a new document from HTML
-documentdriver <format> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
+documentdriver <format> create (<plan.json|-> | --empty) [--dry-run] -o <out>  a new document with a plan applied, or a blank one
+documentdriver docx create --html <doc.html|-> [--dry-run] -o <out>  a new document from HTML
 documentdriver [<format>] xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
 documentdriver [<format>] render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
 documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]...   same text as --help
@@ -88,7 +88,7 @@ Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause`).
 documentdriver xlsx read  <file> [<sheet|range>] [--range A] [--sheet Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|comments] [--limit n]
 documentdriver xlsx find  <file> <query> [--ignore-case] [--sheet Name] [--view values|formulas] [--limit n]
 documentdriver xlsx apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full] [--recalc]
-documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
+documentdriver xlsx create (<plan.json|-> | --empty) [--dry-run] [--recalc] -o <out>
 ```
 
 **vsdx** has `read`, `find`, `xml`, `media`, `apply`, `create`, `render`,
@@ -101,7 +101,7 @@ documentdriver vsdx find   <file> <query> [--ignore-case] [--page pageN] [--limi
 documentdriver vsdx xml    <file> <address>
 documentdriver vsdx media  <file> <address> -o <out>
 documentdriver vsdx apply  <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
-documentdriver vsdx create [<plan.json|->] [--dry-run] -o <out>
+documentdriver vsdx create (<plan.json|-> | --empty) [--dry-run] -o <out>
 documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay ids,sites,glue] [--ids ids] [--scale n] [--renderer auto|libreoffice|svg]
 ```
 
@@ -2327,6 +2327,14 @@ package); only a file it cannot open fails, with `io`. It is the check for a doc
 means, such as its XML by hand: a fault it reports, old or new, can
 then be fixed there.
 
+**Input of `create`**, in every format: exactly one, and its arguments name
+it. A plan is a file or `-` for stdin; docx also takes the body as `--html`,
+a file or `-`; `--empty` makes a blank document. None is `usage`, and so are
+two (path `--html` or `--empty`, the one too many): nothing is read or
+written. `create` never looks whether something is on stdin: only `-` reads
+it, so a command does the same however it is started. A document from HTML
+that a plan is to change is made first, and then given to `apply`.
+
 **docx** `create` prints `{"dry_run", "saved", "new_base", "contents"}`:
 the file written, its hash, to use as the `base` of a plan on the new
 document, and what its body holds, `{"paragraphs": 12, "tables":
@@ -2378,7 +2386,7 @@ element's path, its message naming the note. `<aside>` is accepted only
 by `create`.
 
 **xlsx** `create` prints `{"dry_run", "saved", "new_base"}` as docx
-does. It makes a blank workbook with one sheet, `Sheet1`. Given a plan,
+does. With `--empty` it makes a blank workbook with one sheet, `Sheet1`. Given a plan,
 it applies the plan to that workbook first and also prints the plan's
 `changed`, `deleted`, `aliases` and `hazards`; the plan must not have
 `base`. With `--dry-run` it checks the plan and writes nothing.
@@ -2582,14 +2590,14 @@ are the precise rules.
 ### pptx create (proposed, to be accepted by the owner)
 
 ```
-documentdriver pptx create [<plan.json|->] [--dry-run] -o <out> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>]
+documentdriver pptx create (<plan.json|-> | --empty) [--dry-run] -o <out> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>]
 ```
 
 - **What it makes.** A new deck with one slide master, nine layouts and a
   notes master, and no slides. Given a plan, it applies the plan to that
   deck, so its `slide.add` operations make exactly the deck's slides, in
   order: the first is `slide1`. A plan that adds none leaves a deck with
-  no slides. Without a plan the deck has one empty slide of
+  no slides. With `--empty` the deck has one empty slide of
   `slideLayout1`. Every pptx operation works in a created deck as in any
   other; `slide.set_speaker_notes` has the notes master it needs.
 - **Result.** `{"new_base", "dry_run", "saved"}`; with a plan also its

@@ -385,6 +385,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
       args.push(`--${flag}=-`);
     } else args.push(`--${flag}`, typeof value === "string" ? utf8(value) : value);
   }
+  if (stdin === undefined && spec.command === "create") args.push("--empty");
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await read(source, options.signal);
     checkFileName(name);
@@ -1024,8 +1025,9 @@ The result's document is the new one.
 
 Makes a new document and applies the plan to it when one is given. The
 document has one empty paragraph, 00000001, on Letter paper with margins of 72
-points, or with \`html\` the body the HTML gives. The plan must not have base,
-and may leave change_mode out: it is then direct.
+points, or with \`html\` the body the HTML gives. Takes a plan or HTML, not
+both; with neither the document is blank. The plan must not have base, and may
+leave change_mode out: it is then direct.
 
 changed is what the plan changed, not what the HTML gave.
 
@@ -1953,12 +1955,12 @@ Make a new drawing, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
-masters, and applies the plan to it when one is given. Returns what apply
-returns, without base and unchanged. The plan must not have base. The page is
-page0; object.add with a master is not_found until there is one, which only a
-drawing that has masters can give. A box is [x, y, width, height] in points
-(72 to an inch) from the page's top left corner, y down, unless the plan sets
-units.
+masters, and applies the plan to it when one is given. Without a plan the
+document is blank. Returns what apply returns, without base and unchanged. The
+plan must not have base. The page is page0; object.add with a master is
+not_found until there is one, which only a drawing that has masters can give.
+A box is [x, y, width, height] in points (72 to an inch) from the page's top
+left corner, y down, unless the plan sets units.
 
 result:
   new_base    the hash of the new document: the base of the next plan
@@ -2380,9 +2382,9 @@ Make a new workbook, optionally with a plan applied.
 The result's document is the new one.
 
 Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
-when one is given. Returns the edit result without base: dry_run, saved,
-new_base, aliases, changed, deleted, hazards and parts. The plan must not have
-base.
+when one is given. Without a plan the document is blank. Returns the edit
+result without base: dry_run, saved, new_base, aliases, changed, deleted,
+hazards and parts. The plan must not have base.
 
 result:
   new_base    the hash of the new document: the base of the next plan

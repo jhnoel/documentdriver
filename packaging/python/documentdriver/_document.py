@@ -275,7 +275,12 @@ class Document:
     @classmethod
     def _send_create(cls, engine: Engine, content: Optional[bytes], flags: Sequence[Flag],
                      files: Optional[Files], output: str) -> Response:
-        """Send create, which has no document and is refused without an output, on a dry run too."""
+        """Send create, which has no document and is refused without an output, on a dry run too.
+
+        The program wants its input named: without a plan or HTML that is --empty.
+        """
+        if content is None and not any(flag == "--html" and value is not None for flag, value in flags):
+            flags = [*flags, ("--empty", True)]
         with _arguments(engine, flags, () if content is None else ("-",)) as words:
             return engine._transport().send(
                 Request(cls.format, "create", words, stdin=content, files=files, output=output))

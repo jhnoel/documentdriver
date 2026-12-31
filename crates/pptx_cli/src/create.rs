@@ -19,6 +19,7 @@ pub(crate) fn create_command() -> cli::Command {
         name: "create".into(),
         optional: vec!["plan.json|-".into()],
         flags: vec![
+            cli::empty_flag(),
             flag("dry-run", "", &[], "check and write nothing"),
             cli::out_flag(),
             flag(
@@ -79,8 +80,10 @@ fn create_help() -> String {
     format!(
         r#"Writes a new deck and applies the plan to it when one is given. The deck
 starts with no slides: each slide.add of the plan makes one, in order.
-Without a plan it has one empty title slide. Prints units, new_base,
-dry_run, saved, aliases, changed, deleted, hazards and parts.
+Takes exactly one input: a plan, as a file or as - for stdin, or --empty for
+a deck with one empty title slide.
+Prints units, new_base, dry_run, saved, aliases, changed, deleted, hazards
+and parts.
 The plan must not have base. A file that exists is replaced. Accent colours
 not given keep their defaults; accent1 also colours the bullets. Fonts are
 neither checked nor embedded. The deck has one slide master and a notes
@@ -130,7 +133,7 @@ A complete plan, which `{create}` takes as it is:
 /// run_create reads the look and the plan, creates the deck and writes the
 /// result.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
-    let out = p.created("deck")?;
+    let out = p.created("deck", false)?;
     let mut look = Look {
         size: Size::parse(p.get("size")).unwrap_or_default(),
         ..Look::default()
@@ -259,18 +262,24 @@ mod tests {
         for (args, want) in [
             (&["create"][..], "\"path\":\"-o\""),
             (&["create", "-o", &deck, "--size", "16:10"], "--size"),
-            (&["create", "-o", &deck, "--accents", "red"], "--accents"),
-            (&["create", "-o", &deck, "--fonts", ""], "--fonts"),
+            (
+                &["create", "--empty", "-o", &deck, "--accents", "red"],
+                "--accents",
+            ),
+            (
+                &["create", "--empty", "-o", &deck, "--fonts", ""],
+                "--fonts",
+            ),
             (&["create", "a.json", "b.json", "-o", &deck], "usage"),
         ] {
             let (code, out, err) = run(args);
             assert_eq!(code, 2, "{args:?}: {out}{err}");
             assert!(err.contains(want), "{args:?}: {err}");
         }
-        let (code, out, _) = run(&["create", "--dry-run", "-o", &deck]);
+        let (code, out, _) = run(&["create", "--empty", "--dry-run", "-o", &deck]);
         assert_eq!(code, 0);
         assert_eq!(
-            run(&["create", "--dry-run"]),
+            run(&["create", "--empty", "--dry-run"]),
             (0, out.clone(), String::new())
         );
         for key in [

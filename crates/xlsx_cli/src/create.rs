@@ -5,8 +5,13 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::rc::Rc;
 
-/// createHelp is `xlsx help create`'s body (chunk G19b).
-pub(crate) const CREATE_HELP: &str = "Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given. Prints the edit result without base: dry_run, saved, new_base, aliases, changed, deleted, hazards and parts. The plan must not have base.";
+/// create_help is the text of xlsx create's help.
+pub(crate) fn create_help() -> String {
+    format!(
+        "Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given. {} Prints the edit result without base: dry_run, saved, new_base, aliases, changed, deleted, hazards and parts. The plan must not have base.",
+        cli::CREATE_INPUT
+    )
+}
 
 /// Created is create's result: the edit result without base.
 #[derive(godrive::ToJson)]
@@ -30,11 +35,11 @@ struct Created<'a> {
 }
 
 /// runCreate is the create handler (chunk G19b): -o is required (usage,
-/// path -o, without it) unless it is a dry run; the optional plan through ops.ParsePlan; a plan
+/// path -o, without it) unless it is a dry run, and one input; the plan through ops.ParsePlan; a plan
 /// with base is invalid_plan (path base); create.Run; the edit result
 /// without base, with a plan or without.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let out = p.created("workbook")?;
+    let out = p.created("workbook", false)?;
     let mut plan = p
         .args
         .first()

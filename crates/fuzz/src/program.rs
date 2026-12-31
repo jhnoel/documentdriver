@@ -217,6 +217,7 @@ const WORDS: &[&str] = &[
     "find",
     "apply",
     "create",
+    "--empty",
     "ops",
     "\u{1F600}",
     "\n",

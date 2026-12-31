@@ -1,0 +1,13 @@
+arg docx
+arg create
+arg --html
+arg doc.html
+arg --empty
+arg -o
+arg out.docx
+in 149ae105a96d44c14654e945a8a3fa6cddd1439e2e169c060158802fee623c4b doc.html
+in 7bfc0663361f77049106e4a49104a7d62b9fef2c5730a705e08580ff6a35d741 plan.json
+ops cell.set
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f37e1f45d8ce982163750062bc30654a85ce6e02eb4e659c820e9594d356b4c6

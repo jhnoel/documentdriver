@@ -107,8 +107,10 @@ impl Parsed {
 
 impl Parsed {
     /// The file that create writes, what it is; it may be left out of a dry
-    /// run only.
-    pub fn created(&self, what: &str) -> Result<&str, Error> {
+    /// run only. create takes one input, named by its arguments: a plan,
+    /// --html where the format takes_html, or --empty. It never looks at stdin to
+    /// find out, so what it does depends on its arguments alone.
+    pub fn created(&self, what: &str, takes_html: bool) -> Result<&str, Error> {
         let out = self.get("out");
         if out.is_empty() && !self.has("dry-run") {
             return Err(err!(
@@ -117,7 +119,40 @@ impl Parsed {
                 "create needs -o, the {what} to write"
             ));
         }
-        Ok(out)
+        let inputs = [
+            (!self.args.is_empty(), "", "a plan"),
+            (self.has("html"), "--html", "--html"),
+            (self.has("empty"), "--empty", "--empty"),
+        ];
+        let given: Vec<_> = inputs.iter().filter(|(given, ..)| *given).collect();
+        let html = if takes_html {
+            ", --html <doc.html|->"
+        } else {
+            ""
+        };
+        match given[..] {
+            [_] => Ok(out),
+            [] => Err(err!(
+                CODE_USAGE,
+                "",
+                "missing input: <plan.json|->{html} or --empty"
+            )
+            .with_hint(format!(
+                "stdin is read only where - names it; --empty makes a blank {what}"
+            ))),
+            [(_, _, one), .., (_, path, other)] => {
+                let err = err!(
+                    CODE_USAGE,
+                    *path,
+                    "{one} and {other} are two inputs: give one"
+                );
+                Err(if self.has("empty") {
+                    err
+                } else {
+                    err.with_hint("create the document from the HTML, then apply the plan to it")
+                })
+            }
+        }
     }
 }
 
@@ -130,6 +165,18 @@ pub fn out_flag() -> Flag {
         ..Flag::default()
     }
 }
+
+/// The flag of create for a new document with nothing applied to it.
+pub fn empty_flag() -> Flag {
+    Flag {
+        name: "empty".into(),
+        help: "make it blank: no plan is applied".into(),
+        ..Flag::default()
+    }
+}
+
+/// What the help of create says of its input, in a format without --html.
+pub const CREATE_INPUT: &str = "Takes exactly one input: a plan, as a file or as - for stdin, or --empty for a blank document.";
 
 /// out_flag for a command that always writes a file: the usage line shows
 /// -o without brackets.

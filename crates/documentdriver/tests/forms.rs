@@ -17,7 +17,7 @@ impl Files {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy(DECK, dir.join("in.pptx")).unwrap();
         let files = Files(dir);
-        files.run(&["xlsx", "create", "-o", "in.xlsx"]);
+        files.run(&["xlsx", "create", "--empty", "-o", "in.xlsx"]);
         files
     }
 
@@ -193,7 +193,7 @@ fn refused_forms() {
 #[test]
 fn alias_names() {
     let files = Files::new("alias");
-    files.run(&["vsdx", "create", "-o", "in.vsdx"]);
+    files.run(&["vsdx", "create", "--empty", "-o", "in.vsdx"]);
     std::fs::write(files.0.join("in.html"), "<p>One</p>").unwrap();
     files.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
     let read = files.run(&["docx", "read", "in.docx", "--ids"]);

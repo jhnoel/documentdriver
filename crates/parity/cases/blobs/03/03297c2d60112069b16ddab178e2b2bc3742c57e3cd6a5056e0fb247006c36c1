@@ -1,9 +1,11 @@
-usage: documentdriver pptx create [<plan.json|->] [--dry-run] [-o <file>] [--size 16:9|4:3] [--accents <colours>] [--fonts <names>] [--pretty]
+usage: documentdriver pptx create [<plan.json|->] [--empty] [--dry-run] [-o <file>] [--size 16:9|4:3] [--accents <colours>] [--fonts <names>] [--pretty]
 
 Writes a new deck and applies the plan to it when one is given. The deck
 starts with no slides: each slide.add of the plan makes one, in order.
-Without a plan it has one empty title slide. Prints units, new_base,
-dry_run, saved, aliases, changed, deleted, hazards and parts.
+Takes exactly one input: a plan, as a file or as - for stdin, or --empty for
+a deck with one empty title slide.
+Prints units, new_base, dry_run, saved, aliases, changed, deleted, hazards
+and parts.
 The plan must not have base. A file that exists is replaced. Accent colours
 not given keep their defaults; accent1 also colours the bullets. Fonts are
 neither checked nor embedded. The deck has one slide master and a notes
@@ -80,6 +82,7 @@ A complete plan, which `documentdriver pptx create plan.json -o deck.pptx` takes
 ]}
 
 flags:
+  --empty                      make it blank: no plan is applied
   --dry-run                    check and write nothing
   -o <file>                    write to this file
   --size 16:9|4:3              the slide size: 960 x 540 pt (default) or 720 x 540 pt

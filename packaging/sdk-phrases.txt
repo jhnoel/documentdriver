@@ -97,3 +97,9 @@
 + a field of the plan (ops from 0) or an argument
 - the command line is wrong: correct the argument or flag in path
 + an argument is wrong: correct the one in path
+- Takes exactly one input: a plan, as a file or as - for stdin, or --empty for a blank document.
++ Without a plan the document is blank.
+- Takes exactly one input: a plan, as a file or as - for stdin, --html, or --empty for a blank document.
++ Takes a plan or HTML, not both; with neither the document is blank.
+- Takes exactly one input: a plan, as a file or as - for stdin, or --empty for a deck with one empty title slide.
++ Without a plan it has one empty title slide.

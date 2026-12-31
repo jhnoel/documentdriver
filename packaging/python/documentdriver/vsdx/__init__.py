@@ -455,12 +455,12 @@ class Document(_Document):
         run with, which a document made keeps; None is Engine().
 
         Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
-        masters, and applies the plan to it when one is given. Returns what apply
-        returns, without base and unchanged. The plan must not have base. The page is
-        page0; object.add with a master is not_found until there is one, which only a
-        drawing that has masters can give. A box is [x, y, width, height] in points
-        (72 to an inch) from the page's top left corner, y down, unless the plan sets
-        units.
+        masters, and applies the plan to it when one is given. Without a plan the
+        document is blank. Returns what apply returns, without base and unchanged. The
+        plan must not have base. The page is page0; object.add with a master is
+        not_found until there is one, which only a drawing that has masters can give.
+        A box is [x, y, width, height] in points (72 to an inch) from the page's top
+        left corner, y down, unless the plan sets units.
 
         result:
           new_base    the hash of the new document: the base of the next plan

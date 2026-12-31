@@ -1,5 +1,6 @@
 arg xlsx
 arg create
+arg --empty
 arg -o
 arg out.xlsx
 arg --pretty

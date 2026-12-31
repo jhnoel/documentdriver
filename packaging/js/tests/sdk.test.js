@@ -38,12 +38,9 @@ for (const [name, engine] of Object.entries(engines)) {
 
     it("creates a Word document from HTML, a plan, both or neither", async () => {
       const plan = (/** @type {string} */ at) => /** @type {any} */ ({ ops: [{ op: "paragraph.replace", at, html: "<p>café 報</p>" }] });
-      const html = "<p>Ünïcode</p><table><tr><td>b</td></tr></table>";
-      const both = await docx.create(plan("table:1/row:1/cell:1"), { html, engine });
-      assert.equal(both.change_mode, "direct");
-      assert.equal((await both.document.find("Ünïcode")).matches.length, 1);
-      assert.equal((await both.document.find("café 報")).matches.length, 1);
+      await assert.rejects(docx.create(plan("00000001"), { html: "<p>Ünïcode</p>", engine }), { code: "usage", path: "--html" });
       const planned = await docx.create(plan("00000001"), { engine });
+      assert.equal(planned.change_mode, "direct");
       assert.equal((await planned.document.find("café 報")).matches.length, 1);
       const { changed, contents } = await docx.create({ engine });
       assert.deepEqual([changed, contents], [[], { paragraphs: 1, tables: 0, pictures: 0 }]);

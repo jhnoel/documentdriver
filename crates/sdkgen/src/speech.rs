@@ -102,7 +102,7 @@ pub fn without_keys(help: &str) -> &str {
 
 /// Reports whether a flag is one a method supplies or that is a method.
 fn supplied(flag: &str) -> bool {
-    matches!(flag, "out" | "dry-run" | "format")
+    matches!(flag, "out" | "dry-run" | "empty" | "format")
 }
 
 /// Returns the command lines and flags in the format's help topics and in

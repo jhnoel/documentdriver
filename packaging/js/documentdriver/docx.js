@@ -404,8 +404,9 @@ The result's document is the new one.
 
 Makes a new document and applies the plan to it when one is given. The
 document has one empty paragraph, 00000001, on Letter paper with margins of 72
-points, or with \`html\` the body the HTML gives. The plan must not have base,
-and may leave change_mode out: it is then direct.
+points, or with \`html\` the body the HTML gives. Takes a plan or HTML, not
+both; with neither the document is blank. The plan must not have base, and may
+leave change_mode out: it is then direct.
 
 changed is what the plan changed, not what the HTML gave.
 

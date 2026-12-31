@@ -519,7 +519,7 @@ def check_pptx_create(job):
     result = {'label': label, 'input': collections.Counter(), 'applied': [], 'rejected': [], 'failures': []}
     try:
         out = work / 'created.pptx'
-        run = subprocess.run([binary, 'pptx', 'create', *([str(plan)] if plan else []), '-o', str(out), *look, *SEED_ARGS],
+        run = subprocess.run([binary, 'pptx', 'create', str(plan) if plan else '--empty', '-o', str(out), *look, *SEED_ARGS],
                              capture_output=True, text=True, cwd=cwd)
         if run.returncode != 0:
             result['failures'].append(f'{label}: create refused: {run.stderr.strip()[:300]}')

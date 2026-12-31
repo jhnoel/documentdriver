@@ -81,6 +81,7 @@ pub(crate) fn create_command() -> cli::Command {
         results: CREATE_RESULTS,
         summary: "write a new workbook, optionally with a plan applied".into(),
         flags: vec![
+            cli::empty_flag(),
             flag("dry-run", "", &[], "check and write nothing"),
             cli::required_out_flag(),
             flag(
@@ -92,7 +93,7 @@ pub(crate) fn create_command() -> cli::Command {
             hidden("seed", "n"),
             hidden("clock", "rfc3339"),
         ],
-        help: CREATE_HELP.into(),
+        help: create_help(),
         ..Default::default()
     }
 }

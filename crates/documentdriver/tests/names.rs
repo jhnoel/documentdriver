@@ -167,7 +167,7 @@ fn exact_names() {
         ),
         (&[b"pptx", b"read", b"\xff.pptx"], 0, &[], ""),
         (
-            &[b"xlsx", b"create", b"-o", b"b\xff.xlsx"],
+            &[b"xlsx", b"create", b"--empty", b"-o", b"b\xff.xlsx"],
             0,
             &[b"b\xff.xlsx"],
             "",
@@ -202,6 +202,7 @@ fn exact_names() {
             &[
                 b"vsdx",
                 b"create",
+                b"--empty",
                 b"--clock=2020-01-02T03:04:05Z",
                 b"-o",
                 b"v\xed\xa0\x80.vsdx",
@@ -272,7 +273,13 @@ fn exact_names() {
         ),
         // A character that looks like a stand-in for a byte is itself.
         (
-            &[b"xlsx", b"create", b"-o", "\u{10ffab}.xlsx".as_bytes()],
+            &[
+                b"xlsx",
+                b"create",
+                b"--empty",
+                b"-o",
+                "\u{10ffab}.xlsx".as_bytes(),
+            ],
             0,
             &["\u{10ffab}.xlsx".as_bytes()],
             "\u{10ffab}.xlsx",

@@ -646,12 +646,12 @@ class SeamTest(ScratchTest):
         self.assertEqual((words(render), out.content), (["--scale=2", "--", (path,)], b"written"))
 
     def test_create_requests(self) -> None:
-        """create has no document, and its dry run names an output too."""
+        """create has no document and names its input, --empty without one; its dry run names an output too."""
         self.assertEqual(Doc._create(b"x", engine=self.engine).document.to_bytes(), b"written")
         Doc._create_dry_run(None, engine=self.engine)
         create, dry = self.fake.requests
         self.assertEqual((words(create), create.stdin), (["--", "-"], b"x"))
-        self.assertEqual((words(dry), dry.stdin), (["--dry-run", "--"], None))
+        self.assertEqual((words(dry), dry.stdin), (["--dry-run", "--empty", "--"], None))
         self.assertTrue(create.output and dry.output)
 
     def test_broken_program(self) -> None:

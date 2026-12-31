@@ -109,7 +109,7 @@ fn unchanged_counts_the_parts() {
     std::fs::write(dir.0.join("in.html"), "<p>One.</p>").unwrap();
     dir.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
     for format in ["pptx", "vsdx", "xlsx"] {
-        let made = dir.run(&[format, "create", "-o", &format!("in.{format}")]);
+        let made = dir.run(&[format, "create", "--empty", "-o", &format!("in.{format}")]);
         assert!(made.get("unchanged").is_none(), "{format}: {made:?}");
     }
     for format in ["docx", "pptx", "vsdx", "xlsx"] {
@@ -155,7 +155,7 @@ fn unchanged_counts_the_parts() {
 #[test]
 fn hazards_have_one_form() {
     let dir = Dir::new("hazards");
-    dir.run(&["xlsx", "create", "-o", "in.xlsx"]);
+    dir.run(&["xlsx", "create", "--empty", "-o", "in.xlsx"]);
     let made = dir.run(&[
         "xlsx",
         "apply",

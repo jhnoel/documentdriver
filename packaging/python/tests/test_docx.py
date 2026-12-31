@@ -45,15 +45,16 @@ class DocxTest(unittest.TestCase):
         self.assertFalse(hasattr(dry, "document"))
 
     def test_create_with_a_plan(self):
-        """create applies a plan to a document without content or to the HTML's; it needs no change_mode."""
-        table = "<p>First</p><table><tr><td>b</td></tr></table>"
-        for html, at, found in ((None, "00000001", 0), (table, "table:1/row:1/cell:1", 1)):
-            plan = {"ops": [{"op": "paragraph.replace", "at": at, "html": "<p>caf\u00e9</p>"}]}
-            made = docx.create(plan, html=html)
-            self.addCleanup(made.document.close)
-            self.assertEqual(made["change_mode"], "direct")
-            self.assertEqual(len(made.document.find("caf\u00e9")["matches"]), 1)
-            self.assertEqual(len(made.document.find("First")["matches"]), found)
+        """create applies a plan to a document without content, with no change_mode; HTML too is refused."""
+        plan = {"ops": [{"op": "paragraph.replace", "at": "00000001", "html": "<p>caf\u00e9</p>"}]}
+        made = docx.create(plan)
+        self.addCleanup(made.document.close)
+        self.assertEqual(made["change_mode"], "direct")
+        self.assertEqual(len(made.document.find("caf\u00e9")["matches"]), 1)
+        for create in (docx.create, docx.create_dry_run):
+            with self.assertRaises(UsageError) as caught:
+                create(plan, html="<p>First</p>")
+            self.assertEqual(caught.exception.path, "--html")
         blank = docx.create()
         self.addCleanup(blank.document.close)
         self.assertEqual((blank.changed, blank["contents"]["paragraphs"]), ([], 1))

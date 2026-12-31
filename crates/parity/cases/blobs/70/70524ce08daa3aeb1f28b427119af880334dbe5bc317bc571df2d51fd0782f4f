@@ -1,8 +1,9 @@
-usage: documentdriver xlsx create [<plan.json|->] [--dry-run] -o <file> [--recalc] [--pretty]
+usage: documentdriver xlsx create [<plan.json|->] [--empty] [--dry-run] -o <file> [--recalc] [--pretty]
 
-Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given. Prints the edit result without base: dry_run, saved, new_base, aliases, changed, deleted, hazards and parts. The plan must not have base.
+Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given. Takes exactly one input: a plan, as a file or as - for stdin, or --empty for a blank document. Prints the edit result without base: dry_run, saved, new_base, aliases, changed, deleted, hazards and parts. The plan must not have base.
 
 flags:
+  --empty                      make it blank: no plan is applied
   --dry-run                    check and write nothing
   -o <file>                    write to this file
   --recalc                     compute formula values with LibreOffice, as apply --recalc
