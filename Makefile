@@ -190,10 +190,10 @@ jssdk-smoke:
 	node smoke.js "$(VERSION)"
 
 # release builds a release into dist/ (gitignored) with crates/release:
-# the program for linux/amd64 and linux/arm64 (each for glibc and musl) as
-# documentdriver-<VERSION>-<platform>, built from Rust by
-# tools/rust-release.sh (VERSION stamped into --version), one
-# documentdriver wheel per platform carrying
+# the program for linux/amd64, linux/arm64 (each for glibc and musl) and
+# darwin/arm64 as documentdriver-<VERSION>-<platform>, built from Rust by
+# tools/rust-release.sh (VERSION stamped into --version; the macOS one
+# needs a Mac), one documentdriver wheel per platform carrying
 # it (packaging/python), and SHA256SUMS. It then checks what it wrote
 # (digests, each wheel's RECORD, --version of this machine's binaries).
 # It publishes nothing; RELEASING.md has the procedure.
@@ -262,8 +262,8 @@ release-smoke:
 # file in the repository. Before uploading it re-checks dist/
 # (crates/release -check: SHA256SUMS, every wheel's RECORD and tags), and
 # for PyPI it also wants a clean tree with HEAD tagged vVERSION. Only the
-# wheels go up, the four that SHA256SUMS lists, so a machine no wheel is
-# for (a Mac) can publish too: the raw binaries and SHA256SUMS belong to
+# wheels go up, the five that SHA256SUMS lists, so a machine no wheel is
+# for can publish too: the raw binaries and SHA256SUMS belong to
 # the download host. --check-url makes a rerun skip files already uploaded with the
 # same hash. PUBLISH_DRY_RUN=1 passes uv publish --dry-run (no token).
 # Usage: make publish VERSION=0.2.0 [PYPI=testpypi] [PUBLISH_DRY_RUN=1]
@@ -286,7 +286,7 @@ publish:
 	[ -n "$(PUBLISH_DRY_RUN)" ] || [ -n "$$UV_PUBLISH_TOKEN" ] || { echo "publish: set UV_PUBLISH_TOKEN to a $(PYPI) API token for documentdriver"; exit 1; }; \
 	$(RELEASE) -version $(VERSION) -out dist -check; \
 	set -- $$(awk '/\.whl$$/ { print "dist/" $$2 }' dist/SHA256SUMS); \
-	[ "$$#" = 4 ] || { echo "publish: want 4 wheels for $(VERSION) in dist/SHA256SUMS, found: $$*"; exit 1; }; \
+	[ "$$#" = 5 ] || { echo "publish: want 5 wheels for $(VERSION) in dist/SHA256SUMS, found: $$*"; exit 1; }; \
 	echo "publish: $$* -> $(PYPI)"; \
 	uv publish --trusted-publishing never --publish-url "$$up" --check-url "$$check" $(if $(PUBLISH_DRY_RUN),--dry-run) "$$@"
 

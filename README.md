@@ -32,8 +32,8 @@ They are downloads on the
 ## Install
 
 One package gives you both: the `documentdriver` command and a Python SDK
-over it. Wheels exist for Linux x86_64 and aarch64
-(glibc and musl); each carries the one program, with no
+over it. Wheels exist for macOS arm64 and Linux x86_64 and
+aarch64 (glibc and musl); each carries the one program, with no
 dependencies.
 
 ### Command line
